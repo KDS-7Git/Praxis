@@ -1,0 +1,230 @@
+{
+  "slug": "cybersecurity-forensics",
+  "title": "Digital Forensics & IR",
+  "domain": "cyber",
+  "summary": "A hands-on introduction to digital forensics and incident response: preserving evidence and chain of custody, then analyzing disks, memory, network traffic, timelines, and hidden data.",
+  "order": 11,
+  "lessons": [
+    {
+      "slug": "forensics-fundamentals-chain-of-custody",
+      "title": "Forensics Fundamentals and Chain of Custody",
+      "kind": "read",
+      "body": "Digital forensics is the disciplined recovery, preservation, and analysis of digital evidence to reconstruct what happened on a system, and to do it in a way that would hold up to scrutiny. Whether you are investigating an intrusion, supporting incident response, or solving a CTF, the fundamentals are the same: get the evidence right first, because you only get one clean chance.\n\nPreserve, then analyze. The cardinal rule is to work on copies, never the original. Digital evidence is fragile: opening a file changes its access time, and rebooting a machine wipes memory forever. So you first create a forensic image, a bit-for-bit copy of the source (disk, partition, or memory), and then analyze the copy while the original is stored untouched. On Linux, imaging a disk is often done with a tool that also records hashes:\n\n```bash\n# Create a forensic image and record integrity hashes\ndd if=/dev/sdb of=/evidence/case01.img bs=4M conv=noerror,sync\nsha256sum /dev/sdb /evidence/case01.img   # must match\n```\n\nIntegrity by hashing. To prove the copy is faithful and unaltered, you hash both the source and the image (SHA-256) and confirm they match. You re-hash the evidence at each handoff; if the hash still matches later, you can show the data was not modified. A changed hash means the evidence is no longer trustworthy.\n\nChain of custody. This is the documented, unbroken record of who handled the evidence, when, why, and how it was stored, from collection to analysis to presentation. Every transfer is logged. A solid chain of custody proves the evidence was not tampered with and is admissible; a gap can invalidate it entirely.\n\n```text\nChain of custody log\nItem: Laptop HDD, S/N X123 | SHA-256: ab34...\n2026-07-13 09:15  Collected by A. Rao (seized from desk)\n2026-07-13 10:02  Imaged; hash verified match; original sealed, bag #7\n2026-07-13 14:30  Image analyzed by J. Lee on workstation FW-02\n```\n\nOrder of volatility. Collect the most fragile evidence first. Memory (RAM), running processes, and network connections vanish on shutdown, while disk data persists. So in a live incident you capture volatile data (memory, active connections) before powering down, then image the disk. Pulling the plug too early can destroy the very evidence that explains the attack.\n\nWork in a sound environment. Analyze on a dedicated forensic workstation, use write blockers (hardware or software) so you never accidentally modify the source drive, and document every action you take and every tool and version you use. Reproducibility is what makes findings credible.\n\nAuthorization and ethics. Examine only systems and data you are legally authorized to, under proper legal process or explicit permission. Handle personal data responsibly and within scope. In a CTF the target is provided for you; in the real world, forensics without authority is itself a violation.\n\nRoot cause of ruined investigations: mishandled evidence, an altered original, a broken chain of custody, or volatile data lost to a hasty reboot. Master preservation and documentation first, and every later technique, disk, memory, network, and timeline analysis, rests on a foundation that will stand up to challenge."
+    },
+    {
+      "slug": "disk-and-filesystem-forensics",
+      "title": "Disk and Filesystem Forensics",
+      "kind": "read",
+      "body": "Disk forensics recovers evidence from storage: files a user saved, and, crucially, data they thought was gone. Because deleting a file usually just marks its space as free rather than erasing the contents, a disk holds a rich history that careful analysis can reconstruct. Always work on a forensic image, never the original drive.\n\nFilesystems and metadata. A filesystem (NTFS, ext4, FAT, APFS) organizes data into files plus metadata: timestamps, sizes, ownership, and pointers to where content lives. The MAC times, Modified, Accessed, and Created (with an extra Metadata-changed time on many systems), are gold for reconstructing activity. When a file is deleted, its directory entry is removed and its blocks are marked free, but until those blocks are overwritten the content and often the metadata remain recoverable.\n\nAutopsy and The Sleuth Kit. A common open-source toolkit is The Sleuth Kit (command-line) with its GUI, Autopsy. Point it at an image and it parses the filesystem, lists existing and deleted files, extracts metadata and timestamps, surfaces browser history and recent documents, and lets you keyword-search the whole volume. It also computes hashes so you can flag known-bad files or filter out known-good ones.\n\n```bash\n# The Sleuth Kit: list files (including deleted) in an image\nfls -r -m / case01.img > bodyfile.txt\n# Extract a file's content by its inode number\nicat case01.img 12345 > recovered.docx\n```\n\nFile carving. Sometimes the filesystem metadata is gone (formatted disk, corrupted table), yet the file contents still sit in unallocated space. Carving recovers files by their content, scanning raw bytes for known file signatures, the header and footer \"magic bytes\" that mark, say, a JPEG or PDF, and extracting everything in between. Tools like scalpel, foremost, and PhotoRec do this:\n\n```bash\n# Carve files from unallocated space by signature\nforemost -i case01.img -o carved_output/\n```\n\nCarving finds files even without directory entries, which is why it is a staple for recovering deleted photos, documents, and malware droppers.\n\nWhere evidence hides. Beyond obvious files, look at slack space (leftover bytes at the end of a file's last block), unallocated space, deleted-but-not-overwritten files, hidden or alternate data streams, thumbnail caches, prefetch and registry artifacts (Windows), and logs. A thorough examiner knows the operating system's artifacts and where user activity leaves traces.\n\nDefensive and root-cause view. Understanding recovery explains why secure deletion matters: to truly remove sensitive data you must overwrite it or use full-disk encryption, because a normal delete leaves it recoverable. That same persistence is what lets investigators reconstruct an intruder's actions, the tools they dropped, files they touched, and traces they tried to erase.\n\nPractice on images you are authorized to examine, provided lab disks or CTF challenges. Load one into Autopsy, browse deleted files, then carve unallocated space and compare what each method recovers. Document every step so your findings are reproducible."
+    },
+    {
+      "slug": "memory-forensics",
+      "title": "Memory Forensics with Volatility",
+      "kind": "read",
+      "body": "Memory forensics analyzes a capture of a system's RAM, and it reveals things the disk never will. Many artifacts live only in memory: running processes, network connections, injected code, decrypted data, and credentials. Fileless malware may leave almost nothing on disk yet be fully visible in RAM. Because memory is volatile, you must capture it from a live system before shutdown, then analyze the image offline.\n\nCapture first. On a running machine you acquire RAM with a tool such as WinPmem, DumpIt, LiME (Linux), or AVML, producing a memory image file. This is volatile evidence, so per the order-of-volatility rule you grab it early, before powering down, and record its hash for integrity. Then analyze the copy on your workstation.\n\nVolatility. The standard open-source framework is Volatility (Volatility 3 is current). You point it at the memory image and run plugins that parse operating-system structures to reconstruct system state:\n\n```bash\n# List processes that were running when RAM was captured\nvol -f mem.raw windows.pslist\n\n# Reveal hidden/terminated processes the OS list may miss\nvol -f mem.raw windows.psscan\n\n# See network connections active at capture time\nvol -f mem.raw windows.netscan\n```\n\nWhat to look for. Memory analysis answers \"what was actually happening?\" Enumerate processes and their parent/child relationships (a browser spawning a shell is suspicious), then compare pslist (the OS's linked list) against psscan (a scan for process structures); a process visible in one but not the other suggests it was hidden or unlinked, a classic rootkit or malware behavior. Inspect network connections for command-and-control, dump a suspicious process's memory or command line, extract loaded modules and injected code, and recover strings, URLs, or even encryption keys and passwords that exist in plaintext only in RAM.\n\n```bash\n# Command line used to launch each process (often reveals payloads)\nvol -f mem.raw windows.cmdline\n# Detect code injection into legitimate processes\nvol -f mem.raw windows.malfind\n```\n\nWhy it beats disk-only analysis. Attackers increasingly run \"living off the land\" and fileless techniques, executing in memory to avoid leaving disk artifacts. Encrypted or packed malware is unreadable on disk but must unpack itself in RAM to run, so memory often holds the decrypted logic and indicators you need. Injected code (malfind) and unlinked processes (psscan) are frequently invisible to disk forensics entirely.\n\nRoot cause it exposes: the gap between what is written to disk and what actually executes. Memory forensics closes that gap, which is exactly why capturing RAM before pulling the plug is so important, and why a hasty reboot can destroy the only evidence of an intrusion.\n\nPractice on sample memory images provided for training or CTFs. Run pslist, psscan, netscan, cmdline, and malfind, and build the habit of asking, for each process and connection, \"does this belong here?\" Only capture memory from systems you own or are authorized to investigate."
+    },
+    {
+      "slug": "network-forensics",
+      "title": "Network Forensics: PCAP Analysis",
+      "kind": "read",
+      "body": "Network forensics analyzes captured traffic to reconstruct what happened across the wire: who talked to whom, what was transferred, and whether an attack or exfiltration occurred. The primary artifact is a packet capture (pcap), a recorded copy of network packets. Because traffic is transient, it must be captured as it happens or pulled from devices that log it. Only capture traffic on networks you own or are authorized to monitor; intercepting others' communications can be illegal.\n\nCapturing traffic. Sensors record packets to pcap files using tcpdump or Wireshark's dumpcap, ideally at a chokepoint (a span port, tap, or gateway) so you see the relevant flows:\n\n```bash\n# Capture to a file for later analysis\ntcpdump -i eth0 -w capture.pcap\n```\n\nWireshark. The go-to analyzer, Wireshark opens a pcap and decodes every protocol layer so you can inspect packets in detail. Its power is display filters that cut millions of packets down to what matters:\n\n```text\nhttp.request                 # all HTTP requests\ndns                          # DNS queries and responses\nip.addr == 10.0.0.5          # traffic to/from one host\ntcp.port == 4444             # a suspicious C2 port\nhttp.request.method == \"POST\"  # possible data upload\n```\n\nRight-click a connection and \"Follow TCP Stream\" to reassemble a full conversation, seeing an HTTP request and response, or the commands in a plaintext session, as the two sides actually exchanged them.\n\nWhat to hunt for. Reconstruct sessions and answer investigative questions: unusual outbound connections (a workstation beaconing to an unknown IP on an odd port suggests command-and-control), DNS anomalies (long, random-looking subdomains can indicate DNS tunneling or exfiltration), large or off-hours data transfers (possible exfiltration), cleartext credentials, and known malicious indicators. Extract transferred files, Wireshark can export objects from HTTP, so you can recover a downloaded payload or a stolen document, and hash them for analysis.\n\nEncryption and its limits. Much traffic is TLS-encrypted, so you cannot read payloads without keys. But metadata still tells a story: endpoints, timing, volume, ports, and the TLS handshake's server name (SNI) and certificate reveal who is talking, how much, and to which service, even when contents are hidden. Flow records (NetFlow) summarize this at scale.\n\n```bash\n# Quick triage without a GUI\ntshark -r capture.pcap -Y \"dns\" -T fields -e dns.qry.name | sort | uniq -c | sort -rn\n```\n\nRoot cause it exposes: activity that never touches a single host's disk in a readable way, such as lateral movement, C2 beacons, and exfiltration, all visible only on the network. This is also the defensive lesson: capturing and monitoring traffic at chokepoints (feeding your IDS and SIEM) is what makes these attacks detectable in the first place.\n\nPractice on sample pcaps from CTFs or training sets. Filter for HTTP and DNS, follow a suspicious stream, export a transferred file, and write down the story the packets tell, who initiated contact, what moved, and why it looks malicious."
+    },
+    {
+      "slug": "log-analysis-and-timeline",
+      "title": "Log Analysis and Timeline Reconstruction",
+      "kind": "read",
+      "body": "Individual artifacts, a deleted file, a suspicious process, an odd connection, become an investigation when you place them in order. Log analysis and timeline reconstruction assemble evidence into a coherent sequence: what happened, in what order, and by whom. This is the connective tissue of forensics and incident response.\n\nLogs are the narrative. Systems record events with timestamps: authentication logs (logins and failures), system and audit logs, web server logs, application logs, and security tooling. Read together they tell a story, for example a failed-login burst, then a success from an unusual IP, then a new account, then access to sensitive data. Individually these lines are unremarkable; sequenced, they reveal an intrusion. Learn where your platforms log (Linux /var/log, Windows Event Log, cloud audit trails) and how to search them:\n\n```bash\n# Failed SSH logins, most frequent source IPs first\ngrep \"Failed password\" /var/log/auth.log \\\n  | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn\n```\n\nBuild a super timeline. Forensic timelines merge timestamps from many sources, filesystem MAC times, log entries, browser history, registry and event logs, into one chronological view. The Sleuth Kit and the Plaso project (log2timeline) automate this, producing a single sortable timeline of everything that happened:\n\n```bash\n# Create a bodyfile of filesystem timestamps, then a timeline\nfls -r -m / case01.img > bodyfile.txt\nmactime -b bodyfile.txt -d > timeline.csv\n```\n\nWith a super timeline you can zoom to the moments around a known event, say the first malicious login, and see exactly what preceded and followed it: which files were created, which processes ran, which sites were visited. That context turns isolated indicators into a clear attack story.\n\nTime is the linchpin. Correlation lives or dies by consistent time. Machines may use different time zones, and clocks drift, so record each source's zone, normalize everything to one reference (UTC is standard), and account for skew. A one-hour offset from a wrong time zone can make cause look like effect. Always note whether a timestamp is local or UTC.\n\nWatch for tampering and gaps. Attackers delete or edit logs, and some (\"timestomping\") alter file timestamps to mislead you. So corroborate across independent sources: if the filesystem says a file appeared at 02:14 but no process or login explains it, dig deeper. A sudden gap in otherwise continuous logs is itself a signal that something was cleared, which is why forwarding logs off-host (from the blue-team lessons) matters for forensics too.\n\nRoot cause this reveals: the full sequence and scope of an incident, initial access, what the attacker did, how they moved, and what they took, which no single artifact shows alone. That reconstructed timeline is what drives containment and a credible final report.\n\nPractice by taking a lab dataset, building a timeline with Plaso, and narrating the incident hour by hour. Work only with data you are authorized to analyze, and document your time-zone assumptions."
+    },
+    {
+      "slug": "steganography-and-ctf-tricks",
+      "title": "Steganography and CTF Forensics Tricks",
+      "kind": "read",
+      "body": "CTF forensics challenges (and plenty of real cases) revolve around finding data that has been hidden, embedded, or disguised. Steganography conceals information inside ordinary-looking files, an image, audio clip, or document, so nothing appears amiss. Learning a handful of reliable tools and a systematic approach lets you uncover these secrets quickly. Everything here applies to files you are given or authorized to examine.\n\nStart with the basics on any unknown file. First identify what it truly is (extensions lie) and skim it for readable text:\n\n```bash\nfile mystery.bin          # identify the real type by magic bytes\nstrings -n 6 mystery.bin  # printable strings: flags, URLs, notes\nexiftool photo.jpg        # metadata: GPS, comments, hidden fields\n```\n\n`file` reads the header to reveal the actual format, `strings` extracts human-readable text (flags and clues are often sitting in plaintext), and `exiftool` dumps metadata where secrets frequently hide in comment or author fields.\n\nLook for embedded and appended data. Files are often concatenated, a ZIP or a second image tacked onto the end of a JPEG, so the viewer shows an innocent picture while extra data rides along. binwalk scans for embedded file signatures and can extract them:\n\n```bash\nbinwalk mystery.png           # list embedded files/signatures\nbinwalk -e mystery.png        # extract them\nxxd mystery.png | tail        # inspect trailing bytes by hand\n```\n\nImage and audio steganography. Data can be hidden in the least significant bits of pixels or in audio samples, invisible to the eye or ear. Specialized tools decode these:\n\n```bash\nzsteg cover.png               # LSB steg in PNG/BMP\nsteghide extract -sf cover.jpg   # extract (may need a passphrase)\n```\n\nFor audio, inspect a spectrogram (in Audacity or Sonic Visualiser), hidden text and images often appear as patterns in the frequency view that are silent to listen to. For images, tweaking contrast or viewing individual color-bit planes (with a tool like StegSolve) can make concealed content pop out.\n\nA repeatable methodology. When you meet an unknown artifact, work a checklist so you never miss the easy win:\n\n```text\n1. file  -> what is it really?\n2. strings / exiftool -> readable text and metadata\n3. binwalk -> embedded or appended files (extract them)\n4. type-specific steg: zsteg/steghide (images), spectrogram (audio)\n5. check for archives, then recurse into what you extract\n```\n\nRecurse: extracted files are often themselves hidden containers, so repeat the process on each one.\n\nRoot cause these tricks exploit: our tendency to trust a file at face value, judging it by its extension, its thumbnail, or its surface appearance rather than its actual bytes. The forensic habit, and the defensive lesson, is to inspect the real content, not the presentation. That same skepticism helps defenders spot data hidden for exfiltration inside innocuous-looking files.\n\nPractice on CTF forensics challenges and sample files made for training. Run the checklist end to end, and when a tool finds an embedded archive, extract and dig again, the flag is usually one layer deeper than you expect. Examine only files you are authorized to analyze."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Fundamentals, Disk, and Memory",
+      "lessonSlug": "memory-forensics",
+      "questions": [
+        {
+          "prompt": "Why do forensic examiners always work on a forensic image rather than the original media?",
+          "options": [
+            "Digital evidence is fragile, and analyzing a copy preserves the untouched original for verification and admissibility",
+            "Originals cannot be read by tools",
+            "Images are smaller than the original",
+            "It is faster to browse an image"
+          ],
+          "answer": 0,
+          "explain": "Any interaction can alter data (timestamps, memory). Imaging creates a bit-for-bit copy so the original stays pristine and its integrity can be proven by hashing."
+        },
+        {
+          "prompt": "What does the chain of custody establish?",
+          "options": [
+            "The speed of the investigation",
+            "The encryption key for the disk",
+            "Which tools are the fastest",
+            "A documented, unbroken record of who handled the evidence, when, and how, proving it was not tampered with"
+          ],
+          "answer": 3,
+          "explain": "Chain of custody logs every transfer and storage step. A solid chain makes evidence admissible; a gap can invalidate it entirely."
+        },
+        {
+          "prompt": "Following the order of volatility, what should you collect before powering down a live system?",
+          "options": [
+            "Printed documents near the machine",
+            "The disk image only",
+            "Nothing; always shut down first",
+            "Volatile data such as RAM, running processes, and network connections, which vanish on shutdown"
+          ],
+          "answer": 3,
+          "explain": "Memory and live state are the most fragile evidence. You capture them first, before a reboot destroys them, then image the persistent disk."
+        },
+        {
+          "prompt": "When recovering a deleted file, why is carving with a tool like foremost sometimes necessary?",
+          "options": [
+            "When filesystem metadata is gone, carving recovers files by scanning raw bytes for known header/footer signatures",
+            "It encrypts the recovered file",
+            "It speeds up the disk",
+            "It is the only way to read existing files"
+          ],
+          "answer": 0,
+          "explain": "Carving ignores the (missing) directory structure and reconstructs files from their content signatures in unallocated space, recovering data with no metadata left."
+        },
+        {
+          "prompt": "Why can memory forensics reveal threats that disk analysis misses?",
+          "options": [
+            "Memory is always encrypted",
+            "Disks never store malware",
+            "Memory is larger than disk",
+            "Fileless and packed malware execute in RAM, so injected code, decrypted payloads, and hidden processes appear in memory but not on disk"
+          ],
+          "answer": 3,
+          "explain": "Living-off-the-land and packed malware run in memory to avoid disk artifacts. Volatility can expose injected code (malfind) and unlinked processes (psscan) invisible to disk forensics."
+        }
+      ]
+    },
+    {
+      "title": "Network Forensics and Timelines",
+      "lessonSlug": "network-forensics",
+      "questions": [
+        {
+          "prompt": "What is a pcap file?",
+          "options": [
+            "A recorded copy of network packets used to reconstruct what was communicated",
+            "A memory dump",
+            "A compressed disk image",
+            "A password cache"
+          ],
+          "answer": 0,
+          "explain": "A packet capture (pcap) stores recorded network traffic, letting an analyst reconstruct conversations, transfers, and attacks after the fact."
+        },
+        {
+          "prompt": "In Wireshark, what does 'Follow TCP Stream' let you do?",
+          "options": [
+            "Delete a connection",
+            "Encrypt the traffic",
+            "Block an IP address",
+            "Reassemble a full conversation so you can read the request/response or session as the two sides exchanged it"
+          ],
+          "answer": 3,
+          "explain": "Following a stream stitches the packets of one connection back into the complete exchange, revealing HTTP content or plaintext session commands."
+        },
+        {
+          "prompt": "Even when traffic is TLS-encrypted, what can network forensics still learn?",
+          "options": [
+            "The user's password in plaintext",
+            "Metadata such as endpoints, timing, volume, ports, and the TLS SNI/certificate, showing who talked to whom and how much",
+            "Nothing at all",
+            "The full decrypted payload automatically"
+          ],
+          "answer": 1,
+          "explain": "Encryption hides payloads, but metadata (who, when, how much, which service via SNI) still tells a useful story and can reveal C2 or exfiltration patterns."
+        },
+        {
+          "prompt": "Why is a merged 'super timeline' so valuable in an investigation?",
+          "options": [
+            "It combines timestamps from many sources into one chronological view, turning isolated artifacts into a clear attack sequence",
+            "It compresses the evidence",
+            "It replaces the need for imaging",
+            "It deletes irrelevant logs"
+          ],
+          "answer": 0,
+          "explain": "Tools like Plaso merge filesystem, log, and application timestamps so you can see exactly what preceded and followed a key event, revealing the full sequence."
+        },
+        {
+          "prompt": "Why must an examiner carefully normalize time zones and account for clock skew?",
+          "options": [
+            "Because UTC is illegal to use",
+            "Time has no effect on analysis",
+            "Because correlation depends on consistent time; a wrong offset can make cause appear to follow effect",
+            "To make logs shorter"
+          ],
+          "answer": 2,
+          "explain": "Sources use different zones and clocks drift. Normalizing to one reference (usually UTC) and noting skew keeps the sequence of events accurate."
+        }
+      ]
+    },
+    {
+      "title": "Steganography and Hidden Data",
+      "lessonSlug": "steganography-and-ctf-tricks",
+      "questions": [
+        {
+          "prompt": "What is the first thing to do with an unknown file in a forensics challenge?",
+          "options": [
+            "Encrypt it",
+            "Rename its extension and open it",
+            "Identify its true type with 'file' and skim for readable text with 'strings' and metadata with 'exiftool'",
+            "Immediately delete it"
+          ],
+          "answer": 2,
+          "explain": "Extensions lie, so 'file' reveals the real format, while 'strings' and 'exiftool' quickly surface plaintext clues and hidden metadata, the easy wins."
+        },
+        {
+          "prompt": "What does binwalk help you find?",
+          "options": [
+            "The file's owner",
+            "The file's encryption key",
+            "The network connections a file made",
+            "Embedded or appended files and signatures hidden inside another file, which it can also extract"
+          ],
+          "answer": 3,
+          "explain": "Files are often concatenated (for example a ZIP appended to an image). binwalk scans for embedded signatures and can carve them out with -e."
+        },
+        {
+          "prompt": "What is least-significant-bit (LSB) steganography?",
+          "options": [
+            "Deleting the file header",
+            "Compressing the file twice",
+            "Hiding data in the lowest bits of image pixels or audio samples, invisible to the eye or ear",
+            "Encrypting the whole file"
+          ],
+          "answer": 2,
+          "explain": "LSB steg tweaks the least significant bits of pixels/samples to embed data without a visible or audible change; tools like zsteg or steghide extract it."
+        },
+        {
+          "prompt": "For audio steganography, what technique often reveals hidden content?",
+          "options": [
+            "Running it through a firewall",
+            "Converting it to a JPEG",
+            "Playing it louder",
+            "Viewing the spectrogram, where hidden text or images appear as patterns in the frequency view"
+          ],
+          "answer": 3,
+          "explain": "A spectrogram (in Audacity or Sonic Visualiser) can display concealed text or images as frequency patterns that are inaudible when simply listened to."
+        },
+        {
+          "prompt": "Why should you recurse when extracting hidden data?",
+          "options": [
+            "Because tools require it three times",
+            "To overwrite the original",
+            "Extracted files are often themselves containers hiding more data, so the flag is usually one layer deeper",
+            "To slow down the analysis"
+          ],
+          "answer": 2,
+          "explain": "Steganography and CTF challenges nest data, so an extracted archive or image frequently hides another layer. Repeat the checklist on each thing you recover."
+        }
+      ]
+    }
+  ]
+}

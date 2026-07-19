@@ -1,0 +1,1 @@
+-- (MySQL build) No extensions needed. Embeddings are stored as JSON and compared in JS.

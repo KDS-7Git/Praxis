@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Praxis — Developer Command Centre</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%2337d693'/><text x='8' y='12' font-size='11' font-family='monospace' font-weight='bold' fill='%23041' text-anchor='middle'>P</text></svg>" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><span class="mark">P</span><span class="logo">prax<b>is</b></span></div>
+      <nav id="nav">
+        <span class="nav-sec">Track</span>
+        <a href="#/dashboard" data-view="dashboard"><span class="ico">▦</span> Dashboard</a>
+        <a href="#/activity" data-view="activity"><span class="ico">◍</span> Activity</a>
+        <a href="#/contests" data-view="contests"><span class="ico">◷</span> Contests</a>
+        <span class="nav-sec">Learn</span>
+        <a href="#/learn" data-view="learn"><span class="ico">❏</span> Learn</a>
+        <a href="#/code" data-view="code"><span class="ico">‹›</span> Code Lab</a>
+        <a href="#/practice" data-view="practice"><span class="ico">✎</span> Practice</a>
+        <a href="#/resources" data-view="resources"><span class="ico">▤</span> Resources</a>
+        <span class="nav-sec">Level up</span>
+        <a href="#/mentor" data-view="mentor"><span class="ico">◈</span> AI Mentor</a>
+        <a href="#/generate" data-view="generate"><span class="ico">✦</span> AI Studio</a>
+        <a href="#/cyber" data-view="cyber"><span class="ico">⌘</span> Cyber Range</a>
+        <span class="nav-sec">&nbsp;</span>
+        <a href="#/settings" data-view="settings"><span class="ico">⚙</span> Settings</a>
+      </nav>
+      <div class="side-foot"><span class="ver" id="verline">local · v0.3</span></div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <button class="icon-btn menu-toggle" id="menuToggle" aria-label="Menu">☰</button>
+        <div class="crumbs" id="crumbs"><b>Dashboard</b></div>
+        <div class="spacer"></div>
+        <div class="userpick" id="userpick"></div>
+        <button class="btn ghost sm" id="syncBtn">↻ Sync</button>
+        <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Theme">◐</button>
+      </div>
+      <div id="view" class="page"><div class="loading"><span class="spinner"></span> Loading…</div></div>
+    </main>
+  </div>
+
+  <div id="tip" class="heat-tip"></div>
+  <div id="toast" class="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

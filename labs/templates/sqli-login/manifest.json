@@ -1,0 +1,12 @@
+{
+  "slug": "sqli-login",
+  "title": "SQL Injection: Login Bypass",
+  "category": "web",
+  "difficulty": "easy",
+  "points": 100,
+  "containerPort": 5000,
+  "requires": [],
+  "flag": "praxis{sql1_inj3ction_b3ats_str1ng_c0ncat}",
+  "summary": "Bypass a login form whose SQL query is built with string concatenation, log in as admin, and capture the flag.",
+  "guide": "## Objective\nLog in as **admin** on the MegaCorp Intranet and reveal the flag. You do not know admin's password — but you don't need it.\n\n## Background\nThe server authenticates you with this query:\n```sql\nSELECT username FROM users WHERE username='<you>' AND password='<you>'\n```\nYour input is pasted directly into the SQL string. That means you can change what the query *means*, not just what it searches for.\n\n## Try this\n1. Open the lab and, in the **username** field, enter:\n   ```\n   ' OR '1'='1' -- \n   ```\n   (note the trailing space after `--`). Put anything in the password field.\n2. The `OR '1'='1'` makes the WHERE clause always true, and `-- ` comments out the rest, so every row is returned — including `admin`.\n3. A more surgical payload: username `admin' -- ` logs you in specifically as admin.\n\n## Why it works\n`' OR '1'='1' -- ` turns the condition into `username='' OR '1'='1'` which is always true. The database returns all users; the app sees `admin` in the results and shows the flag.\n\n## The fix (do this in real code)\nUse **parameterized queries** so input is data, never code:\n```python\ncur.execute(\n    \"SELECT username FROM users WHERE username=? AND password=?\",\n    (username, password),\n)\n```\nAlso: hash passwords (never store plaintext), and apply least-privilege DB accounts. The root cause is mixing untrusted data into a command string — the same class of bug behind command injection and XSS.\n\n## Submit\nPaste the `praxis{...}` flag into the flag box to score this lab."
+}

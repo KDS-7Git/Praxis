@@ -1,0 +1,169 @@
+{
+  "slug": "lang-sql",
+  "title": "SQL",
+  "domain": "lang",
+  "summary": "Master the language of data: querying, joining, aggregating, and optimizing relational databases with practical, runnable SQL.",
+  "order": 15,
+  "lessons": [
+    {
+      "slug": "sql-select-basics",
+      "title": "SELECT Basics: Asking the Database Questions",
+      "kind": "read",
+      "body": "SQL is a *declarative* language: you describe **what** data you want, and the database engine figures out **how** to fetch it. That inversion is why SQL has outlived fifty years of programming fashion, the same query runs on PostgreSQL, MySQL, SQLite, and a data warehouse holding billions of rows.\n\nAll examples in this track use two tables you can picture easily:\n\n```sql\n-- users: id, name, email, country, created_at\n-- orders: id, user_id, amount, status, created_at\n```\n\nThe fundamental verb is `SELECT`, which reads columns from a table:\n\n```sql\nSELECT name, email\nFROM users;\n```\n\n`SELECT *` grabs every column, fine for exploring, but in production code name the columns you need. Explicit columns survive schema changes, transfer less data, and let the database use covering indexes (more on that in lesson six).\n\nYou can compute new columns and rename them with `AS`:\n\n```sql\nSELECT\n    name,\n    amount,\n    amount * 0.18        AS tax,\n    UPPER(country)       AS country_code\nFROM users;\n```\n\n`DISTINCT` collapses duplicate rows, useful for questions like \"which countries do we have users in?\":\n\n```sql\nSELECT DISTINCT country FROM users;\n```\n\nAnd `LIMIT` caps how many rows come back, essential when peeking at a big table:\n\n```sql\nSELECT * FROM orders LIMIT 10;\n```\n\nA few ground rules that prevent early confusion:\n\n- **SQL keywords are case-insensitive** (`select` = `SELECT`), but the convention is uppercase keywords, lowercase identifiers, it makes queries scannable.\n- **Strings use single quotes:** `'India'`. Double quotes mean \"this is a column or table name\" in standard SQL, a classic beginner mix-up.\n- **A query returns a table.** Every SELECT produces rows and columns, which is why queries compose: you can select *from* the result of another select. That closure property powers everything in lessons five and six.\n- **Row order is not guaranteed** without `ORDER BY`. The database returns rows in whatever order is fastest unless you explicitly ask for one.\n\n**Common pitfall:** treating SQL like a loop-based language. You don't iterate over rows; you describe the whole result set at once. Fighting that mindset shift early saves months.\n\n**When you'll use this:** everywhere. Backend endpoints, analytics dashboards, debugging production incidents (\"how many users hit this error?\"), data science notebooks, spreadsheets' big sibling. SQL is consistently the most-used language in developer surveys after JavaScript, and unlike frameworks, it never goes out of date."
+    },
+    {
+      "slug": "sql-filtering-sorting",
+      "title": "Filtering and Sorting: WHERE, ORDER BY, and NULL Traps",
+      "kind": "read",
+      "body": "Real questions are specific: not \"show me orders\" but \"show me the ten biggest *completed* orders from *this year*.\" That is `WHERE` plus `ORDER BY`.\n\n```sql\nSELECT id, amount, created_at\nFROM orders\nWHERE status = 'completed'\n  AND amount > 500\n  AND created_at >= '2026-01-01'\nORDER BY amount DESC\nLIMIT 10;\n```\n\n`WHERE` filters rows *before* anything else happens. Conditions combine with `AND`, `OR`, and `NOT`, use parentheses generously, because `AND` binds tighter than `OR`:\n\n```sql\n-- WRONG: returns cancelled orders from ANY country\nWHERE country = 'IN' AND status = 'completed' OR status = 'cancelled'\n\n-- RIGHT:\nWHERE country = 'IN' AND (status = 'completed' OR status = 'cancelled')\n```\n\nHandy operators you'll reach for daily:\n\n```sql\nWHERE amount BETWEEN 100 AND 500          -- inclusive range\nWHERE status IN ('pending', 'shipped')    -- membership, cleaner than ORs\nWHERE email LIKE '%@gmail.com'            -- pattern: % = any chars, _ = one char\nWHERE created_at >= '2026-07-01'          -- dates compare naturally\n```\n\nNow the trap that bites everyone: **NULL**. NULL means \"unknown,\" and unknown compared to anything is neither true nor false. So `WHERE email = NULL` matches *nothing*, ever, even rows where email is NULL. You must use the special operators:\n\n```sql\nWHERE email IS NULL       -- rows with no email\nWHERE email IS NOT NULL   -- rows that have one\n```\n\nSneakier still: `WHERE status != 'cancelled'` **excludes rows where status is NULL**, because `NULL != 'cancelled'` evaluates to unknown, not true. If NULLs should count, say so: `WHERE status != 'cancelled' OR status IS NULL`.\n\n`ORDER BY` sorts the final result, ascending by default, `DESC` for descending, and you can sort by several keys:\n\n```sql\nSELECT name, country, created_at\nFROM users\nORDER BY country ASC, created_at DESC;   -- alphabetical, newest first within each\n```\n\nPair `ORDER BY` with `LIMIT` and `OFFSET` for pagination, and remember: **without ORDER BY, LIMIT returns arbitrary rows.** \"Top 10 by amount\" requires the sort.\n\n**Common pitfalls:** the NULL comparisons above; `LIKE '%term%'` on huge tables (it can't use a normal index, see lesson six); and quoting numbers (`WHERE amount > '500'` may work but forces conversions).\n\n**When you'll use this:** every practical query has a WHERE clause. Support tickets (\"find this user's failed orders\"), feature dashboards, cleanup scripts, incident forensics at 2 a.m., filtering and sorting is the bread and butter of talking to data."
+    },
+    {
+      "slug": "sql-joins",
+      "title": "JOINs: Combining Tables Without Fear",
+      "kind": "read",
+      "body": "Relational databases split data into focused tables, users in one, orders in another, connected by keys. `JOIN` is how you stitch them back together, and it's the concept that separates people who \"know some SQL\" from people who can actually answer questions.\n\nThe mental model: a join matches rows from two tables wherever the `ON` condition is true.\n\n```sql\nSELECT u.name, o.amount, o.status\nFROM users AS u\nINNER JOIN orders AS o\n    ON o.user_id = u.id;\n```\n\n`INNER JOIN` keeps only rows that match on **both** sides: users who have orders, orders that have users. A user with zero orders simply doesn't appear.\n\n`LEFT JOIN` keeps **every row from the left table**, filling the right side with NULLs when there's no match. That's exactly what you need for \"all users, with their orders *if any*\", and it enables the classic \"find the ones missing\" query:\n\n```sql\n-- Users who have never placed an order\nSELECT u.name\nFROM users AS u\nLEFT JOIN orders AS o ON o.user_id = u.id\nWHERE o.id IS NULL;\n```\n\nRead that carefully: the LEFT JOIN keeps all users, and rows where no order matched have NULL in every order column, so `WHERE o.id IS NULL` isolates the order-less users. This pattern is interview-famous and daily-work-famous alike.\n\n`RIGHT JOIN` is a mirrored LEFT JOIN (rarely used; most people just swap table order), and `FULL OUTER JOIN` keeps unmatched rows from both sides.\n\nTwo things to internalize:\n\n**1. Joins can multiply rows.** If a user has 5 orders, an inner join produces 5 rows for that user. Joining three tables can fan out further. If your counts suddenly look inflated, you've probably joined a one-to-many and counted the many.\n\n**2. A LEFT JOIN can silently become an INNER JOIN.** Filters on the right table belong in the `ON` clause, not `WHERE`:\n\n```sql\n-- WRONG: WHERE o.status = 'completed' removes the NULL rows,\n-- so users without orders vanish — it behaves like an INNER JOIN\n\n-- RIGHT: all users, with only their completed orders attached\nSELECT u.name, o.amount\nFROM users u\nLEFT JOIN orders o\n    ON o.user_id = u.id AND o.status = 'completed';\n```\n\nA `WHERE` on a right-table column filters out the very NULL rows the LEFT JOIN preserved. In `ON`, the condition only controls *what matches*, unmatched users still survive.\n\n**When you'll use this:** almost any real question spans tables, \"revenue per customer,\" \"posts with their authors,\" \"products never purchased.\" Every ORM (Django, Prisma, ActiveRecord) generates joins under the hood; when the ORM query is slow or wrong, reading the join it produced is how you fix it."
+    },
+    {
+      "slug": "sql-aggregation-group-by",
+      "title": "Aggregation and GROUP BY: From Rows to Answers",
+      "kind": "read",
+      "body": "Filtering gives you rows; **aggregation** gives you answers. `COUNT`, `SUM`, `AVG`, `MIN`, and `MAX` collapse many rows into one number, and `GROUP BY` computes that number *per category*.\n\n```sql\nSELECT COUNT(*) AS total_orders,\n       SUM(amount) AS revenue,\n       AVG(amount) AS avg_order,\n       MAX(amount) AS biggest\nFROM orders\nWHERE status = 'completed';\n```\n\nOne subtlety immediately: `COUNT(*)` counts rows, while `COUNT(email)` counts rows where email is **not NULL**. Aggregate functions skip NULLs, which also means `AVG(amount)` divides by the count of non-null amounts, not all rows. `COUNT(DISTINCT user_id)` counts unique buyers.\n\n`GROUP BY` splits rows into buckets and runs the aggregates once per bucket:\n\n```sql\nSELECT user_id,\n       COUNT(*)    AS orders_placed,\n       SUM(amount) AS lifetime_value\nFROM orders\nWHERE status = 'completed'\nGROUP BY user_id\nORDER BY lifetime_value DESC\nLIMIT 5;\n```\n\nThat query, top five customers by revenue, is the shape of half of all analytics. The golden rule of GROUP BY: **every column in the SELECT must be either inside an aggregate function or listed in GROUP BY.** Asking for `user_id, created_at, SUM(amount)` while grouping only by `user_id` is a contradiction, which `created_at` should the database show for a bucket of many rows? Standard SQL rejects it (older MySQL modes would pick one arbitrarily, worse than an error).\n\nTo filter *the buckets themselves*, use `HAVING`, WHERE's after-grouping sibling:\n\n```sql\n-- Countries with at least 100 users\nSELECT country, COUNT(*) AS user_count\nFROM users\nGROUP BY country\nHAVING COUNT(*) >= 100\nORDER BY user_count DESC;\n```\n\n`WHERE` filters rows **before** grouping (it can't see aggregates); `HAVING` filters groups **after** (it can). Use both together: WHERE to discard irrelevant rows cheaply, HAVING to keep only interesting groups.\n\nIt helps to know the logical evaluation order of a query, which explains most \"why doesn't this work\" moments:\n\n```sql\nFROM -> JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY -> LIMIT\n```\n\nThis is why you can't use a SELECT alias inside WHERE (it doesn't exist yet), but you usually can in ORDER BY (it does by then).\n\n**Common pitfalls:** counting after a one-to-many join without DISTINCT (inflated numbers); using WHERE where HAVING is needed; forgetting aggregates ignore NULLs.\n\n**When you'll use this:** dashboards, reports, alerts (\"error count per endpoint per hour\"), billing, A/B test readouts. If lesson three lets you connect data, this lesson lets you *summarize* it, together they cover most of the SQL you'll ever write."
+    },
+    {
+      "slug": "sql-subqueries-ctes",
+      "title": "Subqueries and CTEs: Building Queries in Layers",
+      "kind": "read",
+      "body": "Because every SELECT returns a table, you can feed one query into another. That composability is how you answer multi-step questions like \"which users spend more than the average?\" without leaving SQL.\n\nA **subquery** is a query nested inside another. In a WHERE clause it acts as a value or a list:\n\n```sql\n-- Orders larger than the average order\nSELECT id, amount\nFROM orders\nWHERE amount > (SELECT AVG(amount) FROM orders);\n\n-- Users who have placed at least one order\nSELECT name FROM users\nWHERE id IN (SELECT DISTINCT user_id FROM orders);\n```\n\nThe first subquery returns a single number (a *scalar* subquery); the second returns a list for `IN`. There's also `EXISTS`, which just asks \"does any matching row exist?\" and often optimizes better than IN on large sets:\n\n```sql\nSELECT name FROM users u\nWHERE EXISTS (\n    SELECT 1 FROM orders o WHERE o.user_id = u.id\n);\n```\n\nThat's a **correlated** subquery, it references `u.id` from the outer query, so conceptually it runs once per user. Powerful, but a correlated subquery in the wrong place can turn a fast query into a per-row loop, so watch the query plan on big tables.\n\nDeeply nested subqueries get unreadable fast. Enter the **CTE** (Common Table Expression), the `WITH` clause, which names intermediate results and reads top-to-bottom like a recipe:\n\n```sql\nWITH completed AS (\n    SELECT user_id, amount\n    FROM orders\n    WHERE status = 'completed'\n),\nuser_totals AS (\n    SELECT user_id, SUM(amount) AS total_spent\n    FROM completed\n    GROUP BY user_id\n)\nSELECT u.name, t.total_spent\nFROM user_totals t\nJOIN users u ON u.id = t.user_id\nWHERE t.total_spent > (SELECT AVG(total_spent) FROM user_totals)\nORDER BY t.total_spent DESC;\n```\n\nEach CTE builds on the previous one: filter to completed orders, total per user, then keep the above-average spenders. The same logic as nested subqueries, but debuggable, you can run each stage alone while developing, and the final query reads like prose.\n\nCTEs can even be **recursive** (walking org charts or category trees with `WITH RECURSIVE`), a specialty worth knowing exists.\n\n**Choosing between them:** inline subqueries are fine for one small step. The moment you nest twice, or reuse a result, or want anyone (including future you) to understand the query, reach for a CTE. Performance is usually equivalent, modern optimizers typically inline CTEs, so choose for readability.\n\n**Common pitfalls:** a scalar subquery that unexpectedly returns multiple rows (runtime error); `NOT IN` with a subquery that can return NULL, which matches *nothing* due to NULL logic, prefer `NOT EXISTS`.\n\n**When you'll use this:** funnel analysis, cohort queries, \"compare each thing to its group's average,\" data-quality checks, basically any question with the word \"then\" in it. CTEs are how professionals keep hundred-line analytics queries maintainable."
+    },
+    {
+      "slug": "sql-indexes-performance",
+      "title": "Indexes and Performance: Why Queries Get Slow",
+      "kind": "read",
+      "body": "A query that's instant with a thousand rows can take minutes with a hundred million. The difference between fast and slow is almost always one thing: did the database **scan** the whole table, or **seek** directly to the rows via an index?\n\nAn index is a sorted lookup structure (typically a B-tree) maintained alongside the table. Like a book's index, it maps values to row locations, so finding `email = 'ada@example.com'` takes a few tree hops (O(log n)) instead of reading every row (O(n)).\n\n```sql\nCREATE INDEX idx_orders_user_id ON orders (user_id);\nCREATE INDEX idx_orders_status_created ON orders (status, created_at);\n```\n\nYour primary key is indexed automatically. Everything else, especially **foreign keys you join on** and **columns you filter on constantly**, needs an explicit index, and a missing index on a join column is the single most common cause of a slow production query.\n\nThe second index above is **composite** (multi-column), and column order matters. Think of it as sorting by status, then created_at within each status. It accelerates `WHERE status = 'completed' AND created_at > '2026-01-01'` and also `WHERE status = 'completed'` alone (the leftmost prefix), but does *nothing* for a query filtering only on `created_at`, that's like using a phone book sorted by last name to search by first name.\n\nHow do you know what the database actually did? Ask it:\n\n```sql\nEXPLAIN ANALYZE\nSELECT * FROM orders WHERE user_id = 42;\n-- Look for \"Index Scan\" (good) vs \"Seq Scan\" on a large table (investigate)\n```\n\n`EXPLAIN` shows the query plan; `ANALYZE` runs it and reports real timings. Reading plans is *the* professional performance skill, guessing is for amateurs.\n\nClassic ways to accidentally defeat your own index:\n\n```sql\nWHERE LOWER(email) = 'ada@example.com'   -- function on the column: index unusable\n                                          -- (fix: a functional index or citext)\nWHERE amount::text LIKE '5%'              -- type conversion kills it too\nWHERE email LIKE '%@gmail.com'            -- leading wildcard can't use a B-tree\n```\n\nAn index on `email` sorts by email, applying `LOWER()` first means the sorted order no longer helps. Keep filtered columns \"naked\" on the left side of comparisons.\n\nWhy not index everything? **Writes.** Every INSERT/UPDATE/DELETE must also update every index, and indexes eat disk and cache. Index deliberately: join keys, hot WHERE columns, ORDER BY columns for big sorts, and audit with your database's unused-index stats.\n\n**Beyond indexes:** select only needed columns, paginate instead of fetching everything, and batch N+1 query patterns (one query per loop iteration, the classic ORM trap) into a single joined or `IN`-list query.\n\n**When you'll use this:** the first time a page times out in production. Add the right index and watch a 40-second query drop to 5 milliseconds, few skills in software have a better effort-to-impact ratio."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Querying Fundamentals: SELECT, WHERE, and NULL",
+      "lessonSlug": "sql-filtering-sorting",
+      "questions": [
+        {
+          "prompt": "Why does `WHERE email = NULL` return zero rows even when many rows have a NULL email?",
+          "options": [
+            "The query has a syntax error and silently fails",
+            "NULL comparisons with = evaluate to unknown, never true; you must use IS NULL",
+            "The database converts NULL to an empty string first",
+            "NULL rows are excluded from all queries by default"
+          ],
+          "answer": 1,
+          "explain": "NULL means 'unknown', and any ordinary comparison with unknown yields unknown, which WHERE treats as not-true. So = NULL matches nothing. The special predicates IS NULL and IS NOT NULL exist precisely for this test."
+        },
+        {
+          "prompt": "A query asks for the 'top 10 orders' with `SELECT * FROM orders LIMIT 10` and no ORDER BY. What does it actually return?",
+          "options": [
+            "The 10 largest orders by amount",
+            "The 10 most recent orders",
+            "An arbitrary 10 rows in whatever order the engine finds them",
+            "An error, because LIMIT requires ORDER BY"
+          ],
+          "answer": 2,
+          "explain": "Without ORDER BY, SQL guarantees no row order at all; the engine returns whichever rows are cheapest to produce. 'Top N' queries always need an explicit ORDER BY (e.g., ORDER BY amount DESC) before the LIMIT."
+        },
+        {
+          "prompt": "What does `WHERE status != 'cancelled'` do with rows whose status is NULL?",
+          "options": [
+            "Includes them, since NULL is not 'cancelled'",
+            "Excludes them, because NULL != 'cancelled' evaluates to unknown, not true",
+            "Raises a comparison error",
+            "Converts NULL to 'cancelled' and excludes them"
+          ],
+          "answer": 1,
+          "explain": "This is the sneakiest NULL trap: != against NULL is unknown, so those rows fail the WHERE test and disappear. If NULL-status rows should be kept, write: WHERE status != 'cancelled' OR status IS NULL."
+        },
+        {
+          "prompt": "Which condition correctly finds users from India whose orders are either completed or cancelled?",
+          "options": [
+            "WHERE country = 'IN' AND status = 'completed' OR status = 'cancelled'",
+            "WHERE country = 'IN' AND (status = 'completed' OR status = 'cancelled')",
+            "WHERE country = 'IN' OR (status = 'completed' AND status = 'cancelled')",
+            "WHERE (country = 'IN' AND status = 'completed') AND status = 'cancelled'"
+          ],
+          "answer": 1,
+          "explain": "AND binds tighter than OR, so without parentheses option A means '(India AND completed) OR (cancelled from anywhere)'. The parenthesized version applies the country filter to both statuses. When mixing AND and OR, always use parentheses."
+        },
+        {
+          "prompt": "In standard SQL, what is the difference between 'India' and \"India\" in a query?",
+          "options": [
+            "They are interchangeable string literals",
+            "Single quotes make a string literal; double quotes refer to an identifier like a column or table name",
+            "Double quotes make the comparison case-insensitive",
+            "Single quotes are only valid in MySQL"
+          ],
+          "answer": 1,
+          "explain": "Standard SQL reserves single quotes for string values and double quotes for quoted identifiers (column/table names). Writing WHERE country = \"India\" asks for a column named India and typically errors, a very common beginner stumble."
+        }
+      ]
+    },
+    {
+      "title": "Joins, Aggregation, and Performance",
+      "lessonSlug": "sql-joins",
+      "questions": [
+        {
+          "prompt": "Which query correctly finds users who have never placed an order?",
+          "options": [
+            "SELECT u.name FROM users u INNER JOIN orders o ON o.user_id = u.id WHERE o.id IS NULL",
+            "SELECT u.name FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE o.id IS NULL",
+            "SELECT u.name FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE o.id IS NOT NULL",
+            "SELECT name FROM users WHERE id NOT LIKE (SELECT user_id FROM orders)"
+          ],
+          "answer": 1,
+          "explain": "A LEFT JOIN keeps every user and fills order columns with NULL when no match exists, so WHERE o.id IS NULL isolates exactly the order-less users. An INNER JOIN discards those users before WHERE ever runs, so option A returns nothing."
+        },
+        {
+          "prompt": "You have a LEFT JOIN from users to orders, plus `WHERE o.status = 'completed'`. What goes wrong?",
+          "options": [
+            "Nothing; WHERE and ON are interchangeable for LEFT JOINs",
+            "The query fails because o.status is ambiguous",
+            "Users without orders are eliminated (their o.status is NULL and fails the WHERE), turning the LEFT JOIN into an effective INNER JOIN",
+            "Only the completed orders are duplicated"
+          ],
+          "answer": 2,
+          "explain": "The LEFT JOIN preserves userless-order rows with NULLs, but the WHERE then tests NULL = 'completed', which is not true, discarding them. To keep all users and attach only completed orders, the condition must move into the ON clause: ON o.user_id = u.id AND o.status = 'completed'."
+        },
+        {
+          "prompt": "What is the difference between WHERE and HAVING in an aggregate query?",
+          "options": [
+            "They are synonyms; HAVING is just older syntax",
+            "WHERE filters rows before grouping and cannot use aggregates; HAVING filters groups after aggregation and can",
+            "HAVING runs first, then WHERE filters the remainder",
+            "WHERE works only with GROUP BY queries"
+          ],
+          "answer": 1,
+          "explain": "The logical order is FROM -> WHERE -> GROUP BY -> HAVING -> SELECT. WHERE trims individual rows before buckets are formed, so COUNT(*) isn't available to it; HAVING runs on the finished groups, so HAVING COUNT(*) >= 100 is valid. Use both: WHERE for cheap row filtering, HAVING for group conditions."
+        },
+        {
+          "prompt": "A table has a composite index on (status, created_at). Which query can NOT use this index effectively?",
+          "options": [
+            "WHERE status = 'completed' AND created_at > '2026-01-01'",
+            "WHERE status = 'completed'",
+            "WHERE created_at > '2026-01-01'",
+            "All three use it equally well"
+          ],
+          "answer": 2,
+          "explain": "A composite B-tree index is sorted by status first, then created_at within each status. Queries must use a leftmost prefix: status alone or status plus created_at work, but filtering only on created_at is like searching a phone book sorted by last name using only a first name."
+        },
+        {
+          "prompt": "Why can `WHERE LOWER(email) = 'ada@example.com'` be slow even with an index on email?",
+          "options": [
+            "LOWER is an expensive function in itself",
+            "Applying a function to the indexed column defeats the index's sorted order, forcing a full scan (unless a functional index on LOWER(email) exists)",
+            "String comparisons never use indexes",
+            "The index only works with SELECT *, not WHERE"
+          ],
+          "answer": 1,
+          "explain": "The index stores emails sorted by their raw values; the database can't seek by LOWER(email) in a structure sorted by email, so it scans every row and applies LOWER to each. Fixes: keep the column bare in comparisons, create a functional index on LOWER(email), or use a case-insensitive column type."
+        }
+      ]
+    }
+  ]
+}

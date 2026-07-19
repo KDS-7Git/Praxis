@@ -1,0 +1,132 @@
+[
+  {
+    "domain": "system-design",
+    "topic": "Fundamentals",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "The System Design Primer",
+        "url": "https://github.com/donnemartin/system-design-primer",
+        "kind": "docs",
+        "note": "The most popular open-source guide for learning system design and prepping for interviews."
+      },
+      {
+        "title": "ByteByteGo — System Design 101",
+        "url": "https://github.com/ByteByteGoHq/system-design-101",
+        "kind": "docs",
+        "note": "Visual, diagram-first explanations of core system design concepts and real-world architectures."
+      },
+      {
+        "title": "Grokking the System Design Interview",
+        "url": "https://www.designgurus.io/course/grokking-the-system-design-interview",
+        "kind": "course",
+        "note": "Structured walk-through of classic design problems with a repeatable framework."
+      },
+      {
+        "title": "Martin Fowler — Software Architecture Guide",
+        "url": "https://martinfowler.com/architecture/",
+        "kind": "article",
+        "note": "Curated essays on architecture fundamentals from a leading authority in the field."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Scalability & Performance",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "High Scalability",
+        "url": "http://highscalability.com/",
+        "kind": "article",
+        "note": "Long-running blog of real-world architecture case studies from companies at massive scale."
+      },
+      {
+        "title": "AWS Well-Architected Framework",
+        "url": "https://aws.amazon.com/architecture/well-architected/",
+        "kind": "docs",
+        "note": "Vendor-neutral-enough pillars (reliability, performance, cost) for designing scalable systems."
+      },
+      {
+        "title": "Scalability Lecture (Stanford CS75, YouTube)",
+        "url": "https://www.youtube.com/watch?v=-W9F__D3oY4",
+        "kind": "video",
+        "note": "Classic lecture walking through load balancing, caching, replication and sharding from first principles."
+      },
+      {
+        "title": "Latency Numbers Every Programmer Should Know",
+        "url": "https://gist.github.com/jboner/2841832",
+        "kind": "article",
+        "note": "The canonical latency table that grounds every scalability and caching decision."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Databases & Storage",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "Designing Data-Intensive Applications (Martin Kleppmann)",
+        "url": "https://dataintensive.net/",
+        "kind": "book",
+        "note": "The definitive modern book on data systems — storage engines, replication, partitioning and consistency."
+      },
+      {
+        "title": "Use The Index, Luke!",
+        "url": "https://use-the-index-luke.com/",
+        "kind": "book",
+        "note": "Free classic on how database indexes work and how to make queries fast."
+      },
+      {
+        "title": "CAP Theorem: Revisited (Robert Greiner)",
+        "url": "https://robertgreiner.com/cap-theorem-revisited/",
+        "kind": "article",
+        "note": "A clear, correct explanation of the CAP theorem and its practical trade-offs."
+      },
+      {
+        "title": "PostgreSQL Documentation",
+        "url": "https://www.postgresql.org/docs/",
+        "kind": "docs",
+        "note": "Exceptionally well-written docs that teach transactions, isolation and indexing deeply."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Distributed Systems",
+    "level": "advanced",
+    "items": [
+      {
+        "title": "MIT 6.824 Distributed Systems",
+        "url": "https://pdos.csail.mit.edu/6.824/",
+        "kind": "course",
+        "note": "The renowned MIT course with lecture videos and Go labs building Raft and a sharded KV store."
+      },
+      {
+        "title": "The Raft Consensus Algorithm",
+        "url": "https://raft.github.io/",
+        "kind": "paper",
+        "note": "Home of the Raft paper plus a visualization — the approachable path into consensus."
+      },
+      {
+        "title": "Jepsen Analyses",
+        "url": "https://jepsen.io/analyses",
+        "kind": "article",
+        "note": "Rigorous real-world tests of distributed databases' consistency claims — invaluable case studies."
+      },
+      {
+        "title": "Time, Clocks, and the Ordering of Events (Leslie Lamport)",
+        "url": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+        "kind": "paper",
+        "note": "The foundational distributed-systems paper on logical clocks and event ordering."
+      },
+      {
+        "title": "Notes on Distributed Systems for Young Bloods",
+        "url": "https://www.somethingsimilar.com/2013/01/14/notes-on-distributed-systems-for-young-bloods/",
+        "kind": "article",
+        "note": "Hard-won practical wisdom on the realities of building distributed systems."
+      }
+    ]
+  }
+]

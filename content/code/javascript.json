@@ -1,0 +1,122 @@
+[
+  {
+    "slug": "js-sum-min-max",
+    "title": "Sum, Min and Max",
+    "language": "javascript",
+    "difficulty": "beginner",
+    "prompt": "Read a list of integers and report their sum, minimum, and maximum.\n\nInput:\n- Line 1: an integer N (1 <= N <= 1000).\n- Line 2: N space-separated integers.\n\nOutput:\n- Three lines: the sum on line 1, the minimum on line 2, and the maximum on line 3.\n\nExample:\nInput\n4\n8 3 9 1\nOutput\n21\n1\n9",
+    "starter": "const data = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst a = data.slice(1, 1 + n);\n// TODO: print sum, min and max on separate lines",
+    "inputs": [
+      "4\n8 3 9 1\n",
+      "1\n-5\n",
+      "5\n0 0 0 0 0\n",
+      "3\n1000000 2000000 3000000\n"
+    ],
+    "solution": "const data = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst a = data.slice(1, 1 + n);\nconst sum = a.reduce((s, x) => s + x, 0);\nconsole.log(sum);\nconsole.log(Math.min(...a));\nconsole.log(Math.max(...a));"
+  },
+  {
+    "slug": "js-vowel-count",
+    "title": "Count the Vowels",
+    "language": "javascript",
+    "difficulty": "beginner",
+    "prompt": "Count how many vowels (a, e, i, o, u) appear in a line of text.\n\nInput:\n- Line 1: a string of 1 to 1000 characters containing only lowercase letters and spaces.\n\nOutput:\n- One line with the number of vowels.\n\nExample:\nInput\nhello world\nOutput\n3",
+    "starter": "const text = require('fs').readFileSync(0, 'utf8');\n// TODO: count characters that are one of a, e, i, o, u and print the count",
+    "inputs": [
+      "hello world\n",
+      "xyz\n",
+      "aeiou aeiou\n",
+      "programming is fun\n"
+    ],
+    "solution": "const text = require('fs').readFileSync(0, 'utf8');\nlet count = 0;\nfor (const ch of text) {\n  if ('aeiou'.includes(ch)) count++;\n}\nconsole.log(count);"
+  },
+  {
+    "slug": "js-sort-ascending",
+    "title": "Sort Numbers Ascending",
+    "language": "javascript",
+    "difficulty": "beginner",
+    "prompt": "Sort a list of integers in ascending order. Careful: JavaScript's default sort() compares values as strings, so you need a numeric comparator.\n\nInput:\n- Line 1: an integer N (1 <= N <= 10^5).\n- Line 2: N space-separated integers.\n\nOutput:\n- One line with the N integers sorted from smallest to largest, separated by single spaces.\n\nExample:\nInput\n5\n10 2 33 4 25\nOutput\n2 4 10 25 33",
+    "starter": "const data = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst a = data.slice(1, 1 + n);\n// TODO: sort numerically and print joined by spaces",
+    "inputs": [
+      "5\n10 2 33 4 25\n",
+      "3\n-1 -10 5\n",
+      "1\n0\n",
+      "4\n100 20 3 20\n"
+    ],
+    "solution": "const data = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst a = data.slice(1, 1 + n);\na.sort((x, y) => x - y);\nconsole.log(a.join(' '));"
+  },
+  {
+    "slug": "js-prime-check",
+    "title": "Prime or Not",
+    "language": "javascript",
+    "difficulty": "intermediate",
+    "prompt": "Determine whether a number is prime using trial division up to its square root.\n\nInput:\n- Line 1: an integer n (2 <= n <= 10^9).\n\nOutput:\n- Print PRIME if n is prime, otherwise print NOT PRIME.\n\nExample:\nInput\n91\nOutput\nNOT PRIME",
+    "starter": "const n = Number(require('fs').readFileSync(0, 'utf8').trim());\n// TODO: test divisors i while i * i <= n; print PRIME or NOT PRIME",
+    "inputs": [
+      "2\n",
+      "91\n",
+      "104729\n",
+      "1000000000\n"
+    ],
+    "solution": "const n = Number(require('fs').readFileSync(0, 'utf8').trim());\nlet prime = n >= 2;\nfor (let i = 2; i * i <= n; i++) {\n  if (n % i === 0) { prime = false; break; }\n}\nconsole.log(prime ? 'PRIME' : 'NOT PRIME');"
+  },
+  {
+    "slug": "js-gcd-pairs",
+    "title": "GCD of Pairs",
+    "language": "javascript",
+    "difficulty": "intermediate",
+    "prompt": "Compute the greatest common divisor (GCD) for several pairs of numbers using the Euclidean algorithm.\n\nInput:\n- Line 1: an integer T (1 <= T <= 100), the number of pairs.\n- Next T lines: two positive integers a and b (each <= 10^9) separated by a space.\n\nOutput:\n- T lines: the GCD of each pair, in order.\n\nExample:\nInput\n3\n12 18\n7 3\n100 75\nOutput\n6\n1\n25",
+    "starter": "const data = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconst t = data[0];\n// TODO: for each pair, compute gcd(a, b) with the Euclidean algorithm and print it",
+    "inputs": [
+      "3\n12 18\n7 3\n100 75\n",
+      "1\n1000000 500000\n",
+      "2\n17 17\n9 28\n",
+      "4\n8 12\n54 24\n48 180\n5 5\n"
+    ],
+    "solution": "const data = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconst gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));\nconst t = data[0];\nconst out = [];\nfor (let i = 0; i < t; i++) {\n  out.push(gcd(data[1 + 2 * i], data[2 + 2 * i]));\n}\nconsole.log(out.join('\\n'));"
+  },
+  {
+    "slug": "js-range-sum-queries",
+    "title": "Range Sum Queries (Prefix Sums)",
+    "language": "javascript",
+    "difficulty": "intermediate",
+    "prompt": "Answer range-sum queries on an array using prefix sums.\n\nInput:\n- Line 1: an integer N (1 <= N <= 10^5).\n- Line 2: N space-separated integers.\n- Line 3: an integer Q (1 <= Q <= 10^5).\n- Next Q lines: two integers l and r (1 <= l <= r <= N), a 1-indexed inclusive range.\n\nOutput:\n- For each query, print the sum of the elements from position l to position r, one result per line.\n\nExample:\nInput\n5\n2 4 6 8 10\n3\n1 3\n2 5\n5 5\nOutput\n12\n28\n10",
+    "starter": "const data = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nlet idx = 0;\nconst n = data[idx++];\n// TODO: build prefix array p of length n+1, then answer each query as p[r] - p[l-1]",
+    "inputs": [
+      "5\n2 4 6 8 10\n3\n1 3\n2 5\n5 5\n",
+      "3\n-1 -2 -3\n2\n1 3\n2 2\n",
+      "1\n7\n1\n1 1\n",
+      "6\n1 1 2 3 5 8\n3\n1 6\n4 6\n1 1\n"
+    ],
+    "solution": "const data = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nlet idx = 0;\nconst n = data[idx++];\nconst p = [0];\nfor (let i = 1; i <= n; i++) p.push(p[i - 1] + data[idx++]);\nconst q = data[idx++];\nconst out = [];\nfor (let i = 0; i < q; i++) {\n  const l = data[idx++];\n  const r = data[idx++];\n  out.push(p[r] - p[l - 1]);\n}\nconsole.log(out.join('\\n'));"
+  },
+  {
+    "slug": "js-queue-simulation",
+    "title": "Queue Simulation",
+    "language": "javascript",
+    "difficulty": "advanced",
+    "prompt": "Simulate a FIFO queue processing a list of operations.\n\nInput:\n- Line 1: an integer Q (1 <= Q <= 10^5), the number of operations.\n- Next Q lines, each one of:\n  - ENQ x  (add integer x to the back of the queue)\n  - DEQ    (remove the front element)\n\nOutput:\n- For every DEQ operation print one line: the value removed from the front, or the word EMPTY if the queue was empty.\n\nExample:\nInput\n6\nENQ 1\nENQ 2\nDEQ\nDEQ\nDEQ\nENQ 5\nOutput\n1\n2\nEMPTY",
+    "starter": "const tokens = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/);\nlet idx = 0;\nconst q = Number(tokens[idx++]);\n// TODO: process ENQ/DEQ; for each DEQ print the removed value or EMPTY\n// Hint: use an array with a moving head index so DEQ is O(1).",
+    "inputs": [
+      "6\nENQ 1\nENQ 2\nDEQ\nDEQ\nDEQ\nENQ 5\n",
+      "3\nDEQ\nENQ 10\nDEQ\n",
+      "5\nENQ 3\nENQ 1\nENQ 4\nDEQ\nDEQ\n",
+      "4\nENQ 7\nDEQ\nDEQ\nDEQ\n"
+    ],
+    "solution": "const tokens = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/);\nlet idx = 0;\nconst q = Number(tokens[idx++]);\nconst queue = [];\nlet head = 0;\nconst out = [];\nfor (let i = 0; i < q; i++) {\n  const op = tokens[idx++];\n  if (op === 'ENQ') {\n    queue.push(tokens[idx++]);\n  } else {\n    if (head < queue.length) out.push(queue[head++]);\n    else out.push('EMPTY');\n  }\n}\nconsole.log(out.join('\\n'));"
+  },
+  {
+    "slug": "js-house-robber-dp",
+    "title": "Max Non-Adjacent Sum (DP)",
+    "language": "javascript",
+    "difficulty": "advanced",
+    "prompt": "Pick a subset of elements with no two adjacent so that their sum is maximum (the classic \"house robber\" DP). Picking nothing is allowed, so the answer is at least 0.\n\nInput:\n- Line 1: an integer N (1 <= N <= 10^5).\n- Line 2: N space-separated non-negative integers (each <= 10^6).\n\nOutput:\n- One line with the maximum possible sum of a subset containing no two adjacent elements.\n\nExample:\nInput\n5\n2 7 9 3 1\nOutput\n12",
+    "starter": "const data = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst a = data.slice(1, 1 + n);\n// TODO: keep two running values: best sum including the current element,\n// and best sum excluding it; print the final maximum",
+    "inputs": [
+      "4\n1 2 3 1\n",
+      "5\n2 7 9 3 1\n",
+      "1\n5\n",
+      "6\n5 5 10 100 10 5\n"
+    ],
+    "solution": "const data = require('fs').readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst a = data.slice(1, 1 + n);\nlet incl = 0;\nlet excl = 0;\nfor (const x of a) {\n  const newIncl = excl + x;\n  excl = Math.max(excl, incl);\n  incl = newIncl;\n}\nconsole.log(Math.max(incl, excl));"
+  }
+]

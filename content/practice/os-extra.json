@@ -1,0 +1,594 @@
+[
+  {
+    "domain": "os",
+    "topic": "Process Scheduling (RR/SJF/Priority)",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "Three processes arrive at t=0: P1 (burst 8), P2 (burst 4), P3 (burst 2). Under non-preemptive SJF, in what order do they execute?",
+        "options": ["P1, P2, P3", "P3, P2, P1", "P2, P3, P1", "P3, P1, P2"],
+        "answer": 1,
+        "explain": "SJF always picks the shortest remaining burst among ready processes: 2, then 4, then 8. Running short jobs first is what makes SJF provably optimal for average waiting time."
+      },
+      {
+        "prompt": "A single process with a 20ms burst is alone in the system under round-robin with a 4ms quantum. What happens each time its quantum expires?",
+        "options": ["The timer fires, but since the ready queue is empty the same process is dispatched again", "The process blocks until another process arrives", "The scheduler idles for one quantum before resuming it", "The process is terminated for exceeding its quantum"],
+        "answer": 0,
+        "explain": "RR preemption only matters when someone else is waiting. With an empty ready queue, the only cost is the timer interrupt and scheduler overhead; the same process keeps running. A quantum is not a hard execution limit."
+      },
+      {
+        "prompt": "In a system using priority scheduling without aging, a low-priority batch job has been ready for hours while interactive jobs keep arriving. What is this situation called, and what fixes it?",
+        "options": ["Deadlock; fixed by resource ordering", "Starvation; fixed by aging (gradually raising priority of waiting processes)", "Thrashing; fixed by adding memory", "Convoy effect; fixed by a longer quantum"],
+        "answer": 1,
+        "explain": "The job can wait indefinitely while higher-priority work keeps arriving - that is starvation, not deadlock (nothing is circularly blocked). Aging raises the priority of long-waiting processes so they eventually run."
+      },
+      {
+        "prompt": "Under FCFS, one CPU-bound job with a 100ms burst arrives just before ten 1ms interactive jobs. What effect do the short jobs experience?",
+        "options": ["They preempt the long job since they are shorter", "They all wait behind the long job, inflating average waiting time (convoy effect)", "They are moved to a separate queue automatically", "They deadlock with the long job"],
+        "answer": 1,
+        "explain": "FCFS is non-preemptive, so every short job waits at least 100ms behind the long one. This queueing of short jobs behind a long one is the classic convoy effect and is the main argument for preemptive or shortest-job-first policies."
+      },
+      {
+        "prompt": "A process is running when a higher-priority process becomes ready. Under PREEMPTIVE priority scheduling, what happens?",
+        "options": ["The running process finishes its burst first", "The running process is interrupted and the higher-priority process gets the CPU", "Both processes share the quantum equally", "The new process must wait until the running one voluntarily blocks"],
+        "answer": 1,
+        "explain": "Preemptive means the scheduler can take the CPU away at the moment a more important process becomes ready. Non-preemptive priority scheduling would instead wait for the current process to block or finish."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Process Scheduling (RR/SJF/Priority)",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Round-robin, quantum 2. P1 (burst 5), P2 (burst 3), P3 (burst 1) all arrive at t=0 in that order. At what time does P2 complete?",
+        "options": ["4", "7", "8", "9"],
+        "answer": 2,
+        "explain": "Timeline: P1 runs 0-2, P2 runs 2-4 (1 left), P3 runs 4-5 (done), P1 runs 5-7, P2 runs 7-8 (done), P1 runs 8-9. Tracing the ready queue carefully - preempted processes go to the BACK - gives P2 finishing at t=8."
+      },
+      {
+        "prompt": "Preemptive SJF (SRTF): P1 arrives at t=0 with burst 8, P2 arrives at t=1 with burst 4, P3 arrives at t=2 with burst 1. Which process is running at t=2?",
+        "options": ["P1, because it arrived first", "P2, because it preempted P1", "P3, because its 1 unit beats P2's 3 remaining units", "The scheduler idles to re-evaluate"],
+        "answer": 2,
+        "explain": "At t=1, P2 (4) preempts P1 (7 remaining). At t=2, P3 arrives with burst 1, which is less than P2's 3 remaining, so P3 preempts. SRTF re-decides on every arrival based on REMAINING time, not original burst."
+      },
+      {
+        "prompt": "An admin shrinks the round-robin quantum from 10ms to 0.1ms hoping for better responsiveness, but throughput collapses. Why?",
+        "options": ["Small quanta cause deadlock", "Context-switch overhead now dominates: the CPU spends most of its time switching instead of doing useful work", "Processes cannot finish I/O with small quanta", "The ready queue overflows"],
+        "answer": 1,
+        "explain": "Each switch costs fixed overhead (saving state, cache/TLB disturbance). With a 0.1ms quantum that overhead becomes a huge fraction of every quantum. The quantum should be large relative to switch cost but small enough for responsiveness."
+      },
+      {
+        "prompt": "FCFS: P1 (burst 24), P2 (burst 3), P3 (burst 3) arrive in order at t=0. What is the average waiting time?",
+        "options": ["17", "10", "27", "3"],
+        "answer": 0,
+        "explain": "Waiting times: P1 waits 0, P2 waits 24, P3 waits 27; average = (0+24+27)/3 = 17. If the order were P2, P3, P1 the average would drop to 3 - the same workload, showing how much ordering matters."
+      },
+      {
+        "prompt": "In a multilevel feedback queue, a process repeatedly uses its ENTIRE quantum without blocking. What does the scheduler typically do, and why?",
+        "options": ["Promote it, since it clearly needs the CPU", "Demote it to a lower-priority queue with a longer quantum, because full-quantum use signals a CPU-bound process", "Terminate it as a runaway", "Pin it to the current queue permanently"],
+        "answer": 1,
+        "explain": "MLFQ infers behavior from history: processes that burn full quanta are CPU-bound and get demoted, while ones that block quickly (interactive) stay high priority. This approximates SJF without knowing burst lengths in advance."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Threads vs Processes & Context Switching",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "Two threads belong to the same process. Which of these do they SHARE?",
+        "options": ["Their stacks", "Their register contents and program counter", "The heap and global variables", "Nothing; threads are fully isolated"],
+        "answer": 2,
+        "explain": "Threads share the address space: code, heap, globals, and open file descriptors. Each thread has its own stack, registers, and program counter so it can execute independently. This sharing is what makes threads fast but also what makes races possible."
+      },
+      {
+        "prompt": "A bug in one thread writes through a wild pointer. What can happen to the OTHER threads of the same process?",
+        "options": ["Nothing; each thread has protected memory", "They can crash or read corrupted data, because all threads share one address space", "Only the kernel is affected", "The OS migrates them to a new process automatically"],
+        "answer": 1,
+        "explain": "There is no memory protection BETWEEN threads of one process - a stray write can corrupt another thread's data or the shared heap. Processes, by contrast, are isolated by separate address spaces, which is why isolation-critical designs (like browsers) use processes."
+      },
+      {
+        "prompt": "During a context switch between two PROCESSES, which state must the kernel save/restore beyond CPU registers and program counter?",
+        "options": ["The contents of all RAM", "Memory-management state such as the page-table base register", "The process's source code", "Nothing else; registers are sufficient"],
+        "answer": 1,
+        "explain": "Switching processes means switching address spaces, so the MMU must be repointed to the new process's page tables (and TLB entries flushed or retagged). Thread switches within a process skip this step, which is a big part of why they are cheaper."
+      },
+      {
+        "prompt": "Why is creating a thread typically much cheaper than creating a process with fork()?",
+        "options": ["Threads do not need a stack", "Thread creation skips building/copying a new address space; the new thread reuses the existing one", "The kernel is not involved in thread creation", "Threads run only when the process is idle"],
+        "answer": 1,
+        "explain": "fork() must set up a whole new address space (even with copy-on-write there is page-table work), while a new thread just needs a stack and a control block inside the existing address space."
+      },
+      {
+        "prompt": "One thread of a process issues a blocking disk read. With kernel-level threads, can the process's other threads keep running?",
+        "options": ["No, the whole process always blocks on I/O", "Yes, the kernel schedules the other threads while that one waits", "Only if the process calls fork() first", "Only on single-core machines"],
+        "answer": 1,
+        "explain": "With kernel-level threads the kernel schedules each thread individually, so one thread blocking on I/O does not stop its siblings. Overlapping I/O wait with other work is one of the main reasons to use threads."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Threads vs Processes & Context Switching",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Trace this C code: 'int x = 5; pid = fork(); if (pid == 0) x = x + 1; else x = x - 1;' then each prints x. What is printed?",
+        "options": ["Both print 5", "Child prints 6, parent prints 4", "Both print 6", "Child prints 4, parent prints 6"],
+        "answer": 1,
+        "explain": "fork() duplicates the address space, so after the fork each process has its OWN copy of x (copy-on-write makes this cheap). The child (pid==0) increments its copy to 6; the parent decrements its copy to 4. Changes never leak across."
+      },
+      {
+        "prompt": "A program uses pure user-level (green) threads with no kernel support. One thread makes a blocking system call. What happens?",
+        "options": ["Only that thread blocks; others continue", "The entire process blocks, because the kernel sees a single thread of execution", "The kernel promotes the other threads automatically", "The blocking call fails immediately"],
+        "answer": 1,
+        "explain": "The kernel schedules kernel-visible entities. If all user threads multiplex onto one kernel thread, a blocking syscall blocks that kernel thread and thus every user thread. Runtimes work around this with non-blocking I/O or an M:N mapping."
+      },
+      {
+        "prompt": "Why is switching between two threads of the SAME process usually faster than switching between two processes?",
+        "options": ["Thread switches skip saving registers", "No address-space switch is needed, so page-table state stays and TLB/cache entries remain useful", "Threads run in kernel mode permanently", "Process switches require rebooting the MMU firmware"],
+        "answer": 1,
+        "explain": "Same-process threads share one address space, so the expensive part - repointing page tables and losing TLB/cache locality - is avoided. Registers and stack pointers still get saved either way."
+      },
+      {
+        "prompt": "A POSIX process has 4 threads. One thread calls fork(). How many threads does the CHILD process have?",
+        "options": ["4, an exact clone", "1, only a copy of the thread that called fork()", "0, the child starts empty", "5, including a new main thread"],
+        "answer": 1,
+        "explain": "POSIX fork() duplicates only the calling thread into the child. The other threads' stacks exist in the copied memory but no threads run them - which is why forking a multithreaded program is dangerous: a mutex held by a non-copied thread stays locked forever in the child."
+      },
+      {
+        "prompt": "A single-core machine runs a program that downloads 10 files. Threading it still speeds it up dramatically. Why?",
+        "options": ["Threads make the CPU physically faster", "The workload is I/O-bound: while one thread waits on the network, others make progress, overlapping the waits", "The kernel gives multithreaded processes longer quanta", "It does not; the speedup must be measurement error"],
+        "answer": 1,
+        "explain": "Parallel CPU execution needs multiple cores, but overlapping I/O WAIT does not. Ten sequential downloads pay ten full network latencies; ten concurrent ones overlap them. This is why threads (or async I/O) help I/O-bound work even on one core."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Synchronization (Mutex/Semaphore/Monitor)",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Two threads each run 'counter = counter + 1' 1000 times on a shared counter with no locking. The final value is 1587, not 2000. Why?",
+        "options": ["The compiler optimized away some increments", "counter++ is a read-modify-write sequence; interleavings let both threads read the same old value, losing updates", "The OS limits how fast shared variables change", "Integer overflow occurred"],
+        "answer": 1,
+        "explain": "Each increment is load, add, store. If both threads load the same value before either stores, both write back old+1 and one increment vanishes. This lost-update race is the canonical reason critical sections need mutual exclusion or atomic instructions."
+      },
+      {
+        "prompt": "What property distinguishes a mutex from a binary semaphore?",
+        "options": ["A mutex can only be used by two threads total", "A mutex has ownership - only the thread that locked it may unlock it - while any thread may signal a semaphore", "Semaphores cannot block threads", "Mutexes work only in kernel mode"],
+        "answer": 1,
+        "explain": "Ownership is the key semantic difference: it enables error checking, priority inheritance, and recursive locking. A semaphore is just a counter with wait/signal, so it can also be used for cross-thread signaling (one thread waits, a different one signals), which a mutex must not be used for."
+      },
+      {
+        "prompt": "A counting semaphore is initialized to 2. Threads A, B, and C each call wait() in that order, and none has called signal() yet. What is the state?",
+        "options": ["All three proceed; semaphores never block", "A and B proceed; C blocks until someone calls signal()", "Only A proceeds; B and C block", "All three block until a fourth thread signals"],
+        "answer": 1,
+        "explain": "The count starts at 2, so the first two wait() calls decrement it to 0 and proceed - the semaphore admits 2 concurrent holders (e.g., a pool of 2 resources). C's wait() finds 0 and blocks until a signal() releases a slot."
+      },
+      {
+        "prompt": "Spot the bug: a consumer does 'if (queue.empty()) cond.wait(lock); item = queue.pop();'. Why must the 'if' be a 'while'?",
+        "options": ["'if' statements are slower than loops", "After wakeup the condition may be false again - spurious wakeups happen, and under Mesa semantics another thread may empty the queue before the woken thread runs", "wait() requires a loop by syntax", "The lock cannot be released inside an if"],
+        "answer": 1,
+        "explain": "cond.wait() can return spuriously, and with Mesa-style monitors a signaled thread merely becomes runnable - another consumer can sneak in and pop the item first. Re-checking the predicate in a while loop makes the code correct regardless; with 'if', pop() can run on an empty queue."
+      },
+      {
+        "prompt": "In the classic bounded-buffer solution, the producer does wait(empty); wait(mutex); ... signal(mutex); signal(full). What does the 'empty' semaphore's initial value of N represent?",
+        "options": ["The number of producers allowed", "The number of free slots in the buffer", "The number of items currently stored", "The maximum number of context switches"],
+        "answer": 1,
+        "explain": "'empty' counts free slots (starts at N, buffer fully empty) and 'full' counts filled slots (starts at 0). The producer consumes a free slot with wait(empty) and creates a filled slot with signal(full); the consumer does the mirror image. The mutex only guards the buffer manipulation itself."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Synchronization (Mutex/Semaphore/Monitor)",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "Spot the bug: a producer does wait(mutex); wait(empty); insert(); signal(mutex); signal(full). The system eventually freezes with a full buffer. Why?",
+        "options": ["The buffer is too small", "The producer holds the mutex while blocking on empty, so the consumer can never acquire the mutex to remove an item - deadlock", "signal(full) should come before signal(mutex)", "wait(empty) should be signal(empty)"],
+        "answer": 1,
+        "explain": "When the buffer is full, wait(empty) blocks WHILE the producer still holds the mutex. The consumer needs that mutex to consume and signal(empty), so neither side can proceed: circular wait. The fix is ordering - wait(empty) BEFORE wait(mutex) - never block on a condition while holding the lock others need to make it true."
+      },
+      {
+        "prompt": "Under Mesa monitor semantics, thread A calls signal() on a condition thread B is waiting on. What happens immediately?",
+        "options": ["B runs instantly and A is suspended (control transfers)", "B is moved to the ready queue but A continues running; B must recheck its condition when it eventually runs", "Both run simultaneously inside the monitor", "The signal is discarded if A holds the monitor lock"],
+        "answer": 1,
+        "explain": "Mesa (used by Java, pthreads) makes signal a hint: the waiter is merely made runnable while the signaler keeps the monitor. By the time B runs, the state may have changed - hence the mandatory while-loop recheck. Hoare semantics transfers control immediately but is rarely implemented."
+      },
+      {
+        "prompt": "When is a spinlock a better choice than a blocking mutex?",
+        "options": ["Always on any multicore machine", "For very short critical sections on a multiprocessor, where expected spin time is less than the cost of two context switches", "On single-core systems with preemption disabled in user space", "When the critical section performs disk I/O"],
+        "answer": 1,
+        "explain": "Blocking costs a sleep and a wakeup (roughly two context switches). If the lock is held briefly by a thread running on ANOTHER core, spinning is cheaper. On a uniprocessor spinning is pure waste - the holder cannot run while you spin - and spinning across I/O-length holds burns a core."
+      },
+      {
+        "prompt": "A reader-writer lock gives readers preference. Under a continuous stream of read requests, what failure mode appears?",
+        "options": ["Readers deadlock with each other", "The writer starves - it can wait forever because new readers keep joining before the read count drops to zero", "Data corruption from concurrent reads", "The lock degrades into a spinlock"],
+        "answer": 1,
+        "explain": "With reader preference, arriving readers are admitted while any reader is active, so the read count may never reach zero and the writer never gets in. Writer-preference or fair (FIFO) variants fix this at the cost of some read throughput."
+      },
+      {
+        "prompt": "A low-priority thread holds a mutex needed by a high-priority thread, and a medium-priority thread keeps preempting the low one, so the high-priority thread waits indefinitely. Which mechanism directly addresses this priority inversion?",
+        "options": ["Increasing the scheduler quantum", "Priority inheritance: temporarily boost the lock holder to the priority of the highest waiter", "Replacing the mutex with a spinlock", "Aging the medium-priority thread downward"],
+        "answer": 1,
+        "explain": "Priority inheritance raises the low-priority holder to the blocked high-priority thread's level, so the medium thread can no longer preempt it; the holder finishes the critical section quickly and releases the lock. This is the classic fix made famous by the Mars Pathfinder incident."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Deadlock (Coffman Conditions & Banker's Algorithm)",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "A system is changed so the OS can forcibly reclaim a resource from a process that is holding it. Which Coffman condition is broken?",
+        "options": ["Mutual exclusion", "Hold and wait", "No preemption", "Circular wait"],
+        "answer": 2,
+        "explain": "Deadlock requires ALL four Coffman conditions simultaneously. Allowing resources to be taken back breaks 'no preemption', so a circular stall cannot persist - one process gets its resource stripped and the cycle collapses. Breaking any single condition suffices to prevent deadlock."
+      },
+      {
+        "prompt": "Requiring every process to acquire locks in one global order (e.g., always lock A before B) prevents deadlock by eliminating which condition?",
+        "options": ["Circular wait", "Mutual exclusion", "No preemption", "Hold and wait"],
+        "answer": 0,
+        "explain": "With a total order on acquisition, a cycle is impossible: a cycle would need some process holding a higher-ordered lock while waiting for a lower-ordered one, which the discipline forbids. Lock ordering is the most practical deadlock prevention technique in real code."
+      },
+      {
+        "prompt": "P1 holds R1 and requests R2; P2 holds R2 and requests R1. Each resource has exactly ONE instance. Is the system deadlocked?",
+        "options": ["No, one process will time out naturally", "Yes - with single-instance resources, a cycle in the resource-allocation graph is both necessary AND sufficient for deadlock", "Only if a third process joins", "Cannot be determined without priorities"],
+        "answer": 1,
+        "explain": "In general a cycle is only a necessary condition, but with single-instance resources no alternative instance can break the wait, so the cycle guarantees deadlock. P1 and P2 will each wait forever unless the OS intervenes."
+      },
+      {
+        "prompt": "A low-priority process never gets the CPU while the system stays busy, but every other process completes normally. Is this deadlock or starvation?",
+        "options": ["Deadlock, because the process cannot proceed", "Starvation - the system makes progress and no circular wait exists; the process is just perpetually passed over", "Both simultaneously", "Neither; it is thrashing"],
+        "answer": 1,
+        "explain": "Deadlock means a set of processes each waits for a resource held by another member of the set - none can EVER proceed. Here nothing blocks the process except scheduling policy, and the system progresses. Distinguishing the two matters because the fixes differ (aging vs. breaking Coffman conditions)."
+      },
+      {
+        "prompt": "To eliminate hold-and-wait, a design forces every process to request ALL its resources upfront before starting. What is the main cost?",
+        "options": ["It causes circular wait instead", "Poor utilization and possible starvation: resources sit idle while held for later use, and a process needing a popular set may wait very long", "It requires special hardware", "It makes preemption impossible"],
+        "answer": 1,
+        "explain": "Upfront allocation is safe but pessimistic: a process holds resources for its whole lifetime even if it needs them only briefly at the end, and assembling a large resource set atomically may keep failing. This utilization/starvation tradeoff is why prevention is often replaced by avoidance or detection."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Deadlock (Coffman Conditions & Banker's Algorithm)",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "Single resource type, Available = 2. P1: Allocated 3, Need 4. P2: Allocated 2, Need 2. P3: Allocated 2, Need 5. Which safe sequence does the Banker's algorithm find?",
+        "options": ["P1, P2, P3", "P2, P1, P3", "P3, P2, P1", "No safe sequence exists"],
+        "answer": 1,
+        "explain": "Only P2 (Need 2 <= Available 2) can finish first, releasing its 2 for Available = 4. Then P1 (Need 4 <= 4) runs, releasing 3 for Available = 7, which covers P3's Need 5. Neither P1 (4>2) nor P3 (5>2) could go first, so P2, P1, P3 is the unique safe sequence."
+      },
+      {
+        "prompt": "The Banker's algorithm declares the current state UNSAFE. What does that actually mean?",
+        "options": ["The system is deadlocked right now", "Deadlock is guaranteed to occur", "The OS cannot guarantee a completion order - deadlock is POSSIBLE if processes request their maximums, though it may never happen", "A process exceeded its declared maximum"],
+        "answer": 2,
+        "explain": "Unsafe is not deadlocked: it means no safe sequence exists under worst-case (maximum) demands. Processes might never actually request their maximums, so the system could muddle through. The Banker's algorithm stays conservative by only granting requests that keep the state safe."
+      },
+      {
+        "prompt": "A resource-allocation graph contains a cycle, but each resource type has MULTIPLE instances. Is the system necessarily deadlocked?",
+        "options": ["Yes, a cycle always means deadlock", "No - with multiple instances a cycle is necessary but not sufficient; a process outside the cycle may release an instance that breaks it", "No, cycles are impossible with multiple instances", "Yes, unless the cycle contains exactly two processes"],
+        "answer": 1,
+        "explain": "With multiple instances, a waiting process can be satisfied by ANY instance, including one held by a process not in the cycle. That is why multi-instance deadlock detection uses a matrix-based algorithm (like the Banker's safety check) rather than simple cycle detection."
+      },
+      {
+        "prompt": "A deadlock-recovery scheme picks a victim to roll back based on lowest cost. What extra factor must the cost function include to avoid a subtle unfairness?",
+        "options": ["The victim's file descriptor count", "The number of times the process has already been rolled back, otherwise the same cheap process may be chosen forever (starvation)", "The alphabetical order of process names", "The victim's page-fault rate"],
+        "answer": 1,
+        "explain": "If cost ignores history, the perpetually cheapest process gets sacrificed at every detection round and never finishes. Including rollback count in the cost makes repeated victims progressively expensive, guaranteeing every process eventually completes."
+      },
+      {
+        "prompt": "In the Banker's algorithm, a process requests resources and the request is within both its declared Need and the current Available - yet the OS makes it wait. Why?",
+        "options": ["The request arrived outside the scheduling window", "Pretend-granting the request led to an UNSAFE state, so the Banker defers it even though resources are physically free", "The process has low priority", "Available counts are only updated at fixed intervals"],
+        "answer": 1,
+        "explain": "The Banker's algorithm tentatively applies the allocation and re-runs the safety check. If no safe sequence exists in the resulting state, the request is postponed despite sufficient free resources - trading utilization for a guarantee that deadlock can never occur."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Memory Allocation (Paging & Segmentation)",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "Which memory problem does paging eliminate, and which one remains?",
+        "options": ["Eliminates internal fragmentation; external remains", "Eliminates external fragmentation; internal fragmentation remains in the last page", "Eliminates both kinds of fragmentation", "Eliminates neither; it only speeds up access"],
+        "answer": 1,
+        "explain": "Because frames are fixed-size, ANY free frame satisfies any page - free memory never becomes unusable slivers, so external fragmentation vanishes. But a process rarely needs an exact multiple of the page size, so the tail of its last page is wasted (internal fragmentation)."
+      },
+      {
+        "prompt": "A system uses 32-bit virtual addresses and 4KB pages. How many bits of the address form the page offset?",
+        "options": ["10", "12", "20", "22"],
+        "answer": 1,
+        "explain": "4KB = 2^12 bytes, so 12 bits address a byte within a page; the remaining 20 bits select among 2^20 pages. Splitting the address into page number + offset is the core mechanic of every paging translation."
+      },
+      {
+        "prompt": "When the CPU translates a virtual address, what does the page-table lookup actually provide?",
+        "options": ["A new offset within the page", "The physical frame number for that page; the offset is copied through unchanged", "The disk sector holding the page", "The process ID that owns the page"],
+        "answer": 1,
+        "explain": "Translation replaces only the page number with a frame number; the low-order offset bits pass straight through because pages and frames are the same size. Physical address = frame number concatenated with the original offset."
+      },
+      {
+        "prompt": "A process needs 10,250 bytes and the page size is 4,096 bytes. Where does the wasted memory end up?",
+        "options": ["Between allocated regions as unusable holes", "Inside the third (last) allocated page - about 2KB of internal fragmentation", "In the page table itself", "Nowhere; paging wastes no memory"],
+        "answer": 1,
+        "explain": "The process gets ceil(10250/4096) = 3 pages = 12,288 bytes, so 2,038 bytes in the final page are allocated but unused. That waste is INSIDE an allocation (internal), unlike the holes BETWEEN allocations that plague variable-size schemes."
+      },
+      {
+        "prompt": "Which statement correctly contrasts segmentation with paging?",
+        "options": ["Segments are fixed-size; pages are variable-size", "Segmentation matches the programmer's view (code/stack/heap as variable-size units) but suffers external fragmentation; paging uses fixed frames invisible to the programmer", "Paging suffers external fragmentation; segmentation does not", "Segmentation cannot provide memory protection"],
+        "answer": 1,
+        "explain": "Segments are logical, variable-length units, which makes per-segment protection natural but re-creates the variable-size allocation problem (external fragmentation, compaction). Paging is a purely physical fixed-size division that the program never notices."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Memory Allocation (Paging & Segmentation)",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Free holes in memory order: 300KB, 600KB, 350KB, 200KB. A 320KB request arrives. Which hole does BEST-FIT choose, and which does FIRST-FIT choose?",
+        "options": ["Best-fit: 350KB; first-fit: 600KB", "Best-fit: 600KB; first-fit: 300KB", "Both choose 350KB", "Best-fit: 350KB; first-fit: 300KB"],
+        "answer": 0,
+        "explain": "First-fit scans in order and takes the first hole that fits: 300KB is too small, so it takes 600KB. Best-fit examines all holes and picks the smallest sufficient one: 350KB, leaving a tiny 30KB sliver - which illustrates best-fit's tendency to create unusable fragments."
+      },
+      {
+        "prompt": "Why do 32-bit systems use two-level (hierarchical) page tables instead of one flat table per process?",
+        "options": ["Two levels make each lookup faster", "A flat table needs an entry for EVERY virtual page (4MB for 4KB pages); two levels let the OS skip allocating table pages for the vast unused regions of a sparse address space", "Hardware cannot address a table larger than one page", "Flat tables cannot support protection bits"],
+        "answer": 1,
+        "explain": "Most processes use a tiny, scattered fraction of their 4GB space. With two levels, an outer-table entry for an unused 4MB region is simply marked invalid and no inner table exists for it. The tradeoff is an extra memory reference per translation, which the TLB hides."
+      },
+      {
+        "prompt": "TLB lookup takes 10ns and a memory access takes 100ns. Page-table walks require one extra memory access. With a 90% TLB hit rate, what is the effective memory access time?",
+        "options": ["110ns", "120ns", "160ns", "210ns"],
+        "answer": 1,
+        "explain": "Hit: 10 + 100 = 110ns. Miss: 10 + 100 (page-table read) + 100 (actual access) = 210ns. EAT = 0.9(110) + 0.1(210) = 99 + 21 = 120ns. The calculation shows why even a small miss rate meaningfully inflates average latency - and why TLB reach matters."
+      },
+      {
+        "prompt": "Two running processes both use libc. How does the OS let them share one copy in RAM?",
+        "options": ["It copies the library into each address space at load time", "Both processes' page tables map the library's pages to the SAME physical frames, marked read-only/execute", "The library is locked into the kernel's address space", "Sharing requires the processes to be threads"],
+        "answer": 1,
+        "explain": "Paging decouples virtual from physical addresses, so multiple page tables can point at one set of frames. Read-only protection keeps the sharing safe; writable data pages instead use copy-on-write. This is how shared libraries and fork() stay memory-efficient."
+      },
+      {
+        "prompt": "A C program dereferences an invalid pointer and receives SIGSEGV. What component actually DETECTS the illegal access?",
+        "options": ["The compiler, via static analysis", "The MMU during address translation - the page-table entry is invalid, causing a trap; the kernel then finds no legal mapping and signals the process", "The shell monitoring the process", "The heap allocator's bounds checker"],
+        "answer": 1,
+        "explain": "Every memory reference is translated by hardware. An invalid or protection-violating PTE makes the MMU raise a page fault trap; the kernel inspects the address, sees it belongs to no valid region (not just a not-yet-loaded page), and delivers SIGSEGV. Detection is hardware, policy is kernel."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Virtual Memory & Page Replacement (LRU/FIFO/Optimal)",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "A page fault is serviced: the kernel finds a frame, reads the page from disk, and updates the page table. What happens to the instruction that faulted?",
+        "options": ["It is skipped and execution continues at the next instruction", "It is restarted from the beginning, now succeeding because the page is present", "It is emulated in software by the kernel", "The process must call resume() explicitly"],
+        "answer": 1,
+        "explain": "Demand paging is transparent: the trap saves state BEFORE the instruction completes, and after the page arrives the process re-executes the same instruction. This requirement - restartable instructions - is a hardware precondition for supporting virtual memory at all."
+      },
+      {
+        "prompt": "Reference string 1, 2, 3, 1, 4, 2 with 3 frames under FIFO. How many page faults occur?",
+        "options": ["3", "4", "5", "6"],
+        "answer": 1,
+        "explain": "1, 2, 3 fault (frames [1,2,3]). Next 1 hits. 4 faults and FIFO evicts the OLDEST loaded page, 1, giving [2,3,4]. Final 2 hits. Total: 4 faults. Note FIFO evicted page 1 right after it was used - recency is ignored, which is FIFO's core weakness."
+      },
+      {
+        "prompt": "Reference string 1, 2, 3, 1, 4 with 3 frames under LRU. When 4 arrives, which page is evicted?",
+        "options": ["1", "2", "3", "None; there is a free frame"],
+        "answer": 1,
+        "explain": "After references 1, 2, 3, 1, the recency order (most to least recent) is 1, 3, 2. LRU evicts the least recently USED page - 2 - not the oldest-loaded (which FIFO would pick: 1). Tracking use recency is what lets LRU exploit temporal locality."
+      },
+      {
+        "prompt": "Increasing a process's frames from 3 to 4 INCREASES its page faults under FIFO for some reference strings. What is this called, and which class of algorithms is immune?",
+        "options": ["Thrashing; no algorithm is immune", "Belady's anomaly; stack algorithms like LRU and OPT are immune", "The convoy effect; round-robin replacement is immune", "TLB shootdown; hardware-managed TLBs are immune"],
+        "answer": 1,
+        "explain": "Belady's anomaly is the counterintuitive fault increase with more memory. Stack algorithms guarantee the pages held with N frames are always a subset of those held with N+1 frames, so more frames can never hurt - LRU and OPT satisfy this, FIFO does not."
+      },
+      {
+        "prompt": "A process starts executing with essentially none of its pages in memory, and pages are brought in only when first referenced. What is this strategy?",
+        "options": ["Prepaging", "Pure demand paging", "Swapping", "Memory-mapped I/O"],
+        "answer": 1,
+        "explain": "Demand paging loads a page only upon a fault for it; the 'pure' variant starts with zero pages, faulting even for the first instruction. It avoids loading pages that are never used, at the cost of a burst of faults at startup - which prepaging tries to soften."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Virtual Memory & Page Replacement (LRU/FIFO/Optimal)",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "CPU utilization is near zero, the paging disk is saturated, and the OS responds by admitting MORE processes to boost utilization. Why does this make things worse?",
+        "options": ["More processes increase TLB size requirements", "Each process now gets even fewer frames, raising fault rates further - the system is thrashing, and the fix is to REDUCE multiprogramming", "The scheduler cannot handle more processes", "Disk queues reorder requests unfairly"],
+        "answer": 1,
+        "explain": "The low CPU utilization is caused by processes spending their time waiting on page faults, not by lack of work. Adding processes shrinks everyone's resident set below their working set, accelerating the fault storm. Correct responses: suspend processes or use working-set-based admission."
+      },
+      {
+        "prompt": "Reference string 1, 2, 3, 4, 1, 2, 5 with 3 frames under OPTIMAL replacement. How many faults occur?",
+        "options": ["4", "5", "6", "7"],
+        "answer": 1,
+        "explain": "1, 2, 3 fault. When 4 arrives, OPT evicts the page used FARTHEST in the future: 3 is never referenced again, so evict 3 (frames [1,2,4]) - 4th fault. Then 1 and 2 hit. 5 faults (5th). OPT's clairvoyance yields 5 faults, the floor any real algorithm is measured against."
+      },
+      {
+        "prompt": "After fork(), the child writes to a data page it shares copy-on-write with the parent. Trace what happens.",
+        "options": ["The write goes through; parent sees the change", "The write faults (page is write-protected); the kernel copies the frame, maps the copy writable into the child, and the write is retried on the private copy", "The child is terminated for illegal access", "The kernel swaps the page to disk first"],
+        "answer": 1,
+        "explain": "COW marks shared pages read-only in both processes. The first write triggers a protection fault, which the kernel resolves by duplicating just that page and updating the writer's PTE. Pages never written stay shared forever - this is why fork() is cheap even for huge processes."
+      },
+      {
+        "prompt": "What does the working-set model measure, and how does the OS use it to prevent thrashing?",
+        "options": ["Total allocated virtual memory; the OS caps it per process", "The set of pages referenced in the last delta references; if the SUM of all working sets exceeds physical frames, the OS suspends a process rather than let everyone fault constantly", "The number of dirty pages; the OS flushes them periodically", "CPU time per page; the OS prioritizes hot pages"],
+        "answer": 1,
+        "explain": "The working set approximates the pages a process actively needs RIGHT NOW (locality). Keeping every admitted process's working set fully resident prevents steady-state faulting; when demand exceeds supply, swapping out a whole process frees enough frames for the rest to run efficiently."
+      },
+      {
+        "prompt": "True LRU needs a timestamp or list update on EVERY memory reference, which is too expensive. How does the clock (second-chance) algorithm approximate it cheaply?",
+        "options": ["It samples 1% of references and extrapolates", "It sweeps a circular list checking each frame's hardware reference bit: a set bit is cleared and the page spared; the first page found with a clear bit is evicted", "It evicts the page with the lowest frame number", "It asks the compiler to annotate hot pages"],
+        "answer": 1,
+        "explain": "Hardware sets the reference bit for free on each access; the clock hand's sweep divides pages into recently-used (bit set, gets a second chance) and not-recently-used (bit clear, evict). One bit per page plus a rotating pointer buys most of LRU's benefit at a tiny fraction of the cost."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "File Systems (Inodes & Journaling)",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "An inode stores a file's size, permissions, timestamps, and block pointers. Where is the file's NAME stored?",
+        "options": ["In the inode's first field", "In directory entries, which map names to inode numbers", "In the superblock", "In the file's first data block"],
+        "answer": 1,
+        "explain": "Names live in directories, not inodes - a directory is essentially a table of (name, inode number) pairs. This separation is what makes hard links possible: several names in different directories can reference the same inode."
+      },
+      {
+        "prompt": "file.txt has a hard link 'h' and a symbolic link 's' pointing to it. The original name file.txt is deleted. What can still access the data?",
+        "options": ["Both h and s", "Only h - the inode survives because its link count is still nonzero; s now dangles because it stored the pathname", "Only s, because symlinks are more durable", "Neither; deletion frees the data blocks"],
+        "answer": 1,
+        "explain": "A hard link is another directory entry for the SAME inode; deleting one name just decrements the link count, and data is freed only at zero. A symlink stores a path string, so it breaks when that path disappears - it never touched the inode."
+      },
+      {
+        "prompt": "Two independent processes each call open() on the same file and read from it. Do they share a file offset?",
+        "options": ["Yes, all opens of a file share one offset", "No - each open() creates its own open-file-table entry with an independent offset", "Only if the file is opened read-only", "Only on network file systems"],
+        "answer": 1,
+        "explain": "Each open() produces a separate entry in the system-wide open file table, each with its own position. Offsets are shared only when descriptors are duplicated from one open - via fork() or dup() - which is why a parent and child CAN interleave reads surprisingly."
+      },
+      {
+        "prompt": "In Unix-like file systems, what IS a directory, structurally?",
+        "options": ["A special kernel memory region", "A file whose contents are a list of name-to-inode-number mappings", "A pointer array inside the superblock", "A compressed index of file contents"],
+        "answer": 1,
+        "explain": "A directory is itself a file (with its own inode) whose data blocks hold entries pairing names with inode numbers. Path resolution is just repeated lookups: read directory, find name, get inode, repeat for the next path component."
+      },
+      {
+        "prompt": "Immediately after a large file is deleted, what has actually happened to its data blocks?",
+        "options": ["They are overwritten with zeros", "They are marked free in the allocation bitmap, but their contents remain on disk until reused - which is why undelete tools can work", "They are moved to a hidden trash inode", "They are compressed and archived"],
+        "answer": 1,
+        "explain": "Deletion updates metadata: the directory entry is removed, the inode and its blocks are marked free. Actually erasing data would cost a write to every block for no functional benefit. The old bytes linger until reallocation - a fact with real security implications."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "File Systems (Inodes & Journaling)",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "An inode has 12 direct pointers, 1 single-indirect, and 1 double-indirect pointer; blocks are 4KB and pointers 4 bytes. Which pointer level is used to reach byte offset 100MB?",
+        "options": ["A direct pointer", "The single-indirect block", "The double-indirect block", "100MB exceeds the maximum file size"],
+        "answer": 2,
+        "explain": "Direct pointers cover 12 x 4KB = 48KB. The single-indirect block holds 1024 pointers, adding 4MB (total ~4.05MB). 100MB lies beyond that, so it falls in the double-indirect range, which adds 1024 x 1024 x 4KB = 4GB. The multi-level design keeps small files cheap while allowing huge ones."
+      },
+      {
+        "prompt": "Why does a journaling file system write an operation's metadata changes to the journal BEFORE applying them in place?",
+        "options": ["Journal writes are faster than in-place writes", "Write-ahead logging: after a crash, committed transactions can be replayed and uncommitted ones discarded, so metadata is always consistent", "The journal doubles as a backup of file contents", "It avoids ever writing metadata twice"],
+        "answer": 1,
+        "explain": "The invariant is: the log describes the change durably before the change touches the real structures. Recovery then scans the journal - fully committed transactions are redone, partial ones ignored - replacing an hours-long fsck scan with a bounded log replay."
+      },
+      {
+        "prompt": "A program calls write() successfully, then the machine loses power seconds later. After reboot the file is empty. What did the program forget?",
+        "options": ["To call close(), which writes data to disk", "To call fsync() - write() only copies data into the kernel's page cache, which is flushed lazily", "To open the file with read permission", "To call malloc() for the buffer"],
+        "answer": 1,
+        "explain": "write() returning means the kernel ACCEPTED the data, not that it is durable; dirty pages may sit in RAM for tens of seconds. fsync() forces the data (and metadata) to stable storage before returning. Databases build their entire commit protocol around this distinction."
+      },
+      {
+        "prompt": "Appending a block to a file requires updating the data bitmap, the inode, and writing the data block. The system crashes after ONLY the inode was written. What is the danger on next read?",
+        "options": ["The file appears truncated but is otherwise fine", "The inode points to a block whose contents were never written - the application reads garbage (or another file's old data)", "The bitmap automatically repairs the inode", "The disk refuses to read the block"],
+        "answer": 1,
+        "explain": "The inode now references a block that holds stale bytes, and the bitmap may even hand that block to another file later - a consistency AND security problem. This exact ordering hazard is why journaling (or ordered-writes discipline: data before metadata) exists."
+      },
+      {
+        "prompt": "Metadata-only journaling (e.g., ext4 ordered mode) survives a crash. What is guaranteed and what is NOT?",
+        "options": ["Both file data and structure are guaranteed byte-perfect", "File-system STRUCTURE is consistent (no corrupt inodes/bitmaps), but recently written file DATA may be lost", "Data is preserved but directories may corrupt", "Nothing is guaranteed without full journaling"],
+        "answer": 1,
+        "explain": "Journaling metadata protects the file system's integrity - no dangling pointers or double-allocated blocks - at much lower cost than journaling all data. Applications that need data durability must still fsync; the FS only promises it will not corrupt itself."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "System Calls, Kernel/User Boundary, I/O & Interrupts",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "Why can't a user program simply execute disk-controller instructions directly?",
+        "options": ["Disk instructions are undocumented", "The CPU runs user code in unprivileged mode where such instructions trap; only kernel mode may touch hardware, so programs must request it via system calls", "Disks only respond to compiled C code", "User programs lack the necessary clock speed"],
+        "answer": 1,
+        "explain": "The user/kernel privilege split is enforced by the CPU itself: privileged instructions and device registers are off-limits in user mode. This forces all hardware access through the kernel's system-call interface, where permissions can be checked - the foundation of OS protection."
+      },
+      {
+        "prompt": "Put these in order for a read() system call: (a) kernel executes the read, (b) trap instruction switches to kernel mode, (c) process resumes in user mode, (d) program sets up syscall number and arguments.",
+        "options": ["a, b, c, d", "d, b, a, c", "b, d, c, a", "d, a, b, c"],
+        "answer": 1,
+        "explain": "The program loads the syscall number/args into registers (d), executes a trap instruction that switches the CPU to kernel mode at a fixed entry point (b), the kernel performs the operation (a), and then returns to user mode where execution continues (c). The trap is the ONLY sanctioned door into the kernel."
+      },
+      {
+        "prompt": "printf() and write() both output text. Which one ALWAYS involves a user-to-kernel mode switch when it does real output, and why is printf often faster for many small writes?",
+        "options": ["printf always switches; write buffers in the library", "write() is the system call that must trap into the kernel; printf is a library function that BUFFERS in user space and batches into fewer write() calls", "Both switch modes on every call", "Neither switches; the terminal reads memory directly"],
+        "answer": 1,
+        "explain": "printf lives in libc: it formats into a user-space buffer and only occasionally invokes the write() syscall (e.g., on newline or buffer full). Since each syscall costs a mode switch, batching thousands of small outputs into few syscalls is a big win - the classic reason stdio buffering exists."
+      },
+      {
+        "prompt": "The CPU is running process A when the user presses a key. Trace what happens.",
+        "options": ["The keystroke is lost until A finishes", "The keyboard raises a hardware interrupt; the CPU saves A's state, runs the keyboard interrupt handler, then resumes A (or whatever the scheduler picks)", "Process A must poll the keyboard to notice it", "The CPU restarts A's current function"],
+        "answer": 1,
+        "explain": "Interrupts let devices grab CPU attention asynchronously: hardware saves minimal state, vectors to the registered handler, the handler services the device, and normal execution resumes. Process A never notices - which is precisely the point."
+      },
+      {
+        "prompt": "A device delivers data only a few times per second. Should the driver poll it in a loop or use interrupts, and why?",
+        "options": ["Poll - loops are simpler and just as efficient", "Interrupts - polling a rare event burns CPU continuously checking a mostly-idle device, while interrupts cost nothing until the event actually occurs", "Poll - interrupts lose data on slow devices", "Neither; the device should use shared memory"],
+        "answer": 1,
+        "explain": "Polling trades CPU for latency; it only pays off when events are nearly continuous (e.g., high-speed NICs, where drivers actually switch to polling). For infrequent events, an interrupt-driven design frees the CPU to do useful work between arrivals."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "System Calls, Kernel/User Boundary, I/O & Interrupts",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "For a 100MB disk-to-memory transfer, why is DMA preferred over programmed I/O?",
+        "options": ["DMA compresses the data in transit", "With DMA the controller moves data directly to memory and interrupts the CPU once at completion; programmed I/O would make the CPU copy every word itself", "DMA bypasses the need for device drivers", "Programmed I/O cannot address more than 1MB"],
+        "answer": 1,
+        "explain": "Programmed I/O occupies the CPU for the entire transfer, one word at a time. DMA offloads the copying to a dedicated controller: the CPU sets up source, destination, and length, then does other work until the completion interrupt. For bulk transfers this reclaims nearly all the wasted CPU."
+      },
+      {
+        "prompt": "Why do interrupt handlers (top halves) do minimal work and defer the rest to softirqs/work queues (bottom halves)?",
+        "options": ["Interrupt handlers cannot access memory", "While an ISR runs, same-or-lower-priority interrupts are blocked - long handlers delay other devices and increase latency, so slow work is deferred to run with interrupts enabled", "Bottom halves run on a faster core", "Hardware limits ISRs to 100 instructions"],
+        "answer": 1,
+        "explain": "ISRs execute in a constrained context (interrupts masked, no sleeping). Doing heavy processing there would stall every other device's interrupts and hurt system latency. The pattern: acknowledge the device and capture urgent data in the top half, schedule the heavy lifting for later."
+      },
+      {
+        "prompt": "A read() call finds the requested data already in the page cache and returns immediately. Did a mode switch occur? Did a context switch occur?",
+        "options": ["Both occurred", "A mode switch (user to kernel and back) occurred, but no context switch - the same process kept the CPU throughout", "Neither occurred; cached reads bypass the kernel", "A context switch occurred but no mode switch"],
+        "answer": 1,
+        "explain": "Every syscall crosses the user/kernel boundary - that is a mode switch within one process, relatively cheap. A context switch means the CPU moves to a DIFFERENT process/thread, with scheduler involvement and address-space cost. The cached read blocks on nothing, so the kernel simply returns to the same process."
+      },
+      {
+        "prompt": "A process calls read() on an empty pipe. Trace the sequence until it gets data.",
+        "options": ["The kernel spins until data arrives, blocking the whole CPU", "The kernel puts the process on a wait queue and schedules another process; when a writer adds data, the kernel wakes the reader, which eventually resumes and copies the data", "read() returns 0 immediately and the process must retry", "The process is killed with SIGPIPE"],
+        "answer": 1,
+        "explain": "Blocking I/O means the CALLER sleeps, not the CPU: the process is marked waiting and removed from the run queue, so the CPU does other work. The writer's write() (or a device's interrupt, in the disk case) triggers the wakeup. read() returning 0 signals EOF, not emptiness."
+      },
+      {
+        "prompt": "A web server sends files with read() into a user buffer followed by write() to the socket. What overhead does sendfile()-style zero-copy eliminate?",
+        "options": ["The TCP checksum computation", "Copying the data from kernel page cache to user space and back into kernel socket buffers - plus the extra syscall round trips - when the process never actually inspects the bytes", "Disk seek time", "The need for file permissions checks"],
+        "answer": 1,
+        "explain": "The read/write pattern crosses the boundary twice and copies the payload twice, purely to route bytes the application never looks at. sendfile() keeps the data in kernel space, moving it from page cache to socket directly - fewer copies, fewer mode switches, far less CPU per byte served."
+      }
+    ]
+  }
+]

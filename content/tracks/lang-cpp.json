@@ -1,0 +1,161 @@
+{
+  "slug": "lang-cpp",
+  "title": "C++",
+  "domain": "lang",
+  "summary": "Learn practical, modern C++ from first compile to contest-ready speed: memory, the STL, RAII, templates, and the habits that make fast code safe.",
+  "order": 11,
+  "lessons": [
+    {
+      "slug": "cpp-basics-compilation",
+      "title": "Basics and Compilation: From Source to Machine Code",
+      "kind": "read",
+      "body": "C++ runs closer to the metal than almost any mainstream language: your source is compiled **ahead of time into native machine instructions**, with no interpreter or virtual machine in between. That's why C++ powers game engines, browsers, and trading systems, and why it dominates competitive programming, where the same algorithm often runs 10-50x faster than in Python.\n\nHere is a complete program:\n\n```cpp\n#include <iostream>\n#include <string>\n\nint main() {\n    int apples = 3;             // fixed type, known at compile time\n    double price = 1.75;\n    std::string who = \"world\";\n    std::cout << \"Hello, \" << who << \"! Total: \" << apples * price << \"\\n\";\n    return 0;                   // 0 means success to the OS\n}\n```\n\nCompile and run it from a terminal:\n\n```bash\ng++ -std=c++17 -Wall -Wextra -O2 main.cpp -o main\n./main\n```\n\nThose flags matter: `-std=c++17` selects the language version, `-Wall -Wextra` turn on warnings (treat them as errors in your head), and `-O2` enables optimization.\n\n**What actually happens when you compile?** Three stages:\n1. The **preprocessor** handles lines starting with `#`. `#include <iostream>` literally pastes the declarations for `std::cout` into your file.\n2. The **compiler** translates your code into object code, checking every type along the way. C++ is statically typed: `apples` is an `int` forever, and mistakes like passing a string where an int is expected are caught **before the program ever runs**.\n3. The **linker** stitches object files and libraries into one executable.\n\nThis pipeline explains C++'s personality. Errors surface early and loudly at compile time, which feels strict at first but saves you from whole categories of runtime surprises.\n\n**Pitfalls to internalize on day one:**\n- **Uninitialized variables hold garbage.** `int x;` is not zero, it's whatever bytes were lying around. Always initialize: `int x = 0;`.\n- **Integer division truncates.** `3 / 2` is `1`, not `1.5`. Write `3.0 / 2` when you want a `double`.\n- `int` is typically 32 bits and overflows past ~2.1 billion silently. Use `long long` for big values.\n- Statements end with `;`, and `main` must return `int`.\n\n**When you'll use this:** every single C++ session starts with the compile loop, so make it muscle memory now: edit, compile with warnings on, read the *first* error (later errors are often echoes of it), fix, repeat. The compiler is not your enemy; it's a free reviewer that reads every line before your users do."
+    },
+    {
+      "slug": "pointers-references-memory",
+      "title": "References, Pointers, and Where Your Bytes Live",
+      "kind": "read",
+      "body": "C++ hands you what most languages hide: control over **where data lives and who is allowed to touch it**. Two tools express that control: references and pointers.\n\nA **reference** is an alias, another name for an existing object. Its killer use is letting a function modify or cheaply read the caller's data instead of copying it:\n\n```cpp\n#include <vector>\n#include <string>\n\nvoid addSuffix(std::string& s) {   // reference: works on the caller's string\n    s += \"_done\";\n}\n\nlong long sum(const std::vector<int>& v) {  // const ref: read-only, zero copy\n    long long total = 0;\n    for (int x : v) total += x;\n    return total;\n}\n```\n\nWithout the `&`, `addSuffix` would receive a **copy** and the caller would see no change. And passing a million-element vector by value copies a million ints; `const std::vector<int>&` passes it for free. **Rule of thumb: pass big things by `const&`, pass things you intend to modify by `&`, pass tiny things (`int`, `double`) by value.**\n\nA **pointer** stores an address. Unlike a reference it can be null, and it can be redirected:\n\n```cpp\nint x = 42;\nint* p = &x;      // p holds the address of x\n*p = 99;          // dereference: x is now 99\np = nullptr;      // p points at nothing; dereferencing now = crash\nif (p) { /* only touch *p when non-null */ }\n```\n\n**Stack vs. heap:** local variables live on the stack, cheap, automatically destroyed when the function returns. The heap is for data whose size or lifetime isn't known at compile time. Old C++ used raw `new`/`delete`, and forgetting `delete` leaked memory. **Modern C++ almost never does this by hand.** Containers like `std::vector` heap-allocate internally and clean up for you, and `std::unique_ptr` deletes its object automatically when it goes out of scope:\n\n```cpp\n#include <memory>\nauto p = std::make_unique<std::string>(\"owned\");  // freed automatically\n```\n\n**Pitfalls:**\n- **Dangling references/pointers:** returning a reference to a local variable hands the caller the address of destroyed memory.\n- Dereferencing `nullptr` crashes (segfault). Check first.\n- Forgetting `&` in a parameter, so your \"modification\" silently edits a copy. This is the classic beginner bug.\n\n**When you'll use this:** every function signature you write is a memory decision. Reading `const&` vs `&` vs value tells you instantly what a function can do to your data, and that literacy is what separates people who *write* C++ from people who *fight* it."
+    },
+    {
+      "slug": "stl-essentials",
+      "title": "The STL: vector, map, set, and Algorithms",
+      "kind": "read",
+      "body": "The Standard Template Library is the reason modern C++ feels productive. You almost never write a dynamic array, hash table, or sort by hand; the STL provides tuned versions, and knowing their **cost model** is the real skill.\n\n**`std::vector`** is your default container: a dynamic array with `O(1)` indexing and `O(1)` amortized `push_back`.\n\n```cpp\n#include <vector>\n#include <algorithm>\n#include <iostream>\n\nint main() {\n    std::vector<int> v = {5, 2, 8, 2};\n    v.push_back(7);                       // {5, 2, 8, 2, 7}\n    std::sort(v.begin(), v.end());        // {2, 2, 5, 7, 8}, O(n log n)\n    bool has5 = std::binary_search(v.begin(), v.end(), 5);  // needs sorted data\n    std::cout << v[0] << \" \" << has5 << \"\\n\";\n}\n```\n\n**Maps** associate keys with values. C++ gives you two, and choosing correctly is a recurring interview point:\n- `std::unordered_map` is a **hash table**: average `O(1)` lookup, keys in no particular order.\n- `std::map` is a **balanced tree**: `O(log n)` lookup, but keys stay **sorted**, and you can ask for ranges and nearest keys.\n\n```cpp\n#include <unordered_map>\n#include <string>\n\nstd::unordered_map<std::string, int> freq;\nfor (const std::string& w : words) freq[w]++;   // count occurrences in O(n)\n```\n\nThat `freq[w]++` line hides a feature and a trap: `operator[]` **inserts a default value (0) if the key is missing**. Perfect for counting, but it means merely *reading* with `[]` mutates the map. To check without inserting, use `freq.count(w)` or `freq.find(w)`.\n\n**Sets** are maps without values: `std::set` (sorted, `O(log n)`) and `std::unordered_set` (hashed, `O(1)` average) answer \"have I seen this?\" and deduplicate.\n\n**Algorithms** work on iterator ranges, which is why every call looks like `f(v.begin(), v.end())`. The ones you'll reach for weekly:\n\n```cpp\nstd::sort(v.begin(), v.end(), [](int a, int b){ return a > b; }); // custom order\nauto it = std::max_element(v.begin(), v.end());\nstd::reverse(v.begin(), v.end());\nv.erase(std::unique(v.begin(), v.end()), v.end()); // dedupe a SORTED vector\n```\n\n**Pitfalls:**\n- `v[i]` does **no bounds checking**; out-of-range access is undefined behavior, not an exception. Use `v.at(i)` while debugging.\n- Modifying a container while iterating over it invalidates iterators. Collect changes, then apply.\n- Reaching for `std::map` when you don't need ordering wastes a log factor.\n\n**When you'll use this:** constantly. Real-world C++ is mostly gluing vectors, maps, and algorithms together, and the person who knows `sort` + `unordered_map` + `set` cold can solve the majority of everyday data-shuffling problems in a few lines."
+    },
+    {
+      "slug": "classes-raii",
+      "title": "Classes and RAII: Ownership You Can't Forget",
+      "kind": "read",
+      "body": "A C++ class bundles data with the functions that operate on it, same idea as any OO language. But C++ adds a twist that became its defining superpower: **deterministic destruction**. The moment an object goes out of scope, its destructor runs. Not \"eventually, when a garbage collector feels like it\", but *right then*, in a predictable order.\n\n```cpp\n#include <string>\n#include <iostream>\n\nclass Timer {\npublic:\n    Timer(std::string name) : name_(std::move(name)) {   // constructor\n        std::cout << name_ << \" started\\n\";\n    }\n    ~Timer() {                                           // destructor\n        std::cout << name_ << \" finished\\n\";\n    }\nprivate:\n    std::string name_;\n};\n\nvoid work() {\n    Timer t(\"job\");        // prints \"job started\"\n    // ... do things ...\n}                           // prints \"job finished\" HERE, guaranteed\n```\n\nThis enables **RAII**: *Resource Acquisition Is Initialization*. The pattern: acquire a resource (memory, file, lock, socket) in the constructor, release it in the destructor. Then the resource's lifetime is welded to the object's scope, and **cleanup becomes impossible to forget**, even if the function exits early via `return` or an exception.\n\nYou've already used RAII without noticing:\n- `std::vector` acquires heap memory and frees it in its destructor.\n- `std::ifstream` opens a file and closes it when the stream dies.\n- `std::lock_guard` locks a mutex and unlocks on scope exit.\n- `std::unique_ptr` owns a heap object and deletes it automatically.\n\n```cpp\n#include <fstream>\n\nvoid save(const std::string& path, const std::string& data) {\n    std::ofstream out(path);   // opened here\n    if (!out) return;          // early exit? file still closed properly\n    out << data;\n}                              // destructor closes the file, always\n```\n\nCompare that with languages where you must remember `finally`/`with`/`try-with-resources`. In C++ the *type itself* carries the cleanup.\n\nOther class essentials: member functions, `private` by default (use `public:` to expose an interface), and **constructor initializer lists** (`: name_(std::move(name))`), which initialize members directly instead of default-constructing then assigning.\n\n**Pitfalls:**\n- If your class manually owns a raw resource, you must handle copying carefully (the \"rule of three/five\"). The practical dodge: **don't own raw resources**. Hold a `std::vector`, `std::string`, or `unique_ptr` member and let it do the work; then the compiler-generated special functions are correct for free (the \"rule of zero\").\n- Forgetting that members initialize in declaration order, not initializer-list order.\n\n**When you'll use this:** every serious C++ codebase is RAII all the way down. Once you learn to read \"scope = lifetime = cleanup\", memory leaks and forgotten unlocks largely disappear from your code, which is exactly why modern C++ can be both fast *and* safe."
+    },
+    {
+      "slug": "templates-generics",
+      "title": "Templates: Write Once, Stamp Out for Every Type",
+      "kind": "read",
+      "body": "You've been using templates since your first `std::vector<int>`. A template is a **blueprint**: `std::vector<T>` is not a class, it's a recipe from which the compiler stamps out a real class the moment you name a `T`. `vector<int>` and `vector<std::string>` are two separate, fully compiled classes generated from one source.\n\nWriting your own function template:\n\n```cpp\ntemplate <typename T>\nT myMax(T a, T b) {\n    return (a > b) ? a : b;\n}\n\nmyMax(3, 7);           // compiler deduces T = int\nmyMax(2.5, 1.0);       // T = double\nmyMax(std::string(\"a\"), std::string(\"b\"));  // T = std::string\n```\n\nNo boxing, no runtime type checks: each instantiation is compiled to code as fast as if you had hand-written the `int` version. That is the crucial difference from generics in Java or Python's duck typing, **C++ templates are resolved entirely at compile time**, so genericity costs nothing at runtime.\n\nClass templates work the same way:\n\n```cpp\ntemplate <typename T>\nclass Pair {\npublic:\n    Pair(T a, T b) : first_(a), second_(b) {}\n    T min() const { return (first_ < second_) ? first_ : second_; }\nprivate:\n    T first_, second_;\n};\n\nPair<int> p(3, 9);        // a concrete Pair-of-ints class now exists\n```\n\nThe requirement on `T` is *structural*: `myMax` needs `T` to support `>`, `Pair::min` needs `<`. If you instantiate with a type that lacks the operation, you get a compile error, famously verbose ones, because the error fires deep inside the instantiation. **Reading strategy: scroll to the first line mentioning YOUR code, ignore the template noise below it.** (C++20 `concepts` exist to state requirements up front and produce human-readable errors.)\n\nTemplates plus lambdas are how the STL algorithms achieve their flexibility: `std::sort` is a template that accepts any comparator, and the compiler inlines your lambda into the sorting loop, which is why `std::sort` with a lambda often beats `qsort` with a function pointer.\n\n**Pitfalls:**\n- Template definitions generally live in **header files**, because the compiler must see the full recipe at each instantiation site. Putting a template's body in a `.cpp` file causes baffling linker errors.\n- `myMax(3, 2.5)` fails: the compiler won't guess whether `T` is `int` or `double`. Cast one argument or specify `myMax<double>(3, 2.5)`.\n- Don't templatize speculatively. Write the concrete version first; generalize when a second type actually shows up.\n\n**When you'll use this:** any time you catch yourself copy-pasting a function to change only the types, and every day implicitly, since the entire STL is templates. Understanding instantiation is what turns STL error walls from terrifying into merely annoying."
+    },
+    {
+      "slug": "move-semantics",
+      "title": "Move Semantics in Brief: Stealing Instead of Copying",
+      "kind": "read",
+      "body": "Copying a `std::vector` with a million elements means allocating a new buffer and duplicating a million values. But what if the source is about to die anyway, a temporary, or a local you're returning? Copying from a corpse is wasted work. **Move semantics** lets the destination *steal* the dying object's internal buffer: just a few pointer swaps, `O(1)` instead of `O(n)`.\n\n```cpp\n#include <vector>\n#include <utility>\n\nstd::vector<int> makeBig() {\n    std::vector<int> v(1'000'000, 42);\n    return v;                    // moved (or elided) out, NOT copied\n}\n\nint main() {\n    std::vector<int> a = makeBig();   // cheap: no million-element copy\n    std::vector<int> b = std::move(a); // b steals a's buffer\n    // a is now valid-but-empty: don't rely on its contents\n}\n```\n\nThe mechanics: C++ distinguishes expressions that have identity and persist (**lvalues**, like the variable `a`) from temporaries about to expire (**rvalues**, like the return value of `makeBig()`). Classes can define a **move constructor** taking `T&&` (an rvalue reference), which transfers ownership of internal resources instead of duplicating them. All the standard containers and `std::string` have one.\n\n`std::move(a)` performs no move at all, despite the name. It's a **cast** that relabels `a` as an rvalue, telling the compiler: \"I promise I no longer need a's contents, feel free to pillage.\" After being moved from, a standard object is in a *valid but unspecified* state, safe to destroy or assign to, but don't read from it.\n\nThree practical takeaways cover 95% of daily use:\n1. **Returning a local container by value is already efficient.** The compiler moves it, or elides the copy entirely (RVO). Don't contort your code with output parameters for performance.\n2. **Use `std::move` when transferring ownership into storage**, e.g. `names.push_back(std::move(tmp));` or an initializer list like `name_(std::move(name))` in a constructor.\n3. **Move-only types encode ownership rules.** `std::unique_ptr` deleted its copy constructor: you *cannot* copy it, only move it, so \"exactly one owner\" is enforced by the compiler.\n\n**Pitfalls:**\n- Using a variable after moving from it. Legal, but its contents are gone.\n- `return std::move(local);` is an anti-pattern: it can *block* copy elision. Just `return local;`.\n- `std::move` on a `const` object silently copies instead, since stealing would mutate it.\n\n**When you'll use this:** you already do, invisibly, every time you return a vector or push a temporary string. Reach for explicit `std::move` only at ownership-transfer points, and read `unique_ptr` APIs as ownership contracts. That mental model is enough for years of productive C++."
+    },
+    {
+      "slug": "competitive-programming-essentials",
+      "title": "Competitive Programming Essentials: Fast IO and Contest Patterns",
+      "kind": "read",
+      "body": "C++ is the lingua franca of competitive programming: fast execution, the STL's ready-made structures, and short idioms for common patterns. This lesson is your contest starter kit.\n\n**The template.** Nearly every solution starts like this:\n\n```cpp\n#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int t;\n    cin >> t;                 // many problems bundle t test cases\n    while (t--) {\n        int n;\n        cin >> n;\n        vector<long long> a(n);\n        for (auto& x : a) cin >> x;\n        // solve one case, print one answer\n    }\n}\n```\n\nTwo lines deserve explanation. `ios::sync_with_stdio(false)` unhooks C++ streams from C's stdio, making `cin/cout` several times faster; `cin.tie(nullptr)` stops `cin` from flushing `cout` before every read. Together they make stream IO fast enough for 10^6 numbers, without them, a correct `O(n)` solution can fail on IO alone with \"Time Limit Exceeded\". (`bits/stdc++.h` includes everything; fine for contests, avoided in production.)\n\n**Overflow is the classic silent killer.** `int` caps near 2.1 * 10^9. Summing 10^5 values up to 10^9 overflows instantly. Contest habit: use `long long` for sums, products, and prefix arrays by default.\n\n**Patterns that solve entire problem categories:**\n\n*Prefix sums*, answer range-sum queries in `O(1)` after `O(n)` prep:\n\n```cpp\nvector<long long> pre(n + 1, 0);\nfor (int i = 0; i < n; i++) pre[i + 1] = pre[i] + a[i];\n// sum of a[l..r] inclusive = pre[r + 1] - pre[l]\n```\n\n*Sort-then-scan*: sorting first (`O(n log n)`) frequently converts a pairing or greedy problem into a single linear pass, and enables `lower_bound` (binary search on a sorted vector) for `O(log n)` lookups.\n\n*Frequency map*: `map<long long, long long> cnt; for (auto x : a) cnt[x]++;` cracks most \"count pairs/duplicates/majority\" problems.\n\n**Estimate before you code.** Rough budget: ~10^8 simple operations per second. Read the constraints, then pick the complexity that fits: `n <= 10^5` invites `O(n log n)`; `n <= 10^3` tolerates `O(n^2)`; `n <= 20` hints at bitmask/brute force over subsets. This 30-second habit prevents writing a doomed solution.\n\n**Pitfalls:**\n- Printing with `endl` flushes every line; use `\"\\n\"` in hot loops.\n- Reading with `cin >>` after `getline` mixes badly; pick one style per problem.\n- Forgetting to reset global state between test cases in multi-test problems.\n\n**When you'll use this:** every Codeforces, AtCoder, or ICPC problem, and the habits transfer: constraint-driven complexity estimation and overflow paranoia are exactly the instincts that make you a careful engineer outside contests too."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Compilation, References, and Memory",
+      "lessonSlug": "pointers-references-memory",
+      "questions": [
+        {
+          "prompt": "In C++, what does `int x;` inside a function leave in x?",
+          "options": ["Always 0, like in Java", "Whatever garbage bytes were already in that memory", "A null value", "A compile error"],
+          "answer": 1,
+          "explain": "Local variables are not zero-initialized in C++. `int x;` holds indeterminate garbage, and reading it is undefined behavior. Always initialize: `int x = 0;`. This differs from Java, where fields default to 0."
+        },
+        {
+          "prompt": "A function is declared `void grow(std::string s)` but callers complain their string never changes. Why?",
+          "options": ["Strings are immutable in C++", "The function receives a copy; it needs `std::string& s` to modify the caller's string", "It should return void*", "The string must be declared global"],
+          "answer": 1,
+          "explain": "Pass-by-value copies the argument, so the function edits its own private copy. Declaring the parameter as a reference (`std::string&`) makes it an alias for the caller's object, so modifications stick. This is the classic forgotten-& bug."
+        },
+        {
+          "prompt": "Why is `const std::vector<int>&` the preferred way to pass a large vector a function only reads?",
+          "options": ["It makes the vector sorted", "References are required for all containers", "It avoids copying the whole vector while promising not to modify it", "It moves the vector into the function"],
+          "answer": 2,
+          "explain": "Passing by value would copy every element. A reference passes just an alias (effectively a pointer) with zero copying, and `const` lets the compiler enforce that the function only reads. Big things go by const&, tiny things (int, double) by value."
+        },
+        {
+          "prompt": "What happens when you dereference a pointer that is `nullptr`?",
+          "options": ["You get 0", "The compiler catches it at compile time", "Undefined behavior, typically a segfault crash at runtime", "An exception you can catch with try/catch"],
+          "answer": 2,
+          "explain": "Dereferencing null is undefined behavior and in practice crashes with a segmentation fault. The compiler cannot generally detect it, and it does not throw a catchable C++ exception. Guard with `if (p)` before touching `*p`."
+        },
+        {
+          "prompt": "In the modern-C++ style taught here, how should you normally manage heap memory?",
+          "options": ["Call new and delete manually and carefully", "Use containers like std::vector and smart pointers like std::unique_ptr that free memory automatically", "Avoid the heap entirely", "Run a garbage collector"],
+          "answer": 1,
+          "explain": "Modern C++ wraps heap allocation in RAII types: vector manages its own buffer and unique_ptr deletes its object when it goes out of scope. Manual new/delete is error-prone (leaks, double frees) and rarely needed; C++ has no garbage collector."
+        }
+      ]
+    },
+    {
+      "title": "STL and RAII",
+      "lessonSlug": "stl-essentials",
+      "questions": [
+        {
+          "prompt": "You need key-value lookups and do NOT care about key order. Which container gives the best average complexity?",
+          "options": ["std::map, O(log n)", "std::unordered_map, average O(1)", "std::vector with linear scan, O(n)", "std::set, O(log n)"],
+          "answer": 1,
+          "explain": "unordered_map is a hash table with average O(1) insert and lookup. std::map is a balanced tree: its O(log n) operations buy you sorted keys and range queries, which you said you don't need, so don't pay the log factor."
+        },
+        {
+          "prompt": "What is surprising about reading `m[key]` on a std::map or unordered_map?",
+          "options": ["It throws if the key is missing", "It returns a random value", "If the key is absent it INSERTS it with a default value, mutating the map", "It is O(n) always"],
+          "answer": 2,
+          "explain": "operator[] default-constructs and inserts a value for missing keys (0 for ints). Great for counting with `freq[w]++`, but a mere 'read' can grow the map. Use `m.count(key)` or `m.find(key)` to check without inserting."
+        },
+        {
+          "prompt": "What's the difference between `v[i]` and `v.at(i)` on a std::vector?",
+          "options": ["No difference", "v[i] does no bounds check (out of range = undefined behavior); v.at(i) checks and throws", "v.at(i) is faster", "v[i] works only on sorted vectors"],
+          "answer": 1,
+          "explain": "operator[] trusts you: an out-of-range index is undefined behavior that may crash or silently corrupt data. at() validates the index and throws std::out_of_range. The check costs a little speed, which is why [] exists, but at() is safer while debugging."
+        },
+        {
+          "prompt": "What does RAII guarantee about a resource like a file opened by std::ofstream inside a function?",
+          "options": ["The file closes when the garbage collector runs", "You must call close() manually or leak", "The destructor closes the file when the object goes out of scope, even on early return or exception", "Files stay open until the program exits"],
+          "answer": 2,
+          "explain": "RAII welds the resource's lifetime to the object's scope: the destructor runs deterministically at scope exit, on every path, including early returns and exceptions. That's why C++ needs no 'finally' block for cleanup, the type itself carries it."
+        },
+        {
+          "prompt": "Why does calling std::binary_search on an unsorted vector produce wrong answers?",
+          "options": ["It throws an exception on unsorted input", "Binary search assumes sorted order to discard half the range each step; unsorted data breaks that logic silently", "It only works on std::set", "It modifies the vector"],
+          "answer": 1,
+          "explain": "Binary search's whole strategy, compare the middle and throw away half, is only valid when order guarantees which half holds the target. On unsorted data it discards halves that may contain the answer and returns garbage without any error."
+        }
+      ]
+    },
+    {
+      "title": "Templates, Moves, and Contest Speed",
+      "lessonSlug": "competitive-programming-essentials",
+      "questions": [
+        {
+          "prompt": "What is `std::vector<int>` in relation to the `std::vector<T>` template?",
+          "options": ["A runtime wrapper that boxes ints", "A concrete class the compiler stamps out from the template blueprint at compile time", "A subclass of vector<double>", "An alias for int[]"],
+          "answer": 1,
+          "explain": "A template is a recipe, not a class. Naming vector<int> makes the compiler generate a real, fully compiled class for T = int, as fast as hand-written code. This compile-time instantiation is why C++ generics have zero runtime cost."
+        },
+        {
+          "prompt": "What does `std::move(a)` actually do?",
+          "options": ["Immediately transfers a's buffer to a new object", "Deletes a", "Nothing but a cast: it relabels a as an rvalue so a move constructor MAY steal from it later", "Copies a to a faster memory region"],
+          "answer": 2,
+          "explain": "std::move performs no move; it's a cast marking the object as safe to pillage. The actual stealing happens only if the result is passed to a move constructor or move assignment. After that, the source is valid but unspecified, so don't read it."
+        },
+        {
+          "prompt": "Which is the recommended way to return a large local vector `v` from a function?",
+          "options": ["return std::move(v);", "return v; and let move/copy-elision handle it", "Return a raw pointer to v", "Take an output reference parameter instead, always"],
+          "answer": 1,
+          "explain": "`return v;` lets the compiler either elide the copy entirely (RVO) or move the vector, both cheap. Wrapping it in std::move can actually block elision. Returning a pointer to a local is a dangling-pointer bug."
+        },
+        {
+          "prompt": "Why do contest templates include `ios::sync_with_stdio(false); cin.tie(nullptr);`?",
+          "options": ["They prevent integer overflow", "They make cin/cout fast enough for huge inputs by unhooking C stdio sync and auto-flushing", "They enable C++17 features", "They are required for bits/stdc++.h"],
+          "answer": 1,
+          "explain": "By default C++ streams stay synchronized with C's stdio and cin flushes cout before every read, which is slow. Disabling both makes stream IO several times faster, often the difference between Accepted and Time Limit Exceeded on 10^6-number inputs."
+        },
+        {
+          "prompt": "n is up to 10^5 numbers, each up to 10^9, and you must print the total sum. What breaks a naive `int sum` solution?",
+          "options": ["Time limit: O(n) is too slow", "int overflows near 2.1 * 10^9, and the total can reach 10^14; use long long", "cin cannot read 10^5 numbers", "The sum needs a double"],
+          "answer": 1,
+          "explain": "The algorithm is fine, O(n) is fast, but the arithmetic silently overflows: 10^5 values of 10^9 sum to 10^14, far beyond int's ~2.1 * 10^9 cap. long long holds ~9.2 * 10^18. Overflow is the classic silent wrong-answer in contests."
+        }
+      ]
+    }
+  ]
+}

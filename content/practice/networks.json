@@ -1,0 +1,188 @@
+[
+  {
+    "domain": "cn",
+    "topic": "TCP/IP, DNS and HTTP Basics",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "What is the primary job of the IP protocol in the TCP/IP stack?",
+        "options": [
+          "Guaranteeing that every packet arrives exactly once and in order",
+          "Encrypting all traffic between hosts",
+          "Addressing and routing packets hop by hop across networks, with best-effort (unreliable) delivery",
+          "Translating domain names into addresses"
+        ],
+        "answer": 2,
+        "explain": "IP provides logical addressing and moves datagrams from source to destination across many networks, but it is deliberately best-effort: packets can be lost, duplicated, or reordered. Reliability and ordering are layered on top by TCP; name translation is DNS; encryption comes from TLS/IPsec. This separation of concerns is the core of the layered design."
+      },
+      {
+        "prompt": "What does DNS do when you type example.com into a browser?",
+        "options": [
+          "It compresses the web page before download",
+          "It encrypts your connection to the website",
+          "It assigns your computer a new IP address",
+          "It resolves the human-readable domain name into an IP address that the browser can actually connect to"
+        ],
+        "answer": 3,
+        "explain": "Computers route traffic using IP addresses, not names, so the browser must first ask DNS to translate example.com into something like 93.184.216.34. Assigning your machine its own address is DHCP's job, and encryption is TLS's job; DNS is purely the naming/lookup system, often described as the phone book of the internet."
+      },
+      {
+        "prompt": "Which statement correctly contrasts TCP and UDP?",
+        "options": [
+          "TCP is connection-oriented with reliable, ordered, byte-stream delivery; UDP is connectionless and sends independent datagrams with no delivery or ordering guarantees, but with lower latency and overhead",
+          "UDP retransmits lost packets automatically; TCP does not",
+          "TCP is only used on local networks, UDP only on the internet",
+          "UDP establishes a connection with a handshake; TCP does not"
+        ],
+        "answer": 0,
+        "explain": "TCP sets up a connection, numbers bytes, acknowledges receipt, retransmits losses, and controls congestion, which suits web pages, file transfer, and email. UDP just fires datagrams with a small header, so it is faster and simpler, which suits DNS queries, live video, and games where a late packet is useless anyway."
+      },
+      {
+        "prompt": "An HTTP response arrives with status code 404. What does the 4xx class of codes indicate in general?",
+        "options": [
+          "The server crashed while processing a valid request",
+          "A client-side problem: the request was invalid or referred to something unavailable (404 specifically means the resource was not found)",
+          "The request succeeded and content follows",
+          "The resource has permanently moved to a new URL"
+        ],
+        "answer": 1,
+        "explain": "HTTP status classes encode who is responsible: 2xx success, 3xx redirection (301 is the permanent move), 4xx client errors (bad request, unauthorized, not found), 5xx server errors (500 means the server failed on a request that may have been perfectly valid). Knowing the class instantly tells you which side to debug."
+      },
+      {
+        "prompt": "Why does TCP begin every connection with the three-way handshake (SYN, SYN-ACK, ACK)?",
+        "options": [
+          "To encrypt the session keys before data flows",
+          "To measure the bandwidth of the path",
+          "To let the router reserve memory for the connection",
+          "So both endpoints agree the other is live and synchronize initial sequence numbers, which later ordering and acknowledgment depend on"
+        ],
+        "answer": 3,
+        "explain": "Each side picks a random initial sequence number and must learn the other side's number before reliable, ordered delivery can work. SYN and SYN-ACK carry these numbers, and the final ACK confirms both directions. It also protects against old duplicate connection attempts. Encryption is negotiated separately (TLS handshake), after TCP is established."
+      }
+    ]
+  },
+  {
+    "domain": "cn",
+    "topic": "DNS Resolution, NAT, Subnetting and TCP Behaviour",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "What is the difference between recursive and iterative DNS resolution?",
+        "options": [
+          "Recursive queries are used only for IPv6 records",
+          "In recursive resolution the resolver takes full responsibility and returns the final answer to the client; in iterative resolution the queried server just returns a referral to the next server (root -> TLD -> authoritative) and the asker follows the chain itself",
+          "Iterative resolution is always faster because it skips the root servers",
+          "Recursive resolution never uses caching"
+        ],
+        "answer": 1,
+        "explain": "Your stub resolver typically sends one recursive query to a resolver (e.g., your ISP's or 1.1.1.1), which then iteratively walks the hierarchy: root servers refer it to the .com TLD servers, which refer it to the domain's authoritative servers. Caching at the recursive resolver, governed by record TTLs, is what makes the system fast in practice."
+      },
+      {
+        "prompt": "How does NAT allow many devices on a home network to share one public IP address?",
+        "options": [
+          "It assigns each device its own public IPv4 address from a hidden pool",
+          "It broadcasts every packet to all devices and lets them filter",
+          "It tunnels all traffic through DNS queries",
+          "The router rewrites the private source IP and port to its public IP and a unique port, keeping a translation table so replies can be mapped back to the right internal device"
+        ],
+        "answer": 3,
+        "explain": "NAPT (port address translation) multiplexes many private hosts behind one public address by using port numbers as the demultiplexing key. The side effect is that inbound connections have no table entry, so unsolicited outside traffic cannot reach internal hosts without port forwarding; this breaks pure peer-to-peer and motivated techniques like STUN and hole punching."
+      },
+      {
+        "prompt": "TCP has both flow control and congestion control. What is the distinction?",
+        "options": [
+          "Flow control protects the RECEIVER (the advertised receive window says how much buffer it has), while congestion control protects the NETWORK (the congestion window adapts to inferred path congestion); the sender is limited by the smaller of the two",
+          "They are two names for the same mechanism",
+          "Flow control protects the network from overload, congestion control protects the receiver",
+          "Congestion control is implemented by routers, not by end hosts"
+        ],
+        "answer": 0,
+        "explain": "The receive window (rwnd) is explicitly advertised by the receiver in every segment: do not send more than my buffer can hold. The congestion window (cwnd) is the sender's own estimate of what the path can carry, adjusted from loss and delay signals. Effective window = min(rwnd, cwnd). Classic TCP congestion control lives entirely in end hosts."
+      },
+      {
+        "prompt": "How many usable host addresses does the subnet 192.168.10.0/24 provide, and why not 256?",
+        "options": [
+          "256, because all addresses in the block are assignable",
+          "254, because 8 host bits give 2^8 = 256 addresses, but the all-zeros address identifies the network (192.168.10.0) and the all-ones address is the broadcast (192.168.10.255)",
+          "255, because only the network address is reserved",
+          "128, because half the block is reserved for routers"
+        ],
+        "answer": 1,
+        "explain": "A /24 leaves 32 - 24 = 8 bits for hosts, i.e., 256 combinations, minus the network identifier and the directed broadcast address, leaving 254 assignable hosts. The general formula is 2^(host bits) - 2, which is why a /30 point-to-point link has just 2 usable addresses and why /31 was later standardized specifically for such links."
+      },
+      {
+        "prompt": "What problem do persistent connections (keep-alive) in HTTP/1.1 solve compared to HTTP/1.0's default behaviour?",
+        "options": [
+          "They compress headers to save bandwidth",
+          "They encrypt requests without needing TLS",
+          "They avoid paying the TCP handshake and slow-start cost for every single resource by reusing one TCP connection for multiple sequential requests",
+          "They allow the server to push resources before they are requested"
+        ],
+        "answer": 2,
+        "explain": "HTTP/1.0 opened a fresh TCP connection per request, so every image and script paid a handshake round trip and restarted congestion control from a small window. HTTP/1.1 keeps the connection open and reuses it, dramatically cutting latency. Header compression and server push came later with HTTP/2, and multiplexing within one connection is also an HTTP/2 feature."
+      }
+    ]
+  },
+  {
+    "domain": "cn",
+    "topic": "Routing Protocols and Congestion Control",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "Why do link-state protocols like OSPF avoid the count-to-infinity problem that plagues distance-vector protocols like RIP?",
+        "options": [
+          "OSPF limits every path to 15 hops, so counting stops early",
+          "Each link-state router floods its link states and builds a complete map of the topology, computing shortest paths locally with Dijkstra, so it never relies on a neighbour's possibly stale distance claims",
+          "OSPF routers exchange full routing tables more frequently than RIP",
+          "Link-state protocols only run on point-to-point links where loops are impossible"
+        ],
+        "answer": 1,
+        "explain": "Count-to-infinity arises because a distance-vector router trusts a neighbour's advertised distance, which may secretly route back through itself; bad news then propagates one increment at a time. Link-state routers instead learn the raw topology and each run Dijkstra on the same map, so a failed link is simply removed from the graph. The 15-hop limit is RIP's mitigation, not OSPF's design."
+      },
+      {
+        "prompt": "BGP often selects a path that is NOT the shortest by hop count or latency. Why is this by design?",
+        "options": [
+          "BGP is a path-vector protocol driven by policy: route selection follows business relationships (e.g., prefer customer routes over peers over providers, local-pref before AS-path length), because ASes optimize cost and contracts, not raw distance",
+          "BGP has a bug that has never been fixed for compatibility reasons",
+          "BGP cannot see AS-path length at all",
+          "BGP always prefers the oldest route regardless of any attribute"
+        ],
+        "answer": 0,
+        "explain": "Inter-domain routing is fundamentally economic. The standard decision process consults local preference (policy) before AS-path length, so an ISP will happily send traffic on a longer path through a paying customer rather than a shorter path through a costly provider. The AS path itself primarily serves loop prevention: a router rejects any route whose path already contains its own AS number."
+      },
+      {
+        "prompt": "In classic TCP (Reno), how does the sender's congestion window grow during slow start, and what happens when it crosses ssthresh?",
+        "options": [
+          "It grows by a fixed 1 MSS per RTT from the beginning, and halts at ssthresh",
+          "It shrinks continuously until the first loss occurs",
+          "It doubles once at connection start and then stays constant",
+          "cwnd roughly doubles every RTT (increasing by 1 MSS per ACK), i.e., exponential growth; past ssthresh it enters congestion avoidance, growing by only about 1 MSS per RTT (additive increase)"
+        ],
+        "answer": 3,
+        "explain": "Slow start is only slow in its starting point (a few MSS): growth is exponential to find available bandwidth quickly. ssthresh marks the boundary where TCP switches to cautious additive increase. On loss, Reno halves the window (multiplicative decrease), producing the AIMD sawtooth that lets competing flows converge toward fair bandwidth shares."
+      },
+      {
+        "prompt": "A router's forwarding table contains routes 10.1.0.0/16 via A and 10.1.2.0/24 via B. A packet arrives for 10.1.2.7. Where is it forwarded, and by what rule?",
+        "options": [
+          "Via A, because the /16 was likely installed first",
+          "It is duplicated and sent to both next hops",
+          "Via B, by longest-prefix match: when multiple routes contain the destination, the most specific (longest) prefix wins",
+          "Via A, because shorter prefixes always take priority"
+        ],
+        "answer": 2,
+        "explain": "Both prefixes match 10.1.2.7, but 10.1.2.0/24 matches 24 leading bits versus 16, so it is more specific and wins. Longest-prefix match is what makes hierarchical addressing work: aggregates cover a large space while more specific routes carve out exceptions. It is also why announcing a more specific prefix can hijack traffic (a known BGP attack pattern)."
+      },
+      {
+        "prompt": "Why does TCP fast retransmit resend a segment after three duplicate ACKs instead of waiting for the retransmission timeout (RTO)?",
+        "options": [
+          "Duplicate ACKs indicate the receiver has crashed and restarted",
+          "Because three duplicate ACKs prove that the network path has changed to a shorter route",
+          "The RTO mechanism only works on the first segment of a connection",
+          "Each duplicate ACK means a later segment DID arrive while one is still missing; three of them make loss (rather than mild reordering) likely, so the sender retransmits immediately, avoiding a long RTO stall while packets are still flowing"
+        ],
+        "answer": 3,
+        "explain": "A receiver ACKs the last in-order byte, so out-of-order arrivals generate duplicate ACKs. One or two duplicates could be simple reordering; three is the heuristic threshold at which loss is probable. Since duplicate ACKs also prove the path is still delivering packets, Reno pairs fast retransmit with fast recovery (halving cwnd) instead of collapsing to slow start as a timeout would."
+      }
+    ]
+  }
+]

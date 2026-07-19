@@ -1,0 +1,161 @@
+{
+  "slug": "lang-python",
+  "title": "Python",
+  "domain": "lang",
+  "summary": "Learn Python by building intuition for how the language actually thinks, from names and objects to idioms that make code read like plain English.",
+  "order": 10,
+  "lessons": [
+    {
+      "slug": "syntax-and-types",
+      "title": "Syntax and Types: Names Point at Objects",
+      "kind": "read",
+      "body": "The single most useful mental model in Python: **variables are name tags, not boxes.** When you write `x = 5`, you are not putting 5 into a box called x; you are sticking the label `x` onto an integer object that lives somewhere in memory. Assignment moves labels, never copies objects. This one idea explains most of Python's 'surprising' behavior later, especially with lists.\n\n```python\na = [1, 2, 3]\nb = a          # b is a second label on the SAME list\nb.append(4)\nprint(a)       # [1, 2, 3, 4]  -- a sees the change too\n```\n\nPython is **dynamically typed**: the label carries no type, the object does. `x = 5` then `x = 'hello'` is legal because the label just moved to a new object. The core scalar types you will touch daily:\n\n```python\ncount = 42              # int (arbitrary precision, never overflows)\nprice = 19.99           # float\nname = 'Ada'            # str (immutable)\nactive = True           # bool\nresult = None           # None means 'no value yet'\n\nprint(type(price))              # <class 'float'>\nprint(isinstance(count, int))   # True\n```\n\nStrings deserve special attention because you will format text constantly. **f-strings** are the modern way, embed any expression inside `{}`:\n\n```python\nuser = 'sam'\nitems = 3\nprint(f'{user} has {items} item{\"s\" if items != 1 else \"\"}')\nprint(f'{price:.2f}')   # 19.99 -- format specs after a colon\n```\n\nStrings are **immutable**: every 'modification' builds a new string. `name.upper()` returns a new object; `name` is untouched. Methods like `.strip()`, `.split()`, `.join()`, and `.replace()` will carry you through most real text handling:\n\n```python\nline = '  alice,bob , carol '\nnames = [part.strip() for part in line.split(',')]\nprint(names)             # ['alice', 'bob', 'carol']\nprint(' | '.join(names)) # alice | bob | carol\n```\n\n**Common pitfalls:**\n- Integer division: `7 / 2` is `3.5` (true division), `7 // 2` is `3` (floor division). Mixing them up silently corrupts calculations.\n- `0.1 + 0.2 == 0.3` is `False` because floats are binary approximations. Compare with `math.isclose()` or use `decimal.Decimal` for money.\n- Indentation IS the syntax. Blocks are defined by consistent indentation (4 spaces by convention), not braces.\n\n**When you'll use this:** every script you ever write. But the name-tag model specifically saves you the day you pass a list into a function, the function changes it, and your original 'mysteriously' changed too. That is not a bug in Python; it is two labels on one object, and now you can predict it before it happens."
+    },
+    {
+      "slug": "control-flow-comprehensions",
+      "title": "Control Flow and Comprehensions: Say What, Not How",
+      "kind": "read",
+      "body": "Python's control flow reads close to English, and the language rewards you for describing *what* you want instead of micromanaging *how*.\n\nStart with **truthiness**: every value is implicitly true or false in a condition. Empty things (`''`, `[]`, `{}`, `0`, `None`) are falsy; everything else is truthy. Idiomatic Python leans on this:\n\n```python\nusers = []\nif not users:              # pythonic\n    print('no users yet')\n# instead of: if len(users) == 0\n```\n\nFor loops iterate over *items*, not indices. When you genuinely need the index, ask for it with `enumerate`; when you need to walk two sequences together, use `zip`:\n\n```python\nscores = [88, 92, 79]\nnames = ['ana', 'raj', 'kim']\n\nfor i, score in enumerate(scores):\n    print(i, score)\n\nfor name, score in zip(names, scores):\n    print(f'{name}: {score}')\n```\n\nIf you catch yourself writing `for i in range(len(xs)): xs[i]...`, stop, there is almost always a cleaner iteration.\n\n**Comprehensions** are the signature Python move: build a new list by describing its contents in one line. The shape is `[expression for item in iterable if condition]`:\n\n```python\nnums = [3, -1, 4, -1, 5, -9, 2]\n\nsquares = [n * n for n in nums]\npositives = [n for n in nums if n > 0]       # filter\nlabels = ['pos' if n > 0 else 'neg' for n in nums]  # transform with choice\n\n# dict and set comprehensions use the same shape\nlengths = {word: len(word) for word in ['hi', 'hello']}\nunique_abs = {abs(n) for n in nums}\n```\n\nRead them left to right as English: 'n squared, for each n in nums.' They replace four lines of append-loop boilerplate with one line of intent.\n\n**Generator expressions** are lazy comprehensions with parentheses: `sum(n * n for n in nums)` computes squares one at a time without building a list in memory, perfect for feeding `sum`, `max`, `any`, and `all`.\n\n```python\nhas_negative = any(n < 0 for n in nums)   # stops at the first hit\n```\n\n**Common pitfalls:**\n- Never mutate a list while looping over it, items get skipped as indices shift. Build a new list (comprehension) instead.\n- A comprehension with two `for` clauses or heavy logic is worse than a plain loop. If it does not fit comfortably on one line, use a loop.\n- `while True` needs a guaranteed `break`; log or assert your exit condition.\n\n**When you'll use this:** comprehensions are the bread and butter of data cleaning, API response munging, and test setup, any 'take this collection, filter it, reshape it' task, which is roughly half of all real code. Interviewers and code reviewers both read fluent comprehension use as a sign you actually know Python rather than writing Java with Python syntax."
+    },
+    {
+      "slug": "functions-and-scope",
+      "title": "Functions and Scope: First-Class Values and the LEGB Rule",
+      "kind": "read",
+      "body": "Functions in Python are **objects like any other**, you can assign them to names, stash them in dicts, and pass them around. That is not trivia; it is the mechanism behind sorting keys, callbacks, and decorators.\n\n```python\ndef greet(name, punctuation='!'):\n    return f'Hello, {name}{punctuation}'\n\nprint(greet('Ada'))                 # positional\nprint(greet(name='Ada', punctuation='?'))  # keyword args self-document\n```\n\nDefault values make APIs pleasant, but here is the most famous trap in Python: **default values are evaluated once, at definition time.** A mutable default is shared across every call:\n\n```python\ndef add_item(item, bucket=[]):      # BUG: one shared list\n    bucket.append(item)\n    return bucket\n\nadd_item('a')   # ['a']\nadd_item('b')   # ['a', 'b']  -- surprise!\n\ndef add_item_fixed(item, bucket=None):\n    if bucket is None:\n        bucket = []                 # fresh list per call\n    bucket.append(item)\n    return bucket\n```\n\n`*args` and `**kwargs` let functions accept anything, and the same stars *unpack* when calling:\n\n```python\ndef log(*args, **kwargs):\n    print('positional:', args)      # a tuple\n    print('keyword:', kwargs)       # a dict\n\npoint = (3, 4)\nprint(max(*point))                  # unpacks to max(3, 4)\n```\n\n**Scope** follows the LEGB rule: Python resolves a name by checking **L**ocal, then **E**nclosing function, then **G**lobal (module), then **B**uilt-in. Reading outer names just works; *rebinding* them requires a declaration (`nonlocal` for enclosing, `global` for module level), which is usually a hint to restructure instead.\n\nBecause inner functions remember their enclosing scope, you get **closures**, functions that carry data with them:\n\n```python\ndef make_multiplier(factor):\n    def multiply(x):\n        return x * factor           # remembers factor\n    return multiply\n\ndouble = make_multiplier(2)\ntriple = make_multiplier(3)\nprint(double(10), triple(10))       # 20 30\n```\n\nThis pattern powers real APIs everywhere. The most common everyday use of functions-as-values is the `key=` argument:\n\n```python\nwords = ['banana', 'fig', 'apple']\nwords.sort(key=len)                          # ['fig', 'apple', 'banana']\npeople = [('ana', 31), ('raj', 25)]\nyoungest = min(people, key=lambda p: p[1])   # ('raj', 25)\n```\n\n`lambda` is just an inline one-expression function, fine for tiny keys, wrong for anything with logic (give it a name and a `def`).\n\n**When you'll use this:** custom sort orders, event handlers, retry wrappers, and every framework callback (Flask routes, pytest fixtures) rely on functions being passable values. And the mutable-default bug is a genuine rite of passage, learning it here costs five minutes; learning it in production costs an afternoon of confused debugging."
+    },
+    {
+      "slug": "data-structures",
+      "title": "Lists, Dicts, Sets, Tuples: Picking the Right Container",
+      "kind": "read",
+      "body": "Most Python code is 90% moving data between four containers. Choosing the right one is a design decision with real performance and readability consequences.\n\n**List**, ordered, mutable, allows duplicates. Your default sequence. Fast to append at the end (`O(1)`), slow to insert at the front or test membership (`O(n)`).\n\n```python\ntasks = ['write', 'test']\ntasks.append('ship')        # O(1)\ntasks[0]                    # O(1) index access\n'test' in tasks             # O(n) scan -- caution in loops\ntasks[-1]                   # 'ship', negative index from the end\ntasks[1:]                   # ['test', 'ship'], slices copy\n```\n\n**Dict**, key to value mapping with `O(1)` average lookup, insertion-ordered since Python 3.7. The workhorse of the language (Python itself is built on dicts).\n\n```python\nstock = {'apple': 5, 'fig': 2}\nstock['apple']              # 5, KeyError if missing\nstock.get('kiwi', 0)        # 0, safe default instead of crashing\n\nfor fruit, count in stock.items():\n    print(fruit, count)\n\n# counting pattern, the single most common dict idiom\ncounts = {}\nfor ch in 'abracadabra':\n    counts[ch] = counts.get(ch, 0) + 1   # {'a': 5, 'b': 2, ...}\n```\n\n**Set**, unordered, unique elements, `O(1)` membership. Reach for it the moment you say 'have I seen this?' or 'remove duplicates':\n\n```python\nseen = set()\nemails = ['a@x.com', 'b@x.com', 'a@x.com']\nunique = list(dict.fromkeys(emails))   # dedupe, keeps order\n\nadmins = {'ana', 'raj'}\nactive = {'raj', 'kim'}\nprint(admins & active)      # {'raj'}   intersection\nprint(admins | active)      # union;  admins - active  is difference\n```\n\n**Tuple**, immutable sequence. Use it for fixed-shape records (`point = (3, 4)`), multiple return values, and dict keys (lists cannot be keys; tuples can). Unpacking makes tuples ergonomic:\n\n```python\ndef min_max(nums):\n    return min(nums), max(nums)   # returns a tuple\n\nlo, hi = min_max([4, 1, 9])       # unpack in one line\nlo, hi = hi, lo                   # swap without a temp variable\n```\n\n**Decision guide:** need order and edits, list. Need lookups by key, dict. Need uniqueness or membership tests, set. Need an immutable record, tuple.\n\n**Common pitfalls:**\n- `list.copy()` and slices are *shallow*: nested lists inside are still shared. Use `copy.deepcopy` when nesting matters.\n- Membership testing a big list inside a loop is the classic accidental `O(n^2)`; convert to a set first.\n- Dicts and sets require hashable (immutable) keys/elements.\n\n**When you'll use this:** literally every program. Config is a dict, results are a list, dedup is a set, coordinates are tuples. The developers who write fast Python are not doing anything clever, they simply stopped scanning lists when a dict or set fits."
+    },
+    {
+      "slug": "oop-in-python",
+      "title": "OOP in Python: Classes, Dunders, and Duck Typing",
+      "kind": "read",
+      "body": "A class bundles data with the functions that operate on it. In Python, classes are lightweight and pragmatic, you use them when several functions keep passing the same clump of data around.\n\n```python\nclass BankAccount:\n    def __init__(self, owner, balance=0):\n        self.owner = owner          # instance attributes\n        self.balance = balance\n\n    def deposit(self, amount):\n        if amount <= 0:\n            raise ValueError('deposit must be positive')\n        self.balance += amount\n\n    def __repr__(self):\n        return f'BankAccount({self.owner!r}, {self.balance})'\n\nacct = BankAccount('ana')\nacct.deposit(100)\nprint(acct)          # BankAccount('ana', 100)\n```\n\nThe part newcomers find odd: `self` is just the instance, passed explicitly as the first parameter. `acct.deposit(100)` is sugar for `BankAccount.deposit(acct, 100)`. No magic.\n\n**Dunder (double-underscore) methods** are how your objects plug into Python's syntax. `__repr__` controls printing, `__eq__` controls `==`, `__len__` powers `len()`, `__lt__` enables sorting. Implement the dunders and your class behaves like a built-in:\n\n```python\nclass Money:\n    def __init__(self, cents):\n        self.cents = cents\n    def __eq__(self, other):\n        return self.cents == other.cents\n    def __add__(self, other):\n        return Money(self.cents + other.cents)\n\nMoney(500) + Money(250)      # works because of __add__\n```\n\nFor data-carrying classes, skip the boilerplate entirely with **dataclasses**, they generate `__init__`, `__repr__`, and `__eq__` for you:\n\n```python\nfrom dataclasses import dataclass\n\n@dataclass\nclass Point:\n    x: float\n    y: float\n\np = Point(1.0, 2.0)          # init, repr, == all free\n```\n\n**Inheritance** (`class Savings(BankAccount):`) says 'is-a' and lets you override methods, calling `super().__init__(...)` to reuse the parent's setup. But Python culture prefers **composition** ('has-a', store the other object as an attribute) for most designs, and above all **duck typing**: code accepts any object with the right methods, not any object of the right class. If it has a `.read()` method, your function can treat it like a file, whether it is a real file, a network stream, or an in-memory `io.StringIO` in your tests.\n\n**Common pitfalls:**\n- Mutable class attributes (`items = []` at class level) are shared by all instances, define them in `__init__`.\n- Forgetting `self.` when reading an attribute inside a method creates or reads a local variable instead.\n- Deep inheritance trees are a code smell in Python; two levels is usually plenty.\n\n**When you'll use this:** modeling domain objects (User, Order, Invoice), writing anything with state plus behavior, and reading other people's code, frameworks like Django and FastAPI hand you classes constantly, and dunders explain why their objects work with `len()`, `==`, and `for` loops."
+    },
+    {
+      "slug": "errors-and-files",
+      "title": "Error Handling and Files: Fail Loudly, Clean Up Automatically",
+      "kind": "read",
+      "body": "Python's error philosophy is **EAFP**: Easier to Ask Forgiveness than Permission. Instead of checking every precondition up front, you attempt the operation and handle the specific failure:\n\n```python\n# LBYL (look before you leap) -- racy and verbose\nif 'port' in config and str(config['port']).isdigit():\n    port = int(config['port'])\n\n# EAFP -- pythonic\ntry:\n    port = int(config['port'])\nexcept (KeyError, ValueError):\n    port = 8080                 # sensible default\n```\n\nThe full `try` statement has four parts, each with a job:\n\n```python\ntry:\n    data = risky_parse(text)     # code that might fail\nexcept ValueError as e:\n    print(f'bad input: {e}')     # handle a SPECIFIC failure\nelse:\n    process(data)                # runs only if no exception\nfinally:\n    cleanup()                    # runs no matter what\n```\n\nTwo rules keep error handling honest. First, **catch the narrowest exception you can.** A bare `except:` (or `except Exception:` without re-raising) swallows typos, keyboard interrupts, and genuine bugs alike, turning loud failures into silent corruption. Second, **only catch what you can actually handle.** If you cannot recover, let the exception propagate; the traceback is your friend, not your enemy.\n\nRaise exceptions yourself when callers break your function's contract, and define custom ones so callers can react precisely:\n\n```python\nclass InsufficientFunds(Exception):\n    pass\n\ndef withdraw(balance, amount):\n    if amount > balance:\n        raise InsufficientFunds(f'need {amount}, have {balance}')\n    return balance - amount\n```\n\n**Files** are where errors and cleanup meet, and the `with` statement (a context manager) solves both: the file is closed automatically, even if an exception fires mid-read.\n\n```python\nfrom pathlib import Path\n\n# writing\nwith open('notes.txt', 'w', encoding='utf-8') as f:\n    f.write('line one\\n')\n\n# reading line by line (memory-friendly for big files)\nwith open('notes.txt', encoding='utf-8') as f:\n    for line in f:\n        print(line.rstrip())\n\n# pathlib for paths and quick reads\nconfig_path = Path('config') / 'app.json'\nif config_path.exists():\n    text = config_path.read_text(encoding='utf-8')\n```\n\nFor structured data, `json` round-trips dicts to disk in four lines:\n\n```python\nimport json\nwith open('state.json', 'w') as f:\n    json.dump({'level': 3, 'score': 990}, f)\nwith open('state.json') as f:\n    state = json.load(f)         # back to a dict\n```\n\n**Common pitfalls:** forgetting `encoding='utf-8'` (breaks on other machines), reading a huge file with `.read()` instead of iterating, and catching exceptions just to `pass`, if you must ignore one, comment why.\n\n**When you'll use this:** every script that touches user input, disk, or network. Robust code is not code that never fails; it is code that fails in the right place, with a clear message, having cleaned up after itself."
+    },
+    {
+      "slug": "idioms-and-stdlib",
+      "title": "Idioms and the Standard Library: Batteries Included",
+      "kind": "read",
+      "body": "Python ships with a standard library so rich that the community slogan is 'batteries included.' Fluent Python is mostly knowing which battery already exists, and the idioms that make code read like intent.\n\n**collections** upgrades your dicts. `Counter` counts, `defaultdict` removes the 'is the key there yet?' dance:\n\n```python\nfrom collections import Counter, defaultdict\n\nvotes = ['py', 'js', 'py', 'go', 'py']\nprint(Counter(votes).most_common(1))   # [('py', 3)]\n\ngroups = defaultdict(list)\nfor word in ['apple', 'ant', 'bee']:\n    groups[word[0]].append(word)       # no KeyError, list appears on demand\n# {'a': ['apple', 'ant'], 'b': ['bee']}\n```\n\n**sorted with a key** handles every ranking task, no manual comparison logic, ever:\n\n```python\nusers = [{'name': 'ana', 'age': 31}, {'name': 'raj', 'age': 25}]\nby_age = sorted(users, key=lambda u: u['age'])\nnewest_first = sorted(users, key=lambda u: u['age'], reverse=True)\n```\n\n**itertools** provides loop machinery you would otherwise hand-roll: `chain` flattens, `product` replaces nested loops, `groupby` batches sorted runs. **pathlib** makes filesystem code readable (`Path('logs').glob('*.txt')`). **datetime** handles time math correctly (`datetime.now() + timedelta(days=7)`), and **random**, **re**, **json**, and **csv** cover simulation, pattern matching, and data interchange without a single `pip install`.\n\nBeyond modules, a few idioms mark code as genuinely pythonic:\n\n```python\n# unpacking with a star\nfirst, *rest = [1, 2, 3, 4]        # first=1, rest=[2, 3, 4]\n\n# ternary expression\nstatus = 'ok' if errors == 0 else 'failed'\n\n# chained comparison\nif 0 <= index < len(items): ...\n\n# merging dicts (3.9+)\nsettings = defaults | overrides     # right side wins\n\n# walrus: assign and test in one step\nwhile (chunk := stream.read(8192)):\n    process(chunk)\n```\n\nAnd the guard that makes a file both runnable and importable:\n\n```python\ndef main():\n    ...\n\nif __name__ == '__main__':\n    main()      # runs when executed, not when imported\n```\n\n**The deeper habit:** before writing a loop, ask 'does the stdlib already do this?' Summing, flattening, counting, grouping, zipping, deduplicating, all solved. Code built from named tools (`Counter`, `any`, `sorted(key=...)`) states *what* it does; hand-rolled loops make readers reverse-engineer *how*.\n\n**Common pitfalls:** reinventing `Counter` with manual dicts, reaching for regex when `.split()` or `in` suffices, and importing heavyweight third-party packages for jobs four stdlib lines would do.\n\n**When you'll use this:** daily, and especially in code review and interviews, where `Counter(words).most_common(3)` in one line signals fluency that thirty lines of manual counting never will. The standard library is the difference between writing Python and writing *in* Python."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Types, Truthiness, and Comprehensions",
+      "lessonSlug": "control-flow-comprehensions",
+      "questions": [
+        {
+          "prompt": "After `a = [1, 2]` then `b = a` then `b.append(3)`, what is `a`?",
+          "options": ["[1, 2]", "[1, 2, 3]", "[3]", "It raises an error"],
+          "answer": 1,
+          "explain": "Assignment copies the label, not the object. `a` and `b` are two names for the SAME list, so a mutation through either name is visible through both. To get an independent copy you would write `b = a.copy()` or `b = a[:]`."
+        },
+        {
+          "prompt": "What does `7 // 2` evaluate to in Python 3?",
+          "options": ["3.5", "3", "4", "TypeError"],
+          "answer": 1,
+          "explain": "`//` is floor division, which discards the fractional part and rounds toward negative infinity, giving 3. Plain `/` is true division and would give 3.5. Confusing the two is a classic source of silent numeric bugs."
+        },
+        {
+          "prompt": "Which of these values is TRUTHY in a Python condition?",
+          "options": ["''", "[]", "0", "'False'"],
+          "answer": 3,
+          "explain": "Empty containers, empty strings, zero, and None are falsy. The string 'False' is a non-empty string, so it is truthy regardless of what it says. This is why `if user_input:` checks for non-emptiness, not meaning."
+        },
+        {
+          "prompt": "What does `[n * n for n in range(5) if n % 2 == 0]` produce?",
+          "options": ["[0, 4, 16]", "[1, 9]", "[0, 1, 4, 9, 16]", "[4, 16]"],
+          "answer": 0,
+          "explain": "range(5) yields 0..4; the filter keeps the evens 0, 2, 4; the expression squares them to 0, 4, 16. Read comprehensions left to right: 'n squared, for each n in range(5), if n is even.'"
+        },
+        {
+          "prompt": "You need the position AND the value while looping over a list. What is the idiomatic tool?",
+          "options": ["for i in range(len(xs)): use xs[i]", "enumerate(xs)", "zip(xs)", "a while loop with a manual counter"],
+          "answer": 1,
+          "explain": "`for i, x in enumerate(xs):` hands you index and item together, with no manual bookkeeping and no risk of off-by-one errors. `range(len(xs))` works but is considered a sign you are fighting the language instead of using it."
+        }
+      ]
+    },
+    {
+      "title": "Functions, Scope, and Containers",
+      "lessonSlug": "functions-and-scope",
+      "questions": [
+        {
+          "prompt": "Why does `def add(item, bucket=[])` misbehave across multiple calls?",
+          "options": ["Lists cannot be default values", "The default list is created once at definition time and shared by every call that omits the argument", "Python copies the list on each call, wasting memory", "It raises a TypeError on the second call"],
+          "answer": 1,
+          "explain": "Defaults are evaluated exactly once, when `def` runs. Every call that relies on the default gets the SAME list object, so items accumulate across calls. The fix is `bucket=None` plus `if bucket is None: bucket = []` inside the function."
+        },
+        {
+          "prompt": "What does `make_multiplier(3)` return in the closure example, and what makes it work?",
+          "options": ["The number 3", "A function that multiplies by 3, because the inner function remembers `factor` from its enclosing scope", "A syntax error, functions cannot return functions", "A tuple of (function, 3)"],
+          "answer": 1,
+          "explain": "Inner functions capture names from the enclosing function (the E in LEGB). The returned function carries `factor=3` with it even after `make_multiplier` has finished, which is exactly what a closure is: a function bundled with its remembered environment."
+        },
+        {
+          "prompt": "You are checking `x in collection` thousands of times in a loop. Which collection type keeps this fast?",
+          "options": ["list", "tuple", "set", "sorted list without binary search"],
+          "answer": 2,
+          "explain": "Membership on a list or tuple is an O(n) scan, so a loop of lookups becomes O(n^2). Sets (and dict keys) hash their elements, making `in` O(1) on average. Converting the list to a set once is the standard fix."
+        },
+        {
+          "prompt": "Which of these can be used as a dictionary key?",
+          "options": ["[1, 2]", "{'a': 1}", "(1, 2)", "{1, 2}"],
+          "answer": 2,
+          "explain": "Dict keys must be hashable, which in practice means immutable. Lists, dicts, and sets are mutable and unhashable. A tuple of immutable items works, which is why (row, col) tuples are the standard way to key a grid."
+        },
+        {
+          "prompt": "What does `lo, hi = hi, lo` do?",
+          "options": ["Raises an error because both assignments happen to the same names", "Swaps the two values without a temporary variable", "Sets both to hi", "Creates a tuple named lo,hi"],
+          "answer": 1,
+          "explain": "The right side builds the tuple (hi, lo) FIRST, then unpacks it into the names on the left. Because evaluation completes before assignment, the values swap cleanly, no temp variable needed. Tuple packing/unpacking powers multiple return values too."
+        }
+      ]
+    },
+    {
+      "title": "Classes, Exceptions, and Idioms",
+      "lessonSlug": "errors-and-files",
+      "questions": [
+        {
+          "prompt": "Why is a bare `except:` considered harmful?",
+          "options": ["It is slower than catching a specific exception", "It only catches ValueError", "It swallows every failure, including typos and interrupts, hiding real bugs behind silent behavior", "It is a syntax error in Python 3"],
+          "answer": 2,
+          "explain": "A bare except catches EVERYTHING, NameError from a typo, KeyboardInterrupt when you hit Ctrl-C, all of it. Bugs stop crashing and start silently corrupting. Catch the narrowest exception you can actually handle, and let the rest propagate with a useful traceback."
+        },
+        {
+          "prompt": "What guarantee does `with open('f.txt') as f:` give you over a plain `open`?",
+          "options": ["The file is read faster", "The file cannot raise exceptions", "The file is closed automatically, even if an exception occurs inside the block", "The file is opened in binary mode"],
+          "answer": 2,
+          "explain": "`with` runs the context manager's cleanup on every exit path, normal completion, early return, or an exception mid-block. Without it, an exception can leave the file handle open. The same pattern manages locks, database connections, and temp directories."
+        },
+        {
+          "prompt": "In a class body, `items = []` written at CLASS level (not in __init__) causes what?",
+          "options": ["Each instance gets its own empty list", "All instances share one list, so appends from one object appear on every object", "A SyntaxError", "The list is read-only"],
+          "answer": 1,
+          "explain": "Class-level attributes live on the class and are shared by all instances, exactly like the mutable default argument trap. Per-instance state belongs in `__init__` as `self.items = []`, giving every object its own list."
+        },
+        {
+          "prompt": "What is `__repr__` for?",
+          "options": ["It is called when the object is garbage collected", "It defines the developer-facing string shown by print/debuggers, making objects readable instead of <object at 0x...>", "It makes the class iterable", "It is required for inheritance"],
+          "answer": 1,
+          "explain": "Without __repr__, printing your object shows an unhelpful memory address. Defining it gives logs, debuggers, and the REPL a faithful description like BankAccount('ana', 100). It is the single highest-value dunder to implement on any class you debug."
+        },
+        {
+          "prompt": "You need the 3 most common words in a list. The most pythonic approach is:",
+          "options": ["Nested loops comparing every word to every other", "A manual dict with if-key-in-dict checks, then a hand-written sort", "Counter(words).most_common(3)", "Convert to a set and take the first three"],
+          "answer": 2,
+          "explain": "collections.Counter exists precisely for frequency counting, and most_common(3) does the sort for you, one readable line, O(n) counting. A set would DESTROY the counts entirely, and the manual versions re-implement the standard library with more code and more bugs."
+        }
+      ]
+    }
+  ]
+}

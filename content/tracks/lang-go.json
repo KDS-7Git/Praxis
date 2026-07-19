@@ -1,0 +1,169 @@
+{
+  "slug": "lang-go",
+  "title": "Go",
+  "domain": "lang",
+  "summary": "Learn Go from the ground up: a small, fast, statically typed language built for servers, CLIs, and effortless concurrency with goroutines and channels.",
+  "order": 14,
+  "lessons": [
+    {
+      "slug": "go-basics-goroutines-preview",
+      "title": "Go Basics and a Taste of Goroutines",
+      "kind": "read",
+      "body": "Go was designed at Google to make large codebases boring in the best way: one obvious way to format code, fast compilation, a single static binary as output, and concurrency built into the language itself. If you've fought dependency hell or slow builds elsewhere, Go feels like a relief.\n\nEvery Go program lives in a package, and execution starts at `main.main`:\n\n```go\npackage main\n\nimport \"fmt\"\n\nfunc main() {\n    name := \"gopher\"          // := declares AND infers the type (string)\n    var count int = 3         // explicit form; zero value would be 0\n    for i := 0; i < count; i++ {\n        fmt.Println(\"hello,\", name, i)\n    }\n}\n```\n\nRun it with `go run main.go`, build a binary with `go build`. A few things to notice immediately:\n\n- **`:=` vs `var`:** `:=` is short variable declaration, only usable inside functions. `var` works anywhere and gives you the type's *zero value* (0, \"\", false, nil) if you don't initialize, so there is no \"uninitialized variable\" in Go.\n- **Unused variables and imports are compile errors.** Go refuses to build sloppy code. Annoying for five minutes, wonderful forever after.\n- **There is only `for`.** No `while` keyword; `for count > 0 { ... }` is Go's while loop, and bare `for { }` loops forever.\n- **Formatting is not a debate.** `gofmt` (or `go fmt ./...`) rewrites your file to the one canonical style. Every Go codebase on earth looks the same.\n\nNow the headline feature. Prefix any function call with `go` and it runs concurrently in a **goroutine**, a lightweight thread managed by the Go runtime, so cheap you can launch thousands:\n\n```go\ngo fetchURL(\"https://example.com\")  // returns immediately; work happens concurrently\n```\n\nThat single keyword is why Go dominates network services: handling ten thousand simultaneous connections is just ten thousand goroutines. We'll go deep on goroutines and channels in lesson five; for now, know that concurrency in Go is a language feature, not a library bolted on.\n\n**Common pitfall:** expecting `main` to wait for goroutines. When `main` returns, the program exits, killing any goroutines still running. You'll learn to coordinate with channels and `sync.WaitGroup` later.\n\n**When you'll use this:** Go is the language of cloud infrastructure. Docker, Kubernetes, Terraform, and Prometheus are all written in Go. Reach for it when you want fast, statically compiled servers or CLI tools that deploy as one file with zero runtime dependencies."
+    },
+    {
+      "slug": "go-types-structs",
+      "title": "Types, Structs, and Methods",
+      "kind": "read",
+      "body": "Go is statically typed but keeps the type system deliberately small: numbers, strings, booleans, and the composite types you build from them. The workhorse composite is the **struct**, a named bundle of fields. Go has no classes; structs plus methods cover the same ground with less ceremony.\n\n```go\ntype User struct {\n    Name    string\n    Email   string\n    Age     int\n    active  bool // lowercase = unexported (private to this package)\n}\n\nu := User{Name: \"Ada\", Email: \"ada@example.com\", Age: 36}\nfmt.Println(u.Name)   // field access with a dot\n```\n\n**Capitalization is visibility.** `Name` (uppercase) is exported and usable from other packages; `active` (lowercase) is private to the package. That's Go's entire public/private system, no keywords needed.\n\nYou attach behavior with **methods**, which are just functions with a *receiver* before the name:\n\n```go\nfunc (u User) Greeting() string {          // value receiver: gets a COPY\n    return \"Hello, \" + u.Name\n}\n\nfunc (u *User) Birthday() {                // pointer receiver: can modify\n    u.Age++\n}\n\nu.Birthday()          // Go auto-takes the address; u.Age is now 37\n```\n\nThe value-vs-pointer receiver choice matters. A value receiver copies the struct, so mutations vanish when the method returns. Use a **pointer receiver** (`*User`) when the method must modify the struct or when the struct is large enough that copying is wasteful. The most common Go beginner bug is mutating through a value receiver and wondering why nothing changed.\n\nGo also lets you define named types and **embed** structs to compose behavior:\n\n```go\ntype Admin struct {\n    User          // embedding: Admin gets User's fields and methods\n    Permissions []string\n}\n\na := Admin{User: User{Name: \"Root\"}, Permissions: []string{\"all\"}}\nfmt.Println(a.Greeting())  // \"Hello, Root\" — promoted from the embedded User\n```\n\nEmbedding is composition, not inheritance: `Admin` *has a* `User` whose fields and methods are promoted for convenience. There's no method overriding hierarchy to untangle.\n\n**Zero values keep working.** `var u User` gives you a struct with `\"\"`, `0`, and `false` in the fields, immediately usable. Good Go APIs are designed so the zero value is meaningful (e.g., `var buf bytes.Buffer` needs no constructor).\n\n**When you'll use this:** structs model every request, response, config, and database row in a Go service. JSON APIs map directly onto them with struct tags like `` `json:\"name\"` ``. Master structs and receivers and you can read 80% of real-world Go code."
+    },
+    {
+      "slug": "go-slices-maps",
+      "title": "Slices and Maps: Go's Everyday Collections",
+      "kind": "read",
+      "body": "Two collection types do almost all the work in Go: **slices** (growable sequences) and **maps** (hash tables). Arrays exist but have a fixed length baked into their type (`[5]int`), so in practice you'll write slices everywhere.\n\nA slice is a lightweight view onto an underlying array: a pointer, a length, and a capacity.\n\n```go\nnums := []int{1, 2, 3}          // slice literal\nnums = append(nums, 4)          // append MAY reallocate; keep the result!\nfmt.Println(len(nums), cap(nums)) // 4 6 (capacity grows ahead of length)\n\nfirst2 := nums[:2]              // [1 2] — a view, NOT a copy\nfirst2[0] = 99                  // nums is now [99 2 3 4] too!\n```\n\nTwo behaviors trip up every newcomer:\n\n- **`append` returns a new slice header.** If the backing array is full, `append` allocates a bigger one. Always write `s = append(s, x)`; discarding the return value silently loses data.\n- **Slicing shares memory.** `nums[:2]` points into the same array, so writes through one slice are visible through the other. When you need independence, copy explicitly: `dst := make([]int, len(src)); copy(dst, src)`.\n\nMaps are Go's built-in hash tables:\n\n```go\nages := map[string]int{\"ada\": 36, \"linus\": 55}\nages[\"grace\"] = 85\n\nage, ok := ages[\"bob\"]     // the \"comma ok\" idiom\nif !ok {\n    fmt.Println(\"bob not found; age is the zero value:\", age) // 0\n}\n\ndelete(ages, \"linus\")\nfor name, age := range ages {   // iteration order is RANDOMIZED\n    fmt.Println(name, age)\n}\n```\n\nKey map facts:\n\n- A missing key returns the value type's **zero value**, not an error. Use the `value, ok := m[key]` form whenever \"absent\" and \"zero\" mean different things.\n- **Iteration order is deliberately randomized** between runs so you never accidentally depend on it. Need order? Collect keys into a slice and sort them.\n- Writing to a `nil` map panics. Initialize with a literal or `m := make(map[string]int)` before assigning.\n\nThe `range` keyword iterates both types: `for i, v := range slice` gives index and value; use `_` to ignore one.\n\n**When you'll use this:** every Go program. Slices carry query results, byte buffers, and command-line args; maps power caches, lookups, counters, and JSON objects (`map[string]any`). The `value, ok` idiom and the append-reassignment habit will save you from the two most common Go bugs in code review."
+    },
+    {
+      "slug": "go-interfaces",
+      "title": "Interfaces: Small Contracts, Big Flexibility",
+      "kind": "read",
+      "body": "Interfaces are where Go's design philosophy shines. An interface is a set of method signatures, and any type that has those methods **automatically satisfies it**, no `implements` keyword, no declaration, no inheritance tree. This is called *structural typing* or, informally, \"if it quacks like a duck.\"\n\n```go\ntype Notifier interface {\n    Notify(msg string) error\n}\n\ntype EmailSender struct{ Addr string }\nfunc (e EmailSender) Notify(msg string) error {\n    fmt.Println(\"emailing\", e.Addr+\":\", msg)\n    return nil\n}\n\ntype SlackSender struct{ Channel string }\nfunc (s SlackSender) Notify(msg string) error {\n    fmt.Println(\"posting to\", s.Channel+\":\", msg)\n    return nil\n}\n\nfunc alertAll(ns []Notifier, msg string) {\n    for _, n := range ns {\n        n.Notify(msg) // works for ANY type with a Notify method\n    }\n}\n\nalertAll([]Notifier{EmailSender{\"ops@co.io\"}, SlackSender{\"#alerts\"}}, \"disk full\")\n```\n\nNeither sender mentions `Notifier` anywhere. They satisfy it simply by having the right method. This decouples packages beautifully: the *consumer* defines the interface it needs, and producers don't even have to know it exists.\n\nThat leads to Go's most-quoted design advice: **accept interfaces, return structs**, and keep interfaces *small*. The standard library's most successful interfaces have one method:\n\n```go\ntype Reader interface { Read(p []byte) (n int, err error) }\ntype Writer interface { Write(p []byte) (n int, err error) }\n```\n\nFiles, network connections, HTTP bodies, gzip streams, and in-memory buffers all satisfy `io.Reader`. Write a function that takes a `Reader` and it works with all of them, that's why `json.NewDecoder(resp.Body)` and `json.NewDecoder(file)` are the same call.\n\nThe empty interface `any` (alias for `interface{}`) matches everything, since every type has at least zero methods. To recover the concrete type, use a **type assertion** or **type switch**:\n\n```go\nfunc describe(v any) string {\n    switch x := v.(type) {\n    case int:\n        return fmt.Sprintf(\"int: %d\", x)\n    case string:\n        return fmt.Sprintf(\"string: %q\", x)\n    default:\n        return \"something else\"\n    }\n}\n```\n\n**Common pitfalls:** a type assertion without the `, ok` form (`s := v.(string)`) panics if the type is wrong, prefer `s, ok := v.(string)`. And an interface holding a nil *pointer* is itself not nil, a subtle gotcha in error handling.\n\n**When you'll use this:** interfaces are how you make Go code testable (swap a real database for a fake that satisfies the same interface), how the standard library composes streams, and how you keep packages loosely coupled. Small interfaces are Go's answer to dependency injection."
+    },
+    {
+      "slug": "go-goroutines-channels",
+      "title": "Goroutines and Channels: Concurrency as a Conversation",
+      "kind": "read",
+      "body": "Go's concurrency motto: **\"Don't communicate by sharing memory; share memory by communicating.\"** Instead of threads guarding shared variables with locks, goroutines pass values to each other through **channels**, typed pipes that are safe for concurrent use.\n\nA goroutine costs a few kilobytes of stack, so launching thousands is normal. A channel connects them:\n\n```go\nfunc main() {\n    ch := make(chan string)        // unbuffered channel of strings\n\n    go func() {\n        ch <- \"result from worker\" // send (blocks until someone receives)\n    }()\n\n    msg := <-ch                    // receive (blocks until someone sends)\n    fmt.Println(msg)\n}\n```\n\nAn **unbuffered** channel synchronizes: the send and the receive happen together, like a handoff. A **buffered** channel (`make(chan int, 10)`) lets senders run ahead until the buffer fills. Blocking is the point, it's how goroutines coordinate without locks.\n\nThe classic pattern is a **worker pool**: one channel of jobs, one of results, N workers pulling from the first and pushing to the second:\n\n```go\nfunc worker(id int, jobs <-chan int, results chan<- int) {\n    for j := range jobs {          // loops until jobs is closed\n        results <- j * j\n    }\n}\n\nfunc main() {\n    jobs := make(chan int, 100)\n    results := make(chan int, 100)\n    for w := 1; w <= 3; w++ {\n        go worker(w, jobs, results)\n    }\n    for i := 1; i <= 9; i++ {\n        jobs <- i\n    }\n    close(jobs)                    // tells workers: no more jobs\n    for i := 1; i <= 9; i++ {\n        fmt.Println(<-results)\n    }\n}\n```\n\nNote the details: `close(jobs)` ends the workers' `range` loops; the arrow types (`<-chan`, `chan<-`) document direction; and `sync.WaitGroup` is the alternative when you just need to wait for goroutines to finish rather than collect values.\n\n`select` waits on multiple channels at once, whichever is ready first wins, which is how you build timeouts and cancellation:\n\n```go\nselect {\ncase res := <-ch:\n    fmt.Println(res)\ncase <-time.After(2 * time.Second):\n    fmt.Println(\"timed out\")\n}\n```\n\n**Common pitfalls:** sending on a channel nobody reads (deadlock: \"all goroutines are asleep\"); forgetting that `main` exiting kills all goroutines; closing a channel twice or sending on a closed channel (both panic); and sharing a loop variable across goroutines in older Go versions (fixed in Go 1.22, where each iteration gets a fresh variable).\n\n**When you'll use this:** fan out API calls that can run in parallel, build pipelines that stream data between stages, rate-limit outbound requests, or handle every incoming connection in its own goroutine, which is exactly what `net/http` does for you on every request."
+    },
+    {
+      "slug": "go-errors-tooling",
+      "title": "Error Handling and the Go Toolchain",
+      "kind": "read",
+      "body": "Go has no exceptions for ordinary failures. Functions that can fail return an `error` as their last value, and the caller decides what to do, right there, explicitly:\n\n```go\nf, err := os.Open(\"config.json\")\nif err != nil {\n    return fmt.Errorf(\"loading config: %w\", err) // wrap with context\n}\ndefer f.Close() // runs when the surrounding function returns\n```\n\nYes, you will write `if err != nil` constantly. The payoff is that every failure path is visible in the code, nothing propagates invisibly up the stack. Three idioms make it powerful:\n\n- **Wrap with `%w`:** `fmt.Errorf(\"loading config: %w\", err)` adds context while preserving the original error, building a chain like `loading config: open config.json: no such file or directory`.\n- **Inspect with `errors.Is` and `errors.As`:** `errors.Is(err, os.ErrNotExist)` checks whether *any* error in the chain matches a sentinel; `errors.As` extracts a specific error type. Never string-match error messages.\n- **`defer` for cleanup:** deferred calls run in LIFO order when the function exits, on every path, success or failure. It's Go's answer to `finally`, keeping the close next to the open.\n\n`panic` exists but is reserved for programmer bugs (nil dereference, out-of-range index), not expected conditions like a missing file. A library that panics on bad input is considered broken.\n\nThe other half of Go's productivity is the **toolchain**, one binary, no plugins needed:\n\n```bash\ngo mod init github.com/you/myapp   # start a module (dependency manifest)\ngo get github.com/lib/pq           # add a dependency to go.mod\ngo build ./...                     # compile everything\ngo test ./...                      # run all tests\ngo vet ./...                       # catch suspicious code statically\ngofmt -w .                         # format in place\n```\n\nTesting is built in. Any file ending in `_test.go` with functions named `TestXxx` is a test, no framework to install:\n\n```go\nfunc TestGreeting(t *testing.T) {\n    got := User{Name: \"Ada\"}.Greeting()\n    if got != \"Hello, Ada\" {\n        t.Errorf(\"got %q, want %q\", got, \"Hello, Ada\")\n    }\n}\n```\n\n`go test -race` enables the race detector, which catches concurrent-access bugs at runtime, run it in CI, always.\n\n**Common pitfalls:** ignoring errors with `_` (future you will pay); wrapping every error twice so messages stutter; deferring inside a loop (defers pile up until the *function* ends, not the loop iteration).\n\n**When you'll use this:** every Go function you ever write returns errors this way, and every project you ship flows through `go build`, `go test`, and `go vet`. This lesson is the daily rhythm of professional Go."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Go Fundamentals: Syntax, Structs, and Collections",
+      "lessonSlug": "go-slices-maps",
+      "questions": [
+        {
+          "prompt": "What does `count := 5` do in Go, and where is it allowed?",
+          "options": [
+            "Declares a constant named count; allowed anywhere",
+            "Declares and initializes a variable with an inferred type; allowed only inside functions",
+            "Assigns to an existing variable; allowed only at package level",
+            "Compares count to 5 and returns a boolean"
+          ],
+          "answer": 1,
+          "explain": "`:=` is short variable declaration: it declares a new variable and infers its type from the right-hand side. It only works inside function bodies; at package level you must use `var` (or `const` for constants)."
+        },
+        {
+          "prompt": "A method is defined as `func (u User) Birthday() { u.Age++ }` with a VALUE receiver. What happens after calling `u.Birthday()`?",
+          "options": [
+            "u.Age is incremented as expected",
+            "The program panics at runtime",
+            "The increment happens on a copy, so the caller's u.Age is unchanged",
+            "It fails to compile because methods cannot modify fields"
+          ],
+          "answer": 2,
+          "explain": "A value receiver receives a copy of the struct, so mutations affect only that copy and are discarded when the method returns. To modify the caller's struct, the method needs a pointer receiver: `func (u *User) Birthday()`."
+        },
+        {
+          "prompt": "Why must you write `s = append(s, x)` rather than just `append(s, x)`?",
+          "options": [
+            "append is a method, not a function, so the syntax is invalid otherwise",
+            "append may allocate a new backing array and return a new slice header; discarding it can lose the appended data",
+            "Go requires every function's return value to be assigned",
+            "It avoids a compile-time deadlock"
+          ],
+          "answer": 1,
+          "explain": "When the slice's capacity is full, append allocates a larger backing array, copies the elements, and returns a slice header pointing at the new array. If you discard that return value, your old slice still points at the old array without the appended element. (Ignoring append's result is also a vet error.)"
+        },
+        {
+          "prompt": "What does `age, ok := ages[\"bob\"]` give you when \"bob\" is not in the map?",
+          "options": [
+            "age is the zero value (0 for int) and ok is false",
+            "It panics with a missing-key error",
+            "age is nil and ok is true",
+            "It returns an error as a second value"
+          ],
+          "answer": 0,
+          "explain": "Map lookups never panic on missing keys; they return the value type's zero value. The comma-ok form tells you whether the key was actually present, which matters whenever a stored zero and an absent key mean different things."
+        },
+        {
+          "prompt": "Given `nums := []int{1, 2, 3, 4}` and `head := nums[:2]`, what does `head[0] = 99` do to nums?",
+          "options": [
+            "Nothing; slicing always copies the elements",
+            "nums becomes [99 2 3 4] because head and nums share the same backing array",
+            "It panics because head is read-only",
+            "nums becomes [99 99 99 99]"
+          ],
+          "answer": 1,
+          "explain": "Slicing creates a new view (pointer, length, capacity) onto the SAME underlying array, not a copy. Writes through either slice are visible through the other. Use make + copy when you need an independent slice."
+        }
+      ]
+    },
+    {
+      "title": "Go Interfaces, Concurrency, and Errors",
+      "lessonSlug": "go-goroutines-channels",
+      "questions": [
+        {
+          "prompt": "How does a type satisfy an interface in Go?",
+          "options": [
+            "By declaring `implements InterfaceName` in its definition",
+            "By embedding the interface in the struct",
+            "Automatically, just by having all the methods the interface lists",
+            "By registering the type with the runtime at startup"
+          ],
+          "answer": 2,
+          "explain": "Go uses structural typing: any type that possesses the interface's method set satisfies it implicitly. There is no implements keyword, which lets consumers define the interfaces they need without producers ever knowing about them."
+        },
+        {
+          "prompt": "What happens when a goroutine sends on an unbuffered channel and no other goroutine ever receives from it?",
+          "options": [
+            "The value is silently dropped",
+            "The send blocks forever; if no goroutine can make progress, Go reports a deadlock",
+            "The channel automatically grows a buffer",
+            "The runtime spawns a receiver goroutine"
+          ],
+          "answer": 1,
+          "explain": "An unbuffered send blocks until a receiver is ready; it is a synchronous handoff. If every goroutine ends up blocked, the runtime panics with 'all goroutines are asleep - deadlock!'. This is why channel code must be designed so every send has a matching receive."
+        },
+        {
+          "prompt": "In the worker pool pattern, what does `close(jobs)` accomplish?",
+          "options": [
+            "It frees the channel's memory immediately",
+            "It kills all worker goroutines instantly",
+            "It signals no more values will be sent, so each worker's `for j := range jobs` loop ends after draining remaining jobs",
+            "It blocks until all workers finish their current job"
+          ],
+          "answer": 2,
+          "explain": "Closing a channel is a broadcast that no further sends will happen. Receivers can still drain buffered values, and a range loop over the channel exits cleanly once it's empty. Sending on a closed channel, by contrast, panics."
+        },
+        {
+          "prompt": "What is the idiomatic way to check whether an error (possibly wrapped several times with %w) is os.ErrNotExist?",
+          "options": [
+            "strings.Contains(err.Error(), \"not exist\")",
+            "err == os.ErrNotExist",
+            "errors.Is(err, os.ErrNotExist)",
+            "recover() inside a deferred function"
+          ],
+          "answer": 2,
+          "explain": "errors.Is walks the whole wrap chain created by fmt.Errorf with %w, so it finds the sentinel even under layers of added context. Direct == fails on wrapped errors, and string matching is fragile and considered a bug in review."
+        },
+        {
+          "prompt": "When is `panic` appropriate in Go?",
+          "options": [
+            "Whenever a file is missing or a network call fails",
+            "For unrecoverable programmer errors (impossible states), not for expected failures, which should be returned as error values",
+            "As the normal way to exit early from deep call stacks",
+            "Never; panic is deprecated"
+          ],
+          "answer": 1,
+          "explain": "Go convention: expected, recoverable conditions (missing file, bad input, timeout) travel as error return values the caller must handle. panic is reserved for bugs and impossible states, and libraries that panic on ordinary bad input are considered broken."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "slug": "recon-hidden",
+  "title": "Recon: Hidden Endpoint Disclosure",
+  "category": "recon",
+  "difficulty": "easy",
+  "points": 100,
+  "containerPort": 5000,
+  "requires": [],
+  "flag": "praxis{r3con_r0b0ts_r3v3als_s3cr3ts}",
+  "summary": "robots.txt discloses an unauthenticated hidden admin path; browse to it to reveal the flag.",
+  "guide": "## Objective\nThe site looks like an ordinary bakery homepage. Find the hidden admin area and read the flag. No password is required — you just have to *find the URL*.\n\n## Background\nDevelopers often \"hide\" sensitive pages by not linking them and by adding a `Disallow` rule in `/robots.txt` so search engines skip them. But `robots.txt` is public, and a `Disallow` line is effectively a signpost pointing straight at the path. If that path has no real authentication, anyone who reads `robots.txt` (or the page source) can walk right in.\n\n## How to exploit\n1. Fetch the robots file — it names the hidden path:\n   ```\n   curl http://TARGET:5000/robots.txt\n   ```\n   You'll see something like `Disallow: /admin-panel-x7k2`.\n2. View the homepage source (`curl http://TARGET:5000/` or \"View Source\") — an HTML comment also hints that an internal dashboard exists and to check `/robots.txt`.\n3. Request the disclosed path directly:\n   ```\n   curl http://TARGET:5000/admin-panel-x7k2\n   ```\n   The internal dashboard loads with no login and prints the flag.\n\n## Why it works\nThis is **security by obscurity**: the only thing protecting the admin page was that its URL was hard to guess. `robots.txt`, HTML comments, JS bundles, sitemaps, and directory brute-forcing all leak such paths. Obscurity is not a barrier — the endpoint itself performed no authorization, so knowing the URL equals full access.\n\n## The fix (do this in real code)\nPut **real authorization** on every sensitive endpoint, independent of how the URL is discovered:\n```python\nif not current_user or not current_user.is_admin:\n    return 403\n```\nRequire authentication/session checks server-side, do not rely on secret URLs, and never place secrets in `robots.txt` or client-visible comments. `robots.txt` should assume attackers read it first.\n\n## Submit\nPaste the `praxis{...}` flag into the flag box to score this lab."
+}

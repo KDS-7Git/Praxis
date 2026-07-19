@@ -1,0 +1,188 @@
+[
+  {
+    "domain": "cyber",
+    "topic": "Web Vulnerabilities and Security Fundamentals",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "A login form builds its query as \"SELECT * FROM users WHERE name='\" + input + \"'\". An attacker types: ' OR '1'='1. What vulnerability is this and what is the correct fix?",
+        "options": [
+          "Cross-site scripting; fix by using HTTPS",
+          "SQL injection; fix with parameterized queries (prepared statements) so user input is passed as data, never concatenated into the SQL text",
+          "A buffer overflow; fix by limiting input length to 20 characters",
+          "SQL injection; fix by blocking the word OR in inputs"
+        ],
+        "answer": 1,
+        "explain": "Concatenating input lets the attacker change the query's STRUCTURE: the condition becomes always-true and authentication is bypassed. Prepared statements send the query template and the data separately, so input can never become SQL code. Blocklisting keywords fails because there are endless encodings and variants; the fix must be structural, not a filter."
+      },
+      {
+        "prompt": "What happens in a cross-site scripting (XSS) attack?",
+        "options": [
+          "The attacker overloads the server with traffic from many machines",
+          "The attacker guesses passwords using a dictionary",
+          "The attacker steals the server's TLS private key",
+          "The attacker gets their JavaScript to execute in other users' browsers within the vulnerable site's origin, letting them steal session data, read page content, or act as the victim"
+        ],
+        "answer": 3,
+        "explain": "XSS is an injection into the PAGE rather than the database: unescaped user input is rendered as markup, so the browser runs the attacker's script with the site's privileges. The core defense is context-appropriate output encoding (plus frameworks that escape by default), with Content-Security-Policy and HttpOnly cookies as depth."
+      },
+      {
+        "prompt": "Why are passwords stored as hashes rather than encrypted?",
+        "options": [
+          "Hashing is one-way: the site can verify a password by re-hashing the attempt and comparing, but neither the site nor a database thief can feasibly reverse the stored value; encryption is reversible by design, so a stolen key exposes every password",
+          "Hashes take less disk space than ciphertext",
+          "Encryption is illegal for storing credentials",
+          "Hashing is faster, and speed is the only concern for passwords"
+        ],
+        "answer": 0,
+        "explain": "The server never needs the original password, only proof the user knows it, so a one-way function is exactly right. With encryption, a decryption key must exist somewhere, and whoever obtains it (insider or attacker) recovers all plaintext passwords. Note that for passwords you want a deliberately SLOW hash, so raw speed is actually a drawback."
+      },
+      {
+        "prompt": "Two users choose the same password, but their stored password hashes differ. What mechanism causes this, and what attack does it defeat?",
+        "options": [
+          "Compression; it defeats brute force on short passwords",
+          "A unique random salt is combined with each password before hashing; it defeats precomputed rainbow-table lookups and prevents cracking many identical passwords with one computation",
+          "Encryption with the site's TLS certificate; it defeats phishing",
+          "Database replication; it defeats SQL injection"
+        ],
+        "answer": 1,
+        "explain": "Without salts, identical passwords produce identical hashes, so an attacker can precompute tables of common passwords or crack thousands of accounts at once. A per-user random salt makes each hash unique, forcing the attacker to attack each account separately with no useful precomputation. Salts are stored in plaintext next to the hash; their power is uniqueness, not secrecy."
+      },
+      {
+        "prompt": "What is the difference between authentication and authorization?",
+        "options": [
+          "They are synonyms used by different vendors",
+          "Authentication is for websites, authorization is for databases",
+          "Authentication verifies WHO you are (login, MFA); authorization decides WHAT you are allowed to do (roles, permissions, ownership checks) and must be enforced on every request",
+          "Authorization happens before authentication in every system"
+        ],
+        "answer": 2,
+        "explain": "Logging in proves identity; it says nothing about privileges. Many real breaches involve perfect authentication with broken authorization, e.g., a logged-in user editing the id in a URL to read someone else's records. That is why Broken Access Control sits at the top of the OWASP Top 10: every request must be checked against what THAT identity may do."
+      }
+    ]
+  },
+  {
+    "domain": "cyber",
+    "topic": "OWASP Attacks, Crypto Basics and Authentication",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Why does a CSRF attack work even though the attacker never learns the victim's session cookie?",
+        "options": [
+          "Because CSRF steals the cookie via JavaScript first",
+          "Because HTTPS does not apply to form submissions",
+          "Because browsers automatically attach the site's cookies to any request sent to that site, so a hidden form on the attacker's page fires an authenticated state-changing request; anti-CSRF tokens (and SameSite cookies) defeat it because the attacker cannot read or forge the per-session secret",
+          "Because the server cannot distinguish GET from POST requests"
+        ],
+        "answer": 2,
+        "explain": "CSRF exploits ambient authority: the cookie rides along regardless of which page initiated the request. The attacker forges the REQUEST, not the credential, and never sees any response. A synchronizer token embedded in legitimate pages works because the same-origin policy stops the attacker's site from reading it; SameSite=Lax/Strict cookies cut the attack off at the browser."
+      },
+      {
+        "prompt": "TLS uses asymmetric cryptography during the handshake but symmetric cryptography for the actual data. Why this hybrid design?",
+        "options": [
+          "Asymmetric crypto solves key exchange and authentication between strangers, but is orders of magnitude slower; so it is used briefly to authenticate and establish a shared secret, and fast symmetric ciphers like AES then encrypt the bulk traffic",
+          "Symmetric ciphers are less secure, so they are only trusted with unimportant data",
+          "Asymmetric encryption cannot run on servers, only on browsers",
+          "The hybrid design exists only for backward compatibility with SSL 2.0"
+        ],
+        "answer": 0,
+        "explain": "Each family solves the other's weakness. Symmetric crypto is fast but both parties need the same key, which strangers cannot share safely; asymmetric crypto lets parties agree on a secret over a public channel (e.g., ECDHE) and lets certificates prove the server's identity, but is too slow for gigabytes of traffic. Handshake with asymmetric, bulk-encrypt with symmetric."
+      },
+      {
+        "prompt": "A developer stores a user's role inside a JWT and notes that anyone can read the payload with a base64 decoder. Which statement is correct?",
+        "options": [
+          "This is a critical bug: JWT payloads are supposed to be encrypted",
+          "This is expected: a signed JWT (JWS) protects INTEGRITY, not confidentiality; the server can trust the role claim only because tampering breaks the signature, but no secrets should ever be placed in the payload",
+          "The payload is unreadable as long as HTTPS is used",
+          "Base64 is a form of encryption, so the data is safe"
+        ],
+        "answer": 1,
+        "explain": "Base64 is an encoding, not encryption; anyone holding the token reads every claim. The signature guarantees the token was issued by the key holder and not modified, which is what lets the server trust the role without a database lookup. Implementations must also pin accepted algorithms (rejecting alg=none and unexpected HMAC/RSA swaps) and validate expiry."
+      },
+      {
+        "prompt": "What distinguishes stored XSS from reflected XSS, and why is stored XSS usually more dangerous?",
+        "options": [
+          "Stored XSS only affects the attacker's own account",
+          "Reflected XSS persists in the database, stored XSS does not",
+          "Stored XSS requires the victim to disable HTTPS first",
+          "Stored XSS saves the payload server-side (e.g., in a comment) and executes for EVERY visitor who views it, while reflected XSS bounces the payload off a request (usually via a crafted link each victim must click), so stored attacks need no per-victim delivery and reach far more users"
+        ],
+        "answer": 3,
+        "explain": "The difference is where the payload lives. Reflected XSS arrives in the victim's own request, so the attacker must lure each target to a malicious URL. Stored XSS turns the site itself into the delivery mechanism: one poisoned comment or profile field attacks everyone who renders it, including admins, whose sessions are the real prize. The defense, contextual output encoding, is identical for both."
+      },
+      {
+        "prompt": "Why does multi-factor authentication (MFA) require factors from DIFFERENT categories (knowledge, possession, inherence) rather than just two credentials?",
+        "options": [
+          "Password plus security question count as two factors under every standard",
+          "Because regulations require exactly three credentials",
+          "Because different categories fail to different attacks: a phished password (something you know) does not help against a hardware token (something you have), while two knowledge factors fall together to the same phishing or database breach",
+          "Because biometric factors can be reset more easily than passwords"
+        ],
+        "answer": 2,
+        "explain": "The value of MFA is independence of failure modes. Password + security question are both knowledge: one successful phish or data dump captures both. Adding a possession factor forces the attacker to also compromise a physical device, a completely different attack. Note the spectrum within category two: SMS codes are phishable and SIM-swappable, while FIDO2 keys bind to the site's origin and resist phishing outright."
+      }
+    ]
+  },
+  {
+    "domain": "cyber",
+    "topic": "Secure Coding and Applied Cryptography",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "Why are bcrypt, scrypt, or Argon2 preferred over a single SHA-256 hash for password storage, even with a salt?",
+        "options": [
+          "SHA-256 produces too few output bits for passwords",
+          "SHA-256 is designed to be extremely fast, so attackers with GPUs can try billions of salted guesses per second; password hashing functions are deliberately slow and tunable (cost factors, and memory-hardness in scrypt/Argon2), collapsing offline guessing rates by many orders of magnitude",
+          "bcrypt encrypts the password so it can be recovered for support tickets",
+          "SHA-256 has been fully broken and produces collisions on demand"
+        ],
+        "answer": 1,
+        "explain": "The salt stops precomputation but does nothing about guessing speed. General-purpose hashes are optimized for throughput, which is exactly wrong for passwords. Work-factor functions let defenders dial up cost as hardware improves, and memory-hard designs like Argon2 also neutralize the massive parallelism of GPUs and ASICs, turning a billions-per-second attack into thousands."
+      },
+      {
+        "prompt": "A logged-in user changes /api/invoices/1041 to /api/invoices/1042 and receives another customer's invoice. What is this vulnerability and what is the correct fix?",
+        "options": [
+          "Session fixation; fix by rotating session IDs on login",
+          "SQL injection; fix with prepared statements",
+          "IDOR (insecure direct object reference), a form of broken access control; fix by enforcing object-level authorization on every request, verifying the authenticated principal is entitled to THAT specific resource, with unguessable IDs only as defense in depth",
+          "Merely using sequential IDs; switching to UUIDs fully fixes it"
+        ],
+        "answer": 2,
+        "explain": "The server authenticated the user but never asked whether invoice 1042 belongs to them; the reference itself was treated as authorization. The only real fix is a server-side ownership/permission check in the data-access path for every object touch. Random UUIDs merely hide the vulnerability behind guessability, and IDs still leak through logs, referrers, and other API responses."
+      },
+      {
+        "prompt": "A server's long-term TLS private key is stolen, yet traffic recorded from last year cannot be decrypted. Which property made this true, and what provides it?",
+        "options": [
+          "Certificate pinning, because the attacker cannot present the certificate",
+          "Key stretching, because the key was hashed with bcrypt",
+          "HSTS, because the browser refused plain HTTP",
+          "Forward secrecy: each session's keys came from an ephemeral Diffie-Hellman exchange (e.g., ECDHE) whose per-session private values were discarded, so the long-term key only ever signed handshakes and cannot recover past session keys"
+        ],
+        "answer": 3,
+        "explain": "With old RSA key exchange, the client encrypted the session secret to the server's long-term key, so recorded traffic plus a later key theft equals full decryption, exactly the retroactive-decrypt scenario. With ephemeral DH, the long-term key authenticates (signs) but never encrypts the secret; session keys exist only for the session. This is why TLS 1.3 removed static key exchange entirely."
+      },
+      {
+        "prompt": "Why is deserializing untrusted input with a general-purpose serializer (Java native serialization, Python pickle) considered a critical vulnerability class?",
+        "options": [
+          "These serializers reconstruct arbitrary object graphs, and attacker-chosen classes with side-effectful deserialization hooks can be chained into gadget chains that execute code during deserialization itself, before any application validation runs; the fix is to never deserialize untrusted data with such formats, preferring plain data formats like JSON bound to explicit types",
+          "Deserialized objects consume more memory than serialized ones",
+          "Serialization formats cannot represent dates correctly",
+          "The only risk is that the payload might fail to parse and crash one request"
+        ],
+        "answer": 0,
+        "explain": "The danger is that deserialization is not parsing but object CONSTRUCTION: the byte stream chooses the classes, and methods like readObject or __reduce__ run automatically. Researchers assemble innocent methods from common libraries into chains ending in command execution, so the attacker wins before any business-logic check executes. Validating after deserializing is too late; allowlist-bound plain data is the answer."
+      },
+      {
+        "prompt": "An engineer encrypts records with AES in ECB mode, arguing AES itself is unbroken. Why is this still insecure, and what should be used instead?",
+        "options": [
+          "ECB is fine as long as the key is 256 bits",
+          "ECB's only flaw is speed; CBC is preferred because it is faster",
+          "ECB encrypts each block independently, so identical plaintext blocks yield identical ciphertext blocks, leaking patterns and equality of data (the classic ECB penguin image), and offering no integrity; use an authenticated mode like AES-GCM with a unique nonce per encryption to get both confidentiality and tamper detection",
+          "AES must never be used at all; only RSA is safe for data at rest"
+        ],
+        "answer": 2,
+        "explain": "A strong cipher in a weak mode still leaks: ECB is a deterministic codebook, so repeated 16-byte blocks are visible in ciphertext, revealing structure and letting attackers cut and splice blocks. Modern practice demands authenticated encryption (AES-GCM, ChaCha20-Poly1305): the tag detects any tampering, closing padding-oracle-style attacks, and the unique nonce makes equal plaintexts encrypt differently. Reusing a GCM nonce under the same key, however, is catastrophic, so nonce management is part of the design."
+      }
+    ]
+  }
+]

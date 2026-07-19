@@ -1,0 +1,161 @@
+{
+  "slug": "dsa-foundations",
+  "title": "DSA Foundations",
+  "domain": "dsa",
+  "summary": "Build practical intuition for the core data structures and algorithms you reach for every day, from Big-O to dynamic programming.",
+  "order": 1,
+  "lessons": [
+    {
+      "slug": "big-o-intuition",
+      "title": "Big-O: Measuring Cost, Not Counting Seconds",
+      "kind": "read",
+      "body": "Big-O is not about how many milliseconds your code takes. It answers a different question: **as the input grows, how fast does the work grow?** A laptop's clock speed is irrelevant; the *shape* of the growth curve is what bites you at scale.\n\nThink of it as counting the dominant operation. If you loop once over `n` items, that's `O(n)` (linear). Nest a loop inside a loop and you touch every pair, that's `O(n^2)` (quadratic). Halve the search space each step and you get `O(log n)` (logarithmic) which is astonishingly cheap, log2 of a billion is only 30.\n\n```python\ndef has_duplicate_slow(nums):\n    for i in range(len(nums)):        # runs n times\n        for j in range(i + 1, len(nums)):  # runs ~n times\n            if nums[i] == nums[j]:\n                return True\n    return False\n# Two nested loops over n -> O(n^2) time, O(1) extra space\n\ndef has_duplicate_fast(nums):\n    seen = set()\n    for x in nums:            # one pass -> O(n) time\n        if x in seen:\n            return True\n        seen.add(x)          # set uses O(n) extra space\n    return False\n```\n\nNotice the trade: the fast version spends memory (`O(n)` space for the set) to save time. That tension between time and space is the recurring theme of this whole track.\n\n**Rules of thumb for reading Big-O:**\n- Drop constants: `O(2n)` is just `O(n)`. Doubling doesn't change the shape.\n- Keep the dominant term: `O(n^2 + n)` is `O(n^2)`.\n- Sequential loops add (`O(n) + O(n) = O(n)`); nested loops multiply (`O(n) * O(n) = O(n^2)`).\n\n**Common pitfall:** assuming a hidden operation is free. `x in some_list` is `O(n)` because it scans, but `x in some_set` is `O(1)`. A single innocent-looking `in` inside a loop can quietly turn `O(n)` into `O(n^2)`.\n\n**Why it matters / where you'll use it:** every time you pick between two solutions, you're reasoning about Big-O whether you name it or not. When `n` is 100, `O(n^2)` is fine. When `n` is a million, `O(n^2)` is 10^12 operations and your request times out. Interviewers ask for complexity because it predicts whether code survives real traffic. Learn to eyeball the loops and set lookups, and you'll spot the expensive path before you ever run it."
+    },
+    {
+      "slug": "arrays-two-pointers",
+      "title": "Arrays and the Two-Pointer Trick",
+      "kind": "read",
+      "body": "An array is the simplest data structure: a contiguous block of memory where element `i` lives right next to element `i+1`. That layout gives you `O(1)` random access (jump straight to any index) but `O(n)` insertion in the middle (everything after has to shift). Understanding that cost model is half the battle.\n\nThe **two-pointer** technique is the array's signature move. Instead of one nested loop scanning pairs (`O(n^2)`), you walk two indices through the data in a single pass (`O(n)`). It shines on **sorted arrays** and on problems about pairs, subarrays, or in-place rearrangement.\n\nClassic example: find two numbers in a sorted array that sum to a target.\n\n```python\ndef two_sum_sorted(nums, target):\n    left, right = 0, len(nums) - 1\n    while left < right:\n        s = nums[left] + nums[right]\n        if s == target:\n            return [left, right]\n        elif s < target:\n            left += 1      # need a bigger sum, move left up\n        else:\n            right -= 1     # need a smaller sum, move right down\n    return []\n```\n\nThe intuition: because the array is sorted, if the sum is too small your *only* way to grow it is to advance `left`; if it's too big, retreat `right`. Each step eliminates a possibility for good, so you never backtrack, giving `O(n)` time and `O(1)` space.\n\nThe same shape solves in-place problems where one pointer *reads* and another *writes*:\n\n```python\ndef remove_zeros(nums):\n    write = 0\n    for read in range(len(nums)):\n        if nums[read] != 0:\n            nums[write] = nums[read]\n            write += 1\n    while write < len(nums):\n        nums[write] = 0\n        write += 1\n    return nums\n```\n\n**How to recognize it:** the array is sorted, or you're asked about pairs/triples, palindromes, reversing in place, merging, or partitioning. If your brain reaches for a double loop over indices, pause and ask whether two coordinated pointers can do it in one pass.\n\n**Common pitfall:** using two pointers on *unsorted* data when the logic secretly depends on order. If order matters and the data isn't sorted, you either sort first (`O(n log n)`) or switch to a hash set.\n\n**Why it matters / where you'll use it:** two pointers turn quadratic brute force into linear scans, and they appear constantly in string parsing, sliding windows, deduplication, and merge steps. It's one of the highest-leverage patterns you can internalize."
+    },
+    {
+      "slug": "hashing-maps",
+      "title": "Hashing and Maps: The O(1) Lookup Superpower",
+      "kind": "read",
+      "body": "A hash map (Python `dict`, C++ `unordered_map`) is the workhorse of practical programming. Its promise: store and retrieve by key in **average `O(1)` time**. That single property collapses whole classes of `O(n^2)` problems down to `O(n)`.\n\nHow does it work? A hash function turns your key into a number, which indexes into an array of buckets. Because you compute the location directly instead of searching for it, lookup doesn't depend on how many items you've stored. The cost is memory and the loss of ordering (a plain hash map has no sorted structure).\n\nThe canonical win is the unsorted two-sum. Brute force checks every pair (`O(n^2)`). With a map, you ask a different question as you scan: *have I already seen the number that completes this pair?*\n\n```python\ndef two_sum(nums, target):\n    seen = {}                      # value -> index\n    for i, x in enumerate(nums):\n        need = target - x\n        if need in seen:           # O(1) lookup\n            return [seen[need], i]\n        seen[x] = i\n    return []\n# One pass, O(n) time, O(n) space\n```\n\nMaps also power **frequency counting**, one of the most reused patterns anywhere:\n\n```python\nfrom collections import Counter\nwords = ['a', 'b', 'a', 'c', 'b', 'a']\nfreq = Counter(words)   # {'a': 3, 'b': 2, 'c': 1}\nmost = freq.most_common(1)[0]   # ('a', 3)\n```\n\n**Set vs. map:** use a `set` when you only care about presence (\"have I seen this?\"); use a `dict` when you need to attach data to each key (an index, a count, a running total).\n\n**Common pitfalls:**\n- \"Average `O(1)`\" is not \"always `O(1)`.\" Adversarial or degenerate keys can cause collisions and degrade toward `O(n)`, though standard library implementations guard against this well enough for everyday use.\n- Keys must be hashable and immutable. In Python you can't use a `list` as a key, but a `tuple` works.\n- Iterating a dict does not guarantee sorted order (Python preserves insertion order, not sorted order).\n\n**Why it matters / where you'll use it:** anytime you catch yourself scanning a list to check membership, count occurrences, group items, or deduplicate, a hash structure almost certainly turns that scan into a constant-time lookup. It is the single most common tool for taking a slow solution and making it fast."
+    },
+    {
+      "slug": "stacks-queues",
+      "title": "Stacks and Queues: Order Is the Algorithm",
+      "kind": "read",
+      "body": "Stacks and queues are the same idea, a linear collection you push into and pop out of, differing only in *which end* you remove from. That one choice changes everything.\n\nA **stack** is LIFO: Last In, First Out. Think of a stack of plates; you take the top one. A **queue** is FIFO: First In, First Out. Think of a line at a counter; the first person served is the first who arrived. Both offer `O(1)` push and pop.\n\nStacks model anything with **nesting or backtracking**: matching brackets, undo history, function call frames, expression evaluation, depth-first traversal.\n\n```python\ndef is_balanced(s):\n    pairs = {')': '(', ']': '[', '}': '{'}\n    stack = []\n    for ch in s:\n        if ch in '([{':\n            stack.append(ch)          # push opener\n        elif ch in ')]}':\n            if not stack or stack.pop() != pairs[ch]:\n                return False          # mismatch or nothing to close\n    return not stack                  # leftovers mean unclosed\n```\n\nThe intuition: the most recently opened bracket must be the first one closed, exactly LIFO. When you see a closer, it must match the top of the stack.\n\nQueues model **fair, level-by-level processing**, most importantly breadth-first search (BFS), which explores a graph outward in rings and naturally finds shortest paths in unweighted graphs.\n\n```python\nfrom collections import deque\n\ndef bfs_levels(graph, start):\n    q = deque([start])\n    seen = {start}\n    order = []\n    while q:\n        node = q.popleft()      # FIFO: oldest first\n        order.append(node)\n        for nxt in graph[node]:\n            if nxt not in seen:\n                seen.add(nxt)\n                q.append(nxt)\n    return order\n```\n\n**Common pitfall:** using a Python `list` as a queue with `list.pop(0)`. That is `O(n)` because every element shifts left. Use `collections.deque`, whose `popleft()` is `O(1)`. For stacks, a plain `list` with `append`/`pop` is perfect.\n\n**How to recognize them:** reach for a stack when the problem involves matching, reversing, nesting, or \"most recent\" (undo, next-greater-element, DFS). Reach for a queue when you process items in arrival order or explore level by level (BFS, task scheduling, streaming buffers).\n\n**Why it matters / where you'll use it:** these structures are everywhere under the hood, the call stack running your code, the event queue in a browser, the job queue behind a web server. Recognizing \"this is a stack problem\" often turns a confusing task into a five-line solution."
+    },
+    {
+      "slug": "recursion-backtracking",
+      "title": "Recursion and Backtracking: Trusting the Smaller Case",
+      "kind": "read",
+      "body": "Recursion is a function that solves a problem by calling itself on a smaller version of the same problem. The mental trick that makes it click: **assume the recursive call already works**, then just handle one step plus the base case. Don't try to trace every level in your head; trust the smaller case.\n\nEvery recursion needs two things:\n1. A **base case** that stops the descent (the smallest input you can answer directly).\n2. A **recursive step** that moves toward the base case.\n\n```python\ndef factorial(n):\n    if n <= 1:            # base case\n        return 1\n    return n * factorial(n - 1)   # trust that (n-1)! is correct\n```\n\nMiss the base case, or fail to shrink the input, and you get infinite recursion and a stack overflow. That is the number-one recursion bug.\n\n**Backtracking** is recursion for exploring choices. You make a choice, recurse to explore its consequences, then *undo* the choice (backtrack) and try the next. It's how you generate all permutations, subsets, or solve puzzles like Sudoku and the N-Queens board.\n\n```python\ndef permutations(nums):\n    result = []\n\n    def backtrack(path, remaining):\n        if not remaining:              # base case: nothing left to place\n            result.append(path[:])     # copy the completed arrangement\n            return\n        for i in range(len(remaining)):\n            path.append(remaining[i])                        # choose\n            backtrack(path, remaining[:i] + remaining[i+1:]) # explore\n            path.pop()                                       # un-choose\n    backtrack([], nums)\n    return result\n```\n\nThe choose / explore / un-choose rhythm is the heart of backtracking. The `path.pop()` restores state so the next branch starts clean. Forgetting to undo is the classic backtracking bug, your branches leak state into each other.\n\n**Common pitfalls:**\n- Appending `path` instead of `path[:]` stores a reference that keeps mutating, so every saved result ends up identical (usually empty).\n- Deep recursion can blow the call stack; Python's default limit is around 1000 frames.\n- Recomputing the same subproblem repeatedly (like naive Fibonacci) is exponential, that's the door into dynamic programming.\n\n**How to recognize it:** the problem is naturally self-similar (\"solve this by solving smaller versions\"), or asks for *all* combinations/arrangements/paths, or involves a tree or nested structure. Trees and graphs practically beg for recursion.\n\n**Why it matters / where you'll use it:** parsers, file-system walks, tree and graph traversal, and every \"enumerate all possibilities\" problem lean on recursion and backtracking. Once the trust-the-smaller-case mindset clicks, a whole category of problems stops being scary."
+    },
+    {
+      "slug": "sorting-binary-search",
+      "title": "Sorting and Binary Search: Order Unlocks Speed",
+      "kind": "read",
+      "body": "Sorting arranges data so you can exploit order, and the biggest payoff of order is **binary search**, finding an element in `O(log n)` instead of `O(n)`.\n\nYou'll rarely write a sort by hand in real code; `sorted()` in Python and `std::sort` in C++ are highly optimized `O(n log n)` algorithms. But you must understand the cost: `O(n log n)` is the price of a general comparison sort, meaningfully more than a single `O(n)` pass, so don't sort when a hash map would do. Sort when you genuinely need order: for binary search, for grouping adjacent equal items, for producing ranked output, or to enable the two-pointer trick.\n\n**Binary search** works only on sorted data. Each step compares the middle element to the target and throws away half the remaining range. Halving repeatedly is why it's logarithmic.\n\n```python\ndef binary_search(nums, target):\n    lo, hi = 0, len(nums) - 1\n    while lo <= hi:                 # note: <= , not <\n        mid = lo + (hi - lo) // 2   # avoids overflow in some languages\n        if nums[mid] == target:\n            return mid\n        elif nums[mid] < target:\n            lo = mid + 1            # target is in the right half\n        else:\n            hi = mid - 1            # target is in the left half\n    return -1\n```\n\nBinary search is notoriously easy to get subtly wrong. The three classic bugs:\n- Using `lo < hi` when you need `lo <= hi` (or vice versa), causing you to miss the last element or loop forever.\n- Updating bounds to `mid` instead of `mid + 1` / `mid - 1`, creating an infinite loop when the range stops shrinking.\n- Forgetting the data must already be sorted, binary search on unsorted data returns garbage silently.\n\nThe pattern generalizes far beyond \"find this exact value.\" You can binary-search for the **boundary** of a condition: the first element greater than `x`, the leftmost valid position, or even the answer to an optimization problem (\"what's the smallest capacity that works?\"). Whenever a yes/no test is monotonic, once it flips from false to true it stays true, you can binary-search the tipping point.\n\n```python\nimport bisect\narr = [1, 3, 3, 5, 8]\nbisect.bisect_left(arr, 3)   # 1, leftmost spot for 3\nbisect.bisect_right(arr, 3)  # 3, one past the last 3\n```\n\n**How to recognize it:** the data is sorted (or sortable) and you're searching, or the problem hides a monotonic condition you can probe. If you see \"find the minimum X such that...\", think binary search on the answer.\n\n**Why it matters / where you'll use it:** databases index data precisely so they can binary-search it; version-control `git bisect` finds a breaking commit in `log n` steps; autocomplete and range queries lean on sorted order. Cheap logarithmic lookups are one of computing's best bargains."
+    },
+    {
+      "slug": "dynamic-programming-intro",
+      "title": "Dynamic Programming: Remember So You Don't Recompute",
+      "kind": "read",
+      "body": "Dynamic programming (DP) sounds intimidating but rests on one humble idea: **if you'll need the same answer more than once, compute it once and remember it.** DP is recursion plus memory.\n\nThe poster child is Fibonacci. The naive recursion recomputes the same values an exponential number of times:\n\n```python\ndef fib_slow(n):\n    if n < 2:\n        return n\n    return fib_slow(n - 1) + fib_slow(n - 2)   # recomputes subproblems -> O(2^n)\n```\n\n`fib_slow(5)` computes `fib(3)` twice, `fib(2)` three times, and it explodes from there. The fix, **memoization**, caches each result so every subproblem is solved once:\n\n```python\ndef fib_memo(n, cache=None):\n    if cache is None:\n        cache = {}\n    if n < 2:\n        return n\n    if n in cache:\n        return cache[n]           # reuse instead of recompute\n    cache[n] = fib_memo(n - 1, cache) + fib_memo(n - 2, cache)\n    return cache[n]\n# Each n computed once -> O(n) time, O(n) space\n```\n\nThat top-down version is DP. You can also go **bottom-up**, building a table from the smallest cases upward, which avoids recursion entirely and often uses less memory:\n\n```python\ndef fib_dp(n):\n    if n < 2:\n        return n\n    prev, curr = 0, 1\n    for _ in range(2, n + 1):\n        prev, curr = curr, prev + curr   # only the last two values matter\n    return curr\n# O(n) time, O(1) space\n```\n\nDP applies when a problem has two properties:\n- **Overlapping subproblems:** the same smaller problems recur (unlike, say, merge sort, whose halves are all distinct).\n- **Optimal substructure:** the best answer is built from best answers to subproblems.\n\nThe recipe: (1) define the subproblem as a clear function of its inputs (\"the max value using the first `i` items with capacity `c`\"), (2) write the recurrence relating it to smaller subproblems, (3) nail the base cases, (4) either memoize the recursion or fill a table bottom-up.\n\n**Common pitfalls:**\n- Applying DP where subproblems don't actually overlap, you just add caching overhead for nothing.\n- A wrong or incomplete state definition, missing a dimension that the answer truly depends on.\n- Ignoring space: many 2D DP tables collapse to one or two rows because each row only depends on the previous one.\n\n**How to recognize it:** the problem asks for a count, a maximum/minimum, or whether something is achievable, and a brute-force recursion would revisit the same states. Words like \"number of ways,\" \"longest,\" \"minimum cost,\" or \"can you reach\" are strong hints.\n\n**Why it matters / where you'll use it:** DP underpins spell-checkers (edit distance), diff tools, sequence alignment in bioinformatics, resource allocation, and countless optimization problems. It's the technique that most often converts an impossible exponential brute force into a practical polynomial solution."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Big-O and Complexity",
+      "lessonSlug": "big-o-intuition",
+      "questions": [
+        {
+          "prompt": "What is the time complexity of a loop over n items that, inside the loop, calls `x in some_list` where the list also has up to n items?",
+          "options": ["O(n)", "O(log n)", "O(n^2)", "O(1)"],
+          "answer": 2,
+          "explain": "`x in some_list` is an O(n) scan, and it runs inside an O(n) loop. Nested costs multiply: O(n) * O(n) = O(n^2). Switching the list to a set makes the lookup O(1) and the whole thing O(n)."
+        },
+        {
+          "prompt": "Simplify O(3n^2 + 100n + 50) using Big-O rules.",
+          "options": ["O(3n^2)", "O(n^2)", "O(n^2 + n)", "O(n)"],
+          "answer": 1,
+          "explain": "Drop constant factors (the 3) and keep only the dominant term. The n^2 term grows faster than n and than the constant, so everything reduces to O(n^2)."
+        },
+        {
+          "prompt": "Two separate (non-nested) loops each run over n items, one after the other. Total time complexity?",
+          "options": ["O(n^2)", "O(2n) which stays O(2n)", "O(n)", "O(log n)"],
+          "answer": 2,
+          "explain": "Sequential loops add: O(n) + O(n) = O(2n), and constants are dropped, giving O(n). Only nested loops multiply into O(n^2)."
+        },
+        {
+          "prompt": "An algorithm halves its remaining input each step until nothing is left. What is its complexity?",
+          "options": ["O(n)", "O(log n)", "O(n log n)", "O(1)"],
+          "answer": 1,
+          "explain": "Repeatedly halving means the number of steps is how many times you can divide n by 2, which is log2(n). That is O(log n), the signature of binary search."
+        },
+        {
+          "prompt": "Why does the `has_duplicate_fast` version using a set beat the nested-loop version, and what does it cost?",
+          "options": ["It is O(n) time but uses O(n) extra space for the set", "It is O(1) time and O(1) space", "It is O(n^2) time but O(1) space", "It is faster only because sets are written in C"],
+          "answer": 0,
+          "explain": "The set version makes a single O(n) pass with O(1) lookups, so it's O(n) time. The trade-off is O(n) extra memory to hold the seen values, the classic time-versus-space exchange."
+        }
+      ]
+    },
+    {
+      "title": "Arrays, Two Pointers, and Hashing",
+      "lessonSlug": "arrays-two-pointers",
+      "questions": [
+        {
+          "prompt": "The two-pointer `two_sum_sorted` starts left/right at the ends. If nums[left] + nums[right] is LESS than the target, what should happen?",
+          "options": ["Decrement right to shrink the sum", "Increment left to grow the sum", "Return -1 immediately", "Move both pointers inward"],
+          "answer": 1,
+          "explain": "Because the array is sorted, the only way to increase the sum is to bring in a larger value, which means advancing left rightward. Moving right leftward would only make the sum smaller."
+        },
+        {
+          "prompt": "Why can't you safely apply the classic left/right two-pointer sum technique to an UNSORTED array?",
+          "options": ["Two pointers only work on strings", "The decision of which pointer to move relies on sorted order to know if the sum is too big or too small", "Unsorted arrays have no indices", "It would use too much memory"],
+          "answer": 1,
+          "explain": "The whole logic hinges on order: a sum being too small tells you to move left up ONLY because larger values sit to the right. Without sorting, that guarantee is gone, so you'd sort first or use a hash set instead."
+        },
+        {
+          "prompt": "Trace `remove_zeros([0, 1, 0, 2])`. What does the read/write pointer scheme produce?",
+          "options": ["[1, 2, 0, 0]", "[0, 0, 1, 2]", "[1, 0, 2, 0]", "[0, 1, 0, 2]"],
+          "answer": 0,
+          "explain": "The write pointer copies non-zero values in order: 1 goes to index 0, 2 goes to index 1. Then the tail (indices 2 and 3) is filled with zeros, yielding [1, 2, 0, 0]."
+        },
+        {
+          "prompt": "For the UNSORTED two-sum, why is the hash-map solution O(n) instead of the brute-force O(n^2)?",
+          "options": ["It sorts the array first", "As it scans, it checks in O(1) whether the needed complement was already seen, replacing the inner loop", "Dictionaries are always faster than arrays", "It uses two pointers"],
+          "answer": 1,
+          "explain": "Brute force pairs every element with every other (O(n^2)). The map version makes one pass and, for each element, does an O(1) lookup for target - x, eliminating the inner loop, so it's O(n) time and O(n) space."
+        },
+        {
+          "prompt": "You need to count how many times each word appears in a list. Which tool fits best?",
+          "options": ["A sorted array with binary search", "A stack", "A hash map / Counter keyed by word", "Two pointers"],
+          "answer": 2,
+          "explain": "Frequency counting attaches a running count to each distinct key, which is exactly what a hash map (Counter) does in a single O(n) pass. A set only tracks presence, not counts."
+        }
+      ]
+    },
+    {
+      "title": "Recursion, Sorting, and Dynamic Programming",
+      "lessonSlug": "dynamic-programming-intro",
+      "questions": [
+        {
+          "prompt": "Why is naive recursive Fibonacci `fib_slow` exponential, O(2^n)?",
+          "options": ["Recursion is always exponential", "It recomputes the same subproblems many times over instead of reusing them", "It uses too much memory", "Addition is slow"],
+          "answer": 1,
+          "explain": "Each call branches into two more, and identical subproblems like fib(2) get recomputed again and again. That repeated work explodes exponentially. Memoization caches each result so each subproblem is solved once, dropping it to O(n)."
+        },
+        {
+          "prompt": "The bottom-up `fib_dp` keeps only `prev` and `curr`. What is its space complexity?",
+          "options": ["O(n)", "O(1)", "O(log n)", "O(n^2)"],
+          "answer": 1,
+          "explain": "Because each Fibonacci value depends only on the previous two, the code stores just two variables regardless of n. That's O(1) space, an improvement over the O(n) cache of the memoized version."
+        },
+        {
+          "prompt": "In the `permutations` backtracking code, what bug appears if you write `result.append(path)` instead of `result.append(path[:])`?",
+          "options": ["It runs faster with no downside", "Every stored result points to the same list, which keeps mutating, so all results end up identical (empty)", "It raises a syntax error", "It returns only the first permutation"],
+          "answer": 1,
+          "explain": "`path` is a reference to one list that backtracking keeps modifying with append/pop. Storing the reference means every saved entry reflects the final state. `path[:]` stores an independent snapshot copy, which is what you want."
+        },
+        {
+          "prompt": "Which change to `binary_search` most likely causes an INFINITE loop?",
+          "options": ["Using mid = lo + (hi - lo) // 2", "Setting lo = mid + 1 when nums[mid] < target", "Setting lo = mid (instead of mid + 1) when nums[mid] < target", "Returning -1 at the end"],
+          "answer": 2,
+          "explain": "If you assign lo = mid rather than mid + 1, the range can stop shrinking when lo and hi are adjacent, so the loop condition never becomes false. Always move the bound past mid to guarantee progress."
+        },
+        {
+          "prompt": "Which problem is the BEST fit for dynamic programming?",
+          "options": ["Sorting an array of distinct numbers", "Counting the number of distinct ways to climb n stairs taking 1 or 2 steps", "Finding a value in a sorted array", "Reversing a linked list"],
+          "answer": 1,
+          "explain": "Counting stair-climbing ways has overlapping subproblems (ways(n) depends on ways(n-1) and ways(n-2), which share sub-cases) and optimal/countable substructure, the hallmarks of DP. The others have no overlapping subproblems to cache."
+        }
+      ]
+    }
+  ]
+}

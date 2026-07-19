@@ -1,0 +1,230 @@
+{
+  "slug": "cybersecurity-blueteam",
+  "title": "Blue Team & Defense",
+  "domain": "cyber",
+  "summary": "A practical introduction to defending systems: threat modeling, logging and SIEM, detection engineering, hardening, network defense, and running the incident response lifecycle.",
+  "order": 10,
+  "lessons": [
+    {
+      "slug": "defense-mindset-threat-modeling",
+      "title": "Defense Mindset and Threat Modeling",
+      "kind": "read",
+      "body": "The blue team defends systems, and defense starts as a mindset before it is any tool. While an attacker needs to find one working path, a defender must reason about many possible paths and decide where to spend limited effort. The discipline that makes this tractable is threat modeling: systematically thinking about what you are protecting, who might attack it, and how.\n\nThink like an attacker, act like a defender. Adopt an \"assume breach\" posture. Instead of hoping the perimeter holds, ask what an intruder would do once inside and how you would detect and contain them. This shifts you from a single wall to defense in depth: layered controls so that when one fails, another still protects the asset.\n\nThreat modeling in four questions. A practical model answers:\n\n```text\n1. What are we building / protecting?   (assets, data flows)\n2. What can go wrong?                    (threats)\n3. What are we going to do about it?     (mitigations)\n4. Did we do a good enough job?          (validation)\n```\n\nStart by drawing the system: its components, trust boundaries, and where data flows across them (a place where data crosses from less-trusted to more-trusted is where controls belong). Then enumerate threats. A common aid is STRIDE, which prompts you to consider Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, and Elevation of privilege for each component. For each credible threat, decide a response: mitigate it with a control, transfer it (insurance, a provider), accept it if the risk is low, or eliminate the feature.\n\nPrioritize by risk. You cannot fix everything, so rank threats by likelihood and impact and address the worst first. Focus on your most valuable assets (customer data, authentication, backups) and the most exploited techniques rather than exotic edge cases.\n\nKnow your attacker. Frameworks like MITRE ATT&CK catalog the real tactics and techniques adversaries use, from initial access to lateral movement and exfiltration. Mapping your defenses to ATT&CK shows where you have coverage and where you are blind, turning vague worry into a concrete gap list.\n\nRoot cause of many breaches: no one thought about a threat until after it happened. Threat modeling surfaces risks early, when they are cheap to fix in design, rather than after an incident. It also directs your detection and hardening work (the next lessons) so you instrument the paths attackers actually use.\n\nThe defender's payoff. A good threat model gives you a prioritized map: what matters, how it can be attacked, what controls exist, and where the gaps are. Every later blue-team activity, logging, detection engineering, hardening, network defense, and incident response, becomes far more effective when it is aimed by this model rather than applied at random. Do this thinking in a lab or design review first, then carry it into production."
+    },
+    {
+      "slug": "logging-and-siem-basics",
+      "title": "Logging and SIEM Basics",
+      "kind": "read",
+      "body": "You cannot defend what you cannot see. Logging is the foundation of blue-team visibility: the record of what happened, when, and by whom. A SIEM (Security Information and Event Management) system centralizes those logs so you can search, correlate, and alert across your whole environment. Without good logs, an incident is invisible; with them, you can detect, investigate, and prove what occurred.\n\nWhat to log. Capture security-relevant events from every important source: authentication (logins, failures, privilege use), system and process activity (Linux auditd, Windows Security and Sysmon events), network devices (firewall allows/denies, DNS queries), and application logs. On Windows, key event IDs include 4624 (successful logon), 4625 (failed logon), and 4688 (process creation). A single failed login is noise; a burst across many accounts is a pattern.\n\n```text\nLog sources that pay off first:\n- Authentication + identity (who logged in, from where, success/fail)\n- Endpoint process creation (what ran, parent/child, command line)\n- Network edge (firewall, proxy, DNS)\n- Cloud control plane (API calls, config changes)\n```\n\nCentralize with a SIEM. Shipping logs to one place (Splunk, Elastic/ELK, Microsoft Sentinel, Wazuh) lets you correlate events that are meaningless alone but damning together, for example a failed-login burst followed by a success, then a new admin account. A SIEM parses raw logs into structured fields (user, source IP, action) so you can query them:\n\n```text\n# Pseudo-query: many failures then a success from one IP\nevent=\"failed_login\" | stats count by src_ip\n| where count > 20\n| join src_ip [ search event=\"successful_login\" ]\n```\n\nMake logs trustworthy. Attackers clear logs to hide, so forward events off the host in real time to a system the attacker cannot easily reach or edit. Protect log integrity and set retention long enough to investigate incidents that surface weeks later (30 to 90 days hot, longer in cheap cold storage is a common baseline). Ensure clocks are synchronized with NTP, because correlation across sources depends on consistent timestamps.\n\nSignal over noise. The failure mode of logging is drowning in data. Log the events that matter, normalize them, and tune out benign noise so real alerts are not buried. Coverage and clarity beat sheer volume.\n\nRoot cause of \"we got breached and never noticed\": missing or un-centralized logs, so no one could connect the dots. Attackers rely on that blind spot to dwell for weeks. Comprehensive, centralized, tamper-resistant logging removes it and is the raw material for the detection engineering in the next lesson.\n\nPractice safely in a home lab: stand up Wazuh or an ELK stack, forward logs from a test VM, generate benign then simulated-malicious activity, and watch the events arrive. Build the habit of asking, for any action, \"would this show up in my logs, and could I find it?\" Only run attack simulations against systems you own."
+    },
+    {
+      "slug": "detection-engineering",
+      "title": "Detection Engineering: IOCs, Sigma, and YARA",
+      "kind": "read",
+      "body": "Collecting logs gives you visibility; detection engineering turns that visibility into alerts that catch attacks. A detection is a rule that recognizes malicious activity in your data. The craft is writing detections that reliably fire on real threats while staying quiet on normal activity, because an alert everyone ignores protects no one.\n\nIndicators of Compromise (IOCs). The simplest detections match known-bad artifacts: a malicious file hash, a command-and-control IP or domain, a known malware filename or registry key. IOCs are precise and easy to check, but brittle, an attacker who changes one byte gets a new hash, and rotates infrastructure to get a new IP. Use IOCs for known threats, but do not rely on them alone.\n\nBehavior and TTPs. More durable detections target behavior, the tactics, techniques, and procedures (TTPs) attackers must use regardless of their specific tools. For example, \"a Word document spawned PowerShell, which then reached out to the internet\" describes many attacks at once, no matter the hash. Mapping detections to MITRE ATT&CK techniques helps you cover the behaviors adversaries cannot easily avoid.\n\nSigma for logs. Sigma is a vendor-neutral rule format for SIEM detections. You write the logic once in YAML and convert it to your platform's query language:\n\n```yaml\ntitle: Suspicious PowerShell Spawned by Office\nlogsource:\n  product: windows\n  category: process_creation\ndetection:\n  selection:\n    ParentImage|endswith: '\\WINWORD.EXE'\n    Image|endswith: '\\powershell.exe'\n  condition: selection\nlevel: high\n```\n\nYARA for files. YARA matches patterns inside files and memory, making it ideal for identifying malware families by their content rather than a single hash:\n\n```text\nrule Suspicious_Downloader {\n  strings:\n    $a = \"powershell -enc\" ascii nocase\n    $b = \"DownloadString\" ascii\n  condition: any of them\n}\n```\n\nTune to reduce false positives. A raw rule often fires on legitimate admin activity. Improve it by adding context (which host, which user, expected parents), excluding known-good software, and setting thresholds. The goal is a high true-positive rate with few false positives; analysts trust and act on tuned alerts, and ignore noisy ones. Track each detection's fidelity and retire rules that only generate noise.\n\nTest your detections. A detection you have never triggered is a hypothesis, not a control. Safely emulate the technique in a lab (tools like Atomic Red Team run benign, documented test actions) and confirm the alert fires, so you validate coverage before an incident. Only run these simulations on systems you own or are authorized to test.\n\nRoot cause of missed attacks: relying only on brittle signatures, or writing rules so noisy that analysts mute them. Effective detection engineering balances precise IOCs with durable behavioral rules, maps coverage to ATT&CK, and continuously tunes and tests. Done well, it converts your log pile into timely, trustworthy warnings that drive the incident response process."
+    },
+    {
+      "slug": "system-hardening",
+      "title": "System Hardening: Least Privilege, Patching, CIS",
+      "kind": "read",
+      "body": "Detection tells you when something goes wrong; hardening reduces how often it can. System hardening shrinks the attack surface and limits the damage of any single compromise. It is unglamorous, preventive work, and it stops far more incidents than any alert ever will.\n\nLeast privilege. Grant every user, service, and process only the access it genuinely needs, and no more. A web app's database account should not be able to DROP tables; a normal user should not be a local administrator; a service should run as a low-privileged account. Least privilege means that when something is compromised, the blast radius is small. Pair it with separation of duties and just-in-time elevation so standing high-privilege access is rare.\n\n```bash\n# Principle in practice: a dedicated, unprivileged service user\nuseradd --system --no-create-home --shell /usr/sbin/nologin appsvc\n# Run the service as appsvc, not root\n```\n\nPatch management. Most breaches exploit known vulnerabilities that already have fixes. A disciplined patch process, inventory your assets, track vulnerabilities, and apply updates promptly (urgent ones fast, the rest on a schedule), closes the doors attackers use most. Prioritize by exploitability and exposure: internet-facing and actively exploited flaws first.\n\nReduce the attack surface. Every running service, open port, and installed package is a potential entry point. Disable and remove what you do not need, close unused ports, and turn off default or sample accounts. Change or disable default credentials everywhere, they are the first thing an attacker tries.\n\nSecure configuration and benchmarks. Software often ships insecure by default. Use vetted baselines such as the CIS Benchmarks (and DISA STIGs) that specify hardened settings for operating systems, databases, cloud services, and applications. They translate expert consensus into a concrete checklist, disable weak protocols, enforce strong authentication, restrict permissions, so you are not guessing. Enforce configuration with automation (Ansible, Group Policy, cloud policy) so drift is corrected, not just fixed once.\n\nDefense in depth and MFA. Combine controls so no single failure is fatal: enforce multi-factor authentication (which stops most credential-based attacks), encrypt data at rest and in transit, and segment systems (next lesson). Enable host firewalls and endpoint protection as additional layers.\n\nVerify continuously. Hardening is not one-and-done. Systems drift as software is installed and configs change. Run regular vulnerability scans and configuration audits against your baseline to catch regressions, and remediate what they find. Test changes in a lab or staging environment before production so a hardening step does not break a service.\n\nRoot cause of many compromises: unnecessary exposure, standing over-privilege, and unpatched known bugs, all avoidable. Hardening removes the easy wins attackers depend on, so your detection and response capabilities face fewer, harder-to-execute attacks. Practice on your own VMs: apply a CIS baseline, scan before and after, and watch the findings drop."
+    },
+    {
+      "slug": "network-defense",
+      "title": "Network Defense: Firewalls, IDS/IPS, Segmentation",
+      "kind": "read",
+      "body": "Network defense controls how systems talk to each other, deciding what traffic is allowed, watching for malicious activity, and limiting how far an intruder can move. Even with hardened hosts, the network is where you both block attacks early and contain them once inside.\n\nFirewalls: control the flow. A firewall enforces rules about which traffic may pass based on source, destination, port, and protocol. The guiding principle is default deny: block everything, then explicitly allow only what is needed. An internet-facing server should expose only the ports it must (say 443) and nothing else.\n\n```bash\n# Default-deny inbound, allow only HTTPS (illustrative)\niptables -P INPUT DROP\niptables -A INPUT -p tcp --dport 443 -j ACCEPT\niptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT\n```\n\nDo not forget egress (outbound) filtering. Restricting where internal systems may connect can stop malware from reaching its command-and-control server or exfiltrating data, and it is a control many networks neglect.\n\nIDS and IPS: watch and block. An Intrusion Detection System (IDS) inspects traffic and alerts on suspicious patterns; an Intrusion Prevention System (IPS) sits inline and can block them in real time. They detect two ways: signature-based (matching known-attack patterns, precise but blind to novel attacks) and anomaly-based (flagging deviations from normal, broader but noisier). Open-source tools like Snort, Suricata, and Zeek let you inspect and log traffic in a lab. Tune signatures to your environment so alerts stay meaningful.\n\nSegmentation: contain the blast radius. Do not run a flat network where every host can reach every other host, because one compromised machine can then reach them all. Divide the network into zones by function and sensitivity (user workstations, servers, databases, management, guest) with firewalls between them, so traffic that crosses a boundary is controlled and logged. Keep your most sensitive assets (databases, backups, domain controllers) in tightly restricted segments.\n\n```text\n[ Internet ] --FW-- [ DMZ: web ] --FW-- [ App tier ] --FW-- [ DB tier ]\n                                   internal zones, deny by default\n```\n\nSegmentation directly limits lateral movement, the attacker technique of hopping from an initial foothold to more valuable systems. If a workstation is compromised, good segmentation stops it from freely reaching the database tier. Modern designs push this further toward zero trust, where no host is trusted by default and every access is authenticated and authorized, even inside the perimeter.\n\nMonitor the chokepoints. Because segmented traffic must pass defined boundaries, those boundaries are ideal places to log and inspect, feeding the SIEM and detections from earlier lessons.\n\nRoot cause of attackers spreading easily: flat networks and permissive, allow-by-default rules that let traffic and intruders move freely. Default-deny firewalls, tuned IDS/IPS, and meaningful segmentation shrink both the entry points and the reach of any compromise. Build a small segmented lab with a firewall and Suricata, generate benign and simulated-malicious traffic you are authorized to test, and watch how rules and alerts behave."
+    },
+    {
+      "slug": "incident-response-basics",
+      "title": "Incident Response Basics: The NIST Cycle",
+      "kind": "read",
+      "body": "No defense is perfect, so every blue team needs a plan for when prevention fails. Incident response (IR) is the structured process of handling a security incident to limit damage, remove the threat, and recover, calmly and effectively rather than in a panic. A widely used framework is the NIST incident response lifecycle, and knowing it turns chaos into a checklist.\n\nThe NIST lifecycle has four phases (the middle steps often loop):\n\n```text\n1. Preparation\n2. Detection & Analysis\n3. Containment, Eradication & Recovery\n4. Post-Incident Activity (Lessons Learned)\n```\n\nPreparation. The work you do before anything happens: an IR plan and playbooks, defined roles and an on-call rotation, contact lists, access to tools and logs, and backups you have actually tested. Preparation also means the logging, detection, and hardening from earlier lessons, because you cannot respond to what you cannot see. Teams that drill (tabletop exercises) respond far better under pressure.\n\nDetection and analysis. Recognize that an incident is happening and understand it. Alerts from your SIEM and detections, user reports, or anomalies trigger this phase. Analysts confirm the alert is real (not a false positive), determine scope (which systems, accounts, and data are affected), and assess severity. Preserve evidence carefully here, because it may be needed for forensics or legal action later; note timestamps and actions as you go.\n\nContainment. Stop the bleeding. Short-term containment isolates affected systems fast (disconnect a host from the network, disable a compromised account, block a malicious IP) to prevent spread while you plan. Avoid tipping off a sophisticated attacker prematurely, and prefer isolating over immediately wiping so you keep evidence. Then move to longer-term containment that keeps the business running safely.\n\nEradication and recovery. Remove the threat, delete malware, close the exploited vulnerability, reset compromised credentials, and rebuild systems from known-good images rather than trusting a cleaned box. Recovery restores systems to normal operation and monitors them closely to confirm the attacker is truly gone before declaring the incident over.\n\nPost-incident activity. Once resolved, hold a blameless lessons-learned review: what happened, how it was handled, what worked, and what to improve. Feed those findings back into preparation, better detections, patched gaps, updated playbooks, so the same incident cannot recur. This closes the loop and makes the team stronger.\n\nCommunication and authorization. Throughout, communicate with the right stakeholders (management, legal, affected users, regulators as required) and act only within your authority on systems you are responsible for. Follow your organization's plan and legal obligations.\n\nRoot cause of incidents that spiral out of control: no plan, so responders improvise, destroy evidence, or miss infected systems. A rehearsed IR process contains damage quickly and turns each incident into an improvement. Practice by writing a simple playbook for one scenario (say, a phishing-led account compromise) and running a tabletop exercise with your team."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Mindset, Logging, and Detection",
+      "lessonSlug": "detection-engineering",
+      "questions": [
+        {
+          "prompt": "What does an 'assume breach' mindset lead a defender to prioritize?",
+          "options": [
+            "Layered defense in depth plus the ability to detect and contain an intruder who is already inside",
+            "Ignoring internal traffic because the firewall handles it",
+            "Disabling all logging to save storage",
+            "Spending everything on a single strong perimeter wall"
+          ],
+          "answer": 0,
+          "explain": "Assume breach means planning for a failure of prevention, so you invest in layered controls and in detecting and containing threats that get past the perimeter."
+        },
+        {
+          "prompt": "Why is a centralized SIEM more powerful than logs sitting on individual hosts?",
+          "options": [
+            "It prevents all attacks automatically",
+            "It lets you correlate events across sources that are meaningless alone but reveal an attack together",
+            "It deletes logs faster",
+            "It encrypts the network"
+          ],
+          "answer": 1,
+          "explain": "A SIEM aggregates and normalizes logs so you can connect the dots, for example a failed-login burst, then a success, then a new admin account, that no single host log would reveal."
+        },
+        {
+          "prompt": "Why should logs be forwarded off the host in real time?",
+          "options": [
+            "To make the host run faster",
+            "So an attacker who clears local logs cannot erase the evidence you have already collected elsewhere",
+            "To avoid using NTP",
+            "Because local disks cannot store logs"
+          ],
+          "answer": 1,
+          "explain": "Attackers clear logs to hide. Forwarding events to a system they cannot easily reach preserves tamper-resistant evidence for detection and investigation."
+        },
+        {
+          "prompt": "Why are behavior/TTP-based detections often more durable than IOC-based ones?",
+          "options": [
+            "They only work on encrypted traffic",
+            "They never produce false positives",
+            "They require no data collection",
+            "Attackers can trivially change hashes and IPs, but must still perform certain behaviors regardless of their tools"
+          ],
+          "answer": 3,
+          "explain": "A single-byte change gives a new hash and new infrastructure gives a new IP, but techniques (like Office spawning PowerShell that calls out) recur across many attacks."
+        },
+        {
+          "prompt": "Why must detections be tuned to reduce false positives?",
+          "options": [
+            "To avoid using Sigma or YARA",
+            "Because analysts ignore noisy alerts, so an untuned rule protects no one even if it is technically correct",
+            "Because false positives are illegal",
+            "To make rules longer"
+          ],
+          "answer": 1,
+          "explain": "Alert fatigue is real: if a rule fires constantly on benign activity, analysts mute it. Tuning for high fidelity keeps alerts trustworthy and acted upon."
+        }
+      ]
+    },
+    {
+      "title": "Hardening and Network Defense",
+      "lessonSlug": "system-hardening",
+      "questions": [
+        {
+          "prompt": "What does the principle of least privilege achieve?",
+          "options": [
+            "It encrypts all network traffic",
+            "It makes systems run faster",
+            "It removes the need for patching",
+            "It limits the blast radius, so a compromised account or process can access only what it strictly needs"
+          ],
+          "answer": 3,
+          "explain": "Granting only necessary access means that when something is compromised, the damage is contained to a small scope instead of the whole system."
+        },
+        {
+          "prompt": "Why is patch management one of the most effective defenses?",
+          "options": [
+            "Most breaches exploit known vulnerabilities that already have fixes, so timely patching closes the doors attackers use most",
+            "It replaces the need for firewalls",
+            "Patching disables logging",
+            "Patches make software look nicer"
+          ],
+          "answer": 0,
+          "explain": "Attackers overwhelmingly exploit known, patchable flaws. A disciplined, prioritized patch process removes those easy wins."
+        },
+        {
+          "prompt": "What are CIS Benchmarks used for?",
+          "options": [
+            "Providing vetted, concrete hardened-configuration checklists for operating systems, databases, and cloud services",
+            "Measuring network speed",
+            "Scanning for malware signatures",
+            "Encrypting passwords"
+          ],
+          "answer": 0,
+          "explain": "CIS Benchmarks translate expert consensus into specific secure settings, so you harden against a known-good baseline instead of guessing."
+        },
+        {
+          "prompt": "What is the guiding principle for firewall rules?",
+          "options": [
+            "Open all ports for flexibility",
+            "Only filter outbound traffic",
+            "Default deny: block all traffic, then explicitly allow only what is required",
+            "Allow everything, then block problems as they appear"
+          ],
+          "answer": 2,
+          "explain": "Default deny minimizes exposure by permitting only necessary traffic. Egress filtering matters too, as it can block malware from reaching command-and-control."
+        },
+        {
+          "prompt": "How does network segmentation help defenders?",
+          "options": [
+            "It makes all hosts trust each other",
+            "It limits lateral movement by dividing the network into controlled zones, so one compromised host cannot freely reach sensitive systems",
+            "It removes the need for authentication",
+            "It speeds up the internet connection"
+          ],
+          "answer": 1,
+          "explain": "A flat network lets one foothold reach everything. Segmenting into zones with firewalls between them contains a compromise and protects sensitive assets."
+        }
+      ]
+    },
+    {
+      "title": "Incident Response Lifecycle",
+      "lessonSlug": "incident-response-basics",
+      "questions": [
+        {
+          "prompt": "What are the four phases of the NIST incident response lifecycle in order?",
+          "options": [
+            "Backup, Restore, Reboot, Review",
+            "Scan, Exploit, Report, Patch",
+            "Preparation; Detection & Analysis; Containment, Eradication & Recovery; Post-Incident Activity",
+            "Detect, Delete, Deny, Document"
+          ],
+          "answer": 2,
+          "explain": "NIST defines Preparation; Detection & Analysis; Containment, Eradication & Recovery; and Post-Incident Activity, with the middle steps often looping."
+        },
+        {
+          "prompt": "Why is preparation considered the most important phase?",
+          "options": [
+            "It lets you skip detection",
+            "It is the only phase that matters after an incident",
+            "It guarantees no incidents will occur",
+            "Plans, playbooks, tested backups, logging, and drills determine how well the team performs when a real incident hits"
+          ],
+          "answer": 3,
+          "explain": "You cannot respond to what you cannot see or have not planned for. Preparation (plans, backups, visibility, drills) is what makes the later phases effective."
+        },
+        {
+          "prompt": "During containment, why is isolating a host often preferred over immediately wiping it?",
+          "options": [
+            "Wiping alerts the SIEM",
+            "Isolation is faster to type",
+            "Wiping is impossible",
+            "Isolation stops the spread while preserving evidence needed for analysis and possible legal action"
+          ],
+          "answer": 3,
+          "explain": "Immediately wiping destroys forensic evidence. Isolating the host contains the threat while keeping the data needed to understand scope and root cause."
+        },
+        {
+          "prompt": "Why rebuild compromised systems from known-good images rather than just cleaning them?",
+          "options": [
+            "Images run faster",
+            "Cleaning is illegal",
+            "You cannot be certain all attacker persistence and backdoors were removed from a compromised system",
+            "Rebuilding is cheaper in every case"
+          ],
+          "answer": 2,
+          "explain": "Attackers plant persistence you may not find. Restoring from trusted images ensures the threat is gone, rather than trusting a possibly still-compromised host."
+        },
+        {
+          "prompt": "What is the purpose of the post-incident (lessons learned) phase?",
+          "options": [
+            "To immediately delete all logs",
+            "To make the incident public",
+            "To assign blame to whoever caused the incident",
+            "To hold a blameless review and feed improvements back into preparation so the same incident cannot recur"
+          ],
+          "answer": 3,
+          "explain": "A blameless review captures what worked and what to fix, then updates detections, patches, and playbooks, closing the loop and strengthening the team."
+        }
+      ]
+    }
+  ]
+}

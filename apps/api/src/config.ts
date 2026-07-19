@@ -1,0 +1,83 @@
+import 'dotenv/config';
+
+const bool = (v: string | undefined, def: boolean) =>
+  v === undefined ? def : v === 'true' || v === '1';
+
+/** Central config — every knob is env-driven so deployment profiles just change env. */
+export const config = {
+  // ── Server / deployment ──
+  port: Number(process.env.PORT ?? 4000),
+  host: process.env.HOST ?? '0.0.0.0',
+  deploymentProfile: process.env.DEPLOYMENT_PROFILE ?? 'all-in-one',
+  databaseUrl:
+    process.env.DATABASE_URL ?? 'postgres://praxis:praxis@localhost:5432/praxis',
+
+  // ── Auth ──
+  // 'demo' = single-user, no login required (auto-connects DEMO_HANDLE). 'multi' = accounts.
+  authMode: (process.env.AUTH_MODE ?? 'demo') as 'demo' | 'multi',
+  jwtSecret: process.env.JWT_SECRET ?? 'dev-insecure-change-me',
+  encryptionPepper: process.env.ENCRYPTION_PEPPER ?? 'dev-pepper-change-me',
+
+  // ── Single-user convenience ──
+  codeforcesHandle: process.env.CODEFORCES_HANDLE ?? 'tourist',
+  demoPlatforms: (process.env.DEMO_PLATFORMS ?? 'codeforces:tourist')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  // Optional Tier-3 session cookies (unlock full history + code). Paste in Settings or set here.
+  cookies: {
+    leetcode: process.env.LEETCODE_SESSION ?? '',
+    gfg: process.env.GFG_COOKIE ?? '',
+    codeforces: process.env.CF_COOKIE ?? '',
+  } as Record<string, string>,
+  syncCount: Number(process.env.SYNC_COUNT ?? 500),        // quick initial sync
+  deepSyncMax: Number(process.env.DEEP_SYNC_MAX ?? 50000), // background full backfill cap
+  autoSync: bool(process.env.AUTO_SYNC, true),
+  backfillEnabled: bool(process.env.BACKFILL_ENABLED, true),
+
+  // ── Scheduler ──
+  syncEveryMin: Number(process.env.SYNC_EVERY_MIN ?? 30),
+  contestSyncEveryMin: Number(process.env.CONTEST_SYNC_EVERY_MIN ?? 60),
+  schedulerEnabled: bool(process.env.SCHEDULER_ENABLED, true),
+
+  // ── AI provider (swappable) ──
+  ai: {
+    provider: (process.env.AI_PROVIDER ?? 'heuristic') as
+      | 'anthropic'
+      | 'ollama'
+      | 'openai-compatible'
+      | 'heuristic',
+    model: process.env.AI_MODEL ?? 'claude-fable-5',
+    // Model used for heavy generation (content/labs); can differ from chat model.
+    genModel: process.env.AI_GEN_MODEL ?? process.env.AI_MODEL ?? 'claude-fable-5',
+    endpoint: process.env.AI_ENDPOINT ?? 'http://localhost:11434',
+    anthropicKey: process.env.ANTHROPIC_API_KEY ?? '',
+    apiKey: process.env.AI_API_KEY ?? '',
+    privacy: (process.env.AI_PRIVACY ?? 'off') as 'off' | 'local-only',
+    dailyTokenBudget: Number(process.env.AI_DAILY_TOKEN_BUDGET ?? 0),
+    // Embeddings (local nomic via Ollama by default) — independent of the chat provider.
+    embedEnabled: (process.env.AI_EMBED_ENABLED ?? 'true') === 'true',
+    embedEndpoint: process.env.AI_EMBED_ENDPOINT ?? process.env.AI_ENDPOINT ?? 'http://localhost:11434',
+    embedModel: process.env.AI_EMBED_MODEL ?? 'nomic-embed-text',
+    embedDim: Number(process.env.AI_EMBED_DIM ?? 768),
+    genTimeoutMs: Number(process.env.AI_GEN_TIMEOUT_MS ?? 300000),
+  },
+
+  // ── Notifications ──
+  telegramBotToken: process.env.TELEGRAM_BOT_TOKEN ?? '',
+  smtpUrl: process.env.SMTP_URL ?? '',
+  notifyFrom: process.env.NOTIFY_FROM ?? 'praxis@localhost',
+
+  // ── Labs ──
+  labOrchestratorUrl: process.env.LAB_ORCHESTRATOR_URL ?? 'http://localhost:9000',
+  labDefaultTtlMin: Number(process.env.LAB_DEFAULT_TTL_MIN ?? 120),
+
+  // ── Contests (CLIST aggregator — many platforms in one feed) ──
+  clist: {
+    enabled: (process.env.CLIST_ENABLED ?? 'true') === 'true',
+    username: process.env.CLIST_USERNAME ?? '',
+    apiKey: process.env.CLIST_API_KEY ?? '',
+  },
+};
+
+export type Config = typeof config;

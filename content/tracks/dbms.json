@@ -1,0 +1,236 @@
+{
+  "slug": "dbms",
+  "title": "Databases & DBMS",
+  "domain": "dbms",
+  "summary": "Learn how relational databases really work by writing SQL, reasoning about keys, normalization, indexes, transactions, and the trade-offs behind SQL and NoSQL.",
+  "order": 3,
+  "lessons": [
+    {
+      "slug": "relational-model-and-keys",
+      "title": "The Relational Model & Keys",
+      "kind": "read",
+      "body": "A relational database stores data in **tables** (relations). Each row is a record, each column an attribute. The magic isn't the tables themselves; it's that rows are linked by *values*, not by pointers. That single idea is what lets you join data flexibly years after you designed the schema.\n\nConsider two tables:\n\n```sql\nCREATE TABLE customers (\n  id       INT PRIMARY KEY,\n  email    TEXT UNIQUE NOT NULL,\n  name     TEXT NOT NULL\n);\n\nCREATE TABLE orders (\n  id           INT PRIMARY KEY,\n  customer_id  INT NOT NULL REFERENCES customers(id),\n  total_cents  INT NOT NULL,\n  created_at   TIMESTAMP DEFAULT now()\n);\n```\n\nA **primary key** uniquely identifies a row (`customers.id`). A **foreign key** (`orders.customer_id`) points at a primary key in another table, so the database can guarantee every order belongs to a real customer. Try to insert an order for a non-existent customer and it *rejects* the write. That guarantee is called **referential integrity**, and it stops the classic bug where you have orphaned rows nobody notices until a report breaks.\n\nA few key types worth distinguishing:\n\n- **Candidate key**: any column (or set) that could uniquely identify a row. `id` and `email` are both candidate keys here.\n- **Primary key**: the candidate key you *chose* as the official identifier.\n- **Composite key**: a key made of multiple columns together, common in join tables:\n\n```sql\nCREATE TABLE order_items (\n  order_id   INT REFERENCES orders(id),\n  product_id INT REFERENCES products(id),\n  quantity   INT NOT NULL,\n  PRIMARY KEY (order_id, product_id)\n);\n```\n\nHere neither `order_id` nor `product_id` is unique alone, but the *pair* is. That prevents the same product being added twice to one order.\n\n**Why prefer a surrogate `id` over a natural key like email?** Emails change. If you key everything on email and a user updates theirs, you'd have to cascade that change through every table. A meaningless surrogate integer never changes, so foreign keys stay stable.\n\n**Where you'll hit this in real projects:** almost every schema you design starts with choosing keys. Get foreign keys and `NOT NULL` constraints right early and the database enforces correctness for you, so application bugs can't silently corrupt data. Skip them and you'll eventually write clean-up scripts to fix orphaned and duplicate rows in production."
+    },
+    {
+      "slug": "sql-basics-select-and-join",
+      "title": "SQL Basics: SELECT & JOIN",
+      "kind": "read",
+      "body": "SQL is *declarative*: you describe the result you want, and the database figures out how to get it. Start with `SELECT`:\n\n```sql\nSELECT name, email\nFROM customers\nWHERE name LIKE 'A%'\nORDER BY name\nLIMIT 10;\n```\n\nThe engine runs these logical steps roughly in this order: `FROM` (pick the source), `WHERE` (filter rows), `SELECT` (choose columns), `ORDER BY` (sort), `LIMIT` (cap). Knowing this order explains a common surprise: you *can't* reference a `SELECT` alias inside `WHERE`, because filtering happens before the select list is computed.\n\n**Aggregation** collapses many rows into summaries:\n\n```sql\nSELECT customer_id, COUNT(*) AS order_count, SUM(total_cents) AS spent\nFROM orders\nGROUP BY customer_id\nHAVING SUM(total_cents) > 100000;\n```\n\nUse `WHERE` to filter individual rows *before* grouping, and `HAVING` to filter *groups* after aggregation.\n\n**JOINs** are where relational databases earn their keep. To combine each order with its customer:\n\n```sql\nSELECT o.id, c.name, o.total_cents\nFROM orders o\nJOIN customers c ON c.id = o.customer_id;\n```\n\nThis is an **INNER JOIN**: only rows with a match on both sides survive. If you want *all* customers even those with zero orders, use a **LEFT JOIN**:\n\n```sql\nSELECT c.name, COUNT(o.id) AS orders\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nGROUP BY c.name;\n```\n\nThe left table (`customers`) is preserved entirely; unmatched right-side columns come back `NULL`. Notice we `COUNT(o.id)` not `COUNT(*)`, because `COUNT(*)` would count the `NULL` filler row as 1 and report every customer as having at least one order, a subtle and very common bug.\n\nAn **INNER JOIN** would have silently dropped customers with no orders, so choosing the wrong join type doesn't error, it just gives wrong numbers.\n\n**Where you'll hit this in real projects:** nearly every screen in an app is a JOIN, a user with their profile, an invoice with its line items, a post with its author. The two habits that save you most: always qualify columns with table aliases (`c.name`, `o.total_cents`) so ambiguity errors and future refactors are painless, and reach for `LEFT JOIN` whenever \"show me X even when there's no related Y\" is a requirement. Getting inner-vs-left wrong is the most frequent cause of \"the dashboard is missing rows\" reports."
+    },
+    {
+      "slug": "normalization-1nf-to-3nf",
+      "title": "Normalization: 1NF to 3NF",
+      "kind": "read",
+      "body": "Normalization is the discipline of structuring tables so that each fact lives in exactly one place. The payoff is that updates can't create contradictions. Let's normalize a messy table step by step.\n\n**The unnormalized mess.** Imagine one `orders` table:\n\n```\norder_id | customer_name | customer_city | products\n1        | Alice         | Delhi         | Pen, Notebook\n```\n\nProblems are already visible: two products crammed into one cell, and customer details repeated on every order.\n\n**First Normal Form (1NF): atomic values, no repeating groups.** Each cell holds one value. Split the products out into rows:\n\n```\norder_id | customer_name | customer_city | product\n1        | Alice         | Delhi         | Pen\n1        | Alice         | Delhi         | Notebook\n```\n\nNow you can query, filter, and join on individual products.\n\n**Second Normal Form (2NF): no partial dependencies.** This matters when you have a composite key. Suppose the key is `(order_id, product)`. The column `customer_city` depends only on `order_id`, not on the full key, that's a *partial* dependency. Split it:\n\n```sql\nCREATE TABLE order_lines (\n  order_id INT,\n  product  TEXT,\n  qty      INT,\n  PRIMARY KEY (order_id, product)\n);\nCREATE TABLE orders (\n  order_id      INT PRIMARY KEY,\n  customer_name TEXT,\n  customer_city TEXT\n);\n```\n\n**Third Normal Form (3NF): no transitive dependencies.** A non-key column must not depend on another non-key column. Say every city maps to a region: `customer_city -> region`. Then `region` depends on `city`, which depends on the key, transitively. Pull cities into their own table:\n\n```sql\nCREATE TABLE customers (\n  id     INT PRIMARY KEY,\n  name   TEXT,\n  city_id INT REFERENCES cities(id)\n);\nCREATE TABLE cities (\n  id     INT PRIMARY KEY,\n  name   TEXT,\n  region TEXT\n);\n```\n\n**Why bother?** Consider the un-normalized version: if Alice moves cities, you must update *every* order row, and if you miss one, her city is now inconsistent. That's an **update anomaly**. Normalization makes each fact single-sourced, so one `UPDATE` fixes it everywhere.\n\n**Where you'll hit this in real projects:** you'll design most transactional (OLTP) schemas around 3NF because writes are frequent and correctness matters. The flip side: for read-heavy analytics and reporting, teams *deliberately denormalize* (duplicate data) to avoid expensive joins. Knowing the rules tells you when it's safe to break them, you denormalize on purpose, not by accident."
+    },
+    {
+      "slug": "indexes-and-query-performance",
+      "title": "Indexes & Query Performance",
+      "kind": "read",
+      "body": "Without an index, finding rows means a **full table scan**: the database reads every row to check your `WHERE` clause. On a million-row table that's slow. An index is a separate, sorted data structure that lets the engine jump straight to matching rows, like the index at the back of a book instead of flipping every page.\n\n**B-tree intuition.** Most indexes are **B-trees**, balanced trees kept in sorted order. Searching is like a phone book: open the middle, decide left or right, repeat. Each step halves the search space, so finding a row among a million takes about 20 comparisons instead of a million. Because the tree stays sorted, B-trees also accelerate range queries and `ORDER BY`, not just equality.\n\n```sql\nCREATE INDEX idx_orders_customer ON orders (customer_id);\n\nSELECT * FROM orders WHERE customer_id = 42;\n```\n\nWith the index, this lookup is near-instant regardless of table size.\n\n**Reading the plan with EXPLAIN.** Never guess whether an index is used, ask the database:\n\n```sql\nEXPLAIN ANALYZE\nSELECT * FROM orders WHERE customer_id = 42;\n```\n\nA plan showing `Seq Scan` means a full scan; `Index Scan using idx_orders_customer` means the index is working. `EXPLAIN ANALYZE` actually runs the query and reports real timings and row counts, so you can compare estimated vs actual and spot bad estimates.\n\n**Composite indexes and order matters.** A multi-column index follows the **leftmost-prefix rule**:\n\n```sql\nCREATE INDEX idx_orders_cust_date ON orders (customer_id, created_at);\n```\n\nThis speeds up filters on `customer_id`, or `customer_id AND created_at`, but *not* a query filtering on `created_at` alone, because the index is sorted by customer first. Column order in the index is a design decision.\n\n**Why not index everything?** Indexes cost you. Every `INSERT`, `UPDATE`, and `DELETE` must also update every index on that table, so write throughput drops and storage grows. An index nobody's queries use is pure overhead. Also, if a condition matches most of the table, the planner may correctly *ignore* your index because a scan is cheaper than millions of random jumps.\n\n**Where you'll hit this in real projects:** the number one performance fix in real apps is adding an index on a column used in a hot `WHERE` or `JOIN`, often a foreign key, which many databases don't index automatically. The workflow is: find the slow query from logs, run `EXPLAIN ANALYZE`, see a `Seq Scan`, add the right index, confirm it flipped to an `Index Scan`. This single skill resolves a huge share of \"the app got slow as we grew\" incidents."
+    },
+    {
+      "slug": "transactions-and-acid",
+      "title": "Transactions & ACID",
+      "kind": "read",
+      "body": "A **transaction** groups several statements so they succeed or fail as one unit. The classic example is a money transfer, which requires two writes that must both happen or neither:\n\n```sql\nBEGIN;\nUPDATE accounts SET balance = balance - 100 WHERE id = 1;\nUPDATE accounts SET balance = balance + 100 WHERE id = 2;\nCOMMIT;\n```\n\nIf the server crashes between the two `UPDATE`s, you'd have destroyed 100 units, debited from account 1 but never credited to account 2. Wrapping them in a transaction guarantees that can't happen: on failure you `ROLLBACK` and it's as if nothing occurred.\n\nThe guarantees a transaction gives are summarized as **ACID**:\n\n- **Atomicity**: all statements commit together or none do. There's no partial state. The transfer above is all-or-nothing.\n- **Consistency**: the transaction moves the database from one valid state to another, respecting constraints (foreign keys, `CHECK`, `NOT NULL`). If a statement would violate a `CHECK (balance >= 0)`, the whole transaction aborts.\n- **Isolation**: concurrent transactions don't step on each other; each behaves (ideally) as if it ran alone. The strength of this guarantee is tunable, covered in the next lesson.\n- **Durability**: once `COMMIT` returns, the data survives a crash or power loss. Databases achieve this with a **write-ahead log (WAL)**: changes are written to an append-only log on disk *before* the commit is acknowledged, so recovery can replay them.\n\n**A crucial practical point about atomicity.** Use `balance = balance - 100`, not read-the-value-then-write-it-back in your application code. If two transfers read the same starting balance and each writes back its own computed number, one overwrites the other and money appears from nowhere, a **lost update**. Letting the database do the arithmetic in a single statement keeps it atomic.\n\n```sql\nBEGIN;\nSELECT balance FROM accounts WHERE id = 1 FOR UPDATE;\nUPDATE accounts SET balance = balance - 100 WHERE id = 1;\nCOMMIT;\n```\n\n`FOR UPDATE` locks the row so no other transaction can modify it until you commit, another tool for preventing races.\n\n**Where you'll hit this in real projects:** any operation touching multiple rows or tables that must stay consistent, placing an order and decrementing inventory, signing up a user and creating their default settings, deducting a wallet and recording a payment. Forgetting a transaction is how you end up with an order that has no inventory reserved, or a charge with no receipt. When in doubt, wrap related writes in `BEGIN`/`COMMIT`."
+    },
+    {
+      "slug": "concurrency-and-isolation-levels",
+      "title": "Concurrency & Isolation Levels",
+      "kind": "read",
+      "body": "The \"I\" in ACID is **isolation**, and it's a dial, not a switch. Perfect isolation is expensive because it forces transactions to wait on each other. So SQL defines **isolation levels** that trade a little correctness for a lot of concurrency. Understanding them means knowing the *anomalies* each one prevents.\n\n**The anomalies, from a concrete example.** Suppose transaction A reads a `products` row while transaction B is also running.\n\n- **Dirty read**: A reads a value B wrote but hasn't committed. If B rolls back, A acted on data that never officially existed.\n- **Non-repeatable read**: A reads a row, B updates and commits it, A reads the *same row* again and gets a different value within one transaction.\n- **Phantom read**: A runs `SELECT COUNT(*) FROM orders WHERE total > 1000`, B inserts a matching row and commits, A re-runs the same query and a new row *appears*.\n\nThe four standard levels each block more anomalies:\n\n| Level | Dirty | Non-repeatable | Phantom |\n|-------|-------|----------------|---------|\n| READ UNCOMMITTED | possible | possible | possible |\n| READ COMMITTED | prevented | possible | possible |\n| REPEATABLE READ | prevented | prevented | possible* |\n| SERIALIZABLE | prevented | prevented | prevented |\n\nYou set the level per transaction:\n\n```sql\nBEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE;\n-- ... your statements ...\nCOMMIT;\n```\n\n**A lost-update anomaly you'll actually hit.** Two admins both decrement stock:\n\n```sql\n-- Both read qty = 10\nSELECT qty FROM products WHERE id = 5;   -- returns 10 to each\n-- Both compute 10 - 1 and write back\nUPDATE products SET qty = 9 WHERE id = 5; -- one overwrites the other\n```\n\nTwo sales happened but stock only dropped by 1. Fixes: do the math in one statement (`SET qty = qty - 1`), lock the row with `SELECT ... FOR UPDATE`, or run at a higher isolation level where the database detects the conflict and makes one transaction retry.\n\n**Why not always use SERIALIZABLE?** It's the safest but forces more locking or conflict-driven retries, reducing throughput, and your app must be ready to catch a serialization failure and retry the transaction. Most systems default to **READ COMMITTED** (Postgres) and step up only where correctness demands it.\n\n**Where you'll hit this in real projects:** inventory counters, seat and ticket booking, incrementing likes or view counts, and \"claim exactly one voucher\" flows. These are the exact places lost updates and phantoms cause overselling and double-booking. The practical playbook: prefer atomic single-statement updates, use `FOR UPDATE` for read-modify-write, and reserve `SERIALIZABLE` (with retry logic) for the handful of flows where money or capacity must never be double-counted."
+    },
+    {
+      "slug": "sql-vs-nosql-tradeoffs",
+      "title": "SQL vs NoSQL Trade-offs",
+      "kind": "read",
+      "body": "\"NoSQL\" isn't one thing, it's an umbrella for databases that drop the relational model to gain something else, usually flexible schemas or horizontal scale. Choosing well means understanding what each gives up.\n\n**The main families:**\n\n- **Document stores** (MongoDB): store JSON-like documents. A whole order with its line items lives in one document, so reading it is one lookup, no joins.\n- **Key-value stores** (Redis, DynamoDB): a giant hash map. Blindingly fast `GET`/`SET` by key, but you can only query by key.\n- **Wide-column** (Cassandra): rows with flexible columns, optimized for massive write throughput across many machines.\n- **Graph** (Neo4j): nodes and edges, built for \"friends of friends\" traversals that would be painful multi-join SQL.\n\n**Schema flexibility.** Relational databases enforce a schema up front; every row of a table has the same columns. Document stores let each document differ:\n\n```javascript\n// One collection, two differently-shaped documents\n{ _id: 1, name: \"Alice\", phone: \"123\" }\n{ _id: 2, name: \"Bob\", address: { city: \"Delhi\" }, tags: [\"vip\"] }\n```\n\nThat's convenient early when your shape is still changing, but the discipline SQL enforces (\"every order has a customer_id\") now becomes *your* job in application code.\n\n**The consistency trade-off.** Traditional SQL databases favor strong consistency and ACID transactions on one node. Many distributed NoSQL systems adopt **eventual consistency**: a write may not be visible on every replica immediately, in exchange for staying available and fast at scale. This is the practical edge of the **CAP theorem**, when a network splits your machines, you can't have both perfect consistency and full availability, so you pick.\n\n**Joins and relationships.** SQL excels when data is highly relational and you slice it many ways, because you model it once and join on demand. Document stores make you decide up front: *embed* related data (fast reads, but duplicated and harder to update everywhere) or *reference* it by id (back to doing joins in your app). There's no free lunch, joins moved, they didn't disappear.\n\n**A useful default.** Reach for a relational database (Postgres, MySQL) unless you have a specific reason not to, they handle transactions, ad-hoc queries, and integrity extremely well, and modern ones even store and index JSON when you need flexibility. Reach for NoSQL when you have a concrete driver: a caching layer (Redis), truly schema-less or hierarchical documents, write volumes that must scale across many nodes, or graph traversals.\n\n**Where you'll hit this in real projects:** the honest answer is that most production systems are **polyglot**, Postgres as the source of truth, Redis for caching and rate limits, maybe a document or search store for one specific workload. The mistake is choosing NoSQL for \"scale\" you don't have yet and then reinventing joins and transactions by hand. Match the store to the access pattern, not to the hype."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Keys, Joins & Normalization",
+      "lessonSlug": "sql-basics-select-and-join",
+      "questions": [
+        {
+          "prompt": "Why is a surrogate integer id often preferred over a natural key like email as a primary key?",
+          "options": [
+            "Integers take less storage in every case",
+            "Natural values like email can change, forcing cascading updates across foreign keys",
+            "Email columns cannot be indexed",
+            "Surrogate keys enforce referential integrity automatically"
+          ],
+          "answer": 1,
+          "explain": "A surrogate key is meaningless and never changes, so foreign keys referencing it stay stable. Natural keys like email can change, which would require updating every referencing row."
+        },
+        {
+          "prompt": "A query uses LEFT JOIN orders and reports COUNT(*). Why might it wrongly show every customer with at least one order?",
+          "options": [
+            "LEFT JOIN drops unmatched rows",
+            "COUNT(*) counts the NULL-filled placeholder row as 1; COUNT(o.id) should be used instead",
+            "GROUP BY is not allowed with LEFT JOIN",
+            "COUNT ignores NULL values automatically"
+          ],
+          "answer": 1,
+          "explain": "For customers with no orders, LEFT JOIN produces a row with NULL order columns. COUNT(*) counts that placeholder as 1, while COUNT(o.id) correctly ignores NULLs and returns 0."
+        },
+        {
+          "prompt": "In the query pipeline, why can't you reference a SELECT alias inside the WHERE clause?",
+          "options": [
+            "Aliases are only valid in stored procedures",
+            "WHERE filtering happens before the SELECT list is computed",
+            "Aliases must be uppercase to be referenced",
+            "WHERE only works on indexed columns"
+          ],
+          "answer": 1,
+          "explain": "Logically, FROM and WHERE run before SELECT, so the alias defined in the select list does not exist yet when WHERE is evaluated. You must repeat the expression or use a subquery."
+        },
+        {
+          "prompt": "A composite primary key (order_id, product_id) on order_items primarily prevents what?",
+          "options": [
+            "Orders from having more than one product",
+            "The same product being added twice to the same order",
+            "Products from being deleted",
+            "Two different orders from sharing a product"
+          ],
+          "answer": 1,
+          "explain": "Neither column is unique alone, but the pair must be unique. That stops a duplicate (order_id, product_id) row, i.e., the same product added twice to one order."
+        },
+        {
+          "prompt": "In the transitive dependency city -> region, moving region into a cities table (reaching 3NF) mainly prevents what problem?",
+          "options": [
+            "Slow SELECT queries",
+            "Update anomalies where changing one city's region must be repeated across many rows",
+            "Foreign key violations",
+            "Duplicate primary keys"
+          ],
+          "answer": 1,
+          "explain": "3NF removes transitive dependencies so each fact lives once. Storing region once per city means a single UPDATE changes it everywhere, avoiding inconsistent duplicated values."
+        }
+      ]
+    },
+    {
+      "title": "Indexes & Query Performance",
+      "lessonSlug": "indexes-and-query-performance",
+      "questions": [
+        {
+          "prompt": "Why does a B-tree index make looking up a row among a million much faster than a full scan?",
+          "options": [
+            "It caches the entire table in memory",
+            "Its sorted, balanced structure lets each step halve the search space (about 20 steps instead of a million)",
+            "It compresses the rows so there are fewer to read",
+            "It removes duplicate rows from the table"
+          ],
+          "answer": 1,
+          "explain": "A B-tree stays sorted and balanced, so searching is like a phone book: each comparison halves the remaining space. That is logarithmic, roughly 20 steps for a million rows versus scanning all of them."
+        },
+        {
+          "prompt": "Given INDEX (customer_id, created_at), which query does the leftmost-prefix rule NOT accelerate?",
+          "options": [
+            "WHERE customer_id = 42",
+            "WHERE customer_id = 42 AND created_at > '2026-01-01'",
+            "WHERE created_at > '2026-01-01' alone",
+            "WHERE customer_id = 42 ORDER BY created_at"
+          ],
+          "answer": 2,
+          "explain": "The index is sorted by customer_id first, so filtering on created_at alone can't use it efficiently. The leftmost column must be part of the condition."
+        },
+        {
+          "prompt": "What does EXPLAIN ANALYZE add over plain EXPLAIN?",
+          "options": [
+            "It rewrites the query to be faster",
+            "It actually runs the query and reports real timings and row counts",
+            "It creates any missing indexes",
+            "It only works on SELECT, not on writes"
+          ],
+          "answer": 1,
+          "explain": "EXPLAIN shows the estimated plan; EXPLAIN ANALYZE executes it and reports actual time and rows, letting you compare estimates to reality and spot bad planner estimates."
+        },
+        {
+          "prompt": "Why is indexing every column a bad idea?",
+          "options": [
+            "Indexes make SELECT queries slower",
+            "Every INSERT, UPDATE, and DELETE must maintain each index, slowing writes and using storage",
+            "A table can only have one index",
+            "Indexes break foreign keys"
+          ],
+          "answer": 1,
+          "explain": "Indexes speed reads but add cost to every write since each index must be updated, plus storage overhead. Unused indexes are pure overhead."
+        },
+        {
+          "prompt": "You see 'Seq Scan' in a plan for a query filtering on a foreign key column. What is the usual fix?",
+          "options": [
+            "Rewrite the query as a subquery",
+            "Add an index on that foreign key column, then confirm the plan flips to an Index Scan",
+            "Increase the LIMIT",
+            "Switch the database to SERIALIZABLE isolation"
+          ],
+          "answer": 1,
+          "explain": "A Seq Scan means a full table scan. Many databases don't auto-index foreign keys, so adding one and re-checking EXPLAIN for an Index Scan is the standard performance fix."
+        }
+      ]
+    },
+    {
+      "title": "Transactions, Isolation & Storage Choices",
+      "lessonSlug": "transactions-and-acid",
+      "questions": [
+        {
+          "prompt": "The Atomicity guarantee of a money-transfer transaction ensures what?",
+          "options": [
+            "The transfer completes in under one millisecond",
+            "Both the debit and credit commit together, or neither does",
+            "Other transactions can read the intermediate state",
+            "The balances are stored in memory only"
+          ],
+          "answer": 1,
+          "explain": "Atomicity means all statements in the transaction succeed as a unit or none do. If it fails midway, ROLLBACK leaves the database as if nothing happened, so money can't be lost between the two updates."
+        },
+        {
+          "prompt": "How does Durability survive a crash right after COMMIT returns?",
+          "options": [
+            "The data is kept in RAM with a backup battery",
+            "Changes are written to an append-only write-ahead log on disk before commit is acknowledged, so recovery can replay them",
+            "The client re-sends the transaction automatically",
+            "Indexes rebuild the lost rows"
+          ],
+          "answer": 1,
+          "explain": "Durability is typically implemented with a write-ahead log (WAL): changes go to a durable log before COMMIT returns, so after a crash the database replays the log to restore committed data."
+        },
+        {
+          "prompt": "Two admins each read qty = 10, subtract 1, and write 9, so stock drops by only 1 after two sales. What is this called and a correct fix?",
+          "options": [
+            "Dirty read; use READ UNCOMMITTED",
+            "Lost update; use SET qty = qty - 1 or SELECT ... FOR UPDATE",
+            "Phantom read; add an index",
+            "Deadlock; retry forever"
+          ],
+          "answer": 1,
+          "explain": "This is a lost update: one write overwrites the other. Doing the math in a single atomic statement, locking the row with FOR UPDATE, or a higher isolation level with retry all prevent it."
+        },
+        {
+          "prompt": "A transaction re-runs SELECT COUNT(*) WHERE total > 1000 and a new matching row appears because another transaction inserted and committed. Which anomaly is this?",
+          "options": [
+            "Dirty read",
+            "Non-repeatable read",
+            "Phantom read",
+            "Lost update"
+          ],
+          "answer": 2,
+          "explain": "A phantom read is when new rows matching a query's condition appear on re-execution due to another transaction's committed INSERT. Only SERIALIZABLE fully prevents it in the standard levels."
+        },
+        {
+          "prompt": "According to the lesson, when should you reach for a NoSQL store instead of a relational database?",
+          "options": [
+            "Always, because NoSQL scales better in every case",
+            "Only when you have a concrete driver like caching, schema-less documents, cross-node write scale, or graph traversal",
+            "Whenever the data has any relationships",
+            "When you need ACID transactions across many tables"
+          ],
+          "answer": 1,
+          "explain": "The recommended default is relational unless there's a specific reason. NoSQL fits concrete access patterns (caching, hierarchical documents, massive write scale, graphs); choosing it for vague 'scale' means reinventing joins and transactions by hand."
+        }
+      ]
+    }
+  ]
+}

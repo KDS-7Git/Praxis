@@ -1,0 +1,710 @@
+[
+  {
+    "domain": "oop",
+    "topic": "Encapsulation and Access Control",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "What is encapsulation really protecting when a class makes its fields private?",
+        "options": [
+          "The data from being read by hackers",
+          "The class's invariants - outside code cannot put the object into an invalid state, because every change goes through methods that enforce the rules",
+          "Memory from being freed twice",
+          "The compiler from optimizing the fields"
+        ],
+        "answer": 1,
+        "explain": "Encapsulation is about invariants, not secrecy. If BankAccount.balance is public, any code can set it to -5000, and the 'balance never negative' rule lives nowhere. Private fields plus a withdraw() method mean the rule is enforced in exactly one place, and every future reader knows all mutations flow through it."
+      },
+      {
+        "prompt": "A class exposes getters and setters for every private field. Has it achieved encapsulation?",
+        "options": [
+          "Yes - private fields with accessors is the definition of encapsulation",
+          "Mostly no - blind getters/setters make the fields effectively public; real encapsulation exposes behavior (order.cancel()) rather than raw data (order.setStatus(...))",
+          "Yes, as long as the getters are documented",
+          "No, because getters are always forbidden in OOP"
+        ],
+        "answer": 1,
+        "explain": "setStatus(CANCELLED) lets callers skip whatever should accompany cancellation (refunds, notifications, validity checks). cancel() bundles the decision with its rules. The 'tell, don't ask' principle: instead of pulling data out to make decisions elsewhere, tell the object what you want and let it apply its own logic."
+      },
+      {
+        "prompt": "Why does 'protected' access (visible to subclasses) deserve more caution than it usually gets?",
+        "options": [
+          "It is slower than private at runtime",
+          "Every protected member becomes API for all subclasses forever - changing it can break unknown child classes, so it widens your contract almost like public does",
+          "Protected fields cannot be initialized",
+          "It only works in single inheritance languages"
+        ],
+        "answer": 1,
+        "explain": "Private members can be refactored freely - no outside code sees them. Once something is protected, any subclass anywhere may depend on it, so renaming or changing its semantics is a breaking change. Treat protected as a published contract with your inheritors, and default to private until a subclass demonstrates a need."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Encapsulation and Access Control",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "A getter returns the internal List directly: getItems() { return this.items; }. What is the encapsulation problem?",
+        "options": [
+          "Returning collections is always a performance bug",
+          "Callers can mutate the internal list (add/remove/clear) behind the class's back, bypassing every invariant - the reference leak makes the private field effectively public",
+          "Lists cannot be returned from getters in most languages",
+          "The getter should be static"
+        ],
+        "answer": 1,
+        "explain": "The field is private but the object it points to is now shared: caller code doing getItems().clear() empties the internal state with no method of the class involved. Fixes: return an unmodifiable view, return a defensive copy, or better, expose the operations callers actually need (addItem with validation) instead of the collection."
+      },
+      {
+        "prompt": "Why do immutable objects (all fields final, no setters) make encapsulation trivially strong?",
+        "options": [
+          "They use less memory",
+          "If state cannot change after construction, invalid state transitions are impossible by definition - validate once in the constructor and the object is correct forever, even when shared across threads",
+          "They do not need constructors",
+          "Immutable objects skip the type checker"
+        ],
+        "answer": 1,
+        "explain": "Most encapsulation bugs are unwanted mutations. Immutability eliminates the category: there is nothing to guard after the constructor's validation. Sharing becomes safe (no one can modify your copy), threading becomes safe (no writes to race), and 'changes' become new objects. The cost - allocation on every change - is usually worth it for value-like types."
+      },
+      {
+        "prompt": "The Law of Demeter discourages chains like order.getCustomer().getAddress().getCity(). What is the underlying problem with such chains?",
+        "options": [
+          "Method chains are slow due to repeated dispatch",
+          "The caller now depends on the internal structure of three classes - any reshaping of Customer or Address breaks it; asking order.getShippingCity() couples you to one interface instead",
+          "Chains cause memory leaks in most runtimes",
+          "Getters may not return objects, only primitives"
+        ],
+        "answer": 1,
+        "explain": "Each hop in the chain hardcodes knowledge of another object's internals, multiplying coupling: change how Customer stores addresses and every chain through it breaks. 'Only talk to your immediate friends' keeps structural knowledge localized. The point is not counting dots - it is not navigating through other objects' private worlds."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Inheritance vs Composition",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "What is the essential difference between inheritance ('is-a') and composition ('has-a')?",
+        "options": [
+          "Inheritance is faster at runtime",
+          "Inheritance makes a class BE a specialized version of another, absorbing its interface; composition makes a class USE another as a hidden part, exposing only what it chooses",
+          "Composition only works with primitive types",
+          "They are two syntaxes for the same relationship"
+        ],
+        "answer": 1,
+        "explain": "A Car has-an Engine (composition): Engine is an internal collaborator, and Car decides what to expose. A SportsCar is-a Car (inheritance): it inherits Car's entire public contract and can substitute anywhere a Car is expected. Inheritance is a public promise of substitutability; composition is a private implementation choice."
+      },
+      {
+        "prompt": "Why is 'Stack extends ArrayList' a classic inheritance mistake?",
+        "options": [
+          "ArrayList is too slow to be a base class",
+          "Stack inherits the whole list interface - callers can insert into the middle, violating the stack discipline; Stack should compose a list privately and expose only push/pop/peek",
+          "Java forbids extending collection classes",
+          "Stacks must be implemented with linked lists"
+        ],
+        "answer": 1,
+        "explain": "Inheritance gives Stack all of ArrayList's methods whether wanted or not: add(3, x) and remove(0) break LIFO order and no code in Stack runs to prevent it. Reusing an implementation is not the same as being that abstraction. Composition inverts control: the list is hidden and Stack's tiny interface is the only door."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Inheritance vs Composition",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "What is the 'fragile base class' problem?",
+        "options": [
+          "Base classes crash more often than subclasses",
+          "A seemingly safe internal change in a base class (e.g., one method now calling another) silently breaks subclasses that overrode or depended on the old internal behavior",
+          "Base classes cannot be unit tested",
+          "Compilers reject deep inheritance trees"
+        ],
+        "answer": 1,
+        "explain": "Suppose base addAll() calls add() in a loop, and a subclass overrides both to count insertions - it double counts. If the base later rewrites addAll() to bypass add(), the count silently changes. Subclasses couple to the base's internals, not just its interface, so the base author cannot refactor safely. Composition avoids this: you only depend on the public API."
+      },
+      {
+        "prompt": "You need classes for text messages that can be encrypted, compressed, or both, in any order. Why does inheritance explode here while composition stays linear?",
+        "options": [
+          "Inheritance cannot handle text data",
+          "Each combination needs its own subclass (EncryptedCompressedMessage, CompressedEncryptedMessage...) - 2^n classes for n features; composition wraps one message with any stack of feature objects at runtime",
+          "Composition removes the need for testing",
+          "Encryption requires interfaces, which inheritance lacks"
+        ],
+        "answer": 1,
+        "explain": "Static subclassing must enumerate every combination and ordering ahead of time: the combinatorial explosion. With composition (the decorator approach), each feature is one small wrapper implementing the same interface, and you assemble new Encrypter(new Compressor(msg)) at runtime. n features = n classes, combinations are free."
+      },
+      {
+        "prompt": "The guideline says 'prefer composition over inheritance'. When is inheritance genuinely the right tool?",
+        "options": [
+          "Whenever you want to reuse any code at all",
+          "When the subtype truly is-a substitutable variant of the base - honoring its full contract everywhere the base is used - and you want polymorphic dispatch over that family",
+          "Never; inheritance is deprecated in modern languages",
+          "Only when the base class is abstract and final"
+        ],
+        "answer": 1,
+        "explain": "Inheritance shines for genuine type families: JsonParser and XmlParser extending Parser, where each is fully usable as a Parser and callers dispatch polymorphically. The test is substitutability (LSP), not code reuse. If you only want another class's functionality - not its contract - compose it. 'Prefer' means make composition the default, not the law."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Polymorphism and Dynamic Dispatch",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "You call shape.area() on a variable typed Shape that holds a Circle. Which area() runs, and what is this mechanism called?",
+        "options": [
+          "Shape's version - the variable's type decides",
+          "Circle's version - the runtime object's type decides, via dynamic dispatch, so callers use one interface while behavior varies by actual object",
+          "Both run, Shape's first",
+          "It fails to compile because Shape is ambiguous"
+        ],
+        "answer": 1,
+        "explain": "The static type (Shape) determines what you may call; the dynamic type (Circle) determines which implementation runs. That split is the heart of polymorphism: code written against Shape works unchanged for every current and future subclass, each supplying its own behavior. Without it, you would need type checks and branches at every call site."
+      },
+      {
+        "prompt": "Polymorphism lets you replace a switch on type codes (if type == CIRCLE ... else if type == SQUARE ...) with method overriding. What is the main win?",
+        "options": [
+          "The program uses fewer CPU instructions",
+          "Adding a new shape means writing one new class - instead of hunting down and editing every switch scattered across the codebase, any of which you might miss",
+          "Switch statements are removed from the language",
+          "It makes all shapes render identically"
+        ],
+        "answer": 1,
+        "explain": "With type switches, knowledge of 'all shapes' is duplicated at every branch point; adding Triangle means finding them all, and the compiler will not tell you where. With polymorphism, each shape owns its behavior, and adding Triangle touches one file. The change axis moves from 'edit many places' to 'add one class' - the Open/Closed principle in action."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Polymorphism and Dynamic Dispatch",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "What is the difference between overloading and overriding?",
+        "options": [
+          "They are synonyms in most languages",
+          "Overloading: same name, different parameter lists, resolved at COMPILE time by argument types. Overriding: subclass replaces an inherited method with the same signature, resolved at RUNTIME by object type",
+          "Overloading happens only in subclasses",
+          "Overriding requires different return types"
+        ],
+        "answer": 1,
+        "explain": "Overloading is static polymorphism: print(int) vs print(String) is chosen by the compiler from declared argument types. Overriding is dynamic: Dog.speak() replaces Animal.speak() and is selected by the actual object at the call. The classic gotcha: overload resolution uses the variable's static type, so passing an Animal-typed Dog picks the Animal overload."
+      },
+      {
+        "prompt": "Why is calling an overridable method from a constructor dangerous in languages like Java?",
+        "options": [
+          "Constructors cannot invoke any methods",
+          "Dynamic dispatch runs the subclass override BEFORE the subclass's fields are initialized - the override reads uninitialized state, causing null errors or silently wrong values",
+          "It causes infinite recursion always",
+          "The compiler inlines constructors, skipping the call"
+        ],
+        "answer": 1,
+        "explain": "Construction runs base constructor first, then subclass field initializers. If the base constructor calls a method the subclass overrides, dispatch already goes to the override - which may touch subclass fields that are still null/zero. The fix: constructors should only call private or final methods, or defer the work past construction."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Polymorphism and Dynamic Dispatch",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "How does a vtable implement dynamic dispatch, and what does a virtual call actually cost?",
+        "options": [
+          "The runtime string-searches method names on every call",
+          "Each class has a table of method pointers, each object a pointer to its class's table; a call is two indirections plus an indirect jump - cheap, but it can block inlining and branch prediction on hot paths",
+          "Virtual calls require a system call to the OS",
+          "Vtables are rebuilt on every method call"
+        ],
+        "answer": 1,
+        "explain": "Each overridable method has a fixed slot index; Circle's vtable holds Circle.area at that slot. Dispatch = load vtable pointer, load slot, jump. The raw cost is tiny; the real cost is that the compiler often cannot inline through an indirect jump, losing downstream optimizations. JITs fight back with devirtualization when one target dominates."
+      },
+      {
+        "prompt": "Standard dispatch picks a method by ONE object's runtime type. What problem does double dispatch (as in the Visitor pattern) solve?",
+        "options": [
+          "Calling a method twice for reliability",
+          "Selecting behavior by TWO runtime types at once (e.g., collide(Asteroid, Ship) vs collide(Ship, Ship)) - done via two chained virtual calls, since overloads alone resolve on static types",
+          "Dispatching across two threads simultaneously",
+          "Speeding up dispatch by caching the second call"
+        ],
+        "answer": 1,
+        "explain": "With two Shape-typed variables, overloading cannot pick collide(Circle, Square) - static types are just Shape. Double dispatch chains two virtual calls: a.collideWith(b) resolves a's type, and inside Circle.collideWith, calling b.collideWithCircle(this) resolves b's. Visitor uses the same trick to add operations across a class family without modifying it."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Abstraction and Interfaces",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "What does 'program to an interface, not an implementation' mean in practice?",
+        "options": [
+          "Every class must implement at least one interface",
+          "Depend on the capability (Storage.save()) rather than a concrete class (MySQLStorage), so implementations can be swapped - for tests, new backends - without touching calling code",
+          "Write only interfaces and no classes",
+          "Interfaces run faster than classes"
+        ],
+        "answer": 1,
+        "explain": "If OrderService's field is typed MySQLStorage, it is welded to MySQL. Typed as Storage, it works with anything honoring that contract: Postgres tomorrow, an in-memory fake in tests today. The interface names what you need; the implementation is a detail chosen elsewhere. Most testability and flexibility flows from this one habit."
+      },
+      {
+        "prompt": "When should you choose an abstract class over an interface?",
+        "options": [
+          "Always - abstract classes are strictly superior",
+          "When the family shares state and partial implementation (fields, a template of common logic) - interfaces define pure capability contracts, and a class can implement many but extend only one",
+          "When you need multiple inheritance of state",
+          "Never - abstract classes are deprecated"
+        ],
+        "answer": 1,
+        "explain": "An abstract class is a half-built family member: shared fields, common method bodies, a few abstract holes for children to fill. An interface is a pure promise with no state. Since single inheritance spends your only 'extends' slot, use abstract classes for genuine is-a families sharing code, interfaces for capabilities (Comparable, Closeable) that cut across families."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Abstraction and Interfaces",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "What is a leaky abstraction, and why does it matter?",
+        "options": [
+          "An interface with too many methods",
+          "An abstraction whose hidden details still bleed through and affect users - like an ORM hiding SQL until an N+1 query forces you to reason about the SQL anyway - so users must eventually learn what was 'hidden'",
+          "A class with a memory leak",
+          "An abstraction without documentation"
+        ],
+        "answer": 1,
+        "explain": "Abstractions promise 'you need not know what is underneath', but performance, failure modes, and edge cases leak: the ORM behaves differently when lazy loading fires per row, the remote call fails in ways a local call cannot. The lesson is not to avoid abstraction, but to design honest ones - and to know the layer below your daily layer for when it leaks."
+      },
+      {
+        "prompt": "A junior developer creates interface UserServiceInterface with exactly one implementation UserServiceImpl, 'for abstraction'. What is the fair criticism?",
+        "options": [
+          "Interfaces must have at least three implementations by rule",
+          "An interface that mirrors a single implementation adds indirection without abstraction - no variation exists to abstract over; extract an interface when a second implementation or a test seam actually demands one",
+          "The names are too long",
+          "Interfaces are slower so this hurts performance"
+        ],
+        "answer": 1,
+        "explain": "Abstraction pays when it hides variation - multiple backends, a fake for tests. A 1:1 Interface/Impl pair with identical methods is ceremony: every change edits two files, navigation bounces through indirection, and nothing is gained (modern mocking rarely needs it). YAGNI applies to abstraction too: introduce the seam when a real second variant appears."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "SOLID: Single Responsibility Principle",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "SRP is often stated as 'a class should have only one reason to change'. What counts as a 'reason to change'?",
+        "options": [
+          "Any bug report against the class",
+          "A distinct stakeholder or concern whose requirements evolve independently - if accounting rules, report formatting, and database schema each force edits to one class, it has three reasons and three responsibilities",
+          "Each method is one reason to change",
+          "A change in programming language version"
+        ],
+        "answer": 1,
+        "explain": "The test is about change sources, not method counts. An Employee class computing pay (finance decides), formatting reports (managers decide), and saving itself (DBAs decide) will be edited for three unrelated reasons - changes for one can break the others, and merge conflicts multiply. Split by who/what drives change, and each piece evolves safely."
+      },
+      {
+        "prompt": "How does an SRP violation typically reveal itself in day-to-day development?",
+        "options": [
+          "The class fails to compile more often",
+          "Unrelated features keep touching the same class: its tests break when 'something else' changes, merge conflicts pile up in it, and it needs heavy mocking of many unrelated dependencies to test",
+          "The class name becomes too short",
+          "It can only be edited by senior developers"
+        ],
+        "answer": 1,
+        "explain": "You rarely spot SRP violations by reading definitions - you feel them: the 800-line 'Manager' class every PR touches, tests requiring five mocks from different worlds, a formatting change breaking payroll tests. Each symptom traces to independent concerns sharing one home. The cure is separation so each concern changes without dragging the others."
+      },
+      {
+        "prompt": "Taken to the extreme, SRP could justify one-method classes everywhere. What balances it?",
+        "options": [
+          "A hard limit of 5 classes per package",
+          "Cohesion: a responsibility is a cohesive cluster of behavior, not a single function - over-splitting scatters one concept across many files, so a change to that concept becomes shotgun surgery instead",
+          "Performance - many classes are slower to load",
+          "Nothing; more classes is always better"
+        ],
+        "answer": 1,
+        "explain": "SRP cuts along lines of independent change; cohesion glues together what changes as a unit. Splitting a coherent 'price calculation' into six micro-classes does not remove a responsibility - it fragments one, so every pricing change now touches six files. The goal is one home per concern: neither a class hoarding several concerns nor a concern smeared over several classes."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "SOLID: Open/Closed Principle",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "OCP says software should be 'open for extension, closed for modification'. How can both be true at once?",
+        "options": [
+          "By never releasing new versions",
+          "Through abstraction points: new behavior arrives as NEW code (a new subclass/strategy plugged into an existing interface) while existing, tested code is not edited - extension without modification",
+          "By making all fields public for easy extension",
+          "By copy-pasting the class and editing the copy"
+        ],
+        "answer": 1,
+        "explain": "The trick is designing seams: a payment processor that accepts any PaymentMethod interface never changes when PayPal support ships as a new class implementing it. Existing code stays untouched (closed) yet gains capability (open). Untouched code cannot acquire new bugs - that is the real payoff."
+      },
+      {
+        "prompt": "Applying OCP everywhere leads to over-engineering. What is the pragmatic guidance on when to build the extension point?",
+        "options": [
+          "Add interfaces to every class from day one",
+          "Apply OCP where change has actually happened or is confidently expected: the first change of a kind can be handled directly, and the second occurrence tells you where the abstraction belongs",
+          "Never apply it until the codebase exceeds 100k lines",
+          "OCP only applies to UI code"
+        ],
+        "answer": 1,
+        "explain": "Every extension point costs indirection, and guessing the wrong change axis gives you flexibility no one uses while the real changes still require edits. The practical rhythm: write it simply; when a change forces modification once, note it; when the same kind of change recurs, refactor to an abstraction there. Let real change patterns place your seams - 'fool me twice, abstract'."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "SOLID: Liskov Substitution Principle",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "The Square-extends-Rectangle example famously violates LSP. Why, when a square IS a rectangle mathematically?",
+        "options": [
+          "Squares have no width property",
+          "Code using a mutable Rectangle assumes setWidth leaves height alone; Square must break that assumption (both sides change together), so behavior-relying code fails when handed a Square - substitutability is about behavior contracts, not real-world taxonomy",
+          "Rectangle should extend Square instead",
+          "Geometry classes cannot use inheritance at all"
+        ],
+        "answer": 1,
+        "explain": "A test doing r.setWidth(5); r.setHeight(4); assert area == 20 passes for Rectangle, fails for Square (area 16). The is-a of mathematics ignores mutation; LSP's is-a means 'every promise the base makes, the subtype keeps'. With immutable shapes the problem vanishes - which shows the conflict is between the subtype and the mutable contract, not the concept."
+      },
+      {
+        "prompt": "In contract terms, what may an LSP-compliant subtype change about an overridden method?",
+        "options": [
+          "Anything, as long as the signature compiles",
+          "It may WEAKEN preconditions (accept more) and STRENGTHEN postconditions (promise more), never the reverse - callers coded to the base contract must never be surprised",
+          "It may strengthen preconditions to be safer",
+          "It must keep the implementation byte-identical"
+        ],
+        "answer": 1,
+        "explain": "Callers know only the base contract: they provide inputs the base allows and rely on outcomes the base promises. A subtype demanding stricter inputs (rejecting what the base accepted) or delivering weaker results (or new exception types) breaks callers who did everything right. Accepting more or guaranteeing more is invisible to them - and therefore safe."
+      },
+      {
+        "prompt": "What does code like 'if (bird instanceof Penguin) skipFlying()' scattered through a codebase signal?",
+        "options": [
+          "Good defensive programming practice",
+          "An LSP violation being patched at call sites: Penguin does not honor Bird's fly() contract, so every caller must know the exception - the hierarchy is wrong (e.g., needs a FlyingBird subdivision)",
+          "That Penguin needs more methods",
+          "Proper use of runtime type information"
+        ],
+        "answer": 1,
+        "explain": "Polymorphism's promise is that callers need not know which subtype they hold. Type-checks for specific subclasses mean some subtype cannot be treated as its base - and the workaround is duplicated at every call site, waiting to be missed. Fix the model instead: only put fly() where all inheritors can honor it."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "SOLID: Interface Segregation Principle",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "ISP says clients should not be forced to depend on methods they do not use. What actually goes wrong with one fat interface?",
+        "options": [
+          "Fat interfaces exceed compiler limits",
+          "Implementors must stub irrelevant methods (often throwing UnsupportedOperation - an LSP breach), and clients get recompiled/retested when methods they never call change",
+          "Fat interfaces use more RAM per object",
+          "Nothing - bigger interfaces are more reusable"
+        ],
+        "answer": 1,
+        "explain": "A Machine interface with print/scan/fax forces SimplePrinter to fake scan() and fax() - throwing from them means the type lies about its capabilities. Meanwhile a client using only print() is coupled to fax()'s evolution. Splitting into Printer, Scanner, Fax lets each device implement what it truly does and each client depend only on what it needs."
+      },
+      {
+        "prompt": "How do ISP-friendly interfaces typically look, and what naming style hints at good segregation?",
+        "options": [
+          "One interface per application, named after the app",
+          "Small, capability-focused contracts - often role names like Readable, Closeable, Comparable - that classes mix and match, letting clients ask for exactly the capability they use",
+          "Interfaces with 20+ methods named after teams",
+          "One interface per class, named ClassNameInterface"
+        ],
+        "answer": 1,
+        "explain": "Well-segregated interfaces describe a role from the CLIENT's viewpoint, not an object's whole identity: a function needing to read wants Readable, not File with its 30 methods. Classes then compose several small roles. The smell to avoid is interfaces mirroring a fat implementation; the goal is interfaces mirroring individual client needs."
+      },
+      {
+        "prompt": "Several implementors of an interface throw UnsupportedOperationException from the same two methods. What does this recurring pattern diagnose?",
+        "options": [
+          "The exception type is wrong; use a checked one",
+          "An ISP violation surfacing at runtime: the interface promises capabilities many implementors lack - split those two methods into a separate interface implemented only by classes that genuinely support them",
+          "The implementors need better documentation",
+          "The JVM needs a larger stack size"
+        ],
+        "answer": 1,
+        "explain": "Throwing 'unsupported' is a type lying about itself: callers holding the interface reasonably call the method and get a runtime bomb - an LSP failure caused by an ISP failure. The recurrence across implementors is the tell: the interface bundled optional capabilities into a mandatory contract. Carving the optional methods into their own interface makes support visible in the type system, turning runtime surprises into compile-time facts."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "SOLID: Dependency Inversion Principle",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "DIP says high-level policy should not depend on low-level details; both should depend on abstractions. What does 'inversion' refer to?",
+        "options": [
+          "Calling functions in reverse order",
+          "The direction of the source-code dependency flips: instead of OrderService importing MySQLDb, OrderService OWNS a Repository interface and the MySQL class depends on (implements) it - details now point at policy",
+          "Swapping public and private members",
+          "Running dependency injection at shutdown"
+        ],
+        "answer": 1,
+        "explain": "Naive layering has business logic importing database classes - policy chained to detail. Inverted, the business layer defines the Repository interface it needs, and the database adapter implements it, so the compile-time arrow points from detail to policy. The business core no longer knows MySQL exists, which is the foundation of hexagonal/clean architecture."
+      },
+      {
+        "prompt": "How do Dependency Inversion (the principle) and dependency injection (the technique) relate?",
+        "options": [
+          "They are the same thing with two names",
+          "DIP is the design goal (depend on abstractions, details point at policy); injection is one delivery mechanism - passing implementations in from outside rather than constructing them inside - you can inject and still violate DIP by injecting concretes",
+          "Injection replaces the need for DIP",
+          "DIP requires a framework, injection does not"
+        ],
+        "answer": 1,
+        "explain": "new MySQLDb() inside a service violates DIP regardless of framework. Constructor-injecting a MySQLDb-typed parameter still couples you to the concrete class - injection alone is not inversion. The principle is satisfied when the service depends on an abstraction it (conceptually) owns; injection is simply how the concrete arrives at runtime. Technique serves principle."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Design Patterns: Singleton and Factory",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Why has Singleton shifted from 'classic pattern' to 'use with caution'?",
+        "options": [
+          "It no longer compiles in modern languages",
+          "It is global mutable state in disguise: hidden dependencies (any code can grab it), hard-to-isolate tests (state leaks between tests), and lifecycle/threading complications - a single instance managed by a DI container gives one-ness without those costs",
+          "Creating one object is too slow",
+          "It requires multiple inheritance"
+        ],
+        "answer": 1,
+        "explain": "The problems: classes using Config.getInstance() hide that dependency from their signatures; tests cannot easily substitute or reset it; eager/lazy init and thread safety add subtle bugs. Usually you want 'only one exists in this application', which a composition root or DI container provides while still passing the instance explicitly - visible, swappable, testable."
+      },
+      {
+        "prompt": "What problem does a Factory Method solve that calling constructors directly cannot?",
+        "options": [
+          "Constructors cannot take parameters",
+          "It lets code create objects without naming their concrete class - the factory decides which subtype to build (by config, input, platform), so new variants plug in without editing every creation site",
+          "It makes object creation asynchronous",
+          "Factories bypass access control"
+        ],
+        "answer": 1,
+        "explain": "new PdfExporter() hardcodes the choice at the call site. createExporter(format) centralizes the decision: callers get an Exporter and stay ignorant of which one. Adding CsvExporter touches the factory, not the hundred call sites. Factories also earn their keep when construction is complex or when you must return cached/pooled instances - constructors can do none of that."
+      },
+      {
+        "prompt": "When is an Abstract Factory (family of factories) worth its complexity over a simple factory function?",
+        "options": [
+          "Whenever more than one object gets created",
+          "When you must create FAMILIES of related objects that must stay consistent - e.g., a UI toolkit where buttons, menus, and dialogs must all be Mac-style or all Windows-style, never mixed",
+          "When objects have more than three fields",
+          "It is always preferred; simple factories are deprecated"
+        ],
+        "answer": 1,
+        "explain": "The abstract factory's value is enforced consistency across a product family: one GuiFactory implementation yields matching widgets, making a Mac button with a Windows menu structurally impossible. If your products do not form families with a consistency constraint, a plain factory function is simpler and sufficient - pattern weight should match the problem."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Design Patterns: Observer and Strategy",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "In the Observer pattern, what dependency problem does the subject/observer split solve?",
+        "options": [
+          "It reduces the number of classes",
+          "The subject can notify interested parties WITHOUT knowing who they are: it holds a list of a small Observer interface, so new reactions (log it, email it, update UI) attach without the subject changing",
+          "It guarantees observers run in parallel",
+          "It prevents events from ever being missed"
+        ],
+        "answer": 1,
+        "explain": "Without it, OrderService would import EmailSender, InventoryUpdater, AnalyticsTracker - and grow an import for every future reaction. With Observer, it just fires notify() to whoever subscribed; the arrow of knowledge points from observers to subject, never back. This inversion is the foundation of event systems and reactive UIs."
+      },
+      {
+        "prompt": "What are the classic operational pitfalls of Observer in practice?",
+        "options": [
+          "It only works with GUI programs",
+          "Forgotten unsubscriptions leak memory (the subject's list pins dead observers); update cascades become hard to trace ('who changed this?'); and notification order or reentrancy causes subtle bugs",
+          "Observers cannot take parameters",
+          "The subject must be a singleton"
+        ],
+        "answer": 1,
+        "explain": "The lapsed-listener leak is the famous one: the subject's reference keeps unsubscribed-but-not-removed observers alive. Debugging suffers because control flow is implicit - a change here triggers a chain of updates whose order nobody chose. Mitigations: weak references or disposal patterns, idempotent handlers, and keeping notification payloads simple."
+      },
+      {
+        "prompt": "Strategy pattern vs a switch statement over an enum - when does Strategy earn its extra classes?",
+        "options": [
+          "Always; switch statements are forbidden by SOLID",
+          "When variants carry real logic, need their own state/dependencies, arrive at runtime (plugins, config), or when the same switch is duplicating across several methods - for two trivial arms, the switch is honestly simpler",
+          "Only when there are more than ten variants",
+          "Strategy is only for sorting algorithms"
+        ],
+        "answer": 1,
+        "explain": "Strategy shines when each algorithm is substantial (a shipping calculator with its own rates and API calls), independently testable, or selected/injected at runtime. It is overkill for a three-line switch that appears once. The tipping signals: the same type-switch spreading to multiple places, or variant logic outgrowing a case block. Choose the lightest tool that keeps change local."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Design Patterns: Decorator",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "How does the Decorator pattern add behavior to an object without subclassing it?",
+        "options": [
+          "By editing the object's bytecode at runtime",
+          "A wrapper implements the SAME interface and holds the wrapped object, adding its behavior before/after delegating - callers cannot tell wrapper from original, and wrappers stack in any order",
+          "By copying methods into a new class at compile time",
+          "By registering the behavior with the garbage collector"
+        ],
+        "answer": 1,
+        "explain": "new BufferedStream(new EncryptedStream(fileStream)) - each layer implements Stream, does its bit, and delegates inward. Because interface equals interface, decorated objects go anywhere originals do, and features compose at runtime per-object rather than per-class. This is composition solving what subclass combinations would need 2^n classes to cover."
+      },
+      {
+        "prompt": "Decorator and Proxy have identical structure (wrapper implementing the subject's interface). What distinguishes them?",
+        "options": [
+          "Proxy is compiled, Decorator is interpreted",
+          "Intent: Decorator ADDS behavior/responsibilities the client wants (buffering, borders); Proxy CONTROLS access to the subject (lazy loading, permissions, remoting) - often without the client knowing a stand-in exists",
+          "Decorator can wrap only once, Proxy many times",
+          "They differ only in name"
+        ],
+        "answer": 1,
+        "explain": "Patterns are named by intent, not class diagram. You choose a decorator to enrich ('this stream, plus compression'); a proxy to gatekeep ('touch the real object only if allowed / when needed / across the network'). Decorators are typically stacked openly by the client; a proxy usually masquerades as the real thing. Same skeleton, different purpose."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Coupling and Cohesion",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "What is the design ideal regarding coupling and cohesion?",
+        "options": [
+          "High coupling, high cohesion",
+          "Low coupling between modules (few, narrow connections) and high cohesion within each (its parts genuinely belong together, serving one purpose)",
+          "Low coupling, low cohesion",
+          "Coupling and cohesion are the same metric"
+        ],
+        "answer": 1,
+        "explain": "Cohesion is about what a module contains: one focused purpose whose pieces are used together. Coupling is about connections between modules: fewer and thinner means changes stay contained. They reinforce each other - splitting unrelated things (raising cohesion) usually cuts the cross-links too. Together they decide whether a change touches one file or fifteen."
+      },
+      {
+        "prompt": "A Utils class holds date parsing, string padding, tax rates, and a retry helper. Which problem is this?",
+        "options": [
+          "High coupling between Utils and the compiler",
+          "Low cohesion - the members share nothing but a filename; the class is a junk drawer whose contents should live near their actual users or in focused modules (DateUtils, TaxRates...)",
+          "Too much encapsulation",
+          "An LSP violation"
+        ],
+        "answer": 1,
+        "explain": "Cohesion asks: do these elements belong together, change together, get used together? Tax rates and string padding do not. Junk-drawer classes grow monotonically, everyone imports them (creating incidental coupling), and finding anything gets harder. The fix is homes by purpose - even if some homes hold only two functions."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Coupling and Cohesion",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Module A reads and writes module B's internal data structures directly instead of calling B's functions. What kind of coupling is this and why is it the worst kind?",
+        "options": [
+          "Data coupling - the mildest form",
+          "Content (pathological) coupling - A depends on B's internals, so B cannot change its own representation without breaking A; no interface protects either side",
+          "Temporal coupling - they run at the same time",
+          "It is not coupling since no function is called"
+        ],
+        "answer": 1,
+        "explain": "The coupling ladder runs roughly: data (passing simple values - fine) -> stamp -> control (passing flags that steer the callee) -> common (shared globals) -> content (reaching into internals - worst). Content coupling erases the module boundary entirely: B's private layout is now A's problem too. Every refactor of B requires a synchronized change in A."
+      },
+      {
+        "prompt": "You cannot unit test class X without constructing a database connection, a mail client, and a payment gateway. What does this test friction reveal?",
+        "options": [
+          "Unit testing is the wrong technique for X",
+          "X is tightly coupled to concrete infrastructure - testability is a coupling meter; the fix is depending on narrow abstractions injected in, so tests substitute fakes",
+          "The test framework needs more plugins",
+          "X has too few methods"
+        ],
+        "answer": 1,
+        "explain": "Tests are the first 'other client' your class meets, and they feel every hard-wired dependency you built in. If instantiating X drags half the infrastructure along, production changes to any of those pieces will ripple into X too. Hard-to-test is a design smell before it is a testing problem; injectable, interface-shaped dependencies fix both."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Refactoring and Code Smells",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "What defines refactoring, as opposed to just changing code?",
+        "options": [
+          "Any edit that makes code shorter",
+          "Changing internal structure WITHOUT changing observable behavior, in small verified steps - tests passing before and after each step are what make it refactoring rather than rewriting-and-hoping",
+          "Rewriting a module from scratch in a new style",
+          "Adding features while fixing bugs"
+        ],
+        "answer": 1,
+        "explain": "The discipline is behavior preservation: extract a method, run tests, rename, run tests. Each step is small enough that a failure points at the step. Mixing refactoring with feature work destroys this safety - when tests fail you cannot tell if you broke behavior or changed it intentionally. Separate the hats: refactor, commit, then add the feature."
+      },
+      {
+        "prompt": "The same three parameters (userId, locale, currency) travel together through many method signatures. Which smell is this and what is the refactor?",
+        "options": [
+          "Long method; split each method in half",
+          "Data clump; introduce a class (e.g., UserContext) for the trio - the new type shortens signatures and becomes a home for behavior that belongs with that data",
+          "Dead code; delete the parameters",
+          "Speculative generality; add more parameters"
+        ],
+        "answer": 1,
+        "explain": "Values that always travel in a pack are an undiscovered concept waiting for a name. Introduce Parameter Object bundles them, and the payoff compounds: validation and formatting logic that was scattered wherever the trio went now migrates into the new class. Data clumps are how missing abstractions announce themselves."
+      },
+      {
+        "prompt": "A method in class Order spends most of its lines reading customer.getX() fields to compute something about the customer. Which smell and which move?",
+        "options": [
+          "Long parameter list; add more arguments",
+          "Feature envy - the method is more interested in Customer's data than its own; Move Method relocates it into Customer, where the data lives",
+          "Primitive obsession; wrap every field in a class",
+          "God class; delete the Order class"
+        ],
+        "answer": 1,
+        "explain": "Behavior belongs with the data it feeds on - that is the core of object design. A method envious of another class's fields forces wide getters and splits the customer logic across files. Moving it beside its data lets fields become private again and puts future customer-rule changes in one predictable place."
+      }
+    ]
+  },
+  {
+    "domain": "oop",
+    "topic": "Refactoring and Code Smells",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "You must refactor a tangled legacy module that has NO tests. What is the professional order of operations?",
+        "options": [
+          "Refactor first - the code is unreadable, tests can come later",
+          "Pin current behavior with characterization tests (asserting what it DOES do, bugs included), add seams to make it testable with minimal safe edits, then refactor under that net",
+          "Rewrite the module from scratch over a weekend",
+          "Add comments explaining the tangle and move on"
+        ],
+        "answer": 1,
+        "explain": "Refactoring without tests is just editing and hoping. Characterization tests capture today's actual behavior - even the weird parts, since someone may depend on them. Sometimes a minimal, mechanical change (extracting a dependency) is needed first to make testing possible; keep those pre-test edits tiny and conservative. Only with the net in place do real restructurings begin."
+      },
+      {
+        "prompt": "'Shotgun surgery' and 'divergent change' are opposite smells. What distinguishes them and what does each prescribe?",
+        "options": [
+          "They are two names for one smell",
+          "Shotgun surgery: ONE kind of change forces edits in MANY classes (the concern is scattered - consolidate it into one place). Divergent change: one class is edited for MANY unrelated kinds of change (concerns are mashed together - split them apart)",
+          "Both are solved by adding inheritance",
+          "Both apply only to database code"
+        ],
+        "answer": 1,
+        "explain": "They are dual failures of 'things that change together should live together'. Scattered concern (tax logic in 12 files) means every tax change is a hunt - gather it. Overloaded class (edited for UI, tax, and persistence reasons) means unrelated changes collide - separate it. Diagnose by watching your diffs: what do you repeatedly touch, and why?"
+      }
+    ]
+  }
+]

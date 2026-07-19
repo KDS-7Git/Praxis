@@ -1,0 +1,622 @@
+[
+  {
+    "domain": "dbms",
+    "topic": "SQL Joins & Subqueries",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "customers LEFT JOIN orders ON customers.id = orders.customer_id. What appears in the result for a customer who has never placed an order?",
+        "options": ["The customer row is omitted entirely", "The customer row appears once, with NULL in every column that comes from orders", "The customer row appears with zeros in the order columns", "The query fails because there is no match"],
+        "answer": 1,
+        "explain": "LEFT JOIN preserves every row from the left table regardless of matches; unmatched rows are padded with NULLs on the right side. An INNER JOIN is the one that would drop the orderless customer."
+      },
+      {
+        "prompt": "Table A has key values (1, 2, 2); table B has key values (2, 2, 3). How many rows does A INNER JOIN B ON A.key = B.key return?",
+        "options": ["2", "3", "4", "5"],
+        "answer": 2,
+        "explain": "A join pairs EVERY matching combination: A's two rows with key 2 each match B's two rows with key 2, producing 2 x 2 = 4 rows. Forgetting this multiplication is the classic cause of mysteriously inflated counts and sums after a join on a non-unique key."
+      },
+      {
+        "prompt": "Spot the bug: SELECT c.name FROM customers c LEFT JOIN orders o ON c.id = o.customer_id WHERE o.status = 'shipped'. The developer expected ALL customers, but orderless customers vanish. Why?",
+        "options": ["LEFT JOIN never returns unmatched rows", "For orderless customers o.status is NULL, so the WHERE clause filters them out - the query silently behaves like an INNER JOIN; the condition belongs in the ON clause", "The status column cannot be used with LEFT JOIN", "'shipped' must be uppercase"],
+        "answer": 1,
+        "explain": "WHERE runs AFTER the join, and NULL = 'shipped' is not true, so the NULL-padded rows are discarded. Moving the filter into the ON clause (ON c.id = o.customer_id AND o.status = 'shipped') filters orders before padding, preserving all customers."
+      },
+      {
+        "prompt": "SELECT name FROM products WHERE category_id = (SELECT id FROM categories WHERE active = true) fails with 'subquery returned more than one row'. What is the correct fix?",
+        "options": ["Wrap the subquery in MAX() regardless of intent", "Use IN instead of =, since multiple active categories exist and the row should match any of them", "Add LIMIT 1 to silently pick an arbitrary category", "Move the subquery to the FROM clause unchanged"],
+        "answer": 1,
+        "explain": "The = operator demands a scalar subquery (exactly one row). When the subquery legitimately returns a set, IN expresses the intended membership test. LIMIT 1 or MAX() would make the error disappear while silently returning wrong results - worse than the error."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "SQL Joins & Subqueries",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "SELECT c.name FROM customers c WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id AND o.total > 100). What does this return, and what makes the subquery 'correlated'?",
+        "options": ["All customers; the subquery runs once globally", "Customers having at least one order over 100; the subquery references c.id from the outer query, so it is logically evaluated per outer row", "Orders over 100 joined to customers", "Customers with ALL orders over 100"],
+        "answer": 1,
+        "explain": "EXISTS is a per-row membership test: true as soon as one qualifying order is found. The reference to the outer alias c.id is what makes it correlated. Note it checks AT LEAST ONE order matches - expressing 'all orders over 100' would need NOT EXISTS with the negated condition."
+      },
+      {
+        "prompt": "SELECT name FROM customers WHERE id NOT IN (SELECT customer_id FROM orders) returns ZERO rows, even though some customers clearly have no orders. The likely culprit?",
+        "options": ["NOT IN is not valid SQL", "orders.customer_id contains a NULL - x NOT IN (..., NULL) can never evaluate to true under three-valued logic; use NOT EXISTS instead", "The subquery returns too many rows for NOT IN", "customers.id and orders.customer_id have different names"],
+        "answer": 1,
+        "explain": "NOT IN expands to x <> v1 AND x <> v2 AND x <> NULL; the comparison with NULL is UNKNOWN, which poisons the whole conjunction so no row ever qualifies. NOT EXISTS (or filtering NULLs out of the subquery) is immune to this trap and usually optimizes better too."
+      },
+      {
+        "prompt": "employees(id, name, salary, manager_id) where manager_id references employees.id. How do you list employees who earn MORE than their own manager?",
+        "options": ["GROUP BY manager_id HAVING MAX(salary)", "Self-join: FROM employees e JOIN employees m ON e.manager_id = m.id WHERE e.salary > m.salary", "SELECT ... WHERE salary > manager_id", "A recursive CTE is the only way"],
+        "answer": 1,
+        "explain": "The comparison is between two DIFFERENT rows of the same table (employee and their manager), which is exactly what a self-join expresses: alias the table twice and join the foreign key to the primary key. Recursion is only needed for traversing chains of arbitrary depth, not a single hop."
+      },
+      {
+        "prompt": "What does this anti-join pattern return: SELECT c.* FROM customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE o.customer_id IS NULL?",
+        "options": ["Customers whose orders have NULL ids", "Exactly the customers with NO orders - unmatched left rows are NULL-padded, and the WHERE keeps only those", "All customers and all orders", "A syntax error: IS NULL cannot follow a join"],
+        "answer": 1,
+        "explain": "The LEFT JOIN keeps every customer; matched ones carry real order values while unmatched ones carry NULLs. Filtering on the join column IS NULL isolates the unmatched set. This is equivalent to NOT EXISTS and is a standard idiom for 'rows in A missing from B'."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Aggregation & Window Functions",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Spot the bug: SELECT dept, name, AVG(salary) FROM employees GROUP BY dept. Why does a standards-compliant database reject this?",
+        "options": ["AVG cannot be combined with GROUP BY", "name is neither aggregated nor in GROUP BY - each dept group has MANY names, so the database cannot pick one deterministically", "dept must also appear in an aggregate", "GROUP BY must list every table column"],
+        "answer": 1,
+        "explain": "After grouping, each output row represents a whole group; every selected expression must be single-valued per group (a grouping column or an aggregate). MySQL historically returned an arbitrary name here, which hid real bugs - the error is protecting you from nondeterministic results."
+      },
+      {
+        "prompt": "You need customers who placed more than 5 orders. Where does the count filter go, and why not in WHERE?",
+        "options": ["WHERE COUNT(*) > 5, before grouping", "HAVING COUNT(*) > 5 - WHERE filters individual rows BEFORE grouping, so aggregates do not exist yet; HAVING filters the groups after aggregation", "Either clause works identically", "In the ORDER BY clause"],
+        "answer": 1,
+        "explain": "Logical evaluation order is FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY. At WHERE time there are no groups to count. Use WHERE for row-level conditions (cheaper, prunes early) and HAVING only for conditions on aggregate results."
+      },
+      {
+        "prompt": "A column contains the values 10, NULL, 20. What do COUNT(*), COUNT(col), and AVG(col) return?",
+        "options": ["3, 3, 10", "3, 2, 15 - COUNT(*) counts rows, COUNT(col) skips NULLs, and AVG divides by the NON-NULL count (30/2)", "2, 2, 15", "3, 2, 10 because NULL counts as zero"],
+        "answer": 1,
+        "explain": "Aggregates ignore NULLs except COUNT(*), which counts rows regardless. Crucially AVG is sum-of-non-nulls over count-of-non-nulls: 30/2 = 15, not 30/3 = 10. If you want NULL treated as zero you must say so explicitly with COALESCE(col, 0)."
+      },
+      {
+        "prompt": "Scores are 100, 100, 90. Which ranking function assigns 1, 1, 3?",
+        "options": ["ROW_NUMBER()", "RANK() - ties share a rank and the next rank skips by the tie count; DENSE_RANK would give 1, 1, 2 and ROW_NUMBER 1, 2, 3", "DENSE_RANK()", "NTILE(3)"],
+        "answer": 1,
+        "explain": "The three functions differ only in tie handling: ROW_NUMBER forces unique sequential numbers (arbitrary among ties), RANK leaves gaps after ties (olympic-style), DENSE_RANK never gaps. Choosing the wrong one silently changes results like 'top 3 scores' when ties exist."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Aggregation & Window Functions",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "You must show EACH employee's row alongside their department's average salary. Why is a window function the right tool over GROUP BY?",
+        "options": ["GROUP BY cannot compute averages", "AVG(salary) OVER (PARTITION BY dept) attaches the aggregate to every row WITHOUT collapsing rows; GROUP BY would reduce each dept to a single row, losing the individuals", "Window functions are always faster", "GROUP BY requires an index on dept"],
+        "answer": 1,
+        "explain": "The defining property of window functions is aggregation without row collapse. The GROUP BY alternative requires joining the aggregate back to the base table - more code and often more work. Windows express detail-plus-summary queries directly."
+      },
+      {
+        "prompt": "What does SUM(amount) OVER (ORDER BY day) compute for each row?",
+        "options": ["The grand total, repeated on every row", "A running cumulative total - with ORDER BY and no explicit frame, the default frame is from the partition start up to the current row", "The daily amount unchanged", "A centered moving average"],
+        "answer": 1,
+        "explain": "Adding ORDER BY to a window silently changes the frame from 'whole partition' to 'UNBOUNDED PRECEDING through CURRENT ROW', turning the sum into a running total. Knowing this default explains many surprising results; specify the frame explicitly when in doubt."
+      },
+      {
+        "prompt": "Which expression computes each day's change from the previous day's revenue?",
+        "options": ["revenue - MIN(revenue) OVER ()", "revenue - LAG(revenue) OVER (ORDER BY day) - LAG fetches the value from the previous row in the window order; the first row gets NULL since there is no predecessor", "revenue - ROW_NUMBER() OVER (ORDER BY day)", "DIFF(revenue) GROUP BY day"],
+        "answer": 1,
+        "explain": "LAG(col, n) reaches back n rows within the partition's ordering without a self-join - the idiomatic tool for deltas, gaps, and change detection. The NULL on the first row is expected and can be defaulted via LAG's third argument."
+      },
+      {
+        "prompt": "Spot the bug: SELECT * FROM orders WHERE ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY placed_at DESC) = 1. Why does this fail, and what is the fix?",
+        "options": ["ROW_NUMBER needs an alias to be used anywhere", "Window functions are evaluated AFTER the WHERE stage, so they cannot appear in WHERE; wrap the query in a subquery or CTE and filter on the computed column there", "PARTITION BY cannot be combined with ORDER BY", "orders must be indexed on placed_at first"],
+        "answer": 1,
+        "explain": "Logically, WHERE runs before window computation, so the value does not exist yet at filter time. The standard 'latest row per group' pattern is: compute ROW_NUMBER in a CTE, then SELECT ... WHERE rn = 1 outside it. Some engines offer QUALIFY as a shortcut for exactly this."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Normalization (1NF-BCNF)",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "A contacts table stores phone numbers as a comma-separated string in one column ('555-1234, 555-9999'). Which normal form is violated, and what problems follow?",
+        "options": ["3NF; deletion anomalies", "1NF - values are not atomic; you cannot index, join, or constrain individual numbers, and queries need fragile string parsing", "BCNF; determinants are not keys", "2NF; partial dependency on the key"],
+        "answer": 1,
+        "explain": "1NF requires atomic (indivisible) values per column. The fix is a child table phone(contact_id, number), one row per number - restoring the ability to use WHERE, JOIN, UNIQUE, and foreign keys on individual phone numbers."
+      },
+      {
+        "prompt": "An orders table repeats the customer's address on every order row. The customer moves and only some rows get updated. Which anomaly is this?",
+        "options": ["Insertion anomaly", "Update anomaly - redundant copies of one fact can diverge; normalization stores the address once in a customers table, making inconsistency structurally impossible", "Deletion anomaly", "Phantom anomaly"],
+        "answer": 1,
+        "explain": "When a single fact lives in many rows, every update must find ALL copies - miss one and the database now contradicts itself. This is the core practical argument for normalization: store each fact exactly once, reference it by key."
+      },
+      {
+        "prompt": "What does the functional dependency 'student_id determines student_name' assert about the data?",
+        "options": ["Every student has a unique name", "Any two rows agreeing on student_id must agree on student_name - each id value is associated with exactly one name", "Names can be computed from ids arithmetically", "student_id must be the table's primary key"],
+        "answer": 1,
+        "explain": "A functional dependency X determines Y means Y's value is fixed once X's value is known - no two rows may share X but differ on Y. FDs are the formal vocabulary of normalization: every normal form from 2NF up is defined in terms of which FDs are allowed."
+      },
+      {
+        "prompt": "order_items has composite key (order_id, product_id) and also stores product_name. Which normal form does this violate?",
+        "options": ["1NF, because the key is composite", "2NF - product_name depends on product_id alone, a PARTIAL dependency on just part of the composite key; it belongs in a products table", "3NF, because names are transitive", "None; the design is fine"],
+        "answer": 1,
+        "explain": "2NF forbids non-key attributes depending on a proper subset of a composite key. Storing product_name here repeats it for every order containing that product - a rename must touch thousands of rows. Decomposing into products(product_id, product_name) fixes it."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Normalization (1NF-BCNF)",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "employees(emp_id, dept_id, dept_name) with FDs: emp_id determines dept_id, and dept_id determines dept_name. Why does this violate 3NF, and what is the fix?",
+        "options": ["dept_id is a foreign key, which 3NF forbids", "dept_name depends on emp_id only TRANSITIVELY through dept_id (a non-key attribute); decompose into employees(emp_id, dept_id) and departments(dept_id, dept_name)", "The table lacks a composite key", "emp_id determines two attributes, which violates 3NF"],
+        "answer": 1,
+        "explain": "3NF bans transitive dependencies of non-key attributes on the key. Symptoms here: dept_name repeats for every employee in the department, renaming a department touches many rows, and a department with no employees cannot be recorded (insertion anomaly). The two-table decomposition removes all three."
+      },
+      {
+        "prompt": "R(student, course, instructor) with FDs: (student, course) determines instructor, and instructor determines course (each instructor teaches one course). What is R's normalization status?",
+        "options": ["Violates 2NF", "In 3NF but NOT BCNF - instructor is a determinant but not a superkey; the case is allowed by 3NF only because course is a prime attribute", "Fully in BCNF", "Not even in 1NF"],
+        "answer": 1,
+        "explain": "This is the classic 3NF-but-not-BCNF example. BCNF demands EVERY determinant be a superkey; instructor is not. 3NF grants an exception when the dependent attribute (course) is part of some candidate key. Decomposing to reach BCNF here loses the (student, course) determines instructor dependency - the known BCNF tradeoff."
+      },
+      {
+        "prompt": "A reporting team denormalizes by copying customer_name into the orders table. When is this a defensible choice?",
+        "options": ["Never; normalization is always mandatory", "In read-heavy workloads where the join cost dominates, PROVIDED the team accepts and manages the redundancy (e.g., syncing on rename) - it trades update safety for read speed", "Whenever the table has under a million rows", "Only when customer_name is the primary key"],
+        "answer": 1,
+        "explain": "Normalization optimizes for consistency under writes; denormalization optimizes reads by precomputing joins. The decision is a workload tradeoff, not dogma - but it must be deliberate: every denormalized copy needs a story for how it stays in sync (triggers, batch refresh, or tolerated staleness)."
+      },
+      {
+        "prompt": "R(A, B, C) with FD B determines C is split into R1(A, B) and R2(A, C). Later, joining R1 and R2 produces rows that never existed in R. What went wrong?",
+        "options": ["The join used the wrong algorithm", "The decomposition is LOSSY: the shared attribute A is not a key of either R1 or R2, so the join cannot reconstruct original pairings - it should have split on B (R1(A,B), R2(B,C)) instead", "R was not in 1NF to begin with", "Joins always add spurious rows after decomposition"],
+        "answer": 1,
+        "explain": "A binary decomposition is lossless only if the common attribute functionally determines all of one side - i.e., is a key of R1 or R2. Splitting on B satisfies this (B determines C makes B a key of R2). Losslessness is the non-negotiable requirement of normalization; spurious join rows mean the schema silently fabricates facts."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Indexing & B-Trees",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "Adding an index on users.email makes lookups by email fast. What are the two costs you pay in exchange?",
+        "options": ["Slower reads and more CPU per SELECT", "Extra storage for the index structure, and slower writes - every INSERT/UPDATE/DELETE on the column must also maintain the index", "Locks are held longer on every read", "The table can no longer be backed up online"],
+        "answer": 1,
+        "explain": "An index is a redundant, ordered copy of the keyed data. Reads that use it skip scanning; but each write now updates both table and index (possibly splitting B-tree nodes). This is why indexing every column is an anti-pattern on write-heavy tables."
+      },
+      {
+        "prompt": "WHERE name LIKE 'And%' can use a B-tree index on name, but WHERE name LIKE '%son' cannot. Why?",
+        "options": ["LIKE never uses indexes", "A B-tree stores keys in sorted order, so a known PREFIX maps to one contiguous range; a leading wildcard could match anywhere, forcing a full scan", "The % character corrupts index keys", "Suffix queries require a hash index instead"],
+        "answer": 1,
+        "explain": "Index usefulness follows sort order: 'And%' becomes a range seek between 'And' and 'Ane'. With '%son' the sorted structure gives no starting point. Suffix searches need other tools - a reversed-column index, or full-text/trigram indexing."
+      },
+      {
+        "prompt": "Why are primary-key lookups (WHERE id = 42) fast even on huge tables without any manual tuning?",
+        "options": ["Primary keys are cached entirely in RAM by definition", "Declaring a primary key automatically builds a unique index on it, so the lookup is a B-tree descent of a few node reads instead of a scan", "The rows are stored in insertion order", "The optimizer memorizes previous queries"],
+        "answer": 1,
+        "explain": "The engine must enforce PK uniqueness efficiently, and an index is how - so you get fast lookups as a side effect. In clustered designs (e.g., InnoDB) the table data itself is stored in the PK's B-tree, making PK lookups the cheapest access path of all."
+      },
+      {
+        "prompt": "EXPLAIN shows a sequential scan for SELECT * FROM logs WHERE session_id = 'abc' on a 50M-row table with no index on session_id. What is the database doing, and the direct remedy?",
+        "options": ["Using a hidden index; nothing to fix", "Reading every row and testing the predicate on each - O(N) I/O; creating an index on session_id converts it to a targeted lookup", "Sorting the table first; add more memory", "Sampling rows; raise the sample rate"],
+        "answer": 1,
+        "explain": "Without an index on the filtered column, the only option is to inspect all rows. An index on session_id lets the engine descend to matching entries directly. The general habit: check EXPLAIN for scans on large tables filtered by selective columns."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Indexing & B-Trees",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Why do databases use B-trees (high fanout, shallow) rather than binary search trees for on-disk indexes?",
+        "options": ["Binary trees cannot store strings", "Each node is sized to a disk page and holds hundreds of keys, so height stays 3-4 for millions of rows - lookups cost a handful of page reads, versus dozens for a binary tree", "B-trees never require rebalancing", "Binary trees cannot be written to disk"],
+        "answer": 1,
+        "explain": "The dominant cost is disk page reads, not comparisons. A B-tree of fanout ~500 reaches a billion keys in about 4 levels (log base 500), while a balanced binary tree needs ~30 levels - each potentially a separate random I/O. B-tree geometry is disk-latency engineering."
+      },
+      {
+        "prompt": "A composite index exists on (last_name, first_name). Which query CANNOT use it effectively?",
+        "options": ["WHERE last_name = 'Chen'", "WHERE last_name = 'Chen' AND first_name = 'Li'", "WHERE first_name = 'Li' alone - the index is sorted by last_name first, so entries for a given first_name are scattered throughout", "WHERE last_name BETWEEN 'A' AND 'D'"],
+        "answer": 2,
+        "explain": "Composite index order is like a phone book: sorted by last name, then first name within it. Any leftmost prefix (last_name, or both) maps to a contiguous region; first_name alone does not - the leftmost-prefix rule. Column order in composite indexes should follow query patterns."
+      },
+      {
+        "prompt": "SELECT user_id, created_at FROM orders WHERE user_id = 7 runs dramatically faster after creating an index on (user_id, created_at) than with one on (user_id) alone. Why?",
+        "options": ["Two-column indexes are cached with higher priority", "The new index COVERS the query - all selected columns live in the index, so the engine does an index-only scan and never touches the table heap at all", "created_at compresses the index", "The old index was fragmented"],
+        "answer": 1,
+        "explain": "With only (user_id), each matching index entry requires a follow-up read into the table to fetch created_at - potentially thousands of random I/Os. A covering index answers entirely from its leaves. Adding hot, small columns to an index (or via INCLUDE) is a standard optimization for read paths."
+      },
+      {
+        "prompt": "An index is added on a boolean column 'is_active' where 95% of rows are active, yet WHERE is_active = true still sequential-scans. Why does the optimizer ignore the index?",
+        "options": ["Boolean columns cannot be indexed", "The predicate matches 95% of the table - following index pointers to nearly every row costs MORE random I/O than one sequential scan, so the optimizer correctly skips it", "The index is corrupt", "Booleans hash poorly in B-trees"],
+        "answer": 1,
+        "explain": "Indexes pay off for SELECTIVE predicates. Retrieving most of a table via an index means a random heap access per row versus fast sequential reads. The flip side is useful though: querying the rare value (is_active = false, 5%) or using a partial index on it can be very effective."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Query Optimization & EXPLAIN",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Despite an index on email, EXPLAIN shows a full scan for SELECT * FROM users WHERE UPPER(email) = 'A@B.COM'. Why, and what is the fix?",
+        "options": ["The index is too small to matter", "Wrapping the column in a function makes the predicate non-sargable - the index stores email, not UPPER(email); fix with an expression index on UPPER(email) or by storing/querying a normalized form", "UPPER() is forbidden in WHERE clauses", "String indexes only support LIKE"],
+        "answer": 1,
+        "explain": "The optimizer can only seek an index on the exact indexed expression. Applying a function to the column at query time hides the relationship. Either index the expression itself or keep the column canonically lowercased and compare directly - the same trap applies to CAST, date truncation, and arithmetic on columns."
+      },
+      {
+        "prompt": "Why does the optimizer estimate row counts (cardinalities) at every step of a candidate plan?",
+        "options": ["To display progress bars accurately", "Because costs of join order and algorithm choice depend on intermediate result sizes - e.g., which table becomes a hash join's build side, or whether a nested loop is viable", "To enforce row-level security", "Cardinality only matters for GROUP BY"],
+        "answer": 1,
+        "explain": "Plan choice IS cardinality arithmetic: joining the most-filtered tables early keeps intermediates small, a hash join wants the smaller input as its build side, and a nested loop is only sane when the outer side is tiny. Wrong estimates cascade into wildly wrong plans - which is why estimation quality matters so much."
+      },
+      {
+        "prompt": "EXPLAIN ANALYZE shows 'estimated rows: 10, actual rows: 1,200,000' and a terrible nested-loop plan. What is the most likely cause and remedy?",
+        "options": ["The table needs defragmentation", "Statistics are stale after a bulk load - the optimizer planned for a tiny table; run ANALYZE (or the engine's stats update) so estimates match reality", "EXPLAIN itself slowed the query", "The nested loop should be hinted away permanently"],
+        "answer": 1,
+        "explain": "Optimizers plan from stored statistics (row counts, histograms), not live data. After large loads or skewed inserts, stats lag reality and estimate errors of several orders of magnitude produce catastrophic plans. Refreshing statistics fixes the root cause; hints only mask it."
+      },
+      {
+        "prompt": "Joining two large tables on an equality predicate, neither side indexed on the join key and both too big for repeated scans. Which join algorithm does the optimizer usually pick, and why?",
+        "options": ["Nested loop, since it needs no memory", "Hash join - build a hash table on the smaller input, then probe it while scanning the larger; one pass over each table, no index or sort required", "Cartesian product with a filter", "Merge join without sorting"],
+        "answer": 1,
+        "explain": "Nested loop would rescan the inner table per outer row (quadratic I/O); merge join needs both inputs sorted first. Hash join reads each input once and probes in constant time per row - the workhorse for large equality joins. Nested loop wins instead when the outer is small and the inner is indexed."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Query Optimization & EXPLAIN",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "Changing SELECT * to SELECT id, status made a query 40x faster with the same index on (id, status). What mechanism explains this?",
+        "options": ["Fewer columns compress better over the network only", "SELECT * forced a heap/table access per matching row to fetch the unindexed columns; selecting only indexed columns enabled an index-only scan", "The parser handles short column lists faster", "SELECT * disables the buffer cache"],
+        "answer": 1,
+        "explain": "The index contains id and status, so the narrow query is answered entirely from index leaves. Asking for every column drags in a random table read per row - the expensive part. This is a concrete, measurable reason 'avoid SELECT *' is more than style advice."
+      },
+      {
+        "prompt": "SELECT * FROM events ORDER BY created_at DESC LIMIT 10 returns instantly on a 100M-row table with an index on created_at. What is the engine doing?",
+        "options": ["Caching the answer from a previous run", "Walking the index backward from its highest key and stopping after 10 rows - the index already provides the order, so no sort of 100M rows ever happens", "Sorting in parallel across all cores", "Sampling 10 arbitrary recent rows"],
+        "answer": 1,
+        "explain": "ORDER BY + LIMIT on an indexed column is a top-k pattern the optimizer serves directly from index order: read 10 entries, done. Without the index it must scan and sort (or heap-select) the entire table. Matching index order to ORDER BY is one of the highest-leverage indexing tricks."
+      },
+      {
+        "prompt": "WHERE email = ? OR phone = ? stays slow even though email and phone each have their own index. Why can it defeat a naive plan, and what rewrite helps engines that lack bitmap-OR?",
+        "options": ["OR conditions are unindexable in all engines", "One B-tree cannot serve a disjunction across two different columns, tempting a full scan; rewrite as two indexed queries combined with UNION (or rely on the engine's bitmap OR of both indexes)", "The two indexes conflict and must be merged", "Parameter markers disable optimization"],
+        "answer": 1,
+        "explain": "An index seek needs a single navigable condition; a cross-column OR fits neither index alone. Engines with bitmap index scans OR the two row-sets internally; elsewhere, SELECT ... WHERE email = ? UNION SELECT ... WHERE phone = ? gives each branch its own index seek. Same logic, radically different plan."
+      },
+      {
+        "prompt": "A correlated subquery in the SELECT list, e.g. (SELECT COUNT(*) FROM orders o WHERE o.cust_id = c.id), makes a report crawl on 1M customers. What is the naive execution cost, and the standard rewrite?",
+        "options": ["Constant cost; the subquery caches automatically", "Naively it executes once PER OUTER ROW - a million subqueries; rewrite as a LEFT JOIN to a pre-aggregated (GROUP BY cust_id) derived table computed once", "The cost is one extra scan total; no rewrite needed", "Correlated subqueries always deadlock and must be removed"],
+        "answer": 1,
+        "explain": "Correlated evaluation is a hidden nested loop. Aggregating orders once by cust_id and joining turns a million probes into one scan plus one join. Modern optimizers can sometimes decorrelate automatically - but verifying via EXPLAIN, and rewriting when they do not, is a bread-and-butter tuning skill."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Transactions & ACID",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "A transfer transaction debits account A, then the server crashes before crediting account B. After recovery, what does account A show, and which ACID property guarantees it?",
+        "options": ["A is debited; the app must fix it manually", "A is unchanged - Atomicity: the uncommitted transaction is rolled back in full, so partial effects never survive", "A is debited and B is credited automatically", "Both accounts are frozen pending review"],
+        "answer": 1,
+        "explain": "Atomicity means all-or-nothing: since the transaction never committed, recovery undoes the debit as if it never ran. Money is neither created nor destroyed by a crash - the entire point of wrapping the two updates in one transaction."
+      },
+      {
+        "prompt": "COMMIT returns successfully, and the power fails one second later. Is the committed data safe, and which property says so?",
+        "options": ["No; only data older than a checkpoint survives", "Yes - Durability: before acknowledging COMMIT the engine forces the transaction's log records to stable storage, so recovery can replay it", "Only if the application also called flush()", "Only on battery-backed hardware"],
+        "answer": 1,
+        "explain": "The durability contract is precisely that an acknowledged commit survives crashes. Engines implement it by flushing the write-ahead log at commit time (the data pages themselves can be written later and reconstructed from the log)."
+      },
+      {
+        "prompt": "In ACID, what does Consistency mean?",
+        "options": ["All replicas return identical answers instantly", "Each transaction moves the database from one state satisfying all constraints (keys, checks, invariants) to another valid state - integrity rules are never left violated at commit", "Query results are cached consistently", "Data types cannot change after creation"],
+        "answer": 1,
+        "explain": "ACID's C is about integrity, not replication (that is the CAP theorem's different 'consistency'). Declared constraints plus correct transaction logic ensure committed states are always valid; atomicity and isolation are the machinery that protects this during failures and concurrency."
+      },
+      {
+        "prompt": "Halfway through a multi-statement transaction, the application detects invalid input and issues ROLLBACK. What happens to the earlier statements' changes?",
+        "options": ["Changes before the error remain; later ones are discarded", "Every change made by the transaction is undone - the database returns to its state as of BEGIN, as if the transaction never executed", "Changes remain but are flagged as suspect", "Only SELECT statements are undone"],
+        "answer": 1,
+        "explain": "ROLLBACK is atomicity invoked on demand: all of the transaction's writes are reverted, locks released, and nothing becomes visible to others. To keep part of the work, you would need SAVEPOINTs and a partial rollback to a savepoint instead."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Transactions & ACID",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Why does write-ahead logging (WAL) require the log record to reach disk BEFORE the modified data page, and how does that make commits fast AND safe?",
+        "options": ["Log files are smaller so they must go first alphabetically", "The log is the recovery source of truth: once a commit record is durable, crashed changes can be redone from it - so the engine flushes only the sequential log at commit and writes data pages lazily", "Data pages cannot be written while a transaction is open", "WAL exists only to support replication"],
+        "answer": 1,
+        "explain": "Forcing every dirty data page to disk at each commit would mean scattered random I/O. WAL substitutes one sequential log append: if the system dies, REDO replays committed work and UNDO reverses uncommitted work. Ordering (log before page) is what makes that reconstruction always possible."
+      },
+      {
+        "prompt": "Spot the bug: an app reads a balance with one query, checks it in code, then issues a separate UPDATE to subtract - and under load, accounts go negative. What is wrong?",
+        "options": ["The database is losing writes randomly", "The check and the update are not atomic: two concurrent requests both read the same balance and both pass the check (a lost-update race); fix with SELECT ... FOR UPDATE in one transaction, or a single conditional UPDATE ... WHERE balance >= amount", "Balances need to be stored as strings", "The UPDATE must run at a lower isolation level"],
+        "answer": 1,
+        "explain": "Between the read and the write, another transaction can act on the same stale value - the classic check-then-act race. Locking the row at read time (FOR UPDATE) serializes the two, and the single-statement conditional UPDATE makes the check and the change one atomic step. Checking affected-row count then tells you if it failed."
+      },
+      {
+        "prompt": "A developer runs three related INSERTs from a script relying on autocommit. The second one fails. What state is the database in, and what should the code have done?",
+        "options": ["All three are absent; autocommit rolls back groups", "The first INSERT is committed and permanent, the others absent - autocommit made each statement its OWN transaction; the fix is an explicit BEGIN ... COMMIT around all three with rollback on error", "All three are present but marked dirty", "The database auto-retries the failed statement"],
+        "answer": 1,
+        "explain": "Autocommit gives per-statement atomicity only. Multi-statement invariants ('all three rows or none') require an explicit transaction boundary so a mid-sequence failure can roll back the earlier statements too. Forgotten BEGIN/COMMIT is one of the most common real-world data-integrity bugs."
+      },
+      {
+        "prompt": "Transaction T1 is mid-flight, having done half its updates. T2 queries the affected rows and sees NONE of T1's changes. T1 later crashes and is rolled back cleanly. Which ACID property protected T2, and which protected the data?",
+        "options": ["Durability protected both", "Isolation hid T1's in-progress changes from T2; Atomicity ensured the crash erased T1's partial work - two different properties handling concurrency and failure respectively", "Consistency protected T2; Durability protected the data", "Atomicity handled both cases"],
+        "answer": 1,
+        "explain": "The two properties are easy to conflate: isolation governs what CONCURRENT transactions can observe (no dirty reads of half-done work), while atomicity governs what survives FAILURE (nothing, unless committed). A system needs both - isolation without atomicity would still leak partial states after crashes."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Isolation Levels & Anomalies",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "T1 updates a row but has not committed. T2 reads the updated value and makes a business decision. T1 then ROLLS BACK. What anomaly did T2 suffer, and which isolation level first prevents it?",
+        "options": ["Phantom read; SERIALIZABLE", "Dirty read - T2 acted on data that officially never existed; READ COMMITTED (and above) prevents it by only showing committed data", "Lost update; REPEATABLE READ", "Write skew; SNAPSHOT"],
+        "answer": 1,
+        "explain": "Reading uncommitted changes means depending on a state that may be revoked - after rollback, T2's decision references a value with no legal history. READ UNCOMMITTED permits this; READ COMMITTED is the standard floor precisely because dirty reads are almost never acceptable."
+      },
+      {
+        "prompt": "Within one transaction, T1 reads a row, T2 updates that row and COMMITS, then T1 re-reads and gets a different value. Which anomaly is this, and which level stops it?",
+        "options": ["Dirty read; READ COMMITTED", "Non-repeatable read - the second read of the SAME row differs; REPEATABLE READ prevents it by giving T1 a stable view of rows it has read", "Phantom read; READ COMMITTED", "Serialization failure; READ UNCOMMITTED"],
+        "answer": 1,
+        "explain": "Note both reads saw committed data - the problem is instability WITHIN one transaction, which breaks logic that reads a value twice expecting consistency. REPEATABLE READ pins row versions for the transaction's duration (via locks or a snapshot, depending on the engine)."
+      },
+      {
+        "prompt": "T1 runs SELECT COUNT(*) FROM orders WHERE amount > 100 twice within a transaction; between the reads, T2 INSERTS a new qualifying order and commits. T1's counts differ. How is this distinct from a non-repeatable read?",
+        "options": ["It is identical; the terms are interchangeable", "This is a PHANTOM read: no previously read row changed - a NEW row entered the predicate's range; preventing it requires range/predicate locking or a full snapshot, beyond row-level read locks", "It is a dirty read since the insert was concurrent", "It is a lost update affecting COUNT"],
+        "answer": 1,
+        "explain": "Non-repeatable reads involve modification of rows already read; phantoms involve membership changes in a QUERY'S RESULT SET via inserts/deletes. The distinction matters mechanically: locking rows you read cannot block a row that does not exist yet - hence gap/range locks or snapshot isolation."
+      },
+      {
+        "prompt": "Under READ COMMITTED, a transaction runs the same SELECT twice and legitimately gets different answers, with no anomaly 'bug' in the engine. Why is this allowed?",
+        "options": ["READ COMMITTED caches nothing, causing race conditions", "READ COMMITTED guarantees only that each individual statement sees committed data as of that statement - it promises nothing about consistency ACROSS statements in the transaction", "The engine is violating the SQL standard", "Different query plans returned different rows"],
+        "answer": 1,
+        "explain": "Each statement takes a fresh view, so committed changes from other transactions appear between statements - non-repeatable reads and phantoms are explicitly permitted at this level. Code needing a stable multi-statement view must ask for REPEATABLE READ / snapshot, or lock explicitly."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Isolation Levels & Anomalies",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "Hospital rule: at least one doctor must stay on call. Doctors A and B, both on call, each run a transaction: read the on-call count (sees 2), then set THEMSELVES off call. Under snapshot isolation both commit, leaving zero on call. Which anomaly is this?",
+        "options": ["Dirty write, since both wrote concurrently", "Write skew - each transaction wrote a DIFFERENT row based on a read the other invalidated; SI misses it because the write sets do not overlap, while SERIALIZABLE (e.g., SSI) detects and aborts one", "Phantom read on the doctors table", "Lost update on the on-call count"],
+        "answer": 1,
+        "explain": "SI's first-committer-wins rule only fires on overlapping WRITE sets; here A wrote A's row and B wrote B's row, so both pass - yet the interleaving is not equivalent to any serial order, and the invariant breaks. Write skew is the canonical proof that snapshot isolation is not serializability."
+      },
+      {
+        "prompt": "Two READ COMMITTED transactions both execute: read counter (both see 41), compute 42, write 42, commit. The counter ends at 42 instead of 43. Name the anomaly and give two distinct fixes.",
+        "options": ["Phantom read; fix with gap locks or retries", "Lost update - the second write overwrote the first's effect; fix with SELECT ... FOR UPDATE (pessimistic locking) or by making the operation atomic: UPDATE counter SET n = n + 1", "Dirty read; raise the level to READ COMMITTED", "Write skew; only SERIALIZABLE can fix it"],
+        "answer": 1,
+        "explain": "Both reads were committed data, so no dirty read - the problem is concurrent read-modify-write on the same row. FOR UPDATE blocks the second reader until the first commits; the atomic in-place UPDATE removes the vulnerable read-then-write gap entirely (and is the cheaper, simpler fix when applicable)."
+      },
+      {
+        "prompt": "An app upgraded to SERIALIZABLE starts receiving occasional 'could not serialize access' errors under load. Is this a malfunction, and what must the application do?",
+        "options": ["A malfunction; SERIALIZABLE should block, never fail", "Expected behavior - the engine aborts transactions whose interleaving cannot match any serial order; the application MUST catch serialization failures and retry the whole transaction", "The errors mean the database is deadlocked permanently", "Only long transactions can be aborted this way"],
+        "answer": 1,
+        "explain": "Serializable engines (especially optimistic ones like PostgreSQL's SSI) enforce correctness by aborting, not just blocking. Retry-on-serialization-failure is part of the contract - a transaction loop, not a one-shot call. Teams that skip the retry logic see spurious user-facing errors and blame the database."
+      },
+      {
+        "prompt": "In PostgreSQL, REPEATABLE READ is implemented as snapshot isolation. Compared to the SQL standard's expectations for that level, what does it additionally prevent, and what does it still allow?",
+        "options": ["Prevents nothing extra; allows dirty reads", "Additionally prevents PHANTOM reads (the whole transaction reads one frozen snapshot), but still allows write skew - full protection requires SERIALIZABLE", "Prevents write skew but allows phantoms", "Prevents all anomalies including write skew"],
+        "answer": 1,
+        "explain": "A transaction-lifetime snapshot means no new committed rows ever appear mid-transaction - phantoms are impossible, exceeding the standard's minimum for REPEATABLE READ. But disjoint-write anomalies (write skew) survive, which is exactly the gap PostgreSQL's SERIALIZABLE (SSI) closes by tracking read-write dependencies."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Concurrency Control (2PL/MVCC)",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Under two-phase locking, a transaction releases a lock and then tries to ACQUIRE another one. Why does 2PL forbid this?",
+        "options": ["Locks are single-use objects in 2PL", "It violates the two-phase rule: all acquisitions (growing phase) must precede the first release (shrinking phase) - the rule is what guarantees conflict-serializable schedules", "Releasing early causes deadlock by definition", "Acquiring after releasing overflows the lock table"],
+        "answer": 1,
+        "explain": "The 2PL theorem: if every transaction's lock timeline has one peak (grow, then only shrink), any resulting schedule is equivalent to a serial order determined by the transactions' lock points. Acquire-after-release creates a window where another transaction can slip in between and break that equivalence."
+      },
+      {
+        "prompt": "A database using strict 2PL still occasionally aborts transactions with deadlock errors. Does 2PL prevent deadlock, and how do engines cope?",
+        "options": ["2PL prevents deadlock; the errors indicate a bug", "No - 2PL guarantees serializability, NOT deadlock freedom; transactions locking rows in opposite orders can still cycle, so engines run deadlock detection (waits-for graph) and abort a victim for the app to retry", "Deadlocks only happen without 2PL", "Engines cope by ignoring the cycle until timeout only"],
+        "answer": 1,
+        "explain": "Serializability and deadlock are orthogonal: 2PL constrains WHEN locks are released, not the ORDER they are acquired. T1 locking A then B while T2 locks B then A deadlocks under perfectly correct 2PL. Detection-plus-victim-abort is the standard resolution, which is why retry logic matters."
+      },
+      {
+        "prompt": "A long analytics SELECT runs against a table receiving heavy concurrent UPDATEs. Under MVCC, does the read block the writers or produce inconsistent data?",
+        "options": ["It blocks all writers until it finishes", "Neither - readers use a snapshot: the SELECT sees row versions as of its start, while writers create NEW versions concurrently; readers never block writers and writers never block readers", "It returns a mix of old and new rows arbitrarily", "It fails once any row it read is updated"],
+        "answer": 1,
+        "explain": "Multi-versioning keeps old row versions alive so reads have a consistent point-in-time view without locks. This reader-writer decoupling is MVCC's core advantage over pure locking, where a long read under 2PL would hold shared locks and stall every writer behind it."
+      },
+      {
+        "prompt": "Why does STRICT 2PL (hold all exclusive locks until commit/abort) prevent both dirty reads and cascading aborts, where basic 2PL does not?",
+        "options": ["Strict 2PL uses stronger hardware instructions", "Basic 2PL may release write locks before commit, letting others read data that could still be rolled back - forcing THEM to abort too; holding X-locks to the end means nobody sees uncommitted writes, so an abort touches only itself", "Strict 2PL disables rollbacks entirely", "Basic 2PL forbids concurrent transactions anyway"],
+        "answer": 1,
+        "explain": "Under basic 2PL a transaction in its shrinking phase can expose modified rows before committing; a dependent reader must be aborted if the writer aborts - potentially cascading through many transactions. Strict 2PL trades some concurrency for recoverability, which is why real systems use it."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Concurrency Control (2PL/MVCC)",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "A PostgreSQL table's disk size balloons during a period when one analytics transaction stays open for hours. What is the mechanism connecting the long transaction to the bloat?",
+        "options": ["Long transactions duplicate the table for safety", "MVCC updates create new row versions and leave the old ones; VACUUM cannot reclaim any version still visible to the oldest open snapshot, so hours of update churn accumulates as dead-but-unremovable tuples", "The WAL is stored inside the table file", "Index entries double on every update"],
+        "answer": 1,
+        "explain": "Version garbage collection is bounded by the oldest active snapshot - one idle-in-transaction session pins cleanup for the whole table set. The operational lessons: keep transactions short, monitor long-running/idle transactions, and expect VACUUM to catch up only after they close."
+      },
+      {
+        "prompt": "Transaction A updates row 1 then row 2; transaction B updates row 2 then row 1, concurrently. The engine kills one with a deadlock error. Beyond retrying, what CODE change eliminates the deadlock?",
+        "options": ["Wrapping both transactions in savepoints", "Make every transaction acquire rows in one agreed order (e.g., always ascending primary key) - with consistent ordering, a wait cycle can never form", "Using shorter column names to speed commits", "Switching both to READ UNCOMMITTED"],
+        "answer": 1,
+        "explain": "The cycle requires opposite acquisition orders. A global ordering discipline (sort ids before multi-row updates, or ORDER BY in SELECT ... FOR UPDATE) makes waits form a DAG, which cannot cycle. This is the same lock-ordering cure used for mutex deadlocks in OS code - the principle transfers exactly."
+      },
+      {
+        "prompt": "When is OPTIMISTIC concurrency control (validate at commit, no locks during execution) the better choice over pessimistic locking, and what is its failure mode when misapplied?",
+        "options": ["Always better; locks are legacy technology", "Best under LOW contention - no locking overhead and no waiting; under HIGH contention on hot rows it degrades into an abort-and-retry storm where work is repeatedly thrown away", "Best under high contention, since conflicts resolve faster", "Only valid for read-only workloads"],
+        "answer": 1,
+        "explain": "OCC bets conflicts are rare: run freely, check for interference at commit, abort if the bet failed. When many transactions hammer the same rows, most bets fail and throughput collapses below what simple blocking would achieve. Contention profile - not fashion - should pick the strategy."
+      },
+      {
+        "prompt": "Before locking individual rows, a transaction takes an INTENTION lock (e.g., IX) on the table. What problem do intention locks solve?",
+        "options": ["They reserve disk space for new rows", "They let a table-level lock request (like LOCK TABLE or an online DDL) test compatibility in ONE check at the table level, instead of scanning every row lock to discover a conflict", "They prevent the row locks from deadlocking", "They encrypt the locked rows"],
+        "answer": 1,
+        "explain": "Multi-granularity locking needs a cheap way to answer 'is anything locked beneath this table?'. IX/IS markers at the coarse level advertise fine-grained activity below: a conflicting whole-table X request is refused instantly. Without intention locks, every table-level request would require examining all row locks."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "NoSQL vs SQL & CAP",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "What tradeoff does the CAP theorem actually force, and WHEN does it apply?",
+        "options": ["Choose two of consistency, availability, partition tolerance at design time, permanently", "Only DURING a network partition must a distributed system choose: refuse some requests (consistency) or serve possibly-stale data (availability); with no partition, both are achievable", "Choose between speed and durability at all times", "It applies only to SQL databases"],
+        "answer": 1,
+        "explain": "The popular 'pick two' framing misleads: partition tolerance is not optional for a distributed system - networks WILL partition. The real content is the forced C-vs-A choice while a partition is active. In normal operation a system can be both consistent and available."
+      },
+      {
+        "prompt": "A product catalog has items whose attributes vary wildly (books have authors, laptops have RAM specs) and each item is always fetched as a whole. Which storage model fits most naturally?",
+        "options": ["A single relational table with hundreds of nullable columns", "A document store - each product is one self-contained document with exactly its own attributes, retrieved in a single read without joins", "A graph database keyed by attribute", "Flat CSV files per category"],
+        "answer": 1,
+        "explain": "Heterogeneous, self-contained entities accessed by ID are the document model's home turf: no schema migrations per new attribute set, no join to reassemble the object. The relational alternatives (sparse wide tables or entity-attribute-value) are notoriously awkward for this shape of data."
+      },
+      {
+        "prompt": "You need to store and fetch user session blobs by session ID - millions of lookups per second, no queries on the contents. What is the natural fit and why?",
+        "options": ["A relational table with a JSON column and triggers", "A key-value store - the access pattern is exactly get(key)/put(key), so the simplest model gives the highest throughput and easiest horizontal scaling", "A document store with secondary indexes on every field", "A column-oriented analytics warehouse"],
+        "answer": 1,
+        "explain": "Choosing a database is matching the ACCESS PATTERN to the model. Sessions need no joins, no ad-hoc queries, no cross-key transactions - paying for those capabilities buys nothing. KV stores strip the feature set to exactly this pattern and scale it almost linearly."
+      },
+      {
+        "prompt": "An accounting system needs multi-row transactions (debit one row, credit another, atomically) plus ad-hoc reporting across entities. Which model earns its complexity here?",
+        "options": ["A key-value store with client-side transaction logic", "A relational SQL database - ACID multi-row transactions and joins for ad-hoc queries are precisely its native strengths, and reimplementing them at the application layer is error-prone", "A document store with one giant ledger document", "Any store, since transactions are an application concern"],
+        "answer": 1,
+        "explain": "Cross-entity atomicity and flexible querying are the two things relational engines have optimized for decades. Hand-rolling transactional integrity above a non-transactional store is where money-losing bugs live. NoSQL trades these away for scale and flexibility you may not need."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "NoSQL vs SQL & CAP",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "In an eventually consistent store, a client writes x=5 to node A, and 50ms later another client reads x from node B. What may the read return, and what is guaranteed?",
+        "options": ["Always 5; writes are instant", "Possibly the OLD value - replication to B may not have arrived; the guarantee is only that absent further writes, all replicas CONVERGE to 5 eventually", "An error until replication completes", "The average of old and new values"],
+        "answer": 1,
+        "explain": "Eventual consistency promises convergence, not recency: reads during the propagation window can be stale, and two nodes can briefly disagree. Whether that is acceptable is a product decision - fine for a like counter, dangerous for an account balance."
+      },
+      {
+        "prompt": "During a network partition, a database returns errors for writes on the minority side rather than accepting them. Is this system choosing CP or AP, and what is it protecting against?",
+        "options": ["AP; it maximizes uptime", "CP - it sacrifices availability on the minority side to prevent divergent writes, protecting against two sides accepting conflicting updates that must later be reconciled", "Neither; erroring violates CAP", "CA, since only writes are affected"],
+        "answer": 1,
+        "explain": "Refusing writes without quorum keeps a single authoritative history - clients get errors, not inconsistency. An AP system would accept writes on both sides and face conflict resolution afterward (last-write-wins, vectors, CRDTs). The right choice depends on whether stale/conflicting data or downtime hurts more."
+      },
+      {
+        "prompt": "A blog's document design embeds the author's name in every post document. What is the tradeoff versus storing an author_id reference?",
+        "options": ["Embedding is strictly worse in all respects", "Embedding makes every post readable in one fetch with no join, but a name change must update EVERY post document - a denormalization update anomaly the application must handle", "Referencing is invalid in document stores", "Embedding prevents the posts from being indexed"],
+        "answer": 1,
+        "explain": "Document modeling constantly weighs read locality against duplication. Embedded data serves the hot read path in one round trip; referenced data centralizes updates but costs an extra lookup. The usual heuristic: embed what is read together and rarely changes, reference what changes often or is shared widely."
+      },
+      {
+        "prompt": "A user posts a comment, the page reloads, and their own comment is missing - it appears a minute later. The write went to the primary; the read hit a lagging replica. Which consistency guarantee is missing?",
+        "options": ["Linearizability across all users", "Read-your-own-writes (session) consistency - the fix is routing a user's reads to the primary (or a caught-up replica) for their own recent writes, e.g., briefly pinning the session after a write", "Eventual consistency, which the system lacks", "Atomic broadcast of comments"],
+        "answer": 1,
+        "explain": "The system IS eventually consistent - that is the problem, not the missing piece. Users tolerate seeing others' data late but perceive losing their OWN action as a bug. Session guarantees like read-your-writes target exactly this, without paying for full strong consistency on every read."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Sharding & Replication",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "A time-series system range-shards on timestamp. All writes hammer one shard while the others sit idle. Why, and what key strategy fixes the imbalance?",
+        "options": ["The idle shards are misconfigured", "Timestamps are monotonically increasing, so every new write lands in the LAST range - a hotspot by construction; hash-based sharding (or compound keys like device_id + time) spreads writes across shards", "Range sharding requires manual write routing", "The clock skew concentrates writes"],
+        "answer": 1,
+        "explain": "Range sharding keeps related keys together (great for range scans) but is pathological for monotonic keys: the newest range takes ALL inserts. Hashing destroys the hotspot but also destroys range-scan locality - the classic sharding tradeoff. Compound keys try to buy some of both."
+      },
+      {
+        "prompt": "An app writes to the primary, then immediately reads from an ASYNC replica and gets stale data, breaking a workflow. Which two remedies directly address this?",
+        "options": ["Add more replicas; increase the cache size", "Route read-after-write requests to the PRIMARY (or a replica confirmed to have applied that write's position), or use synchronous/semi-sync replication for the critical path", "Retry the read in a loop forever; disable the replica", "Shard the table; drop the index"],
+        "answer": 1,
+        "explain": "Async replication means the replica acknowledges nothing - lag is normal, not a fault. Consistency-critical reads must either go where the write is guaranteed present (primary, or replica checked against the write's log position) or the write must wait for replica acknowledgment (sync), trading latency for freshness."
+      },
+      {
+        "prompt": "Which property set makes a GOOD shard key, and what is the telltale symptom of a bad one?",
+        "options": ["Low cardinality and sequential values; symptom is too many shards", "High cardinality, even value distribution, and alignment with the dominant query pattern; the telltale symptom of a bad key is one shard receiving a disproportionate share of data or traffic (a hot shard)", "Any unique column works equally well", "The shard key only affects storage, not performance"],
+        "answer": 1,
+        "explain": "Cardinality and distribution govern balance; query alignment governs how many queries can be routed to ONE shard instead of all. A key like 'country' fails on distribution (one giant shard), a monotonic ID fails on write balance, and a key no query filters on fails on routing - each produces a distinct pathology."
+      },
+      {
+        "prompt": "A table is sharded by user_id. What happens when a query filters only on email (not the shard key), and why is it expensive?",
+        "options": ["The router rejects the query outright", "Scatter-gather: the query must be broadcast to EVERY shard and the results merged, since any shard could hold the row - latency is governed by the slowest shard and total load multiplies by shard count", "Only the first shard is searched", "The query silently returns partial results"],
+        "answer": 1,
+        "explain": "Shard routing works only when the query pins the shard key. Everything else fans out to all N shards, so p99 latency tracks the worst shard and cluster-wide cost scales with N. Fixes include a lookup/mapping table from email to user_id, or a secondary global index - each with its own consistency cost."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Sharding & Replication",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "After a primary failure and failover, the last few seconds of acknowledged commits are simply GONE. Which replication mode was in use, and what would the alternative have cost?",
+        "options": ["Synchronous; the loss is a bug", "Asynchronous - the primary acknowledged commits before any replica had them, so its death lost the unreplicated tail; synchronous replication prevents this but adds replica round-trip latency to EVERY commit and couples write availability to replica health", "Semi-synchronous; it guarantees zero loss", "Logical replication; physical would prevent it"],
+        "answer": 1,
+        "explain": "This is the fundamental durability-vs-latency tradeoff of replication. Async gives fast local commits with a data-loss window on failover (RPO > 0); sync gives RPO = 0 at the price of slower writes and stalls when the synchronous replica is down. Semi-sync and quorum schemes are intermediate points, not free lunches."
+      },
+      {
+        "prompt": "During a network partition, BOTH halves of a replicated cluster promote a primary and accept writes. What is this condition, and what design principle prevents it?",
+        "options": ["Failover storm; prevented by slower health checks", "Split-brain - two divergent write histories that may be impossible to reconcile cleanly; prevention requires quorum: only a partition holding a MAJORITY of nodes may elect a primary, so at most one side can ever write", "Replication lag; prevented by faster networks", "Hot standby; it is the intended behavior"],
+        "answer": 1,
+        "explain": "Majority quorum is the standard guard (the core of Raft/Paxos leader election): two disjoint majorities cannot exist, so at most one side stays writable while the minority side degrades to read-only or unavailable. Fencing tokens/STONITH additionally stop a deposed primary from continuing to serve stale writes."
+      },
+      {
+        "prompt": "A cache cluster maps keys with 'hash(key) mod N'. Adding one node (N to N+1) causes a massive miss storm. Why, and how does consistent hashing fix it?",
+        "options": ["The new node starts with a cold CPU cache", "Changing the modulus remaps nearly EVERY key to a different node, invalidating almost the whole cluster; consistent hashing places nodes and keys on a ring so adding a node moves only about 1/N of the keys - its neighbors' share", "Hashing becomes slower with more nodes", "The new node must first copy all data"],
+        "answer": 1,
+        "explain": "mod-N ties every key's placement to the exact node count. On the ring, a key belongs to the next node clockwise, so topology changes disturb only the adjacent arc; virtual nodes smooth the load further. The same idea underlies sharded databases' ability to rebalance incrementally rather than re-shuffling everything."
+      },
+      {
+        "prompt": "A Dynamo-style store has N=3 replicas with tunable read/write quorums. Compare W=2, R=2 against W=1, R=1: what does each guarantee about reading the latest write?",
+        "options": ["Both guarantee fresh reads since replicas sync instantly", "W=2, R=2 gives R+W > N, so every read quorum OVERLAPS every write quorum in at least one replica holding the latest value; W=1, R=1 (R+W = 2 <= 3) can read from a replica the write never touched - stale reads are possible", "W=1, R=1 is stronger because it is faster", "Quorums only affect durability, never reads"],
+        "answer": 1,
+        "explain": "The overlap inequality R + W > N is the whole mechanism: any read set must intersect any write set, and version metadata identifies the newest copy in the intersection. Dropping to W=1, R=1 buys latency and availability but re-admits staleness - quorum tuning is CAP tradeoff expressed as arithmetic."
+      }
+    ]
+  }
+]

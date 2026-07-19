@@ -1,0 +1,44 @@
+# Praxis — deployment-profile-driven compose.
+#   all-in-one / dev :  docker compose --profile all-in-one up -d   (db + api-serves-web)
+#   Pi (hybrid)      :  docker compose --profile pi up -d
+#   PC worker        :  docker compose --profile pc-worker up -d
+# See docs/DEPLOYMENT.md. The API serves the static dashboard, so one api image = api + web.
+# Verified dev path remains: Postgres in Docker + `cd apps/api && npm start` (see README).
+
+services:
+  db:
+    image: postgres:16-alpine
+    profiles: ["all-in-one", "pc-only", "pi", "cloud"]
+    environment:
+      POSTGRES_USER: praxis
+      POSTGRES_PASSWORD: praxis
+      POSTGRES_DB: praxis
+    volumes: ["./data/db:/var/lib/postgresql/data"]
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U praxis"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    profiles: ["all-in-one", "pc-only", "pi", "cloud"]
+    environment:
+      DEPLOYMENT_PROFILE: ${DEPLOYMENT_PROFILE:-all-in-one}
+      DATABASE_URL: postgres://praxis:praxis@db:5432/praxis
+      AUTH_MODE: ${AUTH_MODE:-demo}
+      JWT_SECRET: ${JWT_SECRET:-dev-insecure-change-me}
+      ENCRYPTION_PEPPER: ${ENCRYPTION_PEPPER:-dev-pepper-change-me}
+      DEMO_PLATFORMS: ${DEMO_PLATFORMS:-codeforces:tourist}
+      AI_PROVIDER: ${AI_PROVIDER:-heuristic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ["4000:4000"]
+    # The Cyber Range spawns sibling lab containers via the host Docker socket.
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]

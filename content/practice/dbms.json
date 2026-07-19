@@ -1,0 +1,188 @@
+[
+  {
+    "domain": "dbms",
+    "topic": "SQL Fundamentals",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "In a query using GROUP BY, what is the difference between WHERE and HAVING?",
+        "options": [
+          "WHERE filters individual rows before grouping; HAVING filters whole groups after aggregation",
+          "They are interchangeable in every query",
+          "HAVING runs before WHERE in query processing",
+          "WHERE can use aggregate functions like SUM, HAVING cannot"
+        ],
+        "answer": 0,
+        "explain": "Logically, WHERE prunes rows first, then GROUP BY forms groups, then HAVING evaluates conditions on aggregated values (e.g., HAVING COUNT(*) > 5). That is exactly why aggregates are allowed in HAVING but not in WHERE: at WHERE time the groups do not exist yet."
+      },
+      {
+        "prompt": "Which two properties must every PRIMARY KEY column satisfy?",
+        "options": [
+          "Unique and nullable",
+          "Auto-incrementing and numeric",
+          "Unique and NOT NULL",
+          "Indexed and foreign"
+        ],
+        "answer": 2,
+        "explain": "A primary key must uniquely identify each row, so duplicates are forbidden, and it cannot be NULL because a NULL identifier cannot reliably identify anything (entity integrity). Auto-increment and numeric types are common conveniences, not requirements; a key can be a string or a composite of columns."
+      },
+      {
+        "prompt": "Tables customers and orders are joined on customer_id. Some customers have no orders. What does LEFT JOIN return that INNER JOIN does not?",
+        "options": [
+          "Only the customers who have at least one order",
+          "All customers, with NULLs in the order columns for customers who have no orders",
+          "Duplicate rows for every order",
+          "All orders that reference a deleted customer"
+        ],
+        "answer": 1,
+        "explain": "INNER JOIN keeps only rows with a match on both sides. LEFT JOIN preserves every row of the left table (customers) and pads the right side with NULLs when no match exists, which is exactly how you find 'customers without orders' by adding WHERE orders.id IS NULL."
+      },
+      {
+        "prompt": "What does the GROUP BY clause do?",
+        "options": [
+          "Sorts the final result set alphabetically",
+          "Removes duplicate rows like DISTINCT but faster",
+          "Splits a table into multiple physical tables",
+          "Collapses rows that share the same values in the listed columns into one row per group, so aggregates like COUNT or SUM are computed per group"
+        ],
+        "answer": 3,
+        "explain": "GROUP BY partitions the filtered rows into groups by the grouping columns; each group produces exactly one output row, and aggregate functions summarize the rows within each group. Sorting is ORDER BY's job, and while GROUP BY can deduplicate, its purpose is per-group aggregation."
+      },
+      {
+        "prompt": "What is the practical difference between DELETE FROM t; and TRUNCATE TABLE t;?",
+        "options": [
+          "DELETE removes the table definition, TRUNCATE keeps it",
+          "TRUNCATE can take a WHERE clause, DELETE cannot",
+          "DELETE is a DML statement that removes rows one by one (loggable, filterable with WHERE, fires row triggers), while TRUNCATE is DDL-like, deallocates the data pages wholesale, and is much faster but all-or-nothing",
+          "They are identical in every database system"
+        ],
+        "answer": 2,
+        "explain": "DELETE processes and logs individual rows, so it supports WHERE, fires per-row triggers, and is fully transactional everywhere. TRUNCATE resets the table by deallocating its storage (and typically resets identity counters), making it far faster for emptying a table, but it cannot filter rows. DROP is the statement that removes the definition."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Normalization and Indexing",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "A table has composite key (student_id, course_id) and also stores student_name. Which normal form does this violate and why?",
+        "options": [
+          "First normal form, because the key has two columns",
+          "Second normal form, because student_name depends on only part of the composite key (student_id), a partial dependency",
+          "Boyce-Codd normal form only; 2NF permits partial dependencies",
+          "No normal form is violated"
+        ],
+        "answer": 1,
+        "explain": "2NF requires every non-key attribute to depend on the WHOLE candidate key. student_name is determined by student_id alone, so it repeats for every course the student takes, causing update anomalies (change the name in one row and the data contradicts itself). The fix is to move student_name into a students table keyed by student_id."
+      },
+      {
+        "prompt": "A table stores employee_id, department_id, and department_name, with employee_id as the key. What design problem is present?",
+        "options": [
+          "A transitive dependency (employee_id determines department_id, which determines department_name), violating 3NF and causing redundancy and update anomalies",
+          "A multivalued dependency violating 4NF",
+          "Nothing; this design is fully normalized",
+          "A partial dependency violating 2NF"
+        ],
+        "answer": 0,
+        "explain": "department_name depends on the key only THROUGH department_id: key -> department_id -> department_name. That transitive chain means the department's name is duplicated on every employee row; renaming a department requires touching many rows and risks inconsistency. 3NF fixes it by splitting out a departments table. It is not a 2NF issue because the key is single-column."
+      },
+      {
+        "prompt": "Adding an index on a column speeds up SELECTs that filter on it. What is the trade-off?",
+        "options": [
+          "The table can no longer be joined to other tables",
+          "SELECT statements on other columns become impossible",
+          "Every INSERT, UPDATE, and DELETE must also maintain the index, slowing writes, and the index consumes additional storage",
+          "There is no trade-off; indexes are free"
+        ],
+        "answer": 2,
+        "explain": "An index is a redundant, ordered copy of the keyed columns plus row pointers. Reads get faster because the database can seek instead of scanning, but every write must update the index structure too, and each additional index multiplies that cost. This is why write-heavy tables should carry only the indexes their query patterns justify."
+      },
+      {
+        "prompt": "Why do relational databases favor B+ trees over hash tables for general-purpose indexes?",
+        "options": [
+          "Hash tables cannot store more than a few thousand keys",
+          "B+ trees use less memory than any hash table",
+          "B+ trees never require disk access",
+          "B+ trees keep keys in sorted order in linked leaf nodes, so they serve range queries, ORDER BY, and prefix matches efficiently, while a hash index supports only exact-match lookups"
+        ],
+        "answer": 3,
+        "explain": "A hash function destroys ordering, so WHERE price BETWEEN 10 AND 20 would still need a full scan with a hash index. B+ tree leaves form a sorted linked list, making range scans a matter of one descent plus a sequential walk. B+ trees also stay balanced with high fanout, giving few disk reads per lookup, which suits page-based storage."
+      },
+      {
+        "prompt": "A query filters on WHERE last_name = 'Rao' AND first_name = 'Anita'. A composite index exists on (last_name, first_name). Which additional query can use this same index efficiently?",
+        "options": [
+          "WHERE first_name = 'Anita' alone",
+          "WHERE last_name = 'Rao' alone, because the index is ordered by its leftmost column first",
+          "WHERE UPPER(last_name) = 'RAO'",
+          "No other query can ever use a composite index"
+        ],
+        "answer": 1,
+        "explain": "A composite B+ tree index sorts by last_name first, then first_name within equal last names, like a phone book. Any query constraining a leftmost prefix of the column list (here, last_name) can seek into the index. Filtering only on first_name gives no usable prefix, and wrapping the column in a function like UPPER() prevents the index from matching unless a functional index exists."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Transactions, ACID and Concurrency Control",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "Under the READ COMMITTED isolation level, which anomaly is prevented and which can still occur?",
+        "options": [
+          "Prevents phantom reads; allows dirty reads",
+          "Prevents all anomalies; that is why it is the default in many databases",
+          "Prevents non-repeatable reads; allows dirty reads",
+          "Prevents dirty reads (you never see uncommitted data), but allows non-repeatable reads: re-reading the same row within one transaction can return a different committed value"
+        ],
+        "answer": 3,
+        "explain": "READ COMMITTED guarantees each statement sees only committed data, eliminating dirty reads. But between two statements of the same transaction, another transaction may commit an update, so the same row can read differently the second time (non-repeatable read). REPEATABLE READ addresses that, and SERIALIZABLE additionally addresses phantoms."
+      },
+      {
+        "prompt": "How does two-phase locking (2PL) guarantee serializability, and what is its known drawback?",
+        "options": [
+          "It orders transactions by timestamp and aborts old ones; the drawback is starvation of new transactions",
+          "Each transaction acquires all needed locks in a growing phase and releases them only in a shrinking phase, never acquiring after the first release; this forces a serializable order but can still produce deadlocks",
+          "It locks the entire database for each transaction; the drawback is external fragmentation",
+          "It requires no locks at all; the drawback is dirty reads"
+        ],
+        "answer": 1,
+        "explain": "The 2PL rule (no lock acquired after any lock is released) ensures conflicting operations of two transactions are ordered consistently, yielding conflict-serializable schedules. However, two transactions can each hold a lock the other wants, so deadlock detection or timeouts are still needed. Strict 2PL, which holds write locks until commit, additionally prevents cascading aborts."
+      },
+      {
+        "prompt": "Why does write-ahead logging (WAL) require the log record to reach durable storage BEFORE the corresponding data page is written in place?",
+        "options": [
+          "So that after a crash, the database can redo committed changes and undo uncommitted ones from the log; if the page were written first and the system crashed, an uncommitted change would exist on disk with no log record to undo it",
+          "Because log files are smaller than data files",
+          "Because the log is only used for replication, not recovery",
+          "To make reads faster during normal operation"
+        ],
+        "answer": 0,
+        "explain": "WAL is the foundation of atomicity and durability: the log is the source of truth for recovery. Writing the (sequential, cheap) log record first guarantees that any change present on a data page can be undone, and any committed change missing from data pages can be redone. This ordering also lets the engine acknowledge commits after flushing only the log, deferring random data-page writes."
+      },
+      {
+        "prompt": "A transaction runs SELECT COUNT(*) FROM orders WHERE amount > 100 twice and gets different counts because another transaction INSERTED a qualifying row in between. What is this anomaly and what mechanism prevents it?",
+        "options": [
+          "A dirty read; prevented by READ COMMITTED",
+          "A lost update; prevented by WAL",
+          "A phantom read; prevented by SERIALIZABLE isolation, typically via predicate/next-key (gap) locking or serializable snapshot isolation, since locking only existing rows cannot block new rows from appearing",
+          "A non-repeatable read; prevented by locking the rows that were read"
+        ],
+        "answer": 2,
+        "explain": "The anomaly involves NEW rows entering the predicate's result set, not changes to previously read rows, so it is a phantom, and row-level locks on the rows already read are powerless against it. Engines prevent phantoms by locking the gaps or the predicate range (e.g., InnoDB next-key locks) or by detecting dangerous patterns under serializable snapshot isolation (PostgreSQL)."
+      },
+      {
+        "prompt": "What is the core idea of multiversion concurrency control (MVCC), and what maintenance cost does it introduce?",
+        "options": [
+          "Every transaction locks the whole table; the cost is low concurrency",
+          "Writers keep old row versions so readers see a consistent snapshot without blocking writers (and vice versa); the cost is accumulating dead versions that must be cleaned up (e.g., VACUUM in PostgreSQL, purge in InnoDB)",
+          "Reads are served from a replica; the cost is network latency",
+          "All writes go to an in-memory buffer that is discarded on crash; the cost is durability"
+        ],
+        "answer": 1,
+        "explain": "Under MVCC, an update creates a new version of the row stamped with transaction identifiers; readers pick the version visible to their snapshot instead of waiting for the writer's lock. This gives excellent read concurrency and consistent snapshots, but obsolete versions pile up and must be garbage-collected, and long-running transactions delay that cleanup by pinning old snapshots."
+      }
+    ]
+  }
+]

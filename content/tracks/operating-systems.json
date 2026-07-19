@@ -1,0 +1,236 @@
+{
+  "slug": "operating-systems",
+  "title": "Operating Systems",
+  "domain": "os",
+  "summary": "Build practical intuition for how the OS runs your code: processes and threads, scheduling, concurrency, deadlock, memory, files, and the kernel boundary.",
+  "order": 2,
+  "lessons": [
+    {
+      "slug": "processes-vs-threads",
+      "title": "Processes vs Threads",
+      "kind": "read",
+      "body": "# Processes vs Threads\n\nOpen `top` (or `htop`) right now. Each row is a **process**: a running program with its own private memory. When you run `python`, `node`, or a game, the kernel hands it an isolated address space, a set of file descriptors, and at least one thread of execution.\n\nA **thread** is a unit of scheduling *inside* a process. Threads of the same process share the heap, global variables, and open files, but each gets its own stack and registers. This is the whole trade-off in one sentence:\n\n> Processes give you **isolation** (a crash or bad pointer can't corrupt another process). Threads give you **cheap sharing** (no copying, no serialization) at the cost of having to synchronize.\n\n## What it looks like\n\n```bash\n# See processes and their threads\nps -eLf | head          # each row is a thread (LWP column)\ncat /proc/self/status    # Threads: line for the current process\n```\n\nA process switch is expensive: the kernel swaps the page tables, so the CPU's TLB (address-translation cache) is flushed. A thread switch within the same process keeps the same page tables, so it's cheaper.\n\n## Creating them\n\n```c\npid_t p = fork();        // new PROCESS: child is a copy-on-write clone\nif (p == 0) { /* child */ }\n\npthread_t t;             // new THREAD: shares memory with the caller\npthread_create(&t, NULL, worker, arg);\n```\n\n`fork()` uses **copy-on-write**: the child shares the parent's physical pages until one side writes, which is why forking a 2 GB process is fast until it starts mutating memory.\n\n## Common pitfalls\n\n- **\"Threads make everything faster.\"** For CPU-bound work in CPython, the Global Interpreter Lock means only one thread runs Python bytecode at a time; use processes (`multiprocessing`) for parallel CPU work. Threads still help for I/O-bound waits.\n- **Shared state without locks.** Two threads incrementing the same counter will lose updates (see the concurrency lesson).\n- **Zombie processes.** If a parent never `wait()`s on a finished child, the child lingers as a `<defunct>` entry holding its exit status. You'll see them in `ps` as `Z`.\n- **Assuming thread order.** Nothing guarantees thread A runs before thread B; the scheduler decides.\n\nRule of thumb: reach for **processes** when you need isolation or true multi-core CPU parallelism in a GIL language; reach for **threads** when tasks must share large in-memory state and mostly wait on I/O."
+    },
+    {
+      "slug": "cpu-scheduling",
+      "title": "CPU Scheduling",
+      "kind": "read",
+      "body": "# CPU Scheduling\n\nYou have far more runnable threads than CPU cores, yet everything appears to run at once. The **scheduler** creates that illusion by rapidly switching which thread owns a core. Every time you see a load average of 4 on a 4-core box, the run queue is roughly full.\n\n## The core idea: time slices\n\nThe kernel gives each runnable thread a small **time slice** (often a few milliseconds), then a timer interrupt fires and the scheduler picks who runs next. Saving one thread's registers and restoring another's is a **context switch** — cheap individually, but thousands per second add up. That overhead is real work stolen from your program.\n\n## Classic policies (and what they cost)\n\n- **FCFS (first-come-first-served):** simple, but one long job blocks everyone — the *convoy effect*.\n- **Round Robin:** each thread gets a fixed slice in turn. Fair, responsive, but too-small slices waste time on context switches.\n- **SJF / SRTF (shortest job first):** provably minimizes average wait time, but you can't know job length in advance, and long jobs can **starve**.\n- **Priority scheduling:** run the highest priority first — risks starvation, solved with *aging* (slowly bump a waiting job's priority).\n- **MLFQ (multi-level feedback queue):** what real systems approximate. Jobs start high priority; if they use their whole slice (CPU-bound) they sink to lower queues, while interactive jobs that yield early to wait for I/O stay near the top. This is why your text editor stays snappy while a compile hammers the CPU.\n\n## See it and change it\n\n```bash\nnice -n 10 ./batch_job     # start with lower priority (higher niceness)\nrenice -n -5 -p 1234       # raise priority of PID 1234 (needs privilege)\nchrt -f 50 ./realtime_app  # SCHED_FIFO real-time policy, priority 50\n```\n\nHigher **niceness** = nicer to others = less CPU. Range is -20 (greedy) to +19 (generous).\n\n## Common pitfalls\n\n- **Confusing throughput with latency.** A batch pipeline wants throughput (jobs/hour); a UI wants low latency. The same policy can't be optimal for both.\n- **Priority inversion:** a high-priority thread waits on a lock held by a low-priority thread that never gets scheduled. The fix is *priority inheritance* — temporarily boost the lock holder.\n- **Blaming the scheduler for I/O waits.** A thread blocked on disk or network isn't \"slow to schedule\" — it's not runnable at all. Check whether time is spent in `R` (runnable) vs `D` (uninterruptible sleep) states in `ps`."
+    },
+    {
+      "slug": "concurrency-race-conditions",
+      "title": "Concurrency & Race Conditions",
+      "kind": "read",
+      "body": "# Concurrency & Race Conditions\n\nA **race condition** is when the result depends on the timing of threads. The canonical bug: two threads incrementing a shared counter.\n\n```c\ncounter++;   // looks atomic, is actually THREE steps:\n// 1. read counter into a register\n// 2. add 1\n// 3. write register back to counter\n```\n\nIf two threads interleave between steps 1 and 3, both read the same old value and one increment is lost. Run 1,000,000 increments on two threads and you'll often see far less than 2,000,000 — proof the hardware really does interleave.\n\n## The fix: mutual exclusion\n\nA **mutex** (mutual-exclusion lock) ensures only one thread is in the *critical section* at a time.\n\n```c\npthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;\n\npthread_mutex_lock(&m);\ncounter++;                 // critical section, now safe\npthread_mutex_unlock(&m);\n```\n\nWhatever a mutex protects, *every* access must take the same lock. A single unlocked read/write reintroduces the race.\n\n## Semaphores: counting permits\n\nA **semaphore** holds an integer count of available permits. `wait` (P) decrements and blocks at zero; `post` (V) increments. A mutex is essentially a binary semaphore (0/1), but semaphores shine for *counting* resources — like a connection pool of 5 slots:\n\n```c\nsem_t slots;\nsem_init(&slots, 0, 5);    // 5 permits\n\nsem_wait(&slots);          // blocks if all 5 are in use\nuse_connection();\nsem_post(&slots);          // return a permit\n```\n\nThey also solve producer/consumer: one semaphore counts filled buffer slots, another counts empty ones.\n\n## Beyond simple locks\n\n- **Condition variables** let a thread sleep until a predicate becomes true (`pthread_cond_wait`) instead of busy-polling. Always re-check the condition in a `while` loop — spurious wakeups happen.\n- **Atomics** (`std::atomic`, `__atomic_fetch_add`) do lock-free increments using CPU instructions, faster than a mutex for a single counter.\n\n## Common pitfalls\n\n- **Forgetting to unlock** on an early `return` or exception — the lock leaks and everyone waiting hangs forever. Use RAII (`std::lock_guard`) or `defer`/`with` to unlock automatically.\n- **Holding a lock during slow I/O**, serializing all threads behind one disk read. Keep critical sections tiny.\n- **Data races are undefined behavior**, not just wrong numbers — compilers may reorder or cache values in registers. Use proper sync primitives, not `volatile`.\n- **Non-atomic check-then-act:** `if (!exists) create()` between two threads creates it twice. The check and the act must be under one lock."
+    },
+    {
+      "slug": "deadlock",
+      "title": "Deadlock",
+      "kind": "read",
+      "body": "# Deadlock\n\nA **deadlock** is when threads wait for each other in a cycle, so none can proceed — the program hangs with 0% CPU. The classic picture: two threads, two locks.\n\n```c\n// Thread 1                 // Thread 2\nlock(A);                    lock(B);\nlock(B);   // waits <----   lock(A);   // waits\n```\n\nThread 1 holds A and wants B; Thread 2 holds B and wants A. Neither will ever release. If you attach a debugger and see both threads parked in `lock()`, you've found it.\n\n## The four Coffman conditions\n\nA deadlock is possible only if **all four** hold at once:\n\n1. **Mutual exclusion** — a resource can be held by only one thread.\n2. **Hold and wait** — a thread holds one resource while waiting for another.\n3. **No preemption** — a resource can't be forcibly taken; only its holder releases it.\n4. **Circular wait** — a cycle of threads each waiting on the next.\n\nBreak *any one* and deadlock becomes impossible. That's the practical lever.\n\n## Real avoidance strategies\n\n- **Lock ordering (breaks circular wait).** The most used technique: define a global order for locks and always acquire them in that order. If everyone locks A before B, the cycle above can't form. Often ordered by address or a fixed ID.\n- **Try-and-back-off (breaks hold-and-wait).** Use `pthread_mutex_trylock`; if the second lock fails, release the first, wait a random moment, and retry. Databases do this and pick a *deadlock victim* to roll back.\n- **Acquire all at once (breaks hold-and-wait).** Grab every lock you'll need up front (e.g. `std::lock(a, b)` which is deadlock-safe), or none.\n- **Timeouts (breaks no-preemption in practice).** Wait only N seconds for a lock, then abort and retry — turns a permanent hang into a recoverable error.\n\n## Related hazards\n\n- **Livelock:** threads keep responding to each other and changing state but make no progress — like two people stepping side to side in a hallway. CPU is busy, work is zero.\n- **Starvation:** a thread is perpetually skipped (not a cycle, just unfair scheduling).\n\n## Common pitfalls\n\n- **Inconsistent lock order across modules.** Function `f` locks account→log, function `g` locks log→account. Alone each is fine; run concurrently and they deadlock. Document and enforce one order.\n- **Deadlocking with yourself:** taking a non-recursive mutex you already hold. Use a recursive mutex only when you truly need re-entrancy.\n- **Callbacks under a lock** that call back into code taking the same lock. Detect deadlocks in tests with tools like ThreadSanitizer (`-fsanitize=thread`)."
+    },
+    {
+      "slug": "memory-virtual-memory-paging",
+      "title": "Memory & Virtual Memory",
+      "kind": "read",
+      "body": "# Memory & Virtual Memory\n\nWhen your program dereferences a pointer like `0x7ffe...`, that is **not** a physical RAM address. It's a **virtual address**. Every process sees its own private, contiguous address space starting at 0, and the OS + CPU (MMU) translate those to scattered physical frames. This is why two processes can both use address `0x400000` without colliding.\n\n## Pages and page tables\n\nMemory is split into fixed-size **pages** (typically 4 KB). The **page table** maps each virtual page to a physical frame (or marks it absent). Translation on every access would be slow, so the CPU caches recent mappings in the **TLB** (translation lookaside buffer). A TLB hit is essentially free; a miss walks the page table.\n\n## Page faults — and their cost\n\nWhen you touch a page that isn't currently in RAM, the CPU raises a **page fault** and traps into the kernel:\n\n- **Minor fault:** the page is in memory (e.g. shared, or freshly allocated) and just needs a mapping — cheap.\n- **Major fault:** the page must be read from disk/swap — costs *milliseconds*, roughly 100,000x a RAM access. A few major faults per second and your program crawls.\n\n```bash\n/usr/bin/time -v ./app     # \"Major (requiring I/O) page faults\" line\nvmstat 1                   # si/so columns = swap in/out; nonzero = thrashing\n```\n\nLazy allocation follows from this: `malloc` of 1 GB often returns instantly and uses no RAM until you write to each page (demand paging). That's why RSS grows as you touch memory, not when you allocate it.\n\n## Swap and thrashing\n\nWhen RAM is full, the OS evicts (pages out) least-recently-used pages to **swap**. If the working set exceeds RAM, the system spends all its time paging in/out — **thrashing** — and throughput collapses while CPU sits idle waiting on disk.\n\n## Reading the numbers\n\nIn `top`: **VIRT** is the whole virtual space (often huge and mostly unused), **RES/RSS** is actual physical RAM in use — the number that matters. A 20 GB VIRT with 200 MB RES is normal for a JVM.\n\n## Common pitfalls\n\n- **Fearing large VIRT.** Virtual size is address space reserved, not RAM consumed. Watch RSS.\n- **Ignoring locality.** Iterating a matrix column-by-column (jumping a page each step) causes constant TLB/cache misses; row-by-row is dramatically faster for identical work.\n- **Assuming free RAM is wasted.** The OS uses spare RAM as **page cache** for files; `free` showing little \"free\" but lots of \"available\"/\"cached\" is healthy.\n- **Segfaults** are just page faults on a page with no valid mapping or wrong permissions (e.g. writing read-only memory)."
+    },
+    {
+      "slug": "file-systems-basics",
+      "title": "File Systems Basics",
+      "kind": "read",
+      "body": "# File Systems Basics\n\nA file system is a data structure on a block device that turns \"give me the bytes of `/home/me/notes.txt`\" into \"read these specific disk blocks.\" Understanding its pieces explains a lot of surprising behavior.\n\n## Inodes: the real file\n\nA filename is *not* the file. The file's metadata — size, permissions, owner, timestamps, and the list of data blocks — lives in an **inode**, identified by a number. A directory is just a table mapping names to inode numbers.\n\n```bash\nls -i notes.txt      # shows the inode number\nstat notes.txt       # inode, blocks, link count, timestamps\ndf -i                # inode usage — you can run OUT of inodes with free space!\n```\n\nThat last one is a classic outage: millions of tiny files exhaust the inode table while `df -h` still shows gigabytes free.\n\n## Hard links vs symlinks\n\n- A **hard link** is another directory entry pointing to the *same inode*. The `stat` \"Links\" count tracks how many. The data is deleted only when the count hits 0 — which is why `rm` is really `unlink`.\n- A **symlink** is a tiny file containing a *path*. It breaks if the target moves; a hard link doesn't.\n\n```bash\nln  file.txt hardlink     # same inode, same data\nln -s file.txt softlink   # points at the name \"file.txt\"\n```\n\nThis also explains \"I deleted the file but disk didn't free up\": a process still has it **open**. The name is gone, but the inode's link+open count is nonzero, so the blocks stay allocated until the process closes it.\n\n## Blocks, fragmentation, and the page cache\n\nFiles are stored in fixed-size **blocks** (e.g. 4 KB). A 1-byte file still consumes a full block — *internal fragmentation*. Reads and writes go through the kernel **page cache**, so a second read of the same file is served from RAM. Writes are buffered and flushed later, which is why pulling the power can lose recent data.\n\n```bash\nsync                 # force buffered writes to disk\n```\n\n## Journaling and durability\n\nModern file systems (ext4, xfs, NTFS) keep a **journal**: they write what they're *about* to do before doing it, so after a crash they can replay or roll back and avoid corruption. It costs some write throughput for a huge reliability gain. For true durability an app must call `fsync(fd)` — otherwise the data may sit in the page cache.\n\n## Common pitfalls\n\n- **Assuming `write()` means \"on disk.\"** It means \"in the kernel's cache.\" Use `fsync` for durability that survives a crash.\n- **Editors and inode changes:** some editors save by writing a new file and renaming it, so the inode (and any hard link) changes underneath you.\n- **Path vs handle:** an open file descriptor keeps working even after the file is renamed or deleted — it references the inode, not the name."
+    },
+    {
+      "slug": "system-calls-kernel-boundary",
+      "title": "System Calls & the Kernel Boundary",
+      "kind": "read",
+      "body": "# System Calls & the Kernel Boundary\n\nYour program cannot touch hardware directly. It can't read a disk block, send a packet, or allocate a page on its own. Those live behind the **kernel**, and the only doorway through is a **system call**.\n\n## User mode vs kernel mode\n\nThe CPU runs in one of two privilege levels. **User mode** (your code) can't execute privileged instructions or access the kernel's memory — an attempt faults. **Kernel mode** can do anything. A syscall is a controlled, one-way door: it switches to kernel mode at a fixed entry point, runs trusted kernel code, then returns to user mode. This boundary is what stops one buggy program from taking down the machine.\n\n## What actually happens on `read()`\n\n```c\nssize_t n = read(fd, buf, 4096);\n```\n\n1. Your code puts the syscall number and arguments in registers.\n2. A special instruction (`syscall` on x86-64) traps into the kernel.\n3. The CPU switches to kernel mode and jumps to the syscall handler.\n4. The kernel validates arguments, does the work (maybe sleeping on I/O), copies data into your `buf`.\n5. It returns the result and drops back to user mode.\n\nThat mode transition costs on the order of hundreds of nanoseconds — cheap once, expensive a million times.\n\n## Seeing them\n\n```bash\nstrace -c ./app          # count syscalls and time spent in each\nstrace -e trace=openat,read,write ./app   # trace specific calls\n```\n\nWrapping every printf in its own `write` syscall, or reading a file one byte at a time, means one boundary crossing per byte. Buffering (read 64 KB at once, or use stdio's `FILE*`) collapses thousands of syscalls into a few — often the single biggest win in I/O-heavy code.\n\n## Libraries are not syscalls\n\n`printf`, `malloc`, and `fopen` are **libc** functions running in user mode. They *sometimes* call syscalls underneath (`write`, `brk`/`mmap`, `openat`) but buffer aggressively to avoid crossing the boundary. `malloc` grabs a big chunk from the kernel once, then hands out small pieces without further syscalls.\n\n## Common pitfalls\n\n- **Chatty syscalls.** Per-line or per-byte I/O crushes performance. Batch and buffer. `strace -c` reveals the offender instantly.\n- **Blaming user CPU for kernel time.** In `top`, high `%sy` (system) time means lots of syscalls/kernel work, not slow arithmetic. Split user vs system time before optimizing.\n- **`errno` after failure.** A syscall returns -1 and sets `errno`; check it immediately, before any other call clobbers it.\n- **Ignoring `EINTR`.** A blocking syscall can be interrupted by a signal and return early; robust code retries."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Processes, Threads & Scheduling",
+      "lessonSlug": "cpu-scheduling",
+      "questions": [
+        {
+          "prompt": "Two threads of the same process each need to modify a large shared in-memory graph. Why are threads a better fit than separate processes here?",
+          "options": [
+            "Threads share the same address space, so both see the graph with no copying or serialization",
+            "Threads always run on more cores than processes",
+            "Threads cannot have race conditions",
+            "Processes cannot access the heap"
+          ],
+          "answer": 0,
+          "explain": "Threads of one process share the heap and globals, so they can both work on the same in-memory structure directly. The cost is that you must synchronize access. Separate processes would need IPC or shared-memory copies."
+        },
+        {
+          "prompt": "A CPython program is CPU-bound and you want it to use all 4 cores. What actually helps?",
+          "options": [
+            "Spawn more threads; the GIL parallelizes them",
+            "Use multiple processes (e.g. multiprocessing), since the GIL serializes Python bytecode across threads",
+            "Raise the thread priority with renice",
+            "Nothing can use more than one core in Python"
+          ],
+          "answer": 1,
+          "explain": "The Global Interpreter Lock lets only one thread execute Python bytecode at a time, so threads don't give CPU parallelism in CPython. Separate processes each have their own interpreter and GIL, achieving true multi-core parallelism."
+        },
+        {
+          "prompt": "In `ps`, a process shows state 'D' (uninterruptible sleep) and is using ~0% CPU. What is most likely happening?",
+          "options": [
+            "The scheduler has a bug and won't run it",
+            "It is spinning in a busy loop",
+            "It is blocked waiting on I/O and is not runnable, so the scheduler correctly isn't giving it CPU",
+            "It is deadlocked on a mutex"
+          ],
+          "answer": 2,
+          "explain": "State D means blocked in the kernel on I/O (often disk). It is not runnable, so consuming no CPU is expected — the fix is faster/less I/O, not the scheduler. Don't blame scheduling for time spent waiting on I/O."
+        },
+        {
+          "prompt": "Why does a multi-level feedback queue keep an interactive editor responsive while a compiler saturates the CPU?",
+          "options": [
+            "It runs the editor on a dedicated core",
+            "CPU-bound jobs that use their whole slice sink to lower-priority queues, while I/O-bound jobs that yield early stay near the top",
+            "It gives every process an identical fixed time slice",
+            "It uses shortest-job-first with known job lengths"
+          ],
+          "answer": 1,
+          "explain": "MLFQ demotes jobs that consistently consume their full time slice (CPU-bound like a compile) and keeps jobs that block early for I/O (interactive) at high priority, so the editor is scheduled quickly when it wakes."
+        },
+        {
+          "prompt": "A high-priority thread stalls because it needs a lock held by a low-priority thread that never gets scheduled. What is this and a standard fix?",
+          "options": [
+            "Deadlock; break the circular wait",
+            "Starvation; lower the high-priority thread",
+            "Priority inversion; use priority inheritance to temporarily boost the lock holder",
+            "Thrashing; add more RAM"
+          ],
+          "answer": 2,
+          "explain": "This is priority inversion. Priority inheritance temporarily raises the low-priority lock holder to the waiter's priority so it can finish and release the lock, unblocking the high-priority thread."
+        }
+      ]
+    },
+    {
+      "title": "Concurrency & Deadlock",
+      "lessonSlug": "deadlock",
+      "questions": [
+        {
+          "prompt": "Two threads run 1,000,000 `counter++` operations each on a shared unlocked counter, and the final value is less than 2,000,000. Why?",
+          "options": [
+            "The compiler dropped some increments as dead code",
+            "`counter++` is read-modify-write; threads interleave between the read and the write and lose updates",
+            "Integer overflow reset the counter",
+            "The scheduler skipped some iterations"
+          ],
+          "answer": 1,
+          "explain": "`counter++` is three steps (read, add, write). If both threads read the same value before either writes back, one increment is lost. Protecting it with a mutex or using an atomic fixes it."
+        },
+        {
+          "prompt": "You have a connection pool of exactly 5 reusable connections and many worker threads. Which primitive expresses this most directly?",
+          "options": [
+            "A single mutex",
+            "A counting semaphore initialized to 5",
+            "A condition variable with no lock",
+            "A spinlock"
+          ],
+          "answer": 1,
+          "explain": "A counting semaphore holds a number of permits. Initialized to 5, `sem_wait` blocks a thread when all connections are in use and `sem_post` returns one. A mutex only models a single exclusive resource."
+        },
+        {
+          "prompt": "Thread 1 does lock(A); lock(B). Thread 2 does lock(B); lock(A). They hang. Which single change reliably prevents this deadlock?",
+          "options": [
+            "Make both mutexes recursive",
+            "Enforce a global lock order so every thread acquires A before B",
+            "Increase thread priorities",
+            "Add more CPU cores"
+          ],
+          "answer": 1,
+          "explain": "The hang is a circular wait. A consistent global lock ordering (always A before B) breaks the circular-wait Coffman condition, making the cycle impossible. Recursive mutexes and priorities don't address it."
+        },
+        {
+          "prompt": "Which set of conditions must ALL hold simultaneously for a deadlock to be possible?",
+          "options": [
+            "Mutual exclusion, hold-and-wait, no preemption, circular wait",
+            "Starvation, livelock, aging, priority inversion",
+            "Paging, swapping, thrashing, faulting",
+            "Fork, exec, wait, exit"
+          ],
+          "answer": 0,
+          "explain": "These are the four Coffman conditions. Because all four are necessary, breaking any single one (e.g. lock ordering breaks circular wait) prevents deadlock entirely."
+        },
+        {
+          "prompt": "Two threads are burning CPU, constantly changing state in response to each other, but no work completes. What is this?",
+          "options": [
+            "Deadlock",
+            "Starvation",
+            "Livelock",
+            "A race condition"
+          ],
+          "answer": 2,
+          "explain": "In livelock threads remain active and keep reacting to each other (like two people repeatedly stepping aside in a hallway) but make no progress. Unlike deadlock, CPU is busy; unlike a race, the issue is lack of forward progress."
+        }
+      ]
+    },
+    {
+      "title": "Memory, Files & System Calls",
+      "lessonSlug": "memory-virtual-memory-paging",
+      "questions": [
+        {
+          "prompt": "In `top`, a JVM shows VIRT of 20 GB but RES of 200 MB on a machine with 8 GB RAM. Is this a problem?",
+          "options": [
+            "Yes, it is using 20 GB of RAM and will crash",
+            "No — VIRT is reserved virtual address space; RES (RSS) is the actual physical RAM in use, here only 200 MB",
+            "Yes, VIRT must always be smaller than RAM",
+            "No, because swap is unlimited"
+          ],
+          "answer": 1,
+          "explain": "Virtual size is address space reserved, much of it never backed by RAM. RES/RSS is the physical memory actually used. 20 GB VIRT with 200 MB RSS is normal and not a memory problem."
+        },
+        {
+          "prompt": "Your program slows to a crawl and `/usr/bin/time -v` reports many 'major page faults.' What does a major fault cost and imply?",
+          "options": [
+            "It is free; just a mapping update",
+            "It requires reading the page from disk/swap, costing milliseconds — roughly 100,000x a RAM access",
+            "It means the CPU is overheating",
+            "It indicates a deadlock"
+          ],
+          "answer": 1,
+          "explain": "A major fault must fetch the page from disk or swap, taking milliseconds versus nanoseconds for RAM. Many per second means the working set exceeds RAM (thrashing), and throughput collapses while the CPU waits on I/O."
+        },
+        {
+          "prompt": "`df -h` shows plenty of free space, but creating new files fails with 'No space left on device.' What is the likely cause?",
+          "options": [
+            "The disk is physically full despite what df says",
+            "The file system has run out of inodes (check `df -i`), often from millions of tiny files",
+            "The page cache is full",
+            "Journaling is disabled"
+          ],
+          "answer": 1,
+          "explain": "Each file needs an inode, and the inode table is finite. Millions of tiny files can exhaust inodes while data blocks remain free. `df -i` shows inode usage; that's the real limit here."
+        },
+        {
+          "prompt": "You call `write(fd, buf, n)` and it returns success, then the machine loses power and the data is gone. Why?",
+          "options": [
+            "write() corrupts data on power loss",
+            "write() only places data in the kernel page cache; it isn't durable until flushed — call fsync(fd) to force it to disk",
+            "The file system was not journaled",
+            "The disk was full"
+          ],
+          "answer": 1,
+          "explain": "A successful write() means the data reached the kernel's buffered page cache, not necessarily the physical disk. `fsync(fd)` forces the flush so the data survives a crash. Buffering is why writes are fast but not immediately durable."
+        },
+        {
+          "prompt": "Profiling shows your I/O-heavy program spends most time in kernel/system CPU, and `strace -c` reveals millions of tiny `write` calls. What is the fix?",
+          "options": [
+            "Increase the process priority with nice",
+            "Buffer output so many small writes become a few large syscalls, reducing user/kernel boundary crossings",
+            "Add more RAM",
+            "Switch to a faster CPU"
+          ],
+          "answer": 1,
+          "explain": "Each syscall crosses the user/kernel boundary at a fixed cost. Doing one write per byte or line multiplies that cost. Buffering (e.g. large writes or stdio) collapses thousands of syscalls into a few, usually the biggest I/O win."
+        }
+      ]
+    }
+  ]
+}

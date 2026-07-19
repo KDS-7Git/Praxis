@@ -1,0 +1,1016 @@
+'use strict';
+// ── helpers ────────────────────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const view = () => $('view');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const activeUser = () => localStorage.getItem('praxis_user') || '';
+// Cyber labs are kept OUT of the main (DSA/CP) streak & heatmap unless the user opts in.
+const labsInStreak = () => localStorage.getItem('praxis_labs_in_streak') === '1';
+function setActiveUser(id) { if (id) localStorage.setItem('praxis_user', String(id)); else localStorage.removeItem('praxis_user'); }
+async function api(path, opts = {}) {
+  const headers = Object.assign({}, opts.headers);
+  if (activeUser()) headers['X-Praxis-User'] = activeUser();
+  if (opts.body) headers['Content-Type'] = 'application/json';
+  try { return await (await fetch(path, { ...opts, headers })).json(); } catch { return {}; }
+}
+const post = (p, b) => api(p, { method: 'POST', body: JSON.stringify(b || {}) });
+const del = (p) => api(p, { method: 'DELETE' });
+
+let toastT;
+function toast(msg, kind) {
+  const t = $('toast'); t.innerHTML = (kind === 'ok' ? '✓ ' : kind === 'err' ? '✕ ' : '') + esc(msg);
+  t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3400);
+}
+
+const platMeta = {
+  codeforces: { c: '#3b82f6', s: 'CF' }, atcoder: { c: '#9aa4b2', s: 'AtC' }, leetcode: { c: '#f59e2f', s: 'LC' },
+  gfg: { c: '#41b06a', s: 'GFG' }, codechef: { c: '#b07a4a', s: 'CC' }, github: { c: '#9aa4b2', s: 'GH' },
+  lab: { c: '#a98bff', s: 'LAB' }, hackerrank: { c: '#41b06a', s: 'HR' }, hackerearth: { c: '#3b82f6', s: 'HE' },
+  topcoder: { c: '#e0533d', s: 'TC' }, google: { c: '#4285f4', s: 'G' },
+};
+const pmeta = (p) => platMeta[p] || { c: 'var(--dim)', s: (p || '?').slice(0, 3).toUpperCase() };
+function platBadge(p) { const m = pmeta(p); return `<span class="plat" style="color:${m.c}">${m.s}</span>`; }
+
+function rankColor(r) {
+  if (r == null) return 'var(--dim)';
+  if (r < 1200) return 'var(--r-gray)'; if (r < 1400) return 'var(--r-green)'; if (r < 1600) return 'var(--r-cyan)';
+  if (r < 1900) return 'var(--r-blue)'; if (r < 2100) return 'var(--r-violet)'; if (r < 2400) return 'var(--r-orange)';
+  return 'var(--r-red)';
+}
+function relFuture(ms) { if (ms <= 0) return 'now'; const m = Math.floor(ms / 6e4), h = Math.floor(m / 60), d = Math.floor(h / 24); return d ? `in ${d}d ${h % 24}h` : h ? `in ${h}h ${m % 60}m` : `in ${m}m`; }
+function relPast(iso) { const ms = Date.now() - new Date(iso).getTime(); if (ms < 60000) return 'just now'; const m = Math.floor(ms / 6e4), h = Math.floor(m / 60), d = Math.floor(h / 24); return d ? `${d}d ago` : h ? `${h}h ago` : `${m}m ago`; }
+const dateStr = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const vdClass = (v) => v === 'OK' ? 'vd-ok' : ['WRONG_ANSWER', 'TLE', 'MLE', 'RTE', 'CE', 'ILE', 'OLE'].includes(v) ? 'vd-bad' : 'vd-other';
+
+// ── markdown ─────────────────────────────────────────────────────────────
+function md(src) {
+  const lines = String(src || '').split('\n'); let html = '', inCode = false, list = null;
+  const inl = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) { if (inCode) { html += '</code></pre>'; inCode = false; } else { closeList(); html += '<pre><code>'; inCode = true; } continue; }
+    if (inCode) { html += esc(line) + '\n'; continue; }
+    if (/^### /.test(line)) { closeList(); html += `<h3>${inl(line.slice(4))}</h3>`; }
+    else if (/^## /.test(line)) { closeList(); html += `<h2>${inl(line.slice(3))}</h2>`; }
+    else if (/^# /.test(line)) { closeList(); html += `<h1>${inl(line.slice(2))}</h1>`; }
+    else if (/^\s*[-*] /.test(line)) { if (list !== 'ul') { closeList(); html += '<ul>'; list = 'ul'; } html += `<li>${inl(line.replace(/^\s*[-*] /, ''))}</li>`; }
+    else if (/^\s*\d+\. /.test(line)) { if (list !== 'ol') { closeList(); html += '<ol>'; list = 'ol'; } html += `<li>${inl(line.replace(/^\s*\d+\. /, ''))}</li>`; }
+    else if (line.trim() === '') closeList();
+    else { closeList(); html += `<p>${inl(line)}</p>`; }
+  }
+  closeList(); if (inCode) html += '</code></pre>'; return html;
+}
+
+// ── heatmap (with per-platform hover tooltip + month labels) ──────────────
+function heatLevel(c) { return c === 0 ? 0 : c <= 2 ? 1 : c <= 5 ? 2 : c <= 9 ? 3 : 4; }
+function heatmap(cells) {
+  const map = new Map(cells.map((c) => [c.date, c]));
+  const SIZE = 12, GAP = 3, STEP = SIZE + GAP, TOP = 18, LEFT = 26;
+  const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+  const start = new Date(today); start.setUTCDate(start.getUTCDate() - 364); start.setUTCDate(start.getUTCDate() - start.getUTCDay());
+  const rects = [], months = []; let lastMonth = -1, col = 0;
+  for (let d = new Date(start); d <= today; d.setUTCDate(d.getUTCDate() + 1)) {
+    const iso = d.toISOString().slice(0, 10), dow = d.getUTCDay();
+    col = Math.round((d - start) / 864e5 / 7);
+    const cell = map.get(iso), count = cell ? cell.count : 0;
+    const x = LEFT + col * STEP, y = TOP + dow * STEP;
+    rects.push(`<rect class="heat-cell" data-date="${iso}" x="${x}" y="${y}" width="${SIZE}" height="${SIZE}" rx="2.5" fill="var(--h${heatLevel(count)})"></rect>`);
+    if (dow === 0) { const m = d.getUTCMonth(); if (m !== lastMonth) { months.push(`<text x="${x}" y="${TOP - 6}" font-size="10" fill="var(--faint)">${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m]}</text>`); lastMonth = m; } }
+  }
+  const dows = [[1, 'Mon'], [3, 'Wed'], [5, 'Fri']].map(([i, t]) => `<text x="0" y="${TOP + i * STEP + SIZE - 2}" font-size="9" fill="var(--faint)">${t}</text>`).join('');
+  const w = LEFT + (col + 1) * STEP + 4, h = TOP + 7 * STEP + 4;
+  return { svg: `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="activity heatmap">${months.join('')}${dows}${rects.join('')}</svg>`, map };
+}
+function bindHeat(root, map) {
+  const tip = $('tip');
+  root.querySelectorAll('.heat-cell').forEach((el) => {
+    el.addEventListener('mousemove', (e) => {
+      const iso = el.dataset.date, cell = map.get(iso);
+      const dt = new Date(iso + 'T00:00:00Z').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      let body = `<div class="d">${dt}</div>`;
+      if (!cell || !cell.count) body += `<div class="dim">No submissions</div>`;
+      else {
+        // `solved` is null when it's unknown (calendar-only day, no stored verdicts) —
+        // show just the submission count rather than a misleading "0 solved".
+        const solvedTxt = cell.solved == null ? '' : ` · ${cell.solved} solved`;
+        body += `<div><b>${cell.count}</b> submission${cell.count > 1 ? 's' : ''}${solvedTxt}</div>`;
+        for (const [p, v] of Object.entries(cell.byPlatform || {})) {
+          const chk = v.solved == null ? '' : ` (${v.solved} ✓)`;
+          body += `<div class="pl">${platBadge(p)} ${v.count}${chk}</div>`;
+        }
+      }
+      tip.innerHTML = body; tip.classList.add('show');
+      tip.style.left = e.clientX + 'px'; tip.style.top = e.clientY + 'px';
+    });
+    el.addEventListener('mouseleave', () => $('tip').classList.remove('show'));
+  });
+}
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Month-separated heatmap: one mini month-grid per month in the range.
+function heatmapMonths(cells, opts) {
+  const map = new Map(cells.map((c) => [c.date, c]));
+  const months = [];
+  if (opts.year) { for (let m = 0; m < 12; m++) months.push([opts.year, m]); }
+  else { const now = new Date(); for (let i = 11; i >= 0; i--) { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)); months.push([d.getUTCFullYear(), d.getUTCMonth()]); } }
+  const S = 12, G = 3, ST = S + G;
+  // Every month shares the same 6-column viewBox so the fluid CSS scales them all
+  // identically (whole year on one line when the screen is wide enough, wrapping otherwise).
+  const W = 6 * ST - G, H = 7 * ST + 15 - G;
+  const blocks = months.map(([y, m]) => {
+    const first = new Date(Date.UTC(y, m, 1)), daysIn = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), startDow = first.getUTCDay();
+    let rects = '';
+    for (let day = 1; day <= daysIn; day++) {
+      const date = new Date(Date.UTC(y, m, day)), iso = date.toISOString().slice(0, 10), dow = date.getUTCDay(), col = Math.floor((startDow + day - 1) / 7);
+      const cell = map.get(iso), count = cell ? cell.count : 0;
+      rects += `<rect class="heat-cell" data-date="${iso}" x="${col * ST}" y="${dow * ST + 15}" width="${S}" height="${S}" rx="2.5" fill="var(--h${heatLevel(count)})"></rect>`;
+    }
+    return `<div class="hm-month"><svg viewBox="0 0 ${W} ${H}"><text x="0" y="10" font-size="10.5" fill="var(--dim)">${MON[m]}${opts.year ? '' : " '" + String(y).slice(2)}</text>${rects}</svg></div>`;
+  }).join('');
+  return { svg: `<div class="hm-months">${blocks}</div>`, map };
+}
+let hmLayout = localStorage.getItem('heatLayout') || 'cal';
+let hmRange = 'last365';
+let _hmForceLabs = false; // Activity view forces cyber labs into the heatmap regardless of the setting.
+// Renders the activity heatmap into #hm with range + layout controls (call after the card exists).
+async function loadHeat() {
+  const hm = $('hm'); if (!hm) return;
+  const hq = new URLSearchParams(); if (hmRange !== 'last365') hq.set('year', hmRange); if (labsInStreak() || _hmForceLabs) hq.set('includeLabs', '1');
+  const h = await api('/api/heatmap' + (hq.toString() ? '?' + hq : ''));
+  const sel = $('hmRange');
+  if (sel) {
+    const yr = new Date().getFullYear();
+    sel.innerHTML = `<option value="last365">Last 12 months</option><option value="${yr}">This year (${yr})</option>` + (h.years || []).filter((y) => y !== yr).map((y) => `<option value="${y}">${y}</option>`).join('');
+    sel.value = hmRange;
+  }
+  const r = hmLayout === 'months' ? heatmapMonths(h.cells || [], hmRange === 'last365' ? {} : { year: Number(hmRange) }) : heatmap(h.cells || []);
+  hm.innerHTML = r.svg; bindHeat(hm, r.map);
+  document.querySelectorAll('.hmv').forEach((x) => x.classList.toggle('on', x.dataset.v === hmLayout));
+}
+
+// ── rating chart ─────────────────────────────────────────────────────────
+const BANDS = [[0, 1200, 'var(--r-gray)'], [1200, 1400, 'var(--r-green)'], [1400, 1600, 'var(--r-cyan)'], [1600, 1900, 'var(--r-blue)'], [1900, 2100, 'var(--r-violet)'], [2100, 2400, 'var(--r-orange)'], [2400, 4200, 'var(--r-red)']];
+function ratingChart(points) {
+  if (!points.length) return '<div class="empty">No rated contests yet on this platform.</div>';
+  const W = Math.max(560, points.length * 9), H = 220, P = { t: 12, r: 42, b: 22, l: 12 }, iw = W - P.l - P.r, ih = H - P.t - P.b;
+  const rs = points.map((p) => p.rating); let lo = Math.min(...rs), hi = Math.max(...rs); lo = Math.floor((lo - 100) / 100) * 100; hi = Math.ceil((hi + 100) / 100) * 100;
+  const ts = points.map((p) => new Date(p.occurredAt).getTime()), t0 = ts[0], t1 = ts.at(-1) || t0 + 1;
+  const sx = (t) => P.l + (t1 === t0 ? iw / 2 : ((t - t0) / (t1 - t0)) * iw), sy = (r) => P.t + ih - ((r - lo) / (hi - lo)) * ih;
+  const bands = BANDS.filter(([a, b]) => b > lo && a < hi).map(([a, b, c]) => { const yT = sy(Math.min(b, hi)), yB = sy(Math.max(a, lo)); return `<rect x="${P.l}" y="${yT}" width="${iw}" height="${Math.max(0, yB - yT)}" fill="${c}" opacity=".08"/>`; }).join('');
+  const line = points.map((p) => `${sx(new Date(p.occurredAt).getTime()).toFixed(1)},${sy(p.rating).toFixed(1)}`).join(' ');
+  const ticks = []; for (let r = lo; r <= hi; r += (hi - lo) <= 600 ? 200 : 400) ticks.push(`<line x1="${P.l}" x2="${P.l + iw}" y1="${sy(r)}" y2="${sy(r)}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${P.l + iw + 6}" y="${sy(r) + 3}" font-size="9" fill="var(--faint)">${r}</text>`);
+  const last = points.at(-1), lc = rankColor(last.rating);
+  // Interactive markers: one hoverable dot per contest, carrying its data for the tooltip.
+  const dots = points.map((p, i) => {
+    const cx = sx(new Date(p.occurredAt).getTime()).toFixed(1), cy = sy(p.rating).toFixed(1);
+    const isLast = i === points.length - 1;
+    return `<circle class="rc-pt" cx="${cx}" cy="${cy}" r="${isLast ? 3.5 : 2.4}" fill="${isLast ? lc : 'var(--surface)'}" stroke="${lc}" stroke-width="1.3"`
+      + ` data-name="${esc(p.contestName || p.contestId || 'Contest')}" data-rating="${p.rating}" data-delta="${p.delta ?? ''}" data-rank="${p.rank ?? ''}" data-at="${esc(p.occurredAt)}"></circle>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs><linearGradient id="rg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lc}" stop-opacity=".3"/><stop offset="1" stop-color="${lc}" stop-opacity="0"/></linearGradient></defs>${bands}${ticks.join('')}<polygon points="${P.l},${P.t + ih} ${line} ${P.l + iw},${P.t + ih}" fill="url(#rg)"/><polyline points="${line}" fill="none" stroke="${lc}" stroke-width="1.9" stroke-linejoin="round"/>${dots}<text x="${P.l}" y="${H - 6}" font-size="9" fill="var(--faint)">${dateStr(points[0].occurredAt)}</text><text x="${P.l + iw}" y="${H - 6}" font-size="9" fill="var(--faint)" text-anchor="end">${dateStr(last.occurredAt)}</text></svg>`;
+}
+// Hover tooltips for the rating chart's contest points (reuses the shared #tip).
+function bindRatingChart(root) {
+  const tip = $('tip'); if (!tip) return;
+  root.querySelectorAll('.rc-pt').forEach((el) => {
+    el.addEventListener('mousemove', (e) => {
+      const d = el.dataset, delta = d.delta === '' ? null : Number(d.delta);
+      const dc = delta == null ? 'var(--dim)' : delta >= 0 ? 'var(--good)' : 'var(--crit)';
+      tip.innerHTML = `<div class="d">${dateStr(d.at)}</div><div><b>${esc(d.name)}</b></div>`
+        + `<div style="margin-top:3px">Rating <b style="color:${rankColor(+d.rating)}">${d.rating}</b>`
+        + (delta != null ? ` · <span style="color:${dc}">${delta >= 0 ? '+' : ''}${delta}</span>` : '')
+        + (d.rank ? ` · rank ${d.rank}` : '') + `</div>`;
+      tip.classList.add('show'); tip.style.left = e.clientX + 'px'; tip.style.top = e.clientY + 'px';
+    });
+    el.addEventListener('mouseleave', () => tip.classList.remove('show'));
+  });
+}
+
+// ── user switcher ────────────────────────────────────────────────────────
+async function renderUserPick() {
+  const el = $('userpick'); if (!el) return;
+  const d = await api('/api/users');
+  const users = d.users || []; const curId = Number(activeUser()) || d.demoUserId;
+  const cur = users.find((u) => u.id === curId) || users[0] || { displayName: 'Me', id: d.demoUserId };
+  const initials = (cur.displayName || 'U').slice(0, 2).toUpperCase();
+  el.innerHTML = `<button class="userpick-btn" id="upBtn"><span class="av">${esc(initials)}</span><span>${esc(cur.displayName)}</span><span class="dim">▾</span></button>`;
+  $('upBtn').onclick = (e) => {
+    e.stopPropagation();
+    if (el.querySelector('.menu')) { el.querySelector('.menu').remove(); return; }
+    const m = document.createElement('div'); m.className = 'menu';
+    m.innerHTML = users.map((u) => `<div class="mi ${u.id === cur.id ? 'act' : ''}" data-sw="${u.id}"><span class="av" style="width:20px;height:20px;font-size:.62rem">${esc((u.displayName || 'U').slice(0, 2).toUpperCase())}</span><span>${esc(u.displayName)}</span><span class="dim" style="margin-left:auto;font-family:var(--mono);font-size:.7rem">${u.submissions} subs</span>${!u.isDemo ? `<span class="del" data-del="${u.id}" title="Delete profile">🗑</span>` : ''}</div>`).join('')
+      + `<div class="sep"></div><div class="mi" id="newUser"><span>＋</span> New profile…</div>`;
+    el.appendChild(m);
+    m.querySelectorAll('[data-sw]').forEach((r) => r.onclick = (ev) => { if (ev.target.dataset.del) return; setActiveUser(r.dataset.sw); m.remove(); renderUserPick(); router(); toast('Switched profile', 'ok'); });
+    m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('Delete this profile and all its data?')) return; await del('/api/users/' + x.dataset.del); if (Number(activeUser()) === Number(x.dataset.del)) setActiveUser(''); m.remove(); renderUserPick(); router(); toast('Profile deleted', 'ok'); });
+    $('newUser').onclick = async () => { const name = prompt('New profile name:'); if (!name) return; const r = await post('/api/users', { displayName: name }); if (r.id) { setActiveUser(r.id); m.remove(); renderUserPick(); location.hash = '#/settings'; toast('Profile created — connect platforms in Settings', 'ok'); } };
+  };
+}
+document.addEventListener('click', () => document.querySelectorAll('.menu').forEach((m) => m.remove()));
+
+// ═══════════════════════ VIEWS ═══════════════════════
+function head(title, sub, actions = '') {
+  return `<div class="page-head"><div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="row">${actions}</div></div>`;
+}
+const loading = (t) => `<div class="loading"><span class="spinner"></span> ${t || 'Loading…'}</div>`;
+
+// ── Dashboard ──
+async function vDashboard() {
+  view().innerHTML = loading('Loading dashboard…');
+  const labsQ = labsInStreak() ? '?includeLabs=1' : '';
+  const [ov, rating, tags, recent, contests] = await Promise.all([
+    api('/api/overview' + labsQ), api('/api/rating'), api('/api/tags'), api('/api/submissions?limit=10'), api('/api/contests?limit=5'),
+  ]);
+  const platforms = ov.platforms || [];
+  const chips = platforms.map((p) => `<span class="pchip"><span class="dot ${p.status !== 'ok' ? 'err' : ''}"></span>${platBadge(p.platform)} <b>${esc(p.handle)}</b>${p.rating != null ? ` · <span style="color:${rankColor(p.rating)}">${p.rating}</span>` : ''}</span>`).join('');
+  const series = rating.series || {}; const skey = series.codeforces ? 'codeforces' : Object.keys(series)[0];
+  const tabs = Object.keys(series).map((k) => `<span class="pill rs ${k === skey ? 'on' : ''}" data-k="${k}">${platBadge(k)}</span>`).join('');
+  const tagList = tags.tags || []; const maxT = Math.max(1, ...tagList.map((t) => t.solved));
+  view().innerHTML = head('Dashboard', 'Your coding life across every platform, in one place.') + `
+    <section class="card mb"><div class="profile">${platforms[0]?.avatar ? `<img class="av" src="${esc(platforms[0].avatar)}" alt="">` : '<div class="av"></div>'}
+      <div class="who"><span class="name">${esc(platforms[0]?.displayName || platforms[0]?.handle || 'Me')}</span><div class="pchips">${chips || '<span class="empty">No platforms yet — add one in Settings.</span>'}</div></div></div></section>
+    <section class="stats mb">
+      <div class="stat g"><div class="v">${ov.solvedCount ?? 0}</div><div class="l">Solved</div><div class="sub">${ov.acceptanceRate ?? 0}% acceptance</div></div>
+      <div class="stat"><div class="v">${ov.totalSubmissions ?? 0}</div><div class="l">Submissions</div></div>
+      <div class="stat w"><div class="v">${ov.currentStreak ?? 0}</div><div class="l">Streak</div><div class="sub">longest ${ov.longestStreak ?? 0}d</div></div>
+      <div class="stat c"><div class="v">${ov.activeDays ?? 0}</div><div class="l">Active days</div></div>
+    </section>
+    <section class="card mb"><div class="card-head"><h2>Activity</h2><span class="row"><select id="hmRange" style="width:auto"></select><span class="pills"><span class="pill hmv" data-v="cal" title="Calendar view">▦</span><span class="pill hmv" data-v="months" title="Month-by-month">▤</span></span></span></div>
+      <div class="card-body"><div class="heatmap-wrap" id="hm"><div class="loading"><span class="spinner"></span></div></div>
+        <div class="legend">Less <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More</div></div></section>
+    <section class="card mb"><div class="card-head"><h2>Rating</h2><span class="pills">${tabs}</span></div><div class="card-body"><div class="chart-wrap" id="rc">${ratingChart(skey ? series[skey] : [])}</div></div></section>
+    <div class="grid g2 mb">
+      <section class="card"><div class="card-head"><h2>Skill graph</h2><span class="hint">solved by tag</span></div><div class="card-body"><div class="bars">${tagList.length ? tagList.map((t) => `<div class="bar"><span class="n" title="${esc(t.tag)}">${esc(t.tag)}</span><span class="track"><i style="width:${Math.max(4, (t.solved / maxT) * 100)}%"></i></span><span class="v">${t.solved}</span></div>`).join('') : '<div class="empty">Sync to build your skill graph.</div>'}</div></div></section>
+      <section class="card"><div class="card-head"><h2>Contest radar</h2><a href="#/contests">all →</a></div><div class="card-body"><ul class="list">${(contests.contests || []).slice(0, 5).map((c) => `<li>${platBadge(c.platform)}<span class="grow">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</span><span class="meta" style="color:var(--accent)">${relFuture(c.startsInMs)}</span></li>`).join('') || '<div class="empty">No upcoming contests.</div>'}</ul></div></section>
+    </div>
+    <section class="card"><div class="card-head"><h2>Recent submissions</h2></div><div class="card-body"><ul class="list">${(recent.submissions || []).map((s) => `<li><span class="vd ${vdClass(s.verdict)}">${esc(s.verdict || '—')}</span>${platBadge(s.platform)}<span class="grow">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name || s.problemId)}</a>` : esc(s.name || s.problemId)}</span>${s.rating ? `<span class="diff dim">${s.rating}</span>` : ''}<span class="meta">${relPast(s.submittedAt)}</span></li>`).join('') || '<div class="empty">No submissions yet.</div>'}</ul></div></section>`;
+  _hmForceLabs = false; // dashboard heatmap follows the setting (coding-only by default)
+  loadHeat();
+  bindRatingChart($('rc'));
+  $('hmRange').onchange = () => { hmRange = $('hmRange').value; loadHeat(); };
+  view().querySelectorAll('.hmv').forEach((b) => b.onclick = () => { hmLayout = b.dataset.v; localStorage.setItem('heatLayout', hmLayout); loadHeat(); });
+  view().querySelectorAll('.rs').forEach((b) => b.onclick = () => { $('rc').innerHTML = ratingChart(series[b.dataset.k] || []); bindRatingChart($('rc')); view().querySelectorAll('.rs').forEach((x) => x.classList.toggle('on', x === b)); });
+}
+
+// ── Activity: per-source explorer (drill into ONE platform / labs, or All) ──
+// Distinct from the Dashboard (merged coding) and Cyber Range (labs): here you
+// isolate a single source's activity. The Dashboard's merge toggle is separate.
+let _actSrc = 'all';
+async function vActivity() {
+  view().innerHTML = loading('Loading activity…');
+  const [plat, cyber] = await Promise.all([api('/api/platforms'), api('/api/cyber/overview')]);
+  const connected = (plat.connected || []).filter((p) => (plat.info?.[p.platform]?.category ?? 'coding') === 'coding');
+  const hasLabs = (cyber.labs?.solved ?? 0) > 0 || (cyber.labs?.total ?? 0) > 0;
+  const sources = [{ k: 'all', label: 'All sources' },
+    ...connected.map((p) => ({ k: p.platform, label: (plat.info?.[p.platform]?.label || p.platform) })),
+    ...(hasLabs ? [{ k: 'lab', label: 'Cyber labs' }] : [])];
+  if (!sources.find((s) => s.k === _actSrc)) _actSrc = 'all';
+  view().innerHTML = head('Activity', 'See each source on its own — pick a platform or the Cyber Range to view just its activity. (Merging cyber into your main Dashboard is a separate option in Settings.)') + `
+    <div class="pills mb" id="actSrc">${sources.map((s) => `<span class="chip click ${s.k === _actSrc ? 'on' : ''}" data-k="${esc(s.k)}">${s.k === 'all' ? '◍ ' : (s.k === 'lab' ? platBadge('lab') + ' ' : platBadge(s.k) + ' ')}${esc(s.label)}</span>`).join('')}</div>
+    <section class="stats mb" id="actStats"></section>
+    <section class="card mb"><div class="card-head"><h2 id="actTitle">Activity</h2><span class="pills"><span class="pill hmv" data-v="cal" title="Calendar view">▦</span><span class="pill hmv" data-v="months" title="Month-by-month">▤</span></span></div>
+      <div class="card-body"><div class="heatmap-wrap" id="hm"><div class="loading"><span class="spinner"></span></div></div>
+        <div class="legend">Less <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More</div></div></section>
+    <section class="card"><div class="card-head"><h2>Recent activity</h2><span class="hint" id="actRecentHint"></span></div><div class="card-body" id="actRecent"></div></section>`;
+  const loadSource = async () => {
+    const label = sources.find((s) => s.k === _actSrc)?.label || 'Activity';
+    $('actTitle').textContent = label + ' · last 12 months';
+    view().querySelectorAll('#actSrc .chip').forEach((c) => c.classList.toggle('on', c.dataset.k === _actSrc));
+    // Heatmap for just this source (or all).
+    const hq = _actSrc === 'all' ? '?includeLabs=1' : ('?platform=' + encodeURIComponent(_actSrc));
+    const h = await api('/api/heatmap' + hq);
+    const cells = h.cells || [];
+    const r = hmLayout === 'months' ? heatmapMonths(cells, {}) : heatmap(cells);
+    $('hm').innerHTML = r.svg; bindHeat($('hm'), r.map);
+    // Stats derived from the cells in range.
+    const total = cells.reduce((s, c) => s + (c.count || 0), 0);
+    const solved = cells.reduce((s, c) => s + (c.solved || 0), 0);
+    $('actStats').innerHTML = `
+      <div class="stat g"><div class="v">${solved}</div><div class="l">${_actSrc === 'lab' ? 'Flags captured' : 'Solved'}</div></div>
+      <div class="stat"><div class="v">${total}</div><div class="l">${_actSrc === 'lab' ? 'Flag submissions' : 'Submissions'}</div><div class="sub">last 12 months</div></div>
+      <div class="stat c"><div class="v">${cells.length}</div><div class="l">Active days</div></div>`;
+    // Recent items for this source.
+    const rec = await api('/api/submissions?limit=20');
+    const items = (rec.submissions || []).filter((s) => _actSrc === 'all' || s.platform === _actSrc);
+    $('actRecentHint').textContent = _actSrc === 'lab' ? 'captured flags, newest first' : 'submissions, newest first';
+    $('actRecent').innerHTML = `<ul class="list">${items.map((s) => `<li><span class="vd ${vdClass(s.verdict)}">${esc(s.verdict || '—')}</span>${platBadge(s.platform)}<span class="grow">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name || s.problemId)}</a>` : esc(s.name || s.problemId)}</span>${s.rating ? `<span class="diff dim">${s.rating}</span>` : ''}<span class="meta">${relPast(s.submittedAt)}</span></li>`).join('') || '<div class="empty">No recent activity for this source.</div>'}</ul>`;
+  };
+  view().querySelectorAll('#actSrc .chip').forEach((c) => c.onclick = () => { _actSrc = c.dataset.k; loadSource(); });
+  view().querySelectorAll('.hmv').forEach((b) => b.onclick = () => { hmLayout = b.dataset.v; localStorage.setItem('heatLayout', hmLayout); loadSource(); });
+  loadSource();
+}
+
+// ── Contests ──
+async function vContests() {
+  view().innerHTML = loading();
+  const d = await api('/api/contests?limit=200');
+  const all = d.contests || [];
+  const counts = d.platforms || {};
+  const sel = new Set(); // empty = all platforms; toggle several on/off
+  view().innerHTML = head('Contests', 'Every upcoming contest across platforms, soonest first. Pick one or more platforms to filter.') + `
+    <div class="pills mb" id="cfilter"><span class="chip click on" data-p="">All</span>${Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([p, n]) => `<span class="chip click" data-p="${p}">${platBadge(p)} ${n}</span>`).join('')}</div>
+    <section class="card"><div class="card-body"><ul class="list" id="clist"></ul></div></section>`;
+  function draw() {
+    const list = all.filter((c) => !sel.size || sel.has(c.platform));
+    $('clist').innerHTML = list.map((c) => `<li>${platBadge(c.platform)}<span class="grow">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</span><span class="meta"><span style="color:var(--accent)">${relFuture(c.startsInMs)}</span><br><span class="faint">${new Date(c.startsAt).toLocaleString()}${c.durationMin ? ` · ${Math.round(c.durationMin / 60 * 10) / 10}h` : ''}</span></span></li>`).join('') || '<div class="empty">No upcoming contests for the selected platforms.</div>';
+  }
+  $('cfilter').querySelectorAll('.chip').forEach((c) => c.onclick = () => {
+    const p = c.dataset.p;
+    if (!p) sel.clear();
+    else if (sel.has(p)) sel.delete(p);
+    else sel.add(p);
+    $('cfilter').querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x.dataset.p ? sel.has(x.dataset.p) : sel.size === 0));
+    draw();
+  });
+  draw();
+}
+
+// ── Mentor ──
+let hintLevel = 0;
+let convo = null; // running mentor chat: { platform, problemId, customText?, eventId, code, msgs }
+let _histCache = [];
+const autoSaveOn = () => localStorage.getItem('praxis_autosave_hints') === '1';
+const mentorName = (h) => h.name || (h.platform === 'custom' ? 'Custom question' : h.problemId);
+function bubbleHtml(m) {
+  return m.role === 'user'
+    ? `<div class="bubble me"><div class="who">You</div>${esc(m.content)}</div>`
+    : `<div class="bubble ai"><div class="who">Mentor${m.head ? ' · ' + esc(m.head) : ''}${m.meta ? ' · ' + esc(m.meta) : ''}</div>${md(m.content)}</div>`;
+}
+function drawConvo(thinking) {
+  const c = $('chat'); if (!c || !convo) return;
+  c.innerHTML = convo.msgs.map(bubbleHtml).join('')
+    + (thinking ? '<div class="bubble ai"><span class="spinner"></span> thinking…</div>' : '');
+  c.scrollTop = c.scrollHeight;
+  $('hintActions').style.display = '';
+  $('saveNote').textContent = autoSaveOn() ? 'Auto-save is on (Settings → Preferences).' : 'Chats are not kept unless you save them.';
+}
+async function saveConvo(silent) {
+  if (!convo || !convo.eventId || !$('saveHint')) return;
+  const parts = [];
+  if (convo.customText) parts.push('Question: ' + convo.customText.slice(0, 800));
+  parts.push(...convo.msgs.map((m) => (m.role === 'user' ? 'You: ' : m.head ? `[${m.head}] ` : '') + m.content));
+  const r = await post('/api/mentor/history', { eventId: convo.eventId, hint: parts.join('\n\n'), code: convo.code });
+  if (r.ok) { $('saveHint').textContent = '✓ Saved'; $('saveHint').disabled = true; if (!silent) toast('Saved to history', 'ok'); refreshMentorHistory(); }
+  else if (!silent) toast('Could not save', 'err');
+}
+function continueChat(h) {
+  convo = { platform: h.platform, problemId: h.problemId, eventId: h.id, code: h.code || undefined,
+    msgs: [{ role: 'assistant', head: 'saved chat', meta: relPast(h.at), content: h.hint || '' }] };
+  if ($('saveHint')) { $('saveHint').textContent = '💾 Save to history'; $('saveHint').disabled = false; }
+  drawConvo();
+  const card = $('chatCard'); if (card) window.scrollTo({ top: card.offsetTop - 70, behavior: 'smooth' });
+  const fq = $('fuQ'); if (fq) fq.focus();
+}
+function mentorHistoryRows(items) {
+  if (!items.length) return '<div class="empty">Nothing saved yet — chat with the mentor above and press "💾 Save to history" to keep it.</div>';
+  return items.map((h) => `
+    <div class="mh-item">
+      <div class="row-link mh-row"><span class="badge medium">L${h.level}${h.revealed ? ' 🔓' : ''}</span>${platBadge(h.platform)}<span class="grow">${h.url ? `<a href="${esc(h.url)}" target="_blank" rel="noopener">${esc(mentorName(h))}</a>` : esc(mentorName(h))}</span><span class="meta">${esc(h.provider || '')} · ${relPast(h.at)}</span><button class="btn ghost sm" data-cont="${h.id}" title="Reload this chat and keep asking">↩ Continue</button><span class="del" data-delh="${h.id}" title="Delete this chat">🗑</span></div>
+      <div class="mh-body" style="display:none;padding:0 4px 12px"><div class="bubble ai" style="max-width:100%">${md(h.hint || '')}</div>${h.code ? `<details style="margin-top:8px"><summary class="dim" style="cursor:pointer;font-size:.78rem">code you shared</summary><pre style="margin:8px 0 0;max-height:260px;overflow:auto"><code>${esc(h.code)}</code></pre></details>` : ''}</div>
+    </div>`).join('');
+}
+function bindMentorHistory(root) {
+  root.querySelectorAll('.mh-row').forEach((r) => r.onclick = (e) => {
+    if (e.target.closest('a,[data-cont],[data-delh]')) return;
+    const b = r.parentElement.querySelector('.mh-body');
+    b.style.display = b.style.display === 'none' ? '' : 'none';
+  });
+  root.querySelectorAll('[data-cont]').forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    const h = _histCache.find((x) => x.id === +b.dataset.cont); if (h) continueChat(h);
+  });
+  root.querySelectorAll('[data-delh]').forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation();
+    if (!confirm('Delete this saved chat?')) return;
+    await del('/api/mentor/history/' + b.dataset.delh);
+    toast('Chat deleted', 'ok'); refreshMentorHistory();
+  });
+}
+async function refreshMentorHistory() {
+  const m = $('mhist'); if (!m) return;
+  const h = await api('/api/mentor/history?limit=30');
+  _histCache = h.history || [];
+  m.innerHTML = mentorHistoryRows(_histCache); bindMentorHistory(m);
+}
+function suggBodyHtml(sugg) {
+  const chips = (sugg.weaknesses || []).slice(0, 5).map((w) => `<span class="chip" title="${esc(w.why)}" style="color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)">${esc(w.label)}</span>`).join('');
+  const rows = (sugg.suggestions || []).map((s) => `<li><span class="diff dim">${s.rating != null ? s.rating : esc(s.difficulty || '')}</span><span class="grow"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></span><span class="meta">${esc((s.tags || []).slice(0, 2).join(', '))}</span></li>`).join('');
+  return `<p class="dim" style="font-size:.83rem;margin:0 0 6px">${esc(sugg.reason || '')}</p>
+    ${chips ? `<div class="pills" style="margin:0 0 8px">${chips}</div>` : ''}
+    <ul class="list">${rows || `<div class="empty">${esc(sugg.note || 'No suggestions right now.')}</div>`}</ul>
+    ${sugg.methodology ? `<p class="faint" style="font-size:.72rem;margin:8px 0 0">ⓘ ${esc(sugg.methodology)}</p>` : ''}`;
+}
+async function loadSuggestions(p) {
+  const el = $('suggBody'); if (!el) return;
+  el.innerHTML = loading('Finding problems…');
+  const sugg = await api('/api/mentor/suggestions?platform=' + encodeURIComponent(p));
+  if ($('suggPlat')) $('suggPlat').innerHTML = platBadge(p);
+  const el2 = $('suggBody'); if (el2) el2.innerHTML = suggBodyHtml(sugg);
+}
+async function vMentor() {
+  view().innerHTML = loading('Loading mentor…');
+  const [profile, sugg, revs, ai, hist] = await Promise.all([api('/api/mentor/profile'), api('/api/mentor/suggestions?platform=codeforces'), api('/api/mentor/revisions'), api('/api/ai/status'), api('/api/mentor/history?limit=30')]);
+  view().innerHTML = head('AI Mentor', `Personalized to how you think — hints, not spoilers.`, `<span class="chip">${esc(ai.provider)}${ai.provider === 'heuristic' ? ' · offline' : ' · ' + esc(ai.model || '')}</span>`) + `
+    <section class="card mb"><div class="card-head"><h2>Learner profile</h2><span class="hint">${profile.dueRevisions || 0} revisions due</span></div>
+      <div class="card-body"><p class="dim" style="color:var(--text)">${esc(profile.summary || 'Sync your platforms to build your profile.')}</p>
+      <div class="pills" style="margin-top:10px">${(profile.strong || []).map((s) => `<span class="chip" style="color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)">${esc(s.topic)}</span>`).join('')}</div></div></section>
+    <section class="card mb" id="chatCard"><div class="card-head"><h2>Ask the mentor</h2><span class="hint">hints, not spoilers — follow up anytime</span></div><div class="card-body">
+      <div class="row" style="align-items:flex-end">
+        <div class="field"><label>Platform</label><select id="hp"><option>codeforces</option><option>atcoder</option><option>leetcode</option><option>gfg</option><option value="custom">✍ custom question</option></select></div>
+        <div class="field" style="flex:1;min-width:160px" id="pidWrap"><label>Problem ID</label><input id="hpid" placeholder="e.g. 1934A · two-sum · 239 · a URL"></div>
+        <div class="field"><label>Hint level</label><div class="pills" id="lv">${[0, 1, 2, 3, 4, 5].map((l) => `<span class="pill ${l === 0 ? 'on' : ''}" data-l="${l}">L${l}${l === 5 ? ' 🔓' : ''}</span>`).join('')}</div></div>
+        <button class="btn" id="getHint">Get L0 hint</button></div>
+      <div class="field" id="customWrap" style="display:none;margin-top:10px"><label>Your question</label><textarea id="customQ" class="editor" rows="4" placeholder="Paste the full problem / question text here — the mentor hints from exactly what you paste."></textarea></div>
+      <details style="margin-top:10px"><summary class="dim" style="cursor:pointer;font-size:.8rem">＋ Attach your code (optional — enables L4 bug-spotting)</summary><textarea id="hcode" class="editor" rows="4" placeholder="paste your attempt" style="margin-top:8px"></textarea></details>
+      <div class="chat" id="chat"><div class="bubble ai"><div class="who">Mentor</div>Pick a problem — or paste a custom question — and a hint level. I start high-level and only go deeper as you ask. You can also continue any saved chat from the history below.</div></div>
+      <div id="hintActions" style="margin-top:10px;display:none">
+        <div class="row"><input id="fuQ" placeholder="Ask a follow-up or clarification…" style="flex:1"><button class="btn sm" id="fuBtn">Ask</button></div>
+        <div style="margin-top:6px"><button class="btn ghost sm" id="saveHint">💾 Save to history</button><span class="faint" style="font-size:.74rem;margin-left:8px" id="saveNote"></span></div>
+      </div></div></section>
+    <div class="grid g2 mb">
+      <section class="card"><div class="card-head"><h2>Suggested problems</h2><span class="chip" id="suggPlat">${platBadge('codeforces')}</span></div><div class="card-body" id="suggBody">${suggBodyHtml(sugg)}</div></section>
+      <section class="card"><div class="card-head"><h2>Revisions</h2><span class="hint">reveals · assisted solves · beyond-level ACs</span></div><div class="card-body" id="revBody">${(revs.revisions || []).length ? (revs.revisions).map((r) => `<div class="row-link">${r.platform ? platBadge(r.platform) : ''}<span class="badge medium">${esc(r.reason)}</span><span class="grow">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name || r.itemId)} ↗</a>` : esc(r.name || r.itemId)}</span>${r.rating ? `<span class="diff dim">${r.rating}</span>` : ''}<span class="row" style="margin-left:auto"><button class="btn ghost sm rev" data-id="${esc(r.itemId)}" data-q="2">Again</button><button class="btn sm rev" data-id="${esc(r.itemId)}" data-q="5">Got it</button></span></div>`).join('') : '<div class="empty">Nothing due — your recent solves look genuinely earned. 👍</div>'}</div></section>
+    </div>
+    <section class="card"><div class="card-head"><h2>Chat history</h2><span class="hint">only chats you saved — reread, continue or delete</span></div><div class="card-body" style="padding:6px 18px" id="mhist">${mentorHistoryRows(_histCache = hist.history || [])}</div></section>`;
+  view().querySelectorAll('#lv .pill').forEach((b) => b.onclick = () => { hintLevel = +b.dataset.l; view().querySelectorAll('#lv .pill').forEach((x) => x.classList.toggle('on', x === b)); $('getHint').textContent = `Get L${hintLevel} hint`; });
+  $('hp').onchange = () => {
+    const custom = $('hp').value === 'custom';
+    $('pidWrap').style.display = custom ? 'none' : '';
+    $('customWrap').style.display = custom ? '' : 'none';
+    if (!custom) loadSuggestions($('hp').value);
+  };
+  $('getHint').onclick = async () => {
+    const custom = $('hp').value === 'custom';
+    const pid = $('hpid').value.trim(), cq = $('customQ').value.trim();
+    if (custom && !cq) return toast('Paste your question first');
+    if (!custom && !pid) return toast('Enter a problem ID');
+    $('chat').innerHTML = '<div class="bubble ai"><span class="spinner"></span> thinking…</div>'; $('hintActions').style.display = 'none';
+    const r = await post('/api/mentor/hint', custom
+      ? { platform: 'custom', custom: cq, level: hintLevel, code: $('hcode').value || undefined }
+      : { platform: $('hp').value, problemId: pid, level: hintLevel, code: $('hcode').value || undefined });
+    const pinfo = r.problem && r.problem.name ? `${r.problem.name}${r.problem.tags && r.problem.tags.length ? ` [${r.problem.tags.slice(0, 4).join(', ')}]` : ''}` : '';
+    convo = { platform: custom ? 'custom' : $('hp').value, problemId: (r.problem && r.problem.id) || pid,
+      customText: custom ? cq : undefined, eventId: r.eventId, code: $('hcode').value || undefined,
+      msgs: [{ role: 'assistant', head: `L${r.level}`, meta: `${r.provider}${pinfo ? ' · ' + pinfo : ''}`, content: r.hint }] };
+    $('saveHint').textContent = '💾 Save to history'; $('saveHint').disabled = false;
+    drawConvo();
+    if (r.revealed) toast('Solution revealed — added to revisions.');
+    if (autoSaveOn()) saveConvo(true);
+  };
+  $('fuBtn').onclick = async () => {
+    const q = $('fuQ').value.trim(); if (!q || !convo) return;
+    $('fuQ').value = ''; convo.msgs.push({ role: 'user', content: q }); drawConvo(true);
+    const r = await post('/api/mentor/followup', { platform: convo.platform, problemId: convo.problemId, custom: convo.customText, question: q,
+      transcript: convo.msgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content })) });
+    convo.msgs.push({ role: 'assistant', content: r.answer || 'No answer — is the AI provider running?' });
+    $('saveHint').textContent = '💾 Save to history'; $('saveHint').disabled = false;
+    drawConvo();
+    if (autoSaveOn()) saveConvo(true);
+  };
+  $('fuQ').onkeydown = (e) => { if (e.key === 'Enter') $('fuBtn').click(); };
+  $('saveHint').onclick = () => saveConvo(false);
+  bindMentorHistory($('mhist'));
+  view().querySelectorAll('.rev').forEach((b) => b.onclick = async () => { const r = await post('/api/mentor/revise', { itemId: b.dataset.id, quality: +b.dataset.q }); toast(`Rescheduled — next in ${r.nextInDays}d`, 'ok'); vMentor(); });
+}
+
+// ── Learn ──
+async function vLearn() {
+  view().innerHTML = loading();
+  const [tr, prog] = await Promise.all([api('/api/learn/tracks'), api('/api/learn/progress')]);
+  const pByDom = {}; (prog.progress || []).forEach((p) => pByDom[p.domain] = p);
+  const domName = { dsa: 'DSA', os: 'Operating Systems', dbms: 'Databases', cn: 'Networks', oop: 'OOP', cyber: 'Security', lang: 'Languages' };
+  const byDomain = {}; (tr.tracks || []).forEach((t) => (byDomain[t.domain] ??= []).push(t));
+  view().innerHTML = head('Learn by doing', 'Practical tracks — understand it, then prove it in code.') +
+    Object.entries(byDomain).map(([dom, tracks]) => `<div class="nav-sec" style="padding-left:2px">${domName[dom] || dom}</div><div class="tiles mb">${tracks.map((t) => { const pg = pByDom[t.domain] || { done: 0, total: t.lessons }; const pct = pg.total ? Math.round(pg.done / pg.total * 100) : 0; return `<div class="tile-card" data-slug="${esc(t.slug)}"><span class="k">${esc(t.domain)}</span><h3>${esc(t.title)}</h3><p>${esc(t.summary || '')}</p><div class="foot"><span class="mono faint" style="font-size:.72rem">${t.lessons} lessons · ${pct}%</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>`; }).join('')}</div>`).join('');
+  view().querySelectorAll('.tile-card').forEach((c) => c.onclick = () => location.hash = `#/learn/${c.dataset.slug}`);
+}
+async function vTrack(slug) {
+  view().innerHTML = loading();
+  const t = await api('/api/learn/tracks/' + slug);
+  if (!t || t.error) { view().innerHTML = '<div class="empty">Track not found.</div>'; return; }
+  const quizByLesson = {}; (t.quizzes || []).forEach((q) => { if (q.lesson_id) quizByLesson[q.lesson_id] = q; });
+  view().innerHTML = `<span class="back" onclick="location.hash='#/learn'">← Learn</span>` + head(esc(t.title), esc(t.summary || '')) + `
+    <section class="card"><div class="card-body" style="padding:6px 18px">${t.lessons.map((l) => `<div class="row-link" data-lesson="${l.id}"><span style="color:${l.completed ? 'var(--good)' : 'var(--faint)'}">${l.completed ? '✓' : '○'}</span><span class="grow">${esc(l.title)}</span><span class="meta">${esc(l.kind)}${quizByLesson[l.id] ? ' · quiz' : ''} · code</span></div>`).join('')}</div></section>
+    ${(t.quizzes || []).filter((q) => !q.lesson_id).map((q) => `<button class="btn ghost quizbtn" data-q="${q.id}" style="margin-top:14px">Take quiz: ${esc(q.title)}</button>`).join(' ')}`;
+  view().querySelectorAll('[data-lesson]').forEach((a) => a.onclick = () => location.hash = `#/lesson/${a.dataset.lesson}`);
+  view().querySelectorAll('.quizbtn').forEach((b) => b.onclick = () => renderQuiz(b.dataset.q));
+}
+async function vLesson(id) {
+  view().innerHTML = loading('Loading lesson…');
+  const l = await api('/api/learn/lessons/' + id);
+  if (!l || l.error) { view().innerHTML = '<div class="empty">Lesson not found.</div>'; return; }
+  view().innerHTML = `<span class="back" onclick="history.back()">← Back</span>
+    <article class="card pad reader wide mb">${md(l.body)}</article>
+    <div class="row mb"><button class="btn" id="done">✓ Mark complete</button><button class="btn ghost" id="quizBtn">Take the quiz</button></div>
+    <section class="card" id="practiceCard"><div class="card-head"><h2>◆ Practice this in code</h2><span class="hint">learn by doing</span></div><div class="card-body" id="practiceBody">${loading('Finding an exercise…')}</div></section>
+    <div id="quizMount"></div>`;
+  $('done').onclick = async () => { await post(`/api/learn/lessons/${id}/complete`); toast('Lesson complete!', 'ok'); };
+  // load matched exercise
+  const ex = await api(`/api/learn/lessons/${id}/exercise`);
+  const pb = $('practiceBody');
+  if (ex && ex.exercise) {
+    pb.innerHTML = `<p class="dim" style="margin-top:0">Reinforce this concept by solving a related <b>${esc(ex.language)}</b> problem:</p>
+      <div class="row-link" onclick="location.hash='#/code/${esc(ex.exercise.slug)}'"><span class="badge ${ex.exercise.difficulty}">${esc(ex.exercise.difficulty)}</span><span class="grow">${esc(ex.exercise.title)}</span><span class="meta">solve →</span></div>
+      <button class="btn ghost sm" id="genEx" style="margin-top:12px">✦ Generate a fresh problem for this lesson</button>`;
+  } else {
+    pb.innerHTML = `<p class="dim">No pre-made exercise matched. Generate one for this concept:</p><button class="btn" id="genEx">✦ Generate a coding problem</button>`;
+  }
+  const genBtn = $('genEx');
+  if (genBtn) genBtn.onclick = async () => { genBtn.disabled = true; genBtn.innerHTML = '<span class="spinner"></span> generating…'; const r = await post(`/api/learn/lessons/${id}/exercise/generate`, {}); if (r.error) { toast(r.error, 'err'); genBtn.disabled = false; return; } toast('Generating in AI Studio — check back shortly'); pollJobToExercise(r.jobId, pb); };
+  // quiz
+  const tracks = await api('/api/learn/tracks/' + await slugForTrack(l.track_id));
+  const quiz = (tracks.quizzes || []).find((q) => q.lesson_id === l.id);
+  if (quiz) $('quizBtn').onclick = () => renderQuiz(quiz.id, 'quizMount'); else $('quizBtn').style.display = 'none';
+}
+async function pollJobToExercise(jobId, mount) {
+  for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 3000)); const j = await api('/api/generate/jobs/' + jobId); if (['done', 'error', 'rejected'].includes(j.status)) { if (j.status === 'done' && j.result) { const slug = (typeof j.result === 'string' ? JSON.parse(j.result) : j.result).slug; mount.innerHTML = `<div class="banner ok">✓ Generated! <a href="#/code/${esc(slug)}">Open the exercise →</a></div>`; } else mount.innerHTML = `<div class="banner warn">Generation ${j.status}. Try again.</div>`; return; } }
+}
+const _slugCache = {};
+async function slugForTrack(tid) { if (_slugCache[tid]) return _slugCache[tid]; const tr = await api('/api/learn/tracks'); for (const t of tr.tracks) { const d = await api('/api/learn/tracks/' + t.slug); if (d.id === tid) { _slugCache[tid] = t.slug; return t.slug; } } return tr.tracks[0]?.slug; }
+async function renderQuiz(quizId, mountId) {
+  const mount = mountId ? $(mountId) : view();
+  const q = await api('/api/learn/quizzes/' + quizId); const ans = {};
+  mount.innerHTML = `<section class="card pad" style="margin-top:14px"><h2 style="margin-bottom:6px">${esc(q.title)}</h2><div id="qb">${q.questions.map((x) => `<div class="q" data-i="${x.i}"><div class="prompt"><b>Q${x.i + 1}.</b> ${esc(x.prompt)}</div>${x.options.map((o, oi) => `<label class="opt" data-i="${x.i}" data-o="${oi}">${esc(o)}</label>`).join('')}</div>`).join('')}</div><button class="btn" id="subQ" style="margin-top:12px">Submit</button><div id="qres"></div></section>`;
+  mount.querySelectorAll('.opt').forEach((o) => o.onclick = () => { ans[o.dataset.i] = +o.dataset.o; mount.querySelectorAll(`.opt[data-i="${o.dataset.i}"]`).forEach((x) => x.classList.toggle('sel', x === o)); });
+  $('subQ').onclick = async () => { const arr = q.questions.map((x) => ans[x.i] ?? -1); const res = await post(`/api/learn/quizzes/${quizId}/submit`, { answers: arr }); res.review.forEach((r) => { mount.querySelectorAll(`.opt[data-i="${r.i}"]`).forEach((o) => { const oi = +o.dataset.o; if (oi === r.answer) o.classList.add('correct'); if (oi === r.chosen && !r.correct) o.classList.add('wrong'); }); const qd = mount.querySelector(`.q[data-i="${r.i}"]`); if (r.explain) qd.insertAdjacentHTML('beforeend', `<div class="explain">${esc(r.explain)}</div>`); }); $('qres').innerHTML = `<p class="mono" style="margin-top:12px">Score: <b style="color:${res.score >= 60 ? 'var(--good)' : 'var(--warn)'}">${res.score}%</b> (${res.correct}/${res.total})</p>`; toast(`Scored ${res.score}%`, 'ok'); };
+}
+
+// ── Code editor enhancements (Tab-to-indent + optional IDE syntax highlighting) ──
+const IDE_ON = () => localStorage.getItem('praxis_ide_editor') === '1';
+const HASH_COMMENT_LANGS = /^(python|bash|ruby|yaml|sh|perl|r)$/i;
+const CODE_KW = /^(?:if|elif|else|for|while|do|switch|case|default|break|continue|return|def|function|func|class|struct|enum|interface|public|private|protected|static|final|void|int|long|short|float|double|char|bool|boolean|string|str|var|let|const|auto|new|delete|try|catch|except|finally|throw|throws|raise|import|from|package|namespace|using|include|print|println|printf|cout|cin|endl|std|None|nil|null|nullptr|true|false|True|False|and|or|not|in|is|lambda|yield|async|await|map|range|self|this|typedef|template|typename|virtual|override|with|as|pass|global)$/;
+function highlightCode(src, lang) {
+  const hash = HASH_COMMENT_LANGS.test(lang || '');
+  const parts = [];
+  if (!hash) parts.push('\\/\\*[\\s\\S]*?\\*\\/');       // block comment
+  parts.push(hash ? '#[^\\n]*' : '\\/\\/[^\\n]*');       // line comment
+  parts.push('"(?:\\\\.|[^"\\\\])*"', "'(?:\\\\.|[^'\\\\])*'", '`(?:\\\\.|[^`\\\\])*`'); // strings
+  parts.push('\\b\\d[\\w.]*\\b');                         // numbers
+  parts.push('[A-Za-z_$][\\w$]*');                        // identifiers
+  const re = new RegExp(parts.join('|'), 'g');
+  let out = '', last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const t = m[0]; let cls = '';
+    if (t.startsWith('/*') || t.startsWith('//') || t[0] === '#') cls = 'cm';
+    else if (t[0] === '"' || t[0] === "'" || t[0] === '`') cls = 'st';
+    else if (/^\d/.test(t)) cls = 'nu';
+    else if (CODE_KW.test(t)) cls = 'kw';
+    out += cls ? `<span class="t-${cls}">${esc(t)}</span>` : esc(t);
+    last = m.index + t.length;
+  }
+  out += esc(src.slice(last));
+  return out;
+}
+function editorKeydown(e) {
+  if (e.key !== 'Tab') return;
+  e.preventDefault();
+  const ta = e.target, s = ta.selectionStart, en = ta.selectionEnd, val = ta.value;
+  const lineStart = val.lastIndexOf('\n', s - 1) + 1;
+  if (s !== en && val.slice(s, en).includes('\n')) {           // multi-line: indent/outdent block
+    const block = val.slice(lineStart, en);
+    const nb = e.shiftKey ? block.replace(/^( {1,2}|\t)/gm, '') : block.replace(/^/gm, '  ');
+    ta.value = val.slice(0, lineStart) + nb + val.slice(en);
+    ta.selectionStart = lineStart; ta.selectionEnd = lineStart + nb.length;
+  } else if (e.shiftKey) {                                       // outdent current line
+    const rm = /^( {1,2}|\t)/.exec(val.slice(lineStart));
+    if (rm) { ta.value = val.slice(0, lineStart) + val.slice(lineStart + rm[0].length); const np = Math.max(lineStart, s - rm[0].length); ta.selectionStart = ta.selectionEnd = np; }
+  } else {                                                       // insert 2-space indent
+    ta.value = val.slice(0, s) + '  ' + val.slice(en); ta.selectionStart = ta.selectionEnd = s + 2;
+  }
+  ta.dispatchEvent(new Event('input'));
+}
+function enhanceEditor(ta, lang) {
+  if (!ta) return;
+  if (ta.dataset.lang != null) ta.dataset.lang = lang || ta.dataset.lang; else ta.dataset.lang = lang || '';
+  if (ta.dataset.enh) { refreshEditor(ta); return; }
+  ta.dataset.enh = '1';
+  ta.addEventListener('keydown', editorKeydown);
+  const wrap = document.createElement('div'); wrap.className = 'code-editor';
+  ta.parentNode.insertBefore(wrap, ta); wrap.appendChild(ta);
+  const pre = document.createElement('pre'); pre.className = 'code-hl'; pre.setAttribute('aria-hidden', 'true');
+  const code = document.createElement('code'); pre.appendChild(code); wrap.insertBefore(pre, ta);
+  const render = () => { if (wrap.classList.contains('ide')) code.innerHTML = highlightCode(ta.value, ta.dataset.lang); };
+  ta.addEventListener('input', render);
+  ta.addEventListener('scroll', () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; });
+  ta._renderHl = render;
+  wrap.classList.toggle('ide', IDE_ON()); render();
+}
+function refreshEditor(ta) {
+  if (!ta || !ta._renderHl) return;
+  const wrap = ta.closest('.code-editor'); if (wrap) wrap.classList.toggle('ide', IDE_ON());
+  ta._renderHl();
+}
+function applyIdeToggle() { document.querySelectorAll('.code-editor > textarea').forEach(refreshEditor); }
+// A reusable "IDE formatting" checkbox for editor card headers.
+function ideToggleHtml() { return `<label class="ide-toggle" title="Syntax highlighting like a code IDE"><input type="checkbox" class="ideChk"${IDE_ON() ? ' checked' : ''}> IDE formatting</label>`; }
+function bindIdeToggles() {
+  view().querySelectorAll('.ideChk').forEach((c) => c.onchange = () => {
+    if (c.checked) localStorage.setItem('praxis_ide_editor', '1'); else localStorage.removeItem('praxis_ide_editor');
+    view().querySelectorAll('.ideChk').forEach((x) => { x.checked = IDE_ON(); });
+    applyIdeToggle();
+  });
+}
+
+// ── Code Lab ──
+const SNIP = { python: 'n = int(input())\nprint(sum(range(1, n + 1)))', javascript: 'const n=+require("fs").readFileSync(0,"utf8").trim();\nconsole.log(n*n)', cpp: '#include<bits/stdc++.h>\nusing namespace std;\nint main(){int n;cin>>n;cout<<n*n<<"\\n";}', c: '#include<stdio.h>\nint main(){int n;scanf("%d",&n);printf("%d\\n",n*n);}', java: 'import java.util.*;\npublic class Main{public static void main(String[] a){Scanner s=new Scanner(System.in);System.out.println(s.nextInt());}}', go: 'package main\nimport "fmt"\nfunc main(){var n int;fmt.Scan(&n);fmt.Println(n)}', bash: 'read n\necho $((n*n))' };
+async function vCode() {
+  view().innerHTML = loading();
+  const [langs, ex] = await Promise.all([api('/api/code/languages'), api('/api/code/exercises')]);
+  const L = langs.languages || [];
+  view().innerHTML = head('Code Lab', 'Run code in a sandbox and solve judged exercises across languages.') + `
+    <section class="card mb"><div class="card-head"><h2>Playground</h2><span class="row">${ideToggleHtml()}<select id="plLang" style="width:auto">${L.map((l) => `<option${l === 'python' ? ' selected' : ''}>${l}</option>`).join('')}</select></span></div>
+      <div class="card-body"><textarea id="plCode" class="editor" rows="9" spellcheck="false">${esc(SNIP.python)}</textarea>
+        <div class="row" style="align-items:flex-end;margin-top:10px"><div class="field" style="flex:1"><label>stdin</label><textarea id="plIn" class="editor" rows="2">100</textarea></div><button class="btn" id="plRun">▶ Run</button></div>
+        <div class="term-out" id="plOut">Output appears here.</div></div></section>
+    <section class="card"><div class="card-head"><h2>Exercises <span class="hint">${(ex.exercises || []).length} available</span></h2><select id="exLang" style="width:auto"><option value="">all languages</option>${L.map((l) => `<option>${l}</option>`).join('')}</select></div>
+      <div class="card-body" style="padding:6px 18px"><div id="exList">${exRows(ex.exercises || [])}</div></div></section>`;
+  enhanceEditor($('plCode'), $('plLang').value);
+  bindIdeToggles();
+  $('plLang').onchange = () => { $('plCode').value = SNIP[$('plLang').value] ?? ''; enhanceEditor($('plCode'), $('plLang').value); };
+  $('plRun').onclick = async () => { $('plOut').innerHTML = '<span class="spinner"></span> running…'; const r = await post('/api/code/run', { language: $('plLang').value, code: $('plCode').value, stdin: $('plIn').value }); $('plOut').textContent = r.error ? 'Error: ' + r.error : ((r.stdout || '') + (r.stderr ? '\n[stderr]\n' + r.stderr : '') + (r.timedOut ? '\n[timed out]' : '')) || '(no output)'; };
+  const bind = () => view().querySelectorAll('[data-ex]').forEach((a) => a.onclick = () => location.hash = '#/code/' + a.dataset.ex);
+  bind();
+  $('exLang').onchange = async () => { const r = await api('/api/code/exercises' + ($('exLang').value ? '?language=' + $('exLang').value : '')); $('exList').innerHTML = exRows(r.exercises || []); bind(); };
+}
+const exRows = (ex) => ex.length ? ex.map((e) => `<div class="row-link" data-ex="${esc(e.slug)}">${platBadge(e.language)}<span class="badge ${e.difficulty}">${esc(e.difficulty)}</span><span class="grow">${esc(e.title)}</span>${e.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">solve →</span></div>`).join('') : '<div class="empty">No exercises — generate some in AI Studio.</div>';
+async function vExercise(slug) {
+  view().innerHTML = loading();
+  const [e, langs] = await Promise.all([api('/api/code/exercises/' + slug), api('/api/code/languages')]);
+  if (!e || e.error) { view().innerHTML = '<div class="empty">Exercise not found.</div>'; return; }
+  // The judge compares stdin→stdout, so ANY supported language may be used to solve.
+  const L = langs.languages || [e.language];
+  view().innerHTML = `<span class="back" onclick="location.hash='#/code'">← Code Lab</span>` + head(esc(e.title), `${esc(e.difficulty)} · ${e.num_tests} hidden tests · read stdin → write stdout`) + `
+    <article class="card pad reader wide mb">${md(e.prompt)}</article>
+    <section class="card"><div class="card-head"><h2>Your solution</h2><span class="row">${ideToggleHtml()}<label class="dim" style="font-size:.8rem">Language</label><select id="exLang" style="width:auto">${L.map((l) => `<option${l === e.language ? ' selected' : ''}>${l}</option>`).join('')}</select></span></div><div class="card-body">
+      <textarea id="exCode" class="editor" rows="12" spellcheck="false">${esc(e.starter || SNIP[e.language] || '')}</textarea>
+      <div class="flag-row"><button class="btn ghost" id="exRun">▶ Run (custom stdin)</button><button class="btn" id="exSub">Submit to judge</button></div>
+      <textarea id="exIn" class="editor" rows="2" placeholder="custom stdin for Run" style="margin-top:8px"></textarea>
+      <div class="term-out" id="exOut"></div></div></section>`;
+  enhanceEditor($('exCode'), e.language);
+  bindIdeToggles();
+  // Switching language swaps in that language's starter snippet — unless you've written your own.
+  let pristine = ($('exCode').value === (e.starter || SNIP[e.language] || ''));
+  $('exCode').addEventListener('input', () => { pristine = false; });
+  $('exLang').onchange = () => { const lang = $('exLang').value; if (pristine || !$('exCode').value.trim() || confirm('Replace your code with the ' + lang + ' starter?')) { $('exCode').value = (lang === e.language && e.starter) ? e.starter : (SNIP[lang] ?? ''); pristine = true; } enhanceEditor($('exCode'), lang); };
+  $('exRun').onclick = async () => { $('exOut').innerHTML = '<span class="spinner"></span> running…'; const r = await post('/api/code/run', { language: $('exLang').value, code: $('exCode').value, stdin: $('exIn').value }); $('exOut').textContent = r.error ? r.error : (r.stdout || '') + (r.stderr ? '\n[stderr] ' + r.stderr : ''); };
+  $('exSub').onclick = async () => { $('exOut').innerHTML = '<span class="spinner"></span> judging…'; const r = await post(`/api/code/exercises/${slug}/submit`, { language: $('exLang').value, code: $('exCode').value }); if (r.error) { $('exOut').textContent = r.error; return; } const bar = r.results.map((x) => x.pass ? '🟢' : x.timedOut ? '⏱' : '🔴').join(' '); $('exOut').innerHTML = `<b style="color:${r.ok ? 'var(--good)' : 'var(--warn)'}">${r.passed}/${r.total} tests passed</b>  ${bar}`; toast(r.ok ? 'All tests passed!' : `${r.passed}/${r.total} passed`, r.ok ? 'ok' : ''); };
+}
+
+// ── Practice ──
+async function vPractice() {
+  view().innerHTML = loading();
+  const c = await api('/api/practice/counts'); const counts = c.counts || [];
+  const domains = [...new Set(counts.map((x) => x.domain))]; const total = counts.reduce((s, x) => s + x.count, 0);
+  view().innerHTML = head('Practice', `Sharpen up with mixed questions at your level — ${total} in the bank.`) + `
+    <section class="card mb"><div class="card-head"><h2>Start a set</h2></div><div class="card-body">
+      <div class="row" style="align-items:flex-end">
+        <div class="field"><label>Domain</label><select id="prDom"><option value="">all</option>${domains.map((d) => `<option>${d}</option>`).join('')}</select></div>
+        <div class="field"><label>Difficulty</label><select id="prDiff"><option value="">all</option><option>beginner</option><option>intermediate</option><option>advanced</option></select></div>
+        <div class="field"><label>Questions</label><select id="prN"><option>5</option><option selected>10</option><option>15</option></select></div>
+        <div class="field"><label>Mode</label><select id="prMode"><option value="open">Open (untimed)</option><option value="auto">Timed — auto</option><option value="custom">Timed — custom</option></select></div>
+        <div class="field" id="prMinWrap" style="display:none"><label>Minutes</label><input id="prMin" type="number" min="1" max="180" value="15" style="width:90px"></div>
+        <button class="btn" id="prStart">Start</button></div>
+      <p class="faint" id="prModeHint" style="font-size:.76rem;margin:8px 0 0">Timed-auto assigns time by difficulty (60s/90s/120s per question). The test auto-submits when time runs out.</p>
+      <div class="pills" style="margin-top:14px">${domains.map((d) => { const n = counts.filter((x) => x.domain === d).reduce((s, x) => s + x.count, 0); return `<span class="chip">${esc(d)} · ${n}</span>`; }).join('')}</div></div></section>
+    <div id="prMount"></div>`;
+  $('prMode').onchange = () => { $('prMinWrap').style.display = $('prMode').value === 'custom' ? '' : 'none'; };
+  $('prStart').onclick = async () => {
+    const q = new URLSearchParams({ n: $('prN').value }); if ($('prDom').value) q.set('domain', $('prDom').value); if ($('prDiff').value) q.set('difficulty', $('prDiff').value);
+    const r = await api('/api/practice?' + q); const qs = r.questions || [];
+    const perQ = { beginner: 60, intermediate: 90, advanced: 120 };
+    const mode = $('prMode').value;
+    const totalSec = mode === 'custom' ? Math.max(60, (+$('prMin').value || 15) * 60)
+      : mode === 'auto' ? qs.reduce((s, x) => s + (perQ[x.difficulty] || 75), 0) : 0;
+    renderPractice(qs, { totalSec });
+    if (totalSec) window.scrollTo(0, $('prMount').offsetTop - 60);
+  };
+}
+function renderPractice(qs, opts = {}) {
+  const m = $('prMount');
+  if (!qs.length) { m.innerHTML = '<div class="empty">No questions match — try another filter or generate some in AI Studio.</div>'; return; }
+  const ans = {};
+  const totalSec = opts.totalSec || 0;
+  let left = totalSec, timerH = null, done = false;
+  const startAt = Date.now();
+  const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  m.innerHTML = `<section class="card pad">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">${qs.length} questions${totalSec ? ' · timed test' : ''}</h2>${totalSec ? `<span class="chip" id="prTimer" style="font-family:var(--mono)">⏱ ${fmt(left)}</span>` : ''}</div>
+    <div>${qs.map((x, i) => `<div class="q" data-id="${x.id}"><div class="prompt"><b>Q${i + 1}.</b> <span class="chip">${esc(x.domain)}/${esc(x.difficulty)}</span> ${esc(x.prompt)}</div>${(x.options || []).map((o, oi) => `<label class="opt" data-id="${x.id}" data-o="${oi}">${esc(o)}</label>`).join('')}</div>`).join('')}</div>
+    <button class="btn" id="prSub" style="margin-top:12px">Submit</button><div id="prRes"></div></section>`;
+  m.querySelectorAll('.opt').forEach((o) => o.onclick = () => { if (done) return; ans[o.dataset.id] = +o.dataset.o; m.querySelectorAll(`.opt[data-id="${o.dataset.id}"]`).forEach((x) => x.classList.toggle('sel', x === o)); });
+  const submit = async () => {
+    if (done) return; done = true;
+    if (timerH) { clearInterval(timerH); timerH = null; }
+    const payload = qs.map((x) => ({ questionId: x.id, answer: ans[x.id] ?? -1 }));
+    const res = await post('/api/practice/submit', { answers: payload });
+    // Full learning review: every question gets its correct answer marked + explanation.
+    res.review.forEach((r) => {
+      m.querySelectorAll(`.opt[data-id="${r.questionId}"]`).forEach((o) => { const oi = +o.dataset.o; if (oi === r.answer) o.classList.add('correct'); if (oi === r.chosen && !r.correct) o.classList.add('wrong'); });
+      const qd = m.querySelector(`.q[data-id="${r.questionId}"]`);
+      if (qd && r.chosen === -1) qd.insertAdjacentHTML('beforeend', `<div class="explain" style="color:var(--warn)">Not answered — the correct option is highlighted.</div>`);
+      if (qd && r.explain) qd.insertAdjacentHTML('beforeend', `<div class="explain">${esc(r.explain)}</div>`);
+    });
+    const usedSec = Math.round((Date.now() - startAt) / 1000);
+    $('prRes').innerHTML = `<p class="mono" style="margin-top:12px">Score: <b style="color:${res.score >= 60 ? 'var(--good)' : 'var(--warn)'}">${res.score}%</b> (${res.correct}/${res.total}) · time ${fmt(usedSec)}${totalSec ? ' / ' + fmt(totalSec) : ''}</p><div id="prImprove"></div>`;
+    toast(`Scored ${res.score}%`, 'ok');
+    const wrongIds = new Set(res.review.filter((r) => !r.correct).map((r) => r.questionId));
+    const wrongQs = qs.filter((x) => wrongIds.has(x.id));
+    if (wrongQs.length) renderImprove(wrongQs);
+  };
+  $('prSub').onclick = submit;
+  if (totalSec) {
+    timerH = setInterval(() => {
+      const t = $('prTimer'); if (!t) { clearInterval(timerH); return; }
+      left--; t.textContent = `⏱ ${fmt(Math.max(0, left))}`;
+      if (left <= Math.max(30, Math.round(totalSec * 0.1))) t.style.color = 'var(--crit)';
+      if (left <= 0) { toast('Time is up — submitting your answers.'); submit(); }
+    }, 1000);
+  }
+}
+// After a test: recommend resources matched to the domains/topics the user got wrong.
+async function renderImprove(wrongQs) {
+  const mount = $('prImprove'); if (!mount) return;
+  mount.innerHTML = '<div style="margin-top:12px"><span class="spinner"></span> finding resources for your weak spots…</div>';
+  const byTopic = {}; wrongQs.forEach((q) => { const k = q.topic || q.domain; byTopic[k] = (byTopic[k] || 0) + 1; });
+  const missed = Object.entries(byTopic).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} (${n})`).join(', ');
+  const doms = [...new Set(wrongQs.map((q) => q.domain))].slice(0, 3);
+  const topics = [...new Set(wrongQs.map((q) => String(q.topic || '').toLowerCase()).filter(Boolean))];
+  const fetched = await Promise.all(doms.map((d) => api('/api/resources?domain=' + encodeURIComponent(d))));
+  const all = fetched.flatMap((r) => r.resources || []);
+  const topicHit = (x) => topics.some((t) => `${x.topic} ${x.title} ${x.note || ''}`.toLowerCase().includes(t));
+  const picks = [...all.filter(topicHit), ...all.filter((x) => !topicHit(x))].slice(0, 6);
+  const mt = $('prImprove'); if (!mt) return;
+  mt.innerHTML = `<div style="margin-top:14px">
+    <h3 style="font-size:.92rem;margin-bottom:2px">📚 To improve</h3>
+    <p class="dim" style="font-size:.8rem;margin:0 0 8px">You missed: ${esc(missed)}. Work through these:</p>
+    ${picks.length ? `<ul class="list">${picks.map((it) => `<li><span class="chip">${esc(it.kind)}</span><span class="grow">${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : `<a href="#/resources">${esc(it.title)}</a>`}${it.note ? `<div class="faint" style="font-size:.76rem;white-space:normal">${esc(it.note)}</div>` : ''}</span><span class="meta">${esc(it.topic || it.domain)}</span></li>`).join('')}</ul>` : `<p class="faint" style="font-size:.8rem">No matching resources yet — generate some in <a href="#/generate">AI Studio</a> (kind: web resources or text resource).</p>`}
+  </div>`;
+}
+
+// ── Resources ──
+async function vResources() {
+  view().innerHTML = loading();
+  const r = await api('/api/resources'); const domains = r.domains || []; const all = r.resources || [];
+  let dom = '', q = '';
+  view().innerHTML = head('Resources', 'Curated web references and AI-written notes for every topic.') + `
+    <div class="row mb"><input id="resQ" placeholder="🔎 Search resources — title, topic, note…" style="flex:1;min-width:220px"></div>
+    <div class="pills mb" id="rdoms"><span class="chip click on" data-d="">all</span>${domains.map((d) => `<span class="chip click" data-d="${esc(d.domain)}">${esc(d.domain)} · ${d.count}</span>`).join('')}</div>
+    <div id="resBody"></div>`;
+  const resourceRow = (it) => {
+    const isText = it.body && (it.kind === 'text' || !it.url);
+    const title = isText
+      ? `<a data-read="${it.id}" style="cursor:pointer">${esc(it.title)}</a>`
+      : it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title);
+    return `<li style="flex-wrap:wrap"><span class="chip">${esc(it.kind)}</span><span class="grow">${title}${it.note ? `<div class="faint" style="font-size:.78rem;white-space:normal">${esc(it.note)}</div>` : ''}</span>${it.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">${isText ? 'read ↓ · ' : ''}${esc(it.level)}</span>${isText ? `<div id="rb-${it.id}" class="reader" style="display:none;flex-basis:100%;max-width:100%;white-space:normal;margin:8px 0 4px;padding:12px 14px;background:var(--surface-2);border-radius:9px">${md(it.body)}</div>` : ''}</li>`;
+  };
+  const match = (x) => (!dom || x.domain === dom) &&
+    (!q || `${x.title} ${x.topic} ${x.note || ''} ${x.kind} ${x.domain}`.toLowerCase().includes(q));
+  function draw() {
+    const list = all.filter(match);
+    const byTopic = {}; list.forEach((x) => (byTopic[x.domain + ' · ' + x.topic] ??= []).push(x));
+    $('resBody').innerHTML = Object.keys(byTopic).length
+      ? Object.entries(byTopic).map(([t, items]) => `<section class="card mb"><div class="card-head"><h2>${esc(t)}</h2></div><div class="card-body" style="padding:6px 18px"><ul class="list">${items.map(resourceRow).join('')}</ul></div></section>`).join('')
+      : `<div class="empty">No resources match${q ? ' your search' : ''}.</div>`;
+    $('resBody').querySelectorAll('[data-read]').forEach((a) => a.onclick = () => { const d = $('rb-' + a.dataset.read); if (d) d.style.display = d.style.display === 'none' ? '' : 'none'; });
+  }
+  $('resQ').oninput = () => { q = $('resQ').value.trim().toLowerCase(); draw(); };
+  $('rdoms').querySelectorAll('.chip').forEach((c) => c.onclick = () => { dom = c.dataset.d; $('rdoms').querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); draw(); });
+  draw();
+}
+
+// ── AI Studio ──
+const GEN_FIELDS = { content: ['domain', 'topic', 'difficulty'], quiz: ['domain', 'topic', 'difficulty', 'count'], practice: ['domain', 'topic', 'difficulty', 'count'], resources: ['domain', 'topic', 'difficulty'], resource_text: ['domain', 'topic', 'difficulty'], code_exercise: ['language', 'topic', 'difficulty'], lab: ['category', 'mode', 'topic', 'difficulty'] };
+// Full cyber-security taxonomy for lab browsing + AI generation (delivered as isolated challenges).
+const CYBER_CATEGORIES = [['web', 'Web exploitation'], ['crypto', 'Cryptography'], ['forensics', 'Forensics'], ['reversing', 'Reverse engineering'], ['pwn', 'Binary / logic exploitation'], ['network', 'Network / protocols'], ['osint', 'OSINT / recon'], ['stego', 'Steganography'], ['cloud', 'Cloud misconfig'], ['misc', 'Misc']];
+const KIND_LABEL = { content: 'lesson', resources: 'web resources (links)', resource_text: 'text resource (article)', code_exercise: 'code exercise' };
+async function vGenerate() {
+  view().innerHTML = loading();
+  const [ai, jobs] = await Promise.all([api('/api/ai/status'), api('/api/generate/jobs')]);
+  const off = ai.provider === 'heuristic';
+  view().innerHTML = head('AI Studio', `Generate lessons, quizzes, practice, resources, exercises &amp; labs — locally with ${esc(ai.genModel || ai.provider)}.`, `<span class="chip">${esc(ai.provider)}</span>`) + `
+    <section class="card mb"><div class="card-head"><h2>Semantic search</h2></div><div class="card-body"><div class="row"><input id="ssQ" placeholder="search problems, lessons, labs, resources…" style="flex:1"><button class="btn ghost" id="ssBtn">Search</button></div><div id="ssOut" style="margin-top:10px"></div></div></section>
+    <section class="card mb"><div class="card-head"><h2>Generate</h2></div><div class="card-body">
+      <div class="row" style="align-items:flex-end">
+        <div class="field"><label>Kind</label><select id="gKind">${Object.keys(GEN_FIELDS).map((k) => `<option value="${k}">${KIND_LABEL[k] || k}</option>`).join('')}</select></div>
+        <div class="field" id="wDom"><label>Domain</label><select id="gDom"><option>dsa</option><option>os</option><option>dbms</option><option>cn</option><option>oop</option><option>lang</option><option>cyber</option></select></div>
+        <div class="field" id="wLang" style="display:none"><label>Language</label><select id="gLang"><option>python</option><option>cpp</option><option>javascript</option><option>java</option><option>go</option><option>bash</option></select></div>
+        <div class="field" id="wCat" style="display:none"><label>Category</label><select id="gCat">${CYBER_CATEGORIES.map((c) => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></div>
+        <div class="field" id="wMode" style="display:none"><label>Lab type</label><select id="gMode"><option value="guided">guided (walkthrough shown)</option><option value="practice">practice (solution gated)</option></select></div>
+        <div class="field" style="flex:1;min-width:140px"><label>Topic</label><input id="gTopic" placeholder="e.g. dynamic programming"></div>
+        <div class="field"><label>Difficulty</label><select id="gDiff"><option>beginner</option><option>intermediate</option><option>advanced</option><option>easy</option><option>medium</option><option>hard</option></select></div>
+        <div class="field" id="wCount"><label>Count</label><select id="gCount"><option>4</option><option>5</option><option>6</option></select></div>
+        <button class="btn" id="gBtn"${off ? ' disabled' : ''}>Generate</button></div>
+      <p class="faint" style="font-size:.78rem;margin-top:8px">Jobs run locally on Ollama (one at a time). Labs are auto-exploited to validate before publishing — every category is delivered as an isolated, self-contained challenge.</p></div></section>
+    <section class="card"><div class="card-head"><h2>Jobs</h2><button class="btn ghost sm" id="gRef">↻ Refresh</button></div><div class="card-body" style="padding:6px 18px"><div id="gJobs">${jobRows(jobs.jobs || [])}</div></div></section>`;
+  const sync = () => { const f = GEN_FIELDS[$('gKind').value]; $('wLang').style.display = f.includes('language') ? '' : 'none'; $('wCat').style.display = f.includes('category') ? '' : 'none'; $('wMode').style.display = f.includes('mode') ? '' : 'none'; $('wDom').style.display = f.includes('domain') ? '' : 'none'; $('wCount').style.display = f.includes('count') ? '' : 'none'; };
+  $('gKind').onchange = sync; sync();
+  $('gBtn').onclick = async () => { const k = $('gKind').value, f = GEN_FIELDS[k], spec = { kind: k, topic: $('gTopic').value, difficulty: $('gDiff').value }; if (f.includes('domain')) spec.domain = $('gDom').value; if (f.includes('language')) spec.language = $('gLang').value; if (f.includes('category')) spec.category = $('gCat').value; if (f.includes('mode')) spec.mode = $('gMode').value; if (f.includes('count')) spec.count = +$('gCount').value; const r = await post('/api/generate', spec); if (r.error) return toast(r.error, 'err'); toast('Queued job ' + r.jobId); setTimeout(refresh, 1200); };
+  const refresh = async () => { const j = await api('/api/generate/jobs'); if ($('gJobs')) { $('gJobs').innerHTML = jobRows(j.jobs || []); bindJobs(); } };
+  bindJobs();
+  $('gRef').onclick = refresh;
+  $('ssBtn').onclick = async () => { const q = $('ssQ').value.trim(); if (!q) return; $('ssOut').innerHTML = '<span class="spinner"></span>'; const r = await api('/api/search?q=' + encodeURIComponent(q)); $('ssOut').innerHTML = (r.results || []).length ? `<ul class="list">${r.results.map((x) => `<li><span class="badge">${esc(x.sourceType)}</span><span class="grow">${esc(x.content || x.sourceId)}</span><span class="meta">${x.score}</span></li>`).join('')}</ul>` : '<div class="empty">No matches (embeddings may still be warming).</div>'; };
+  pageTimer = setInterval(refresh, 6000);
+}
+function jobOpenHash(kind, result) {
+  if (!result) return '';
+  const r = typeof result === 'string' ? (() => { try { return JSON.parse(result); } catch { return {}; } })() : result;
+  if (r.type === 'lesson' || kind === 'content') return r.id ? `#/lesson/${r.id}` : '#/learn';
+  if (r.type === 'code_exercise' || kind === 'code_exercise') return r.slug ? `#/code/${r.slug}` : '#/code';
+  if (r.type === 'lab' || kind === 'lab') return r.slug ? `#/cyber/${r.slug}` : '#/cyber';
+  if (kind === 'quiz') return '#/learn';
+  if (kind === 'practice') return '#/practice';
+  if (kind === 'resources' || kind === 'resource_text') return '#/resources';
+  return '';
+}
+function jobRows(jobs) {
+  if (!jobs.length) return '<div class="empty">No jobs yet.</div>';
+  const col = { done: 'var(--good)', error: 'var(--crit)', rejected: 'var(--warn)', running: 'var(--accent)', queued: 'var(--dim)' };
+  return jobs.map((j) => { const spec = typeof j.spec === 'string' ? JSON.parse(j.spec || '{}') : (j.spec || {}); const info = j.result ? (typeof j.result === 'string' ? j.result : JSON.stringify(j.result)) : (j.error || ''); const open = j.status === 'done' ? jobOpenHash(j.kind, j.result) : ''; return `<div class="row-link"${open ? ` data-open="${open}"` : ' style="cursor:default"'}><span class="vd" style="color:${col[j.status] || 'var(--dim)'}">${esc(j.status)}${j.status === 'running' ? ' <span class="spinner"></span>' : ''}</span><span class="badge">${esc(j.kind)}</span><span class="grow">${esc(spec.topic || spec.language || spec.category || spec.domain || '')}</span><span class="meta" title="${esc(info)}">${open ? 'open →' : esc(info.slice(0, 40))}</span></div>`; }).join('');
+}
+function bindJobs() { view().querySelectorAll('#gJobs [data-open]').forEach((r) => r.onclick = () => location.hash = r.dataset.open); }
+
+// ── Cyber Range ──
+async function vCyber() {
+  view().innerHTML = loading();
+  const [d, ov] = await Promise.all([api('/api/labs'), api('/api/cyber/overview')]);
+  const cyChips = (ov.platforms || []).map((p) => `<span class="pchip"><span class="dot ${p.status !== 'ok' ? 'err' : ''}"></span>${platBadge(p.platform)} <b>${esc(p.handle)}</b>${p.rating != null ? ` · ${p.rating}` : ''}${p.rank ? ` · ${esc(p.rank)}` : ''}</span>`).join('');
+  const cats = {}; (d.labs || []).forEach((l) => (cats[l.category] ??= []).push(l));
+  view().innerHTML = head('Cyber Range', 'Your cybersecurity home — learn here, track your platforms, then hit the labs.') + `
+    <section class="stats mb">
+      <div class="stat v2"><div class="v">${ov.labs?.solved ?? 0}<span class="dim" style="font-size:1rem">/${ov.labs?.total ?? 0}</span></div><div class="l">Labs solved</div></div>
+      <div class="stat g"><div class="v">${ov.labs?.points ?? 0}</div><div class="l">Points</div></div>
+      <div class="stat w"><div class="v">${ov.streak ?? 0}</div><div class="l">Flag streak</div><div class="sub">${ov.activeDays ?? 0} active days</div></div>
+      <div class="stat c"><div class="v">${(ov.platforms || []).length}</div><div class="l">Cyber platforms</div></div>
+    </section>
+    ${cyChips ? `<section class="card pad mb"><div class="pchips">${cyChips}</div></section>` : `<div class="banner warn mb" style="align-items:flex-start">🎯 New to cybersecurity? Start with the <a href="#/learn">learning tracks</a> and these labs. When you're ready, connect <b>CTFtime</b>, <b>TryHackMe</b> or <b>Hack The Box</b> in <a href="#/settings">Settings</a> to track your journey here.</div>`}
+    <section class="card mb"><div class="card-head"><h2>Lab activity</h2><span class="hint">flags captured here — tracked separately from your coding streak</span></div>
+      <div class="card-body"><div class="heatmap-wrap" id="cyhm"><div class="loading"><span class="spinner"></span></div></div>
+        <div class="legend">Less <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More · <a href="#/settings">merge into main dashboard</a></div></div></section>
+    ${(ov.ctfEvents || []).length ? `<section class="card mb"><div class="card-head"><h2>Upcoming CTFs</h2><span class="hint">ctftime.org</span></div><div class="card-body" style="padding:6px 18px"><ul class="list">${ov.ctfEvents.map((c) => `<li>${platBadge('ctftime')}<span class="grow">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</span><span class="meta" style="color:var(--accent)">${relFuture(c.startsInMs)}</span></li>`).join('')}</ul></div></section>` : ''}
+    <div class="banner warn mb">⚠️ Labs are intentionally vulnerable, run in isolated throwaway containers, and are for authorized learning &amp; CTF practice only.</div>
+    ${(d.running || []).length ? `<section class="card mb"><div class="card-head"><h2>Running</h2></div><div class="card-body">${d.running.map((r) => `<div class="banner ok"><span class="pchip"><span class="dot"></span></span> ${esc(r.title)} → <a href="${esc(r.accessUrl)}" target="_blank" rel="noopener">${esc(r.accessUrl)}</a><button class="btn ghost sm stopLab" data-id="${r.instanceId}" style="margin-left:auto">Stop</button></div>`).join('')}</div></section>` : ''}
+    ${Object.entries(cats).map(([cat, labs]) => `<div class="nav-sec" style="padding-left:2px">${esc(cat)}</div><div class="tiles mb">${labs.map((l) => `<div class="tile-card" data-slug="${esc(l.slug)}"><span class="k">${esc(l.category)}</span><h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p><div class="foot"><span class="badge ${l.difficulty}">${esc(l.difficulty)}</span><span class="badge">${l.points}pts</span>${l.mode === 'practice' ? '<span class="badge medium">practice</span>' : ''}${l.solved ? '<span class="badge easy">✓ solved</span>' : ''}${String(l.slug).startsWith('gen-') ? '<span class="badge ai">AI</span>' : ''}${l.mode === 'practice' ? `<button class="btn sm startTile" data-slug="${esc(l.slug)}" style="margin-left:auto">▶ Start</button>` : ''}</div></div>`).join('')}</div>`).join('')}`;
+  view().querySelectorAll('.tile-card').forEach((c) => c.onclick = () => location.hash = `#/cyber/${c.dataset.slug}`);
+  view().querySelectorAll('.startTile').forEach((b) => b.onclick = (e) => { e.stopPropagation(); _autostartLab = b.dataset.slug; location.hash = `#/cyber/${b.dataset.slug}`; });
+  view().querySelectorAll('.stopLab').forEach((b) => b.onclick = async (e) => { e.stopPropagation(); await post(`/api/labs/instances/${b.dataset.id}/stop`); toast('Lab stopped'); vCyber(); });
+  // Cyber-only activity heatmap (lab flag captures), independent of the coding dashboard.
+  const cyEl = $('cyhm');
+  if (cyEl) { const h = await api('/api/heatmap?platform=lab'); const r = heatmap(h.cells || []); cyEl.innerHTML = r.svg; bindHeat(cyEl, r.map); }
+}
+let _autostartLab = null;
+async function vLab(slug) {
+  view().innerHTML = loading();
+  await renderLab(slug);
+  if (_autostartLab === slug) { _autostartLab = null; const b = $('startLab2') || $('startLab'); if (b) b.click(); }
+}
+async function renderLab(slug) {
+  const lab = await api('/api/labs/' + slug);
+  if (!lab || lab.error) { view().innerHTML = '<div class="empty">Lab not found.</div>'; return; }
+  const practice = lab.mode === 'practice';
+  const running = lab.running; // { instanceId, accessUrl, expiresAt } | null
+  const modeBadge = practice ? '<span class="badge medium">practice</span>' : '<span class="badge">guided</span>';
+  const solvedBadge = lab.solved ? '<span class="badge easy">✓ solved</span>' : '';
+  const locked = practice && lab.briefLocked;
+  view().innerHTML = `<span class="back" onclick="location.hash='#/cyber'">← Cyber Range</span>`
+    + head(`${esc(lab.title)} ${modeBadge} ${solvedBadge}`, `${esc(lab.category)} · ${esc(lab.difficulty)} · ${lab.points} pts`,
+        `<button class="btn" id="startLab">${running ? '↻ Restart' : '▶ Start lab'}</button>`)
+    + `<div id="labAccess" class="mb"></div>`
+    + (locked
+        ? `<section class="card pad mb" style="text-align:center;padding:34px 20px"><p class="dim" style="max-width:520px;margin:0 auto 16px">🔒 This is a <b>practice challenge</b>. Start the lab to reveal the task — the walkthrough stays hidden until you explicitly ask for it.</p><button class="btn" id="startLab2">▶ Start challenge</button></section>`
+        : `<div class="flag-row mb"><input id="flagIn" placeholder="praxis{...}"><button class="btn" id="subFlag">Submit flag</button></div>
+           <article class="card pad reader wide mb">${md(practice ? (lab.brief || '') : lab.guide || '')}</article>`)
+    + (practice && !locked
+        ? `<section class="card"><div class="card-head"><h2>Solution</h2><span class="hint">gated — reveal only when you want it</span></div><div class="card-body" id="solBox">${
+            lab.guide
+              ? `<article class="reader wide">${md(lab.guide)}</article>`
+              : `<p class="dim" style="margin-top:0">The full walkthrough is hidden so you can solve it yourself. Reveal it whenever you're ready.</p><button class="btn ghost" id="revealSol">🔓 Reveal solution</button>`
+          }</div></section>`
+        : '');
+
+  const doStart = async (btn) => {
+    btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = '<span class="spinner"></span> provisioning…';
+    const r = await post(`/api/labs/${slug}/start`, {});
+    if (r.error) { btn.disabled = false; btn.innerHTML = old; return toast('Start failed: ' + r.error, 'err'); }
+    toast(practice ? 'Challenge is live — the task is now shown.' : 'Lab is live — open the link and start hacking.', 'ok');
+    await renderLab(slug); // re-render: brief becomes visible + live countdown starts
+  };
+  if ($('startLab')) $('startLab').onclick = () => doStart($('startLab'));
+  if ($('startLab2')) $('startLab2').onclick = () => doStart($('startLab2'));
+  if ($('subFlag')) $('subFlag').onclick = async () => { const flag = $('flagIn').value.trim(); if (!flag) return toast('Paste a flag first'); const r = await post(`/api/labs/${slug}/flag`, { flag }); if (r.correct) { toast(`✓ Correct! +${r.points} points`, 'ok'); renderLab(slug); } else toast('Not the flag — keep trying.', 'err'); };
+  if ($('revealSol')) $('revealSol').onclick = async () => { if (!confirm('Reveal the full solution walkthrough? Try solving it yourself first.')) return; const r = await post(`/api/labs/${slug}/solution`, {}); $('solBox').innerHTML = `<article class="reader wide">${md((r && r.guide) || '')}</article>`; toast('Solution revealed'); };
+
+  // Live time-remaining countdown while an instance is running.
+  if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
+  if (running && running.expiresAt) {
+    const exp = new Date(running.expiresAt).getTime();
+    const paint = () => {
+      const box = $('labAccess'); if (!box) { if (pageTimer) { clearInterval(pageTimer); pageTimer = null; } return; }
+      const ms = exp - Date.now();
+      if (ms <= 0) { box.innerHTML = `<div class="banner warn">⏱ This lab session expired — start it again.</div>`; if (pageTimer) { clearInterval(pageTimer); pageTimer = null; } return; }
+      const mm = Math.floor(ms / 60000), ss = Math.floor((ms % 60000) / 1000), warn = ms < 5 * 60000;
+      box.innerHTML = `<div class="banner ok" style="align-items:center;gap:10px"><span class="pchip"><span class="dot"></span></span> Live at <a href="${esc(running.accessUrl)}" target="_blank" rel="noopener">${esc(running.accessUrl)}</a><span class="chip" style="margin-left:auto;font-family:var(--mono);color:${warn ? 'var(--crit)' : 'var(--accent)'}">⏱ ${mm}:${String(ss).padStart(2, '0')} left</span><button class="btn ghost sm" id="stopLabBtn">Stop</button></div>`;
+      const sb = $('stopLabBtn'); if (sb) sb.onclick = async () => { await post(`/api/labs/instances/${running.instanceId}/stop`); toast('Lab stopped'); renderLab(slug); };
+    };
+    paint(); pageTimer = setInterval(paint, 1000);
+  }
+}
+
+// ── Settings ──
+async function vSettings() {
+  view().innerHTML = loading();
+  const [plat, ai, health, users] = await Promise.all([api('/api/platforms'), api('/api/ai/status'), api('/api/health'), api('/api/users')]);
+  view().innerHTML = head('Settings', 'Connect platforms, manage profiles, and check your setup.') + `
+    <section class="card mb"><div class="card-head"><h2>Connected platforms</h2><button class="btn ghost sm" id="syncAll">↻ Sync all</button></div><div class="card-body">
+      ${(plat.connected || []).map((p) => `<div class="row-link"><span class="pchip"><span class="dot ${p.status !== 'ok' ? 'err' : ''}"></span>${platBadge(p.platform)}</span><span>${esc(p.handle)}</span>${p.authTier >= 3 ? '<span class="badge easy">cookie</span>' : ''}${p.rating != null ? `<span class="diff" style="color:${rankColor(p.rating)}">${p.rating}</span>` : ''}<span class="meta">${p.lastSyncedAt ? relPast(p.lastSyncedAt) : 'never'}</span><button class="btn danger sm disc" data-p="${esc(p.platform)}" style="margin-left:auto">Disconnect</button></div>`).join('') || '<div class="empty">No platforms yet.</div>'}
+      <div class="sep-h"></div>
+      <div class="row" style="align-items:flex-end">
+        <div class="field"><label>Platform</label><select id="np">
+          <optgroup label="Coding">${(plat.supported || []).filter((s) => (plat.info?.[s]?.category ?? 'coding') === 'coding').map((s) => `<option value="${s}">${esc(plat.info?.[s]?.label || s)}</option>`).join('')}</optgroup>
+          <optgroup label="Cybersecurity">${(plat.supported || []).filter((s) => plat.info?.[s]?.category === 'cyber').map((s) => `<option value="${s}">${esc(plat.info?.[s]?.label || s)}</option>`).join('')}</optgroup>
+        </select></div>
+        <div class="field" style="flex:1;min-width:160px"><label id="nhLabel">Handle</label><input id="nh" placeholder="username"></div>
+        <button class="btn" id="addPlat">Connect</button></div>
+      <p class="faint" id="handleHint" style="font-size:.78rem;margin-top:6px;display:none"></p>
+      <div class="field" id="cookieWrap" style="margin-top:10px;display:none"><label id="cookieLabel">Session cookie / token</label><input id="ntok" placeholder="paste session cookie"><p class="faint" id="cookieHelp" style="font-size:.78rem;margin-top:4px"></p></div>
+      </div></section>
+
+    <section class="card mb"><div class="card-head"><h2>Profiles</h2><button class="btn ghost sm" id="newProf">＋ New profile</button></div><div class="card-body">
+      ${(users.users || []).map((u) => `<div class="row-link"><span class="pchip"><span class="av" style="width:20px;height:20px;font-size:.62rem">${esc((u.displayName || 'U').slice(0, 2).toUpperCase())}</span></span><span class="grow"><b>${esc(u.displayName)}</b> ${u.id === (Number(activeUser()) || users.demoUserId) ? '<span class="badge easy">active</span>' : ''}${u.isDemo ? '<span class="badge">default</span>' : ''}</span><span class="meta">${u.submissions} subs · ${u.platforms} platforms</span>${u.id !== (Number(activeUser()) || users.demoUserId) ? `<button class="btn ghost sm swU" data-id="${u.id}">Switch</button>` : ''}${!u.isDemo ? `<button class="btn danger sm delU" data-id="${u.id}">Delete</button>` : ''}</div>`).join('')}</div></section>
+
+    <section class="card mb"><div class="card-head"><h2>Preferences</h2></div><div class="card-body">
+      <label style="display:flex;gap:9px;align-items:center;cursor:pointer"><input type="checkbox" id="prefAutoSave"> Auto-save every AI-mentor exchange to hint history</label>
+      <p class="faint" style="font-size:.76rem;margin:6px 0 14px">Off by default — mentor hints are kept only when you press "💾 Save to history".</p>
+      <label style="display:flex;gap:9px;align-items:center;cursor:pointer"><input type="checkbox" id="prefLabsStreak"> Count Cyber Range labs in my main dashboard streak &amp; heatmap</label>
+      <p class="faint" style="font-size:.76rem;margin:6px 0 0">Off by default — cyber labs are tracked separately in the Cyber Range so they don't mix with your DSA/CP activity.</p>
+    </div></section>
+
+    <section class="card"><div class="card-head"><h2>System</h2></div><div class="card-body"><ul class="list">
+      <li><span class="grow">AI provider</span><span class="meta">${esc(ai.provider)} · ${esc(ai.model)} · embeddings: ${esc(ai.embeddings || '—')}</span></li>
+      <li><span class="grow">Deployment profile</span><span class="meta">${esc(health.profile)}</span></li>
+      <li><span class="grow">Database</span><span class="meta">MySQL (switchable → Postgres)</span></li>
+    </ul></div></section>`;
+  $('prefAutoSave').checked = localStorage.getItem('praxis_autosave_hints') === '1';
+  $('prefAutoSave').onchange = () => { if ($('prefAutoSave').checked) localStorage.setItem('praxis_autosave_hints', '1'); else localStorage.removeItem('praxis_autosave_hints'); toast('Preference saved', 'ok'); };
+  $('prefLabsStreak').checked = labsInStreak();
+  $('prefLabsStreak').onchange = () => { if ($('prefLabsStreak').checked) localStorage.setItem('praxis_labs_in_streak', '1'); else localStorage.removeItem('praxis_labs_in_streak'); toast('Preference saved — reflected on the dashboard', 'ok'); };
+  const pinfo = plat.info || {};
+  const syncForm = () => {
+    const meta = pinfo[$('np').value] || { cookie: 'no', handleLabel: 'Handle' };
+    $('nhLabel').textContent = meta.handleLabel || 'Handle';
+    $('nh').placeholder = (meta.handleLabel || 'username').toLowerCase();
+    const hint = $('handleHint'); if (meta.handleHint) { hint.textContent = meta.handleHint; hint.style.display = ''; } else hint.style.display = 'none';
+    const need = meta.cookie && meta.cookie !== 'no';
+    $('cookieWrap').style.display = need ? '' : 'none';
+    if (need) { $('cookieLabel').textContent = `Session cookie / token (${meta.cookie})`; $('cookieHelp').textContent = meta.cookieHelp || ''; }
+  };
+  $('np').onchange = syncForm; syncForm();
+  $('addPlat').onclick = async () => {
+    const platform = $('np').value, handle = $('nh').value.trim();
+    const token = $('cookieWrap').style.display !== 'none' ? $('ntok').value.trim() : '';
+    if (!handle) return toast('Enter a handle', 'err');
+    await post('/api/platforms', { platform, handle, token: token || undefined, authTier: token ? 3 : 1 });
+    toast('Connected — syncing in background…', 'ok'); await post('/api/sync', { max: 300 }); vSettings();
+  };
+  $('syncAll').onclick = async (e) => { e.target.disabled = true; e.target.innerHTML = '<span class="spinner"></span>'; await post('/api/sync', { max: 500 }); toast('Synced', 'ok'); vSettings(); };
+  view().querySelectorAll('.disc').forEach((b) => b.onclick = async () => { await del('/api/platforms/' + b.dataset.p); toast('Disconnected'); vSettings(); });
+  $('newProf').onclick = async () => { const name = prompt('New profile name:'); if (!name) return; const r = await post('/api/users', { displayName: name }); if (r.id) { setActiveUser(r.id); renderUserPick(); vSettings(); toast('Profile created', 'ok'); } };
+  view().querySelectorAll('.swU').forEach((b) => b.onclick = () => { setActiveUser(b.dataset.id); renderUserPick(); toast('Switched'); vSettings(); });
+  view().querySelectorAll('.delU').forEach((b) => b.onclick = async () => { if (!confirm('Delete this profile and all its data?')) return; await del('/api/users/' + b.dataset.id); if (Number(activeUser()) === Number(b.dataset.id)) setActiveUser(''); renderUserPick(); vSettings(); toast('Deleted', 'ok'); });
+}
+
+// ── sync ──
+async function doSync() {
+  const b = $('syncBtn'); b.disabled = true; const old = b.textContent; b.innerHTML = '<span class="spinner"></span>';
+  const r = await post('/api/sync', { max: 500 });
+  b.disabled = false; b.textContent = old;
+  toast('Synced: ' + (r.summaries || []).map((s) => `${s.platform} ${s.submissions}`).join(', '), 'ok');
+  router();
+}
+
+// ── router ──
+const CRUMB = { dashboard: 'Dashboard', activity: 'Activity', contests: 'Contests', learn: 'Learn', code: 'Code Lab', practice: 'Practice', resources: 'Resources', mentor: 'AI Mentor', generate: 'AI Studio', cyber: 'Cyber Range', settings: 'Settings', lesson: 'Lesson' };
+let pageTimer = null;
+function router() {
+  if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
+  const hash = location.hash || '#/dashboard'; const parts = hash.slice(2).split('/'); const v = parts[0] || 'dashboard';
+  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === v));
+  $('crumbs').innerHTML = `<b>${CRUMB[v] || 'Dashboard'}</b>`;
+  $('sidebar').classList.remove('open');
+  const routes = {
+    dashboard: vDashboard, activity: vActivity, contests: vContests, mentor: vMentor, practice: vPractice, resources: vResources, generate: vGenerate, settings: vSettings,
+    learn: () => parts[1] ? vTrack(parts[1]) : vLearn(), lesson: () => vLesson(parts[1]),
+    code: () => parts[1] ? vExercise(parts[1]) : vCode(), cyber: () => parts[1] ? vLab(parts[1]) : vCyber(),
+  };
+  window.scrollTo(0, 0);
+  (routes[v] || vDashboard)();
+}
+window.addEventListener('hashchange', router);
+$('themeBtn').onclick = () => { const cur = document.documentElement.getAttribute('data-theme'); const next = cur === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', next); localStorage.setItem('praxis_theme', next); };
+$('syncBtn').onclick = doSync;
+$('menuToggle').onclick = () => $('sidebar').classList.toggle('open');
+if (localStorage.getItem('praxis_theme')) document.documentElement.setAttribute('data-theme', localStorage.getItem('praxis_theme'));
+api('/api/health').then((h) => { const v = $('verline'); if (v) v.textContent = `${h.profile || 'local'} · v0.3`; });
+renderUserPick();
+if (!location.hash) location.hash = '#/dashboard';
+router();

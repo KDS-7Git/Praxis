@@ -1,0 +1,169 @@
+{
+  "slug": "lang-bash",
+  "title": "Bash & Shell",
+  "domain": "lang",
+  "summary": "Get fluent at the command line: compose commands with pipes, write robust shell scripts, and wield grep, sed, and awk to automate the boring stuff.",
+  "order": 16,
+  "lessons": [
+    {
+      "slug": "bash-commands-pipes",
+      "title": "Commands, Pipes, and the Unix Philosophy",
+      "kind": "read",
+      "body": "The shell is a programming environment disguised as a prompt. Every command you type is a small program, and Bash's superpower is *composing* them: the output of one becomes the input of the next. Master this and you can answer questions about files, logs, and systems faster than you could open an editor.\n\nThe core navigation and inspection commands:\n\n```bash\npwd                  # where am I?\nls -lah              # list files: long format, hidden files, human sizes\ncd /var/log          # change directory (cd - jumps back)\ncat access.log       # print a file\nless access.log      # page through it (q to quit, / to search)\nhead -n 20 file      # first 20 lines\ntail -f app.log      # follow a log as it grows — debugging essential\n```\n\nEvery process has three standard streams: **stdin** (0, input), **stdout** (1, normal output), and **stderr** (2, errors). Redirection points them at files; the pipe `|` connects one command's stdout to the next command's stdin:\n\n```bash\nls > files.txt          # stdout to file (overwrite)\nls >> files.txt         # append\nmake 2> errors.txt      # stderr to file\nmake > build.log 2>&1   # both streams into one file\nsort < names.txt        # file as stdin\n```\n\nNow the magic. Question: \"what are the top 5 IP addresses hitting my server?\" Answer, one line:\n\n```bash\ncut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -5\n```\n\nRead it left to right: extract field 1 (the IP) from each line, sort so duplicates are adjacent, `uniq -c` counts each run, sort numerically descending, take the top 5. Five tiny tools, none of which knows about web servers, composed into an analytics query. That is the Unix philosophy: **do one thing well, and speak plain text** so everything connects to everything.\n\nOther workhorses that snap into pipelines: `wc -l` (count lines), `grep pattern` (filter lines, lesson five), `sort -u` (sort and dedupe), `tr` (translate characters), `tee` (write to a file *and* pass through).\n\n**Common pitfalls:** `>` silently truncates an existing file, no undo; `uniq` only collapses *adjacent* duplicates, so it's nearly always `sort | uniq`; and `2>&1` must come *after* the `>` redirection to capture both streams.\n\n**When you'll use this:** daily, forever. Tailing logs during an incident, checking disk usage, slicing a CSV before it ever touches Python, gluing together tools in CI. Developers who think in pipes routinely solve in ten seconds what takes others a script and twenty minutes."
+    },
+    {
+      "slug": "bash-variables-quoting",
+      "title": "Variables and Quoting: Where Shell Scripts Go to Die",
+      "kind": "read",
+      "body": "More shell bugs come from quoting than from everything else combined. The rules are few, but they're unforgiving, learn them once and an entire class of mysterious failures disappears.\n\nVariables are assigned with **no spaces** around `=`, and read with `$`:\n\n```bash\nname=\"world\"          # NO spaces: name = \"world\" runs a command called 'name'\necho \"Hello, $name\"   # Hello, world\necho \"File: ${name}_backup.tar\"   # braces delimit the name explicitly\n```\n\nThe three quoting modes:\n\n```bash\necho \"$name\"     # double quotes: variables and $(...) expand, word-splitting OFF\necho '$name'     # single quotes: literally $name — nothing expands\necho $name       # unquoted: expands, THEN gets word-split and glob-expanded\n```\n\nWhy unquoted expansion is dangerous: after Bash substitutes the value, it splits it on spaces and expands any `*` wildcards. Watch it destroy a filename:\n\n```bash\nfile=\"my report.txt\"\nrm $file        # runs: rm my report.txt — tries to delete 'my' AND 'report.txt'!\nrm \"$file\"      # runs: rm 'my report.txt' — correct\n```\n\nHence the golden rule: **quote every variable expansion** unless you can articulate why you're not. `\"$file\"`, `\"$@\"`, `\"$(command)\"`, make it muscle memory. The `shellcheck` linter (lesson six) flags every violation.\n\n**Command substitution** captures a command's output into a variable, modern syntax uses `$(...)`, which nests cleanly, unlike old backticks:\n\n```bash\ntoday=$(date +%F)                 # 2026-07-13\ncount=$(grep -c ERROR app.log)\necho \"$count errors as of $today\"\n```\n\n**Arithmetic** happens inside `$(( ))`, because outside it, everything is a string:\n\n```bash\nx=5\necho $((x * 2 + 1))    # 11\n```\n\n**Environment vs. shell variables:** a plain `name=value` is local to the current shell. `export name` copies it into the environment of *child* processes, that's how `PATH`, `HOME`, and `EDITOR` reach the programs you launch. Children can never modify the parent's variables; `export` flows one way, downward.\n\n```bash\nexport API_URL=\"https://api.example.com\"\n./deploy.sh            # deploy.sh sees $API_URL\n```\n\nUseful parameter expansions worth memorizing: `${var:-default}` (use default if unset), `${var##*/}` (strip path, keep filename), `${var%.txt}` (strip suffix), tiny string tools with zero subprocess cost.\n\n**Common pitfalls:** spaces around `=`; forgetting quotes around variables containing paths (spaces in filenames are everywhere); expecting single quotes to expand variables; editing a variable in a pipeline subshell and wondering why it's unchanged afterward.\n\n**When you'll use this:** every script you write, every `.bashrc` you customize, every CI pipeline with env vars and secrets. Quoting discipline is what separates scripts that work in the demo from scripts that survive a filename with a space in it."
+    },
+    {
+      "slug": "bash-conditionals-loops",
+      "title": "Conditionals and Loops: Exit Codes Run the Show",
+      "kind": "read",
+      "body": "Control flow in Bash revolves around one deceptively simple idea: **every command returns an exit code**, 0 for success, non-zero for failure, and `if` just runs a command and checks that code. Once that clicks, all of Bash's odd-looking syntax makes sense.\n\n```bash\nif grep -q \"ERROR\" app.log; then\n    echo \"errors found\"\nelif [[ -s app.log ]]; then\n    echo \"log has content but no errors\"\nelse\n    echo \"log is empty or missing\"\nfi\n```\n\n`grep -q` is a real command; `if` tests its exit code. The bracket form `[[ ... ]]` is *also* a command, one that evaluates a condition and exits 0 or 1. Prefer double brackets `[[ ]]` over single `[ ]` in Bash: no word-splitting surprises, and it supports `&&`, pattern matching, and regex.\n\nThe tests you'll use constantly:\n\n```bash\n[[ -f \"$path\" ]]       # is a regular file\n[[ -d \"$path\" ]]       # is a directory\n[[ -z \"$var\" ]]        # string is empty;  -n = non-empty\n[[ \"$a\" == \"$b\" ]]     # string equality (== inside [[ ]])\n[[ \"$n\" -gt 10 ]]      # numeric: -eq -ne -lt -le -gt -ge\n```\n\nA classic trap: `[[ \"$n\" > \"5\" ]]` compares *strings*, so \"10\" sorts before \"5\" alphabetically. Numbers need `-gt` (or arithmetic context: `(( n > 5 ))`).\n\nExit codes also power the short-circuit operators, ubiquitous in one-liners:\n\n```bash\nmkdir -p build && cd build      # cd only if mkdir succeeded\ncommand -v jq >/dev/null || echo \"jq is not installed\"\n```\n\n`$?` holds the last command's exit code if you need to inspect it explicitly.\n\nLoops iterate over words, files, or lines:\n\n```bash\nfor f in *.log; do                    # glob: safe with spaces in names\n    echo \"processing $f\"\n    gzip \"$f\"\ndone\n\nfor i in {1..5}; do echo \"attempt $i\"; done\n\nwhile IFS= read -r line; do           # THE way to read a file line by line\n    echo \"line: $line\"\ndone < servers.txt\n```\n\nThat `while IFS= read -r` incantation is the canonical line reader: `-r` stops backslash mangling, `IFS=` preserves leading whitespace. The tempting alternative, `for line in $(cat file)`, is a bug: it splits on *every* space, not just newlines.\n\n`case` handles multi-way branching on patterns, cleaner than an elif ladder:\n\n```bash\ncase \"$1\" in\n    start)   echo \"starting...\" ;;\n    stop)    echo \"stopping...\" ;;\n    re*)     echo \"restarting...\" ;;   # patterns work\n    *)       echo \"usage: $0 {start|stop|restart}\"; exit 1 ;;\nesac\n```\n\n**Common pitfalls:** missing spaces inside brackets (`[[ -f \"$path\" ]]` needs them, `[[-f` is a command not found); using `==` for numbers or `-gt` for strings; iterating command output instead of using globs or `read`.\n\n**When you'll use this:** retry loops around flaky network calls, guard clauses in deploy scripts (\"does the config file exist?\"), batch-processing directories of files, and the argument handling at the top of every serious script."
+    },
+    {
+      "slug": "bash-functions-args",
+      "title": "Functions and Arguments: From Commands to Programs",
+      "kind": "read",
+      "body": "The moment a script grows past a screen, you want functions, and the moment anyone else runs it, you want proper argument handling. Both are simple in Bash, with a few sharp edges worth knowing in advance.\n\nA script receives its arguments in numbered variables:\n\n```bash\n#!/usr/bin/env bash\n# usage: ./backup.sh <source_dir> <dest_dir>\n\necho \"script name: $0\"\necho \"first arg:   $1\"\necho \"second arg:  $2\"\necho \"arg count:   $#\"\necho \"all args:    $@\"\n```\n\nValidate before you act, future users (including you) will thank you:\n\n```bash\nif [[ $# -lt 2 ]]; then\n    echo \"usage: $0 <source_dir> <dest_dir>\" >&2\n    exit 1\nfi\nsrc=\"$1\"\ndest=\"${2:-/tmp/backup}\"     # default if somehow empty\n```\n\nNote the details: usage errors go to **stderr** (`>&2`), the script **exits non-zero** so callers and CI can detect failure, and positional args get copied into named variables immediately, `$1` scattered through 200 lines is unreadable.\n\nFunctions are defined with `name() { ... }` and, crucially, **take arguments exactly like scripts do**, `$1`, `$2`, `$#` inside a function refer to *the function's* arguments:\n\n```bash\nlog() {\n    echo \"[$(date +%T)] $*\" >&2\n}\n\nbackup_one() {\n    local src=\"$1\"                  # local: scoped to this function\n    local dest=\"$2\"\n    [[ -d \"$src\" ]] || { log \"skip: $src is not a directory\"; return 1; }\n    tar -czf \"$dest/$(basename \"$src\")-$(date +%F).tar.gz\" \"$src\"\n    log \"backed up $src\"\n}\n\nbackup_one \"/etc\" \"/tmp/backups\" || exit 1\n```\n\nThree rules that keep functions sane:\n\n- **Always declare variables `local`.** Without it, every assignment is global, and two functions using a loop variable `i` will silently trample each other.\n- **Return values are exit codes (0-255), not data.** `return 1` signals failure. To \"return\" data, print it and let the caller capture it: `result=$(my_func)`.\n- **`\"$@\"` versus `\"$*\"`:** quoted `\"$@\"` expands to each argument as a separate word, preserving spaces inside arguments, it's what you want 99% of the time, especially when forwarding: `my_func \"$@\"`. Quoted `\"$*\"` mashes everything into one string (fine for log messages).\n\nWrapping an existing command is a classic pattern:\n\n```bash\nretry() {\n    local attempts=\"$1\"; shift       # shift drops $1; $2 becomes $1...\n    local n\n    for ((n = 1; n <= attempts; n++)); do\n        \"$@\" && return 0             # run the remaining args as a command\n        log \"attempt $n failed\"\n        sleep 2\n    done\n    return 1\n}\n\nretry 3 curl -fsS https://api.example.com/health\n```\n\n`shift` and `\"$@\"` together let functions accept \"a command to run\" as arguments, the building block of wrappers, retries, and timers.\n\n**Common pitfalls:** forgetting `local` (shadowing globals); `return \"some string\"` (invalid, exit codes are numeric); unquoted `$@` (splits arguments containing spaces).\n\n**When you'll use this:** every deploy script, every dev-environment bootstrap, every `bin/` helper in a repo. Functions plus argument validation are what turn a pile of commands into a tool teammates can actually run."
+    },
+    {
+      "slug": "bash-text-processing",
+      "title": "Text Processing: grep, sed, and awk",
+      "kind": "read",
+      "body": "Logs, CSVs, configs, command output, the shell's world is lines of text, and three tools rule it. Learn the 20% of each that does 95% of the work.\n\n**grep: find lines.** Filters input, keeping lines that match a pattern:\n\n```bash\ngrep \"ERROR\" app.log                 # lines containing ERROR\ngrep -i \"error\" app.log              # case-insensitive\ngrep -v \"DEBUG\" app.log              # -v inverts: everything EXCEPT debug noise\ngrep -c \"ERROR\" app.log              # just count matches\ngrep -rn \"TODO\" src/                 # recurse a directory, show line numbers\ngrep -E \"5[0-9]{2}\" access.log       # extended regex: 500-599 status codes\ngrep -A 3 \"Traceback\" app.log        # match plus 3 lines After (also -B, -C)\n```\n\nThat `-A/-B/-C` context flag is gold for stack traces. And chaining works naturally: `grep ERROR app.log | grep -v timeout` means \"errors that aren't timeouts.\"\n\n**sed: edit lines in a stream.** Its everyday job is substitution, `s/pattern/replacement/`:\n\n```bash\nsed 's/staging/production/' config.yml        # first match per line, to stdout\nsed 's/staging/production/g' config.yml       # g = all matches per line\nsed -i.bak 's/8080/9090/g' config.yml         # -i edits in place (.bak = backup)\nsed -n '10,20p' big.log                       # print only lines 10-20\nsed '/^#/d' config.ini                        # delete comment lines\n```\n\nThe delimiter after `s` is whatever character follows it, so paths don't need escaping: `sed 's|/old/path|/new/path|g'`. Habit worth keeping: run without `-i` first, eyeball the output, *then* edit in place, and `-i.bak` leaves you an undo file.\n\n**awk: think in columns.** awk splits each line into fields (`$1`, `$2`, ..., whitespace-delimited by default; `$0` is the whole line) and runs a tiny program per line:\n\n```bash\nawk '{print $1}' access.log                   # first column of every line\nawk -F',' '{print $2}' users.csv              # -F sets the delimiter\nawk '$9 == 500 {print $7}' access.log         # URLs that returned HTTP 500\nawk '{sum += $3} END {print sum}' sales.txt   # total a column\nawk '{sum += $3} END {print sum/NR}' sales.txt # average (NR = row count)\n```\n\nThe pattern is `condition { action }` per line, plus an optional `END` block after the last line, a full report generator in one line.\n\n**Which tool when?** Finding lines: grep. Transforming text within lines: sed. Anything involving columns, arithmetic, or state across lines: awk. They compose, too:\n\n```bash\n# Total bytes served to each of the top-talking IPs\ngrep ' 200 ' access.log | awk '{bytes[$1] += $10} END {for (ip in bytes) print bytes[ip], ip}' | sort -rn | head -5\n```\n\n**Common pitfalls:** forgetting `g` in sed and wondering why only the first occurrence changed; grep's basic regex escaping (use `-E` for `+`, `?`, `|`); awk's default whitespace splitting breaking on CSVs with quoted commas (for real CSV work, graduate to proper tools).\n\n**When you'll use this:** incident triage (\"grep the error, awk the latency column, average it\"), bulk config edits across files, extracting a quick report from any log format ever invented. This trio replaces a surprising number of one-off Python scripts."
+    },
+    {
+      "slug": "bash-scripting-best-practices",
+      "title": "Scripting Best Practices: Scripts That Fail Loudly and Safely",
+      "kind": "read",
+      "body": "The default behavior of a shell script is horrifying: a command fails, and the script *keeps going*, happily running `rm -rf \"$dir/\"` after the variable it depended on failed to get set. Professional Bash is mostly about turning off that recklessness.\n\nStart every script with this preamble:\n\n```bash\n#!/usr/bin/env bash\nset -euo pipefail\n```\n\nWhat each piece buys you:\n\n- **`#!/usr/bin/env bash`**, the shebang, makes the script run under Bash regardless of the user's shell, found via PATH (more portable than hardcoding /bin/bash).\n- **`set -e`**, exit immediately when a command fails, instead of barreling on with broken state.\n- **`set -u`**, referencing an **unset** variable is an error. This is the one that saves you from the infamous `rm -rf \"$PREFIX/\"` with an empty `$PREFIX`, which expands to `rm -rf /`.\n- **`set -o pipefail`**, a pipeline's exit code is the *first* failure, not the last command's. Without it, `grep ERROR missing.log | sort` succeeds because `sort` succeeded, hiding that grep never found the file.\n\nClean up after yourself with `trap`, which runs a handler when the script exits, on success, failure, or Ctrl-C:\n\n```bash\ntmpdir=$(mktemp -d)\ntrap 'rm -rf \"$tmpdir\"' EXIT\n# ...work in \"$tmpdir\" freely; it's removed no matter how we exit\n```\n\n`mktemp` creates safe unique temp files/dirs, never hardcode `/tmp/myfile`, which collides and invites symlink attacks.\n\nMake destructive scripts *conversational*: echo what will happen, support a dry-run flag, and confirm before deleting:\n\n```bash\nif [[ \"${1:-}\" == \"--dry-run\" ]]; then\n    echo \"would delete ${#old_files[@]} files\"\n    exit 0\nfi\n```\n\nAnd the single highest-leverage habit: **run `shellcheck` on every script.** It's a static analyzer that catches unquoted variables, useless `cat`s, broken conditionals, and dozens of subtle bugs, with links explaining each finding. It's in every package manager and most CI marketplaces; treat its warnings like compiler errors.\n\n```bash\nshellcheck deploy.sh\nbash -n deploy.sh        # syntax check without executing\nbash -x deploy.sh        # trace mode: prints each command as it runs\n```\n\n`bash -x` (or `set -x` inside the script) is your debugger, it shows expansions, so quoting bugs become visible instantly.\n\nFinally, know when to *stop* writing Bash. Rough rule: exceeding ~100 lines, needing real data structures (nested arrays, JSON manipulation beyond `jq`), or requiring unit tests are all signs to graduate to Python or Go. Bash excels at orchestrating programs, not at being one.\n\n**Common pitfalls:** `set -e` not firing inside `if` conditions or `&&` chains (know its exceptions); forgetting `pipefail` in CI scripts, causing green builds on real failures; writing clever Bash where boring Python was due.\n\n**When you'll use this:** every script that matters, deploy scripts, cron jobs, CI steps, git hooks. The preamble plus shellcheck is the difference between automation you trust and automation you fear."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Pipes, Quoting, and Shell Fundamentals",
+      "lessonSlug": "bash-variables-quoting",
+      "questions": [
+        {
+          "prompt": "Given file=\"my report.txt\", why does `rm $file` fail while `rm \"$file\"` works?",
+          "options": [
+            "rm requires exactly one argument in all cases",
+            "Unquoted expansion word-splits the value on the space, so rm receives two arguments: 'my' and 'report.txt'",
+            "$file is empty unless quoted",
+            "Single quotes were required instead"
+          ],
+          "answer": 1,
+          "explain": "After substituting the value, Bash splits unquoted expansions on whitespace (and expands globs), so rm is asked to delete two different files. Double quotes suppress word-splitting, delivering the filename as one intact argument. Hence the golden rule: quote every expansion."
+        },
+        {
+          "prompt": "What is the difference between echo \"$name\" and echo '$name'?",
+          "options": [
+            "No difference; both print the variable's value",
+            "Double quotes expand the variable; single quotes print the literal text $name",
+            "Single quotes expand the variable; double quotes escape it",
+            "Both print $name literally"
+          ],
+          "answer": 1,
+          "explain": "Double quotes allow variable and command substitution while disabling word-splitting. Single quotes are fully literal: nothing inside them is expanded, which is exactly what you want for sed/awk programs and exactly wrong for printing variables."
+        },
+        {
+          "prompt": "What does this pipeline compute? `cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -5`",
+          "options": [
+            "The last 5 lines of the log",
+            "The 5 most frequent values in the first space-separated field (e.g., top client IPs), with their counts",
+            "The 5 largest files in the directory",
+            "An alphabetical list of all unique IPs"
+          ],
+          "answer": 1,
+          "explain": "cut extracts field 1 from each line; sort groups duplicates adjacently (required because uniq only collapses neighbors); uniq -c prefixes each value with its count; sort -rn orders by count descending; head -5 keeps the top five. A classic composition of single-purpose tools."
+        },
+        {
+          "prompt": "Why does `name = \"world\"` (with spaces) fail in Bash?",
+          "options": [
+            "Bash treats it as running a command called 'name' with arguments '=' and '\"world\"'",
+            "Spaces are illegal characters in strings",
+            "Assignment requires the let keyword",
+            "It works fine; there is no error"
+          ],
+          "answer": 0,
+          "explain": "Bash assignment syntax is strict: name=value with no spaces. With spaces, the first word is parsed as a command name, so you get 'name: command not found'. This trips up everyone coming from Python or JavaScript."
+        },
+        {
+          "prompt": "What does `export API_URL=...` do that a plain `API_URL=...` does not?",
+          "options": [
+            "Makes the variable read-only",
+            "Persists the variable permanently across reboots",
+            "Copies the variable into the environment of child processes, so programs the shell launches can see it",
+            "Lets child processes modify the parent shell's copy"
+          ],
+          "answer": 2,
+          "explain": "A plain assignment is local to the current shell process. export marks it for inclusion in the environment passed to children (scripts, programs you run). The flow is one-way and downward: children get a copy and can never modify the parent's variables. Persistence across sessions requires putting it in a startup file like .bashrc."
+        }
+      ]
+    },
+    {
+      "title": "Scripting, Text Processing, and Safety",
+      "lessonSlug": "bash-scripting-best-practices",
+      "questions": [
+        {
+          "prompt": "What does `set -euo pipefail` at the top of a script do?",
+          "options": [
+            "Enables verbose logging of every command",
+            "Exit on any command failure, error on unset variables, and make a pipeline fail if any stage fails",
+            "Silences all error output for cleaner logs",
+            "Runs the script in a restricted sandbox"
+          ],
+          "answer": 1,
+          "explain": "-e aborts the script when a command fails instead of continuing with broken state; -u turns references to unset variables into errors (preventing disasters like rm -rf \"$UNSET/\" becoming rm -rf /); pipefail makes a pipeline's exit status reflect the first failing stage rather than only the last command."
+        },
+        {
+          "prompt": "In an `if` statement, what is Bash actually testing?",
+          "options": [
+            "Whether a boolean expression evaluates to the string 'true'",
+            "The exit code of a command: 0 means success/true, non-zero means false",
+            "Whether the condition prints any output",
+            "The return value of the last function defined"
+          ],
+          "answer": 1,
+          "explain": "if runs a command and branches on its exit code, 0 is truthy, anything else is falsy. That's why `if grep -q ERROR log` works directly, and why [[ ... ]] fits too: it's itself a command that exits 0 or 1 based on the condition."
+        },
+        {
+          "prompt": "Which tool is the most natural fit for summing the third column of a whitespace-delimited file?",
+          "options": [
+            "grep, with a regex capture group",
+            "sed, with an s/// expression",
+            "awk: awk '{sum += $3} END {print sum}' file",
+            "cut piped into uniq -c"
+          ],
+          "answer": 2,
+          "explain": "awk natively splits lines into fields ($1, $2, $3...), carries state across lines (sum), and has an END block for the final report, column arithmetic is precisely its home turf. grep finds lines, sed rewrites text within lines, but neither does arithmetic across rows."
+        },
+        {
+          "prompt": "What does `trap 'rm -rf \"$tmpdir\"' EXIT` accomplish?",
+          "options": [
+            "Deletes the temp directory immediately",
+            "Registers cleanup to run whenever the script exits, whether by success, failure under set -e, or Ctrl-C",
+            "Prevents the script from being interrupted",
+            "Retries the last command on failure"
+          ],
+          "answer": 1,
+          "explain": "trap installs a handler for signals or the special EXIT pseudo-signal. On EXIT, the handler runs no matter how the script terminates, making it the reliable place for cleanup like removing temp dirs or releasing locks, Bash's equivalent of a finally block."
+        },
+        {
+          "prompt": "sed 's/staging/production/' config.yml changed only the FIRST 'staging' on a line that had two. Why?",
+          "options": [
+            "sed can only ever change one match per file",
+            "Without the g flag, s/// substitutes only the first match on each line; add /g for all",
+            "config.yml is read-only",
+            "The pattern needed to be a full regex like /^staging$/"
+          ],
+          "answer": 1,
+          "explain": "sed's substitute command defaults to replacing the first occurrence per line; the trailing g (global) flag extends it to every occurrence on the line: s/staging/production/g. Also remember -i is what makes sed edit the file in place, without it, changes go to stdout only."
+        }
+      ]
+    }
+  ]
+}

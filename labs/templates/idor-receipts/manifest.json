@@ -1,0 +1,12 @@
+{
+  "slug": "idor-receipts",
+  "title": "IDOR: Broken Access Control",
+  "category": "web",
+  "difficulty": "easy",
+  "points": 100,
+  "containerPort": 5000,
+  "requires": [],
+  "flag": "praxis{1d0r_broken_access_control}",
+  "summary": "Read another user's data on the ShopFast receipts app by tampering with the receipt id in the URL. Requesting the admin's receipt (id 1337) reveals the flag.",
+  "guide": "## Objective\nYou are signed in as the **guest** customer and can view your own receipt (`id=1`). Reach the **admin's** private receipt and reveal the flag — without any admin credentials.\n\n## Background\nThe app fetches a receipt purely by the numeric id in the URL:\n```\nGET /receipt?id=1\n```\nThe server looks that id up and returns the receipt **without ever checking that it belongs to you**. This is an *Insecure Direct Object Reference* (IDOR): the object id is exposed to the client and the server trusts it. Because ids are sequential/guessable, you can walk them and read data that isn't yours.\n\n## Try this\n1. Open the lab. You start on your own receipt, `GET /receipt?id=1`.\n2. In the **Receipt ID** box (or directly in the URL), change the id to the admin's:\n   ```\n   /receipt?id=1337\n   ```\n3. The admin's receipt is returned — its note contains the `praxis{...}` flag.\n\n## Why it works\nAuthentication tells the app *who you are*; **authorization** should tell it *what you may access*. Here the second check is missing entirely. The lookup is essentially `RECEIPTS[id]` with no comparison against the logged-in user, so changing the id changes whose data you see. Guessing `1337` (or enumerating ids) is all it takes.\n\n## The fix (do this in real code)\nEnforce object ownership on **every** request, server-side:\n```python\nrec = receipts.get(rid)\nif rec is None or rec.owner != current_user:\n    return http_403()  # never leak whether the id exists\n```\nAdditional defence-in-depth: scope queries to the current user (`WHERE owner = :user AND id = :id`), prefer unguessable identifiers (UUIDs) over sequential integers, and return an indistinguishable 404/403 so attackers can't enumerate ids. The root cause is trusting a client-supplied object reference — verify access at the object level, not just at login.\n\n## Submit\nPaste the `praxis{...}` flag into the flag box to score this lab."
+}

@@ -1,0 +1,14 @@
+{
+  "slug": "practice-xor-note",
+  "title": "Vault Recovery: Weak XOR",
+  "category": "crypto",
+  "difficulty": "easy",
+  "mode": "practice",
+  "points": 120,
+  "containerPort": 5000,
+  "requires": [],
+  "flag": "praxis{x0r_with_0ne_byte_1s_not_crypto}",
+  "summary": "A crypto challenge — recover a note that was 'encrypted' with weak XOR, then unlock the vault. Start to reveal the task.",
+  "brief": "## The task\nThe Vault Recovery Console leaks a **maintenance note** that was stored \"encrypted\". Your job:\n\n1. Start the lab and open the console.\n2. Recover the original plaintext note from the leaked ciphertext.\n3. Submit the recovered note to unlock the vault and reveal the `praxis{...}` flag.\n\n## Rules\n- Everything you need is on the page (the ciphertext is shown in hex).\n- No brute-forcing the submit box — recover the note properly.\n- Stuck? You can reveal the full walkthrough at any time, but try it yourself first.",
+  "guide": "## Objective\nRecover the maintenance note the console leaked as hex ciphertext, and submit it to reveal the flag.\n\n## What you're looking at\nThe note was \"encrypted\" by XOR-ing **every byte with the same one-byte key**. That is single-byte XOR — there are only 256 possible keys, so it offers no real secrecy.\n\n## Recover it\n1. Take the hex ciphertext from the page and turn it into bytes.\n2. For every candidate key `k` in `0..255`, XOR each byte with `k` and look at the result.\n3. The correct key produces **printable, English-looking text** — the maintenance note. A quick script:\n   ```python\n   import binascii\n   ct = binascii.unhexlify(\"<paste hex here>\")\n   for k in range(256):\n       pt = bytes(b ^ k for b in ct)\n       try:\n           s = pt.decode()\n       except UnicodeDecodeError:\n           continue\n       if s.isprintable():\n           print(k, s)\n   ```\n4. Submit the recovered note in the **Recovered note** box to unlock the vault and reveal the flag.\n\n## Why it works\nXOR with a single repeated byte is trivially breakable: the keyspace is 256, so you can just try them all and pick the readable one (or use letter-frequency scoring to automate the choice). Real encryption needs a large key and a proper cipher.\n\n## The fix (do this in real code)\nUse a vetted authenticated cipher (e.g. AES-GCM / libsodium `crypto_secretbox`) with a random key and nonce. Never roll your own XOR \"encryption\", and never rely on secrecy of the algorithm.\n\n## Submit\nPaste the `praxis{...}` flag into the flag box to score this lab."
+}

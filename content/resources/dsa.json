@@ -1,0 +1,163 @@
+[
+  {
+    "domain": "dsa",
+    "topic": "Complexity Analysis & Foundations",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "Big-O Cheat Sheet",
+        "url": "https://www.bigocheatsheet.com/",
+        "kind": "article",
+        "note": "One-page reference of time/space complexity for every common data structure and sorting algorithm."
+      },
+      {
+        "title": "Khan Academy — Asymptotic Notation",
+        "url": "https://www.khanacademy.org/computing/computer-science/algorithms/asymptotic-notation/a/asymptotic-notation",
+        "kind": "article",
+        "note": "Gentle, visual introduction to Big-O, Big-Theta and Big-Omega for true beginners."
+      },
+      {
+        "title": "MIT 6.006 Introduction to Algorithms (OCW)",
+        "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/",
+        "kind": "course",
+        "note": "Full MIT course with lecture videos and problem sets — the gold-standard algorithms foundation."
+      },
+      {
+        "title": "Introduction to Algorithms (CLRS, 4th ed.)",
+        "url": "https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/",
+        "kind": "book",
+        "note": "The canonical algorithms textbook; rigorous proofs and analysis behind every classic algorithm."
+      }
+    ]
+  },
+  {
+    "domain": "dsa",
+    "topic": "Arrays, Strings & Two Pointers",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "NeetCode 150 Practice List",
+        "url": "https://neetcode.io/practice",
+        "kind": "course",
+        "note": "Curated 150-problem roadmap with free video explanations, starting from arrays and hashing."
+      },
+      {
+        "title": "LeetCode Explore — Arrays and Strings",
+        "url": "https://leetcode.com/explore/learn/card/array-and-string/",
+        "kind": "course",
+        "note": "Interactive card that drills array/string fundamentals with in-browser judged problems."
+      },
+      {
+        "title": "USACO Guide — Two Pointers",
+        "url": "https://usaco.guide/silver/two-pointers",
+        "kind": "article",
+        "note": "Clear explanation of the two-pointer pattern with curated practice problems."
+      },
+      {
+        "title": "cp-algorithms — String Hashing",
+        "url": "https://cp-algorithms.com/string/string-hashing.html",
+        "kind": "article",
+        "note": "Concise treatment of polynomial hashing, the workhorse technique for fast string comparison."
+      }
+    ]
+  },
+  {
+    "domain": "dsa",
+    "topic": "Trees & Graphs",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "cp-algorithms — Breadth-First Search",
+        "url": "https://cp-algorithms.com/graph/breadth-first-search.html",
+        "kind": "article",
+        "note": "Entry point into cp-algorithms' excellent graph section (BFS, DFS, shortest paths, MST, flows)."
+      },
+      {
+        "title": "William Fiset — Graph Theory Playlist",
+        "url": "https://www.youtube.com/playlist?list=PLDV1Zeh2NRsDGO4--qE8yH72HFL1Km93P",
+        "kind": "video",
+        "note": "The best free video series on graph algorithms, with animations and working source code."
+      },
+      {
+        "title": "VisuAlgo",
+        "url": "https://visualgo.net/en",
+        "kind": "tool",
+        "note": "Interactive step-by-step visualizations of trees, graphs, heaps and dozens of algorithms."
+      },
+      {
+        "title": "LeetCode Explore — Binary Tree",
+        "url": "https://leetcode.com/explore/learn/card/data-structure-tree/",
+        "kind": "course",
+        "note": "Builds tree recursion intuition (traversals, top-down vs bottom-up) through guided problems."
+      }
+    ]
+  },
+  {
+    "domain": "dsa",
+    "topic": "Dynamic Programming",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "freeCodeCamp — Dynamic Programming Course",
+        "url": "https://www.youtube.com/watch?v=oBt53YbR9Kk",
+        "kind": "video",
+        "note": "5-hour course that demystifies memoization and tabulation with a repeatable recipe."
+      },
+      {
+        "title": "AtCoder Educational DP Contest",
+        "url": "https://atcoder.jp/contests/dp/tasks",
+        "kind": "tool",
+        "note": "26 classic DP problems (A–Z) — the single best structured practice set for DP."
+      },
+      {
+        "title": "USACO Guide — Introduction to DP",
+        "url": "https://usaco.guide/gold/intro-dp",
+        "kind": "article",
+        "note": "Well-curated write-up plus problem ladder covering knapsack, LIS and grid DP patterns."
+      },
+      {
+        "title": "Aditya Verma — DP Playlist",
+        "url": "https://www.youtube.com/playlist?list=PL_z_8CaSLPWekqhdCPmFohncHwz8TY2Go",
+        "kind": "video",
+        "note": "Popular pattern-based DP series that teaches how to recognize and reduce problems to known forms."
+      }
+    ]
+  },
+  {
+    "domain": "dsa",
+    "topic": "Competitive Programming",
+    "level": "advanced",
+    "items": [
+      {
+        "title": "Competitive Programmer's Handbook (Antti Laaksonen)",
+        "url": "https://cses.fi/book/book.pdf",
+        "kind": "book",
+        "note": "Free, concise book covering nearly all techniques needed up to ICPC/olympiad level."
+      },
+      {
+        "title": "CSES Problem Set",
+        "url": "https://cses.fi/problemset/",
+        "kind": "tool",
+        "note": "300 handpicked problems, topic by topic — the standard companion to the CP Handbook."
+      },
+      {
+        "title": "cp-algorithms (e-maxx English)",
+        "url": "https://cp-algorithms.com/",
+        "kind": "docs",
+        "note": "The de-facto encyclopedia of competitive programming algorithms with proofs and code."
+      },
+      {
+        "title": "Codeforces",
+        "url": "https://codeforces.com/",
+        "kind": "tool",
+        "note": "The main competitive programming judge — regular rated contests and a huge problem archive."
+      },
+      {
+        "title": "USACO Guide",
+        "url": "https://usaco.guide/",
+        "kind": "course",
+        "note": "Free structured roadmap from Bronze to Platinum with curated problems and editorials."
+      }
+    ]
+  }
+]

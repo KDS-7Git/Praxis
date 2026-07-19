@@ -1,0 +1,163 @@
+[
+  {
+    "domain": "os",
+    "topic": "Processes & Threads",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "OSTEP: Operating Systems: Three Easy Pieces (free book)",
+        "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+        "kind": "book",
+        "note": "The canonical free OS textbook; the virtualization section explains processes from first principles."
+      },
+      {
+        "title": "OSTEP Chapter: The Abstraction: The Process",
+        "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-intro.pdf",
+        "kind": "book",
+        "note": "Direct chapter PDF covering process states, the process API, and context switching."
+      },
+      {
+        "title": "MIT 6.1810 / 6.828: Operating System Engineering (xv6)",
+        "url": "https://pdos.csail.mit.edu/6.828/",
+        "kind": "course",
+        "note": "Build and hack a real teaching kernel (xv6) to see how processes actually work."
+      },
+      {
+        "title": "fork(2) — Linux manual page",
+        "url": "https://man7.org/linux/man-pages/man2/fork.2.html",
+        "kind": "docs",
+        "note": "The authoritative reference for the process-creation syscall and its exact semantics."
+      },
+      {
+        "title": "Berkeley CS162: Operating Systems and Systems Programming",
+        "url": "https://cs162.org/",
+        "kind": "course",
+        "note": "Full university OS course with lecture videos, slides, and projects."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "CPU Scheduling",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "OSTEP Chapter: Scheduling: Introduction",
+        "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched.pdf",
+        "kind": "book",
+        "note": "FIFO, SJF, STCF, and Round Robin with clear turnaround/response-time analysis."
+      },
+      {
+        "title": "OSTEP Chapter: The Multi-Level Feedback Queue",
+        "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched-mlfq.pdf",
+        "kind": "book",
+        "note": "The classic MLFQ design used (in spirit) by real general-purpose schedulers."
+      },
+      {
+        "title": "Linux kernel docs: CFS Scheduler Design",
+        "url": "https://docs.kernel.org/scheduler/sched-design-CFS.html",
+        "kind": "docs",
+        "note": "How Linux's Completely Fair Scheduler works, straight from the kernel documentation."
+      },
+      {
+        "title": "LWN: An EEVDF CPU scheduler for Linux",
+        "url": "https://lwn.net/Articles/925371/",
+        "kind": "article",
+        "note": "Readable deep dive on the scheduler that replaced CFS in modern Linux kernels."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Memory & Virtual Memory",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "OSTEP Chapter: Mechanism: Address Translation",
+        "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/vm-mechanism.pdf",
+        "kind": "book",
+        "note": "Base/bounds to paging: the core mechanics of how virtual addresses become physical."
+      },
+      {
+        "title": "OSTEP Chapter: Paging: Introduction",
+        "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/vm-paging.pdf",
+        "kind": "book",
+        "note": "Page tables, PTEs, and address translation walked through with concrete examples."
+      },
+      {
+        "title": "What Every Programmer Should Know About Memory (Ulrich Drepper)",
+        "url": "https://people.freebsd.org/~lstewart/articles/cpumemory.pdf",
+        "kind": "paper",
+        "note": "Legendary deep dive into caches, TLBs, and memory hierarchy performance."
+      },
+      {
+        "title": "CS:APP — Computer Systems: A Programmer's Perspective",
+        "url": "https://csapp.cs.cmu.edu/",
+        "kind": "book",
+        "note": "CMU's systems bible; its virtual memory chapter is the best programmer-facing treatment."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "Concurrency & Synchronization",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "OSTEP Chapter: Concurrency: An Introduction",
+        "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-intro.pdf",
+        "kind": "book",
+        "note": "Why threads are hard: race conditions and atomicity explained from scratch."
+      },
+      {
+        "title": "The Little Book of Semaphores (Allen Downey, free)",
+        "url": "https://greenteapress.com/wp/semaphores/",
+        "kind": "book",
+        "note": "Free puzzle-driven book that builds real intuition for synchronization patterns."
+      },
+      {
+        "title": "POSIX Threads Programming (LLNL tutorial)",
+        "url": "https://hpc-tutorials.llnl.gov/posix/",
+        "kind": "article",
+        "note": "The classic hands-on pthreads tutorial: mutexes, condition variables, and thread APIs."
+      },
+      {
+        "title": "OSTEP Chapter: Common Concurrency Problems",
+        "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/threads-bugs.pdf",
+        "kind": "book",
+        "note": "Deadlock and non-deadlock bugs drawn from studies of real-world software."
+      }
+    ]
+  },
+  {
+    "domain": "os",
+    "topic": "File Systems & Storage",
+    "level": "advanced",
+    "items": [
+      {
+        "title": "OSTEP Chapter: File System Implementation",
+        "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/file-implementation.pdf",
+        "kind": "book",
+        "note": "Inodes, bitmaps, and directory layout via the simple VSFS teaching file system."
+      },
+      {
+        "title": "OSTEP Chapter: Crash Consistency: FSCK and Journaling",
+        "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/file-journaling.pdf",
+        "kind": "book",
+        "note": "Why file systems don't lose your data on power failure: journaling explained."
+      },
+      {
+        "title": "Linux kernel docs: ext4 filesystem",
+        "url": "https://docs.kernel.org/filesystems/ext4/index.html",
+        "kind": "docs",
+        "note": "On-disk layout documentation for the file system most Linux machines actually run."
+      },
+      {
+        "title": "OSDev Wiki",
+        "url": "https://wiki.osdev.org/",
+        "kind": "docs",
+        "note": "Community encyclopedia for anyone implementing OS components, including file systems."
+      }
+    ]
+  }
+]

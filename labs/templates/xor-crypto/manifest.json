@@ -1,0 +1,12 @@
+{
+  "slug": "xor-crypto",
+  "title": "Single-Byte XOR Crypto",
+  "category": "crypto",
+  "difficulty": "easy",
+  "points": 100,
+  "containerPort": 5000,
+  "requires": [],
+  "flag": "praxis{x0r_s1ngl3_byt3_brut3}",
+  "summary": "The flag is XOR-encrypted with a single random byte and shown as hex; brute-force all 256 keys to recover it.",
+  "guide": "## Objective\nThe homepage encrypts the flag and shows only the ciphertext (hex). Recover the plaintext `praxis{...}` flag. There is no login — everything you need is on the page.\n\n## Background\nThe flag is encrypted with **single-byte XOR**: every byte of the flag is XORed with the *same* one-byte key `k` (0-255). XOR is reversible — `cipher XOR k == plaintext` — and the key space is only 256 values. That is small enough to try them all instantly (brute force), and you can recognise the right key because the result starts with `praxis{` and is printable ASCII.\n\n## How to exploit\nCopy the hex string shown on the homepage, then brute-force all 256 keys locally:\n```python\nct = bytes.fromhex(\"PASTE_THE_HEX_HERE\")\nfor k in range(256):\n    pt = bytes(b ^ k for b in ct)\n    if pt.startswith(b\"praxis{\"):\n        print(\"key\", k, \"->\", pt.decode())\n        break\n```\nExactly one key yields readable text beginning with `praxis{` — that is the flag.\n\n## Why it works\nA single-byte key carries only 8 bits of entropy, so there are just 256 possible keys — trivially exhaustible. And because XOR preserves length and structure, a known/guessable prefix (`praxis{`) lets you confirm the correct key immediately. Keeping the key \"random per boot\" changes nothing: brute force does not care what the key is.\n\n## The fix (do this in real code)\nDo not roll your own cipher. Use **authenticated encryption (AEAD)** with a full-length random key, e.g. AES-256-GCM or ChaCha20-Poly1305:\n```python\nfrom cryptography.hazmat.primitives.ciphers.aead import AESGCM\nkey = AESGCM.generate_key(bit_length=256)   # 256-bit key, not 8-bit\nnonce = os.urandom(12)\nct = AESGCM(key).encrypt(nonce, plaintext, None)\n```\nA 256-bit key makes brute force impossible, and the GCM tag detects tampering. Never protect secrets with XOR against a short key.\n\n## Submit\nPaste the recovered `praxis{...}` flag into the flag box to score this lab."
+}

@@ -1,0 +1,230 @@
+{
+  "slug": "oop",
+  "title": "Object-Oriented Programming",
+  "domain": "oop",
+  "summary": "Model software as collaborating objects that bundle state and behavior, using encapsulation, composition, and polymorphism to keep systems flexible without over-engineering.",
+  "order": 5,
+  "lessons": [
+    {
+      "slug": "classes-and-objects",
+      "title": "Classes & Objects: State vs Behavior",
+      "kind": "read",
+      "body": "A **class** is a blueprint; an **object** is a live instance made from it. The two halves of any object are its **state** (the data it holds) and its **behavior** (the methods that act on that data). The whole point of OOP is to keep these two together so that the data and the rules that govern it never drift apart.\n\nThink of a bank account. The *state* is the balance. The *behavior* is deposit and withdraw. If balance were just a loose variable floating in your program, anyone could set it to a negative number. By binding the data to methods that enforce rules, the object protects its own invariants.\n\n```python\nclass BankAccount:\n    def __init__(self, owner, balance=0):\n        self.owner = owner        # state\n        self._balance = balance   # state\n\n    def deposit(self, amount):    # behavior\n        if amount <= 0:\n            raise ValueError(\"deposit must be positive\")\n        self._balance += amount\n\n    def withdraw(self, amount):   # behavior\n        if amount > self._balance:\n            raise ValueError(\"insufficient funds\")\n        self._balance -= amount\n\n    def balance(self):\n        return self._balance\n\nacct = BankAccount(\"Ada\", 100)\nacct.deposit(50)\nacct.withdraw(30)\nprint(acct.balance())   # 120\n```\n\nNotice how `_balance` can only change through `deposit` and `withdraw`. The object owns its invariant (\"balance never goes negative\") and cannot be tricked into breaking it from outside.\n\nA good mental test for whether something deserves to be a class: does it have *both* meaningful state and behavior that operate on that state? A `Point` with x and y that you only ever read is barely more than a tuple. An `Order` that tracks items, computes totals, and transitions between statuses clearly earns its class.\n\n**When to use:** model things that have identity and a lifecycle you mutate over time. A user session, a game character, a shopping cart, a document being edited. These benefit from carrying rules alongside their data.\n\n**When NOT to use:** do not wrap every function in a class out of habit. If something is a pure transformation with no persistent state, a plain function is clearer. A class named `Calculator` with only static methods is really just a namespace pretending to be an object. Reaching for a class where a function or a simple record would do adds ceremony without giving you the payoff of encapsulated state."
+    },
+    {
+      "slug": "encapsulation",
+      "title": "Encapsulation: Hiding What Can Change",
+      "kind": "read",
+      "body": "**Encapsulation** means exposing a small, stable interface while hiding the messy internals behind it. The goal is not secrecy for its own sake. It is *freedom to change your implementation without breaking callers*. If nobody outside touches your internal fields, you can rewrite them tomorrow.\n\nConsider a temperature type. Callers care about \"give me Celsius or Fahrenheit,\" not about which unit you store internally.\n\n```python\nclass Temperature:\n    def __init__(self, celsius):\n        self._celsius = celsius   # private storage\n\n    @property\n    def celsius(self):\n        return self._celsius\n\n    @property\n    def fahrenheit(self):\n        return self._celsius * 9 / 5 + 32\n\n    @fahrenheit.setter\n    def fahrenheit(self, value):\n        self._celsius = (value - 32) * 5 / 9\n\nt = Temperature(25)\nprint(t.fahrenheit)   # 77.0\nt.fahrenheit = 212\nprint(t.celsius)      # 100.0\n```\n\nThe caller sets `fahrenheit` and reads `celsius` as if both were stored, but only Celsius actually lives in memory. You could switch to storing Kelvin later and no calling code would notice. That is encapsulation paying off.\n\nEncapsulation also lets you validate at the boundary. A setter can reject nonsense before it corrupts state, so every object stays in a valid condition throughout its life. This is far safer than scattering validation checks everywhere the field is read.\n\nDifferent languages signal privacy differently. Java uses `private` keywords enforced by the compiler. Python uses a leading underscore as a convention (\"please don't touch this\") plus properties for computed access. The mechanism differs; the intent is identical.\n\n**When to use:** whenever a field has an invariant, a computed relationship, or an implementation you might change. Money, dates, connection pools, and caches all benefit from hiding internals behind methods.\n\n**When NOT to overuse:** do not reflexively wrap every field in a getter and setter that do nothing. A getter that just returns the field and a setter that just assigns it add noise while providing zero protection; you might as well make the field public. Encapsulate where there is a rule to enforce or a decision you want to keep changeable. A plain data-transfer object with public fields is perfectly fine. The pitfall is bureaucratic boilerplate that mimics encapsulation without delivering any of its actual benefits."
+    },
+    {
+      "slug": "inheritance-vs-composition",
+      "title": "Inheritance vs Composition: Favor Composition",
+      "kind": "read",
+      "body": "**Inheritance** models an \"is-a\" relationship: a `Dog` is an `Animal`. **Composition** models \"has-a\": a `Car` has an `Engine`. Both let you reuse code, but they age very differently. The industry guidance is blunt: **favor composition over inheritance.**\n\nInheritance creates a rigid, permanent bond. A subclass inherits *everything* from its parent, including decisions you did not want. Change the base class and every descendant can break in surprising ways. The classic trap is building a deep hierarchy, then discovering a new type that needs behavior from two different branches. There is no clean place for it.\n\nHere is inheritance leading you astray:\n\n```python\nclass Bird:\n    def fly(self):\n        return \"flap flap\"\n\nclass Penguin(Bird):   # a penguin IS a bird...\n    pass               # ...but it cannot fly!\n\nPenguin().fly()        # returns nonsense\n```\n\nThe hierarchy forced a `fly` method onto something that cannot fly. Composition fixes this by assembling behaviors from parts:\n\n```python\nclass Walk:\n    def move(self):\n        return \"waddle\"\n\nclass Fly:\n    def move(self):\n        return \"soar\"\n\nclass Penguin:\n    def __init__(self):\n        self.movement = Walk()   # HAS a movement strategy\n    def move(self):\n        return self.movement.move()\n\nclass Eagle:\n    def __init__(self):\n        self.movement = Fly()\n    def move(self):\n        return self.movement.move()\n\nprint(Penguin().move())   # waddle\nprint(Eagle().move())     # soar\n```\n\nNow behavior is plugged in, not inherited. You can swap a movement at runtime, mix and match freely, and adding a `Swim` behavior touches nothing existing. This is exactly the Strategy pattern, and it is composition in action.\n\n**When inheritance is still right:** use it for genuine, stable is-a relationships with a shared, unchanging contract, especially implementing a framework's base class or interface. `class MyException(Exception)` is perfectly natural. Shallow hierarchies of one or two levels are usually fine.\n\n**When NOT to use inheritance:** to grab a few convenient methods (\"I'll extend `ArrayList` to reuse it\"), or when you find yourself overriding parent methods to *disable* them, or when the hierarchy is more than two or three levels deep. Those are all signals you wanted a *has-a*, not an *is-a*. Reaching for inheritance as a code-sharing shortcut is the single most common OOP mistake; composition keeps parts loosely coupled and independently testable."
+    },
+    {
+      "slug": "polymorphism-and-interfaces",
+      "title": "Polymorphism & Interfaces",
+      "kind": "read",
+      "body": "**Polymorphism** means \"many forms\": one calling site works with many different types, as long as they share a common interface. It is what lets you write code today that cleanly handles types invented next year. Instead of a giant `if/elif` switch on type, you call one method and each object supplies its own version.\n\nAn **interface** (or abstract base class) is the contract that makes this safe. It says \"anything of this kind will provide these methods,\" and the caller depends only on that promise.\n\n```java\ninterface Shape {\n    double area();\n}\n\nclass Circle implements Shape {\n    double r;\n    Circle(double r) { this.r = r; }\n    public double area() { return Math.PI * r * r; }\n}\n\nclass Square implements Shape {\n    double side;\n    Square(double s) { this.side = s; }\n    public double area() { return side * side; }\n}\n\n// One function, works on any Shape, present or future.\ndouble totalArea(List<Shape> shapes) {\n    double sum = 0;\n    for (Shape s : shapes) sum += s.area();  // dispatch by type\n    return sum;\n}\n```\n\n`totalArea` never asks \"is this a circle or a square?\" It trusts the `Shape` contract. Add a `Triangle` next month and `totalArea` needs no edits at all. That is the leverage polymorphism gives you: new behavior by adding a class, not by editing existing code (the Open/Closed idea).\n\nPython leans on **duck typing**: it does not require a formal interface, just that the object *has* an `area()` method. \"If it walks like a duck and quacks like a duck, it's a duck.\" The formal-interface and duck-typed styles reach the same goal; one checks the contract at compile time, the other at call time.\n\n```python\ndef total_area(shapes):\n    return sum(s.area() for s in shapes)   # any object with .area()\n```\n\n**When to use:** whenever you have a family of types that vary in *how* they do something but agree on *what* they do. Payment methods, file exporters, notification channels, rendering backends. Polymorphism turns sprawling conditionals into clean, extensible dispatch.\n\n**When NOT to use:** do not invent an interface for a single implementation you are sure will never grow. A one-member interface adds indirection you have to read through for no flexibility gained. Introduce the abstraction when the *second* variant actually appears, not speculatively. Premature interfaces are just as costly as premature inheritance: they scatter simple logic across files and make the code harder to follow than a plain function would have been."
+    },
+    {
+      "slug": "four-pillars-in-practice",
+      "title": "The Four Pillars in Practice",
+      "kind": "read",
+      "body": "OOP rests on four pillars: **Encapsulation, Abstraction, Inheritance, and Polymorphism.** In isolation they sound like textbook trivia. The value shows when they work together on a real feature. Let's build a tiny notification system and watch each pillar earn its keep.\n\n```python\nfrom abc import ABC, abstractmethod\n\nclass Notifier(ABC):              # ABSTRACTION: the essential contract\n    @abstractmethod\n    def send(self, message):\n        ...\n\nclass EmailNotifier(Notifier):    # INHERITANCE: is-a Notifier\n    def __init__(self, address):\n        self._address = address   # ENCAPSULATION: hidden detail\n    def send(self, message):\n        print(f\"Email to {self._address}: {message}\")\n\nclass SmsNotifier(Notifier):\n    def __init__(self, number):\n        self._number = number\n    def send(self, message):\n        print(f\"SMS to {self._number}: {message}\")\n\ndef alert(notifiers, message):    # POLYMORPHISM: one loop, many types\n    for n in notifiers:\n        n.send(message)\n\nalert([EmailNotifier(\"ada@x.com\"), SmsNotifier(\"555-0100\")], \"Server down!\")\n```\n\nWalk through what each pillar contributed:\n\n- **Abstraction** stripped the concept down to its essence: a notifier is anything that can `send`. Callers never learn how email or SMS actually works. Abstraction is about *ignoring* detail; encapsulation is about *hiding* it. They are cousins, not twins.\n- **Encapsulation** kept `_address` and `_number` private, so each notifier owns its own configuration and validation.\n- **Inheritance** let both concrete classes declare \"I am a Notifier\" and fulfill the contract.\n- **Polymorphism** let `alert` treat every notifier identically. Add a `SlackNotifier` and `alert` does not change.\n\nThe pillars are not a checklist to satisfy on every class. They are tools you reach for when a problem calls for them. This example needed all four because it has a real family of interchangeable types with hidden config.\n\n**When to lean on all four:** plugin systems, drivers, exporters, payment gateways, anything where new variants arrive over time and you want to add them without editing a central switch statement.\n\n**When NOT to:** a script that reads a CSV and prints a sum needs none of this. Forcing abstract base classes and hierarchies onto a straight-line task produces \"enterprise\" code that is harder to read than ten lines of procedural logic. The pillars are load-bearing structure, and structure that carries no load is just weight. Introduce each pillar the moment a concrete pressure (a second type, a changing internal, a leaking detail) actually appears."
+    },
+    {
+      "slug": "solid-principles",
+      "title": "SOLID Principles",
+      "kind": "read",
+      "body": "**SOLID** is five guidelines for keeping object-oriented code flexible and maintainable. Treat them as pressure-relief valves, not laws: apply one when you feel the specific pain it addresses. Each principle below comes with a one-line violation and its fix.\n\n**S — Single Responsibility.** A class should have one reason to change.\n\n```python\n# Violation: this class both models a report AND knows how to save it.\nclass Report:\n    def generate(self): ...\n    def save_to_disk(self): ...   # storage is a separate concern\n\n# Fix: split the concerns.\nclass Report:\n    def generate(self): ...\nclass ReportSaver:\n    def save(self, report): ...\n```\nNow changing the file format never risks breaking report generation.\n\n**O — Open/Closed.** Open for extension, closed for modification. You should add behavior without editing tested code.\n\n```python\n# Violation: every new shape edits this function.\ndef area(shape):\n    if shape.kind == \"circle\": ...\n    elif shape.kind == \"square\": ...\n\n# Fix: each shape supplies its own area(); adding a type edits nothing here.\ndef area(shape):\n    return shape.area()\n```\n\n**L — Liskov Substitution.** A subtype must be usable anywhere its base type is, without surprises.\n\n```python\n# Violation: Square breaks Rectangle's contract.\nclass Rectangle:\n    def set_width(self, w): self.w = w\n    def set_height(self, h): self.h = h\nclass Square(Rectangle):\n    def set_width(self, w): self.w = self.h = w   # setting width changes height!\n```\nCode that sets width and height independently now misbehaves. Fix: do not force `Square` under `Rectangle`; give them a shared `Shape` abstraction instead.\n\n**I — Interface Segregation.** Prefer several small interfaces over one fat one; no client should depend on methods it never calls.\n\n```java\n// Violation: Robot must implement eat(), which is meaningless for it.\ninterface Worker { void work(); void eat(); }\n\n// Fix: split them.\ninterface Workable { void work(); }\ninterface Eatable   { void eat(); }\n```\n\n**D — Dependency Inversion.** Depend on abstractions, not concretions.\n\n```python\n# Violation: high-level Service is welded to a specific database.\nclass Service:\n    def __init__(self):\n        self.db = MySqlDatabase()   # hard-wired\n\n# Fix: inject the abstraction.\nclass Service:\n    def __init__(self, db):         # any object with the DB interface\n        self.db = db\n```\nNow you can pass a fake database in tests or swap to Postgres freely.\n\n**When to use SOLID:** in code that changes often, is widely shared, or is hard to test. These principles make change cheap.\n\n**When NOT to over-apply:** SOLID taken to extremes produces a maze of tiny classes and interfaces for a script that will never change. Do not split a five-line class or inject dependencies you will never swap. Apply each principle when its specific smell appears, not preemptively."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Objects, Encapsulation & Composition",
+      "lessonSlug": "inheritance-vs-composition",
+      "questions": [
+        {
+          "prompt": "What is the strongest sign that something genuinely deserves to be a class rather than a plain function or record?",
+          "options": [
+            "It appears in more than one file",
+            "It has both meaningful state and behavior that operates on that state",
+            "It has more than five methods",
+            "It needs a constructor"
+          ],
+          "answer": 1,
+          "explain": "A class earns its place when it bundles state with the behavior that enforces rules on that state. Pure transformations with no persistent state are clearer as functions."
+        },
+        {
+          "prompt": "A team writes a getter and a setter for every field, and each one only reads or assigns the field with no other logic. What is the problem?",
+          "options": [
+            "It is perfect encapsulation and should always be done",
+            "It is bureaucratic boilerplate that mimics encapsulation without giving any of its benefits",
+            "It makes the class impossible to test",
+            "It violates the Liskov Substitution Principle"
+          ],
+          "answer": 1,
+          "explain": "Encapsulation pays off when a boundary enforces an invariant or hides a changeable implementation. Trivial pass-through accessors add noise while protecting nothing; a public field would be equivalent."
+        },
+        {
+          "prompt": "The Penguin-extends-Bird example (where Penguin inherits an unusable fly method) best illustrates why you should:",
+          "options": [
+            "Never use classes at all",
+            "Favor composition over inheritance for reusing behavior",
+            "Always make fields private",
+            "Add more levels to the inheritance hierarchy"
+          ],
+          "answer": 1,
+          "explain": "Inheritance forced an inapplicable method onto Penguin. Composing behavior (a 'movement' strategy the object has-a) avoids inheriting decisions you did not want."
+        },
+        {
+          "prompt": "Which situation is a legitimate use of inheritance rather than composition?",
+          "options": [
+            "You want to reuse a few convenient methods from an unrelated class",
+            "You keep overriding parent methods just to disable them",
+            "You implement a framework's base class in a genuine, stable is-a relationship",
+            "Your hierarchy is already five levels deep and you need one more"
+          ],
+          "answer": 2,
+          "explain": "Inheritance suits genuine, stable is-a relationships with a shared unchanging contract, like implementing a framework base class. Grabbing methods, disabling parent behavior, and deep hierarchies all signal you wanted composition."
+        },
+        {
+          "prompt": "What core benefit does encapsulation give you when you hide a field behind a computed property, as in the Temperature class storing only Celsius?",
+          "options": [
+            "It makes the program run faster",
+            "It lets you change the internal implementation later without breaking any calling code",
+            "It prevents the class from ever being subclassed",
+            "It guarantees thread safety automatically"
+          ],
+          "answer": 1,
+          "explain": "The payoff of encapsulation is freedom to change internals. Because callers depend only on the celsius/fahrenheit interface, you could switch to storing Kelvin and no caller would notice."
+        }
+      ]
+    },
+    {
+      "title": "Polymorphism & the Four Pillars",
+      "lessonSlug": "polymorphism-and-interfaces",
+      "questions": [
+        {
+          "prompt": "In the totalArea(List<Shape>) example, why does adding a new Triangle class require no changes to totalArea?",
+          "options": [
+            "Because totalArea uses reflection to inspect each type",
+            "Because every Shape supplies its own area() and the caller depends only on that contract",
+            "Because Java automatically rewrites the method at runtime",
+            "Because Triangle secretly extends Circle"
+          ],
+          "answer": 1,
+          "explain": "Polymorphism means the caller relies on the shared Shape contract, not concrete types. New variants are added by writing a class, not by editing the existing loop, which is the Open/Closed idea."
+        },
+        {
+          "prompt": "Python's 'if it has an area() method, just call it' style, with no formal interface declaration, is called:",
+          "options": [
+            "Static typing",
+            "Duck typing",
+            "Multiple inheritance",
+            "Method overloading"
+          ],
+          "answer": 1,
+          "explain": "Duck typing checks the contract at call time by whether the object has the needed method, reaching the same polymorphic goal as a formal compile-time interface."
+        },
+        {
+          "prompt": "What is the difference between abstraction and encapsulation as described in the four-pillars lesson?",
+          "options": [
+            "They are exactly the same thing with two names",
+            "Abstraction is about ignoring detail (essential contract); encapsulation is about hiding detail (internal storage)",
+            "Abstraction only applies to functions and encapsulation only to classes",
+            "Encapsulation is about performance; abstraction is about memory"
+          ],
+          "answer": 1,
+          "explain": "Abstraction reduces a concept to its essence so callers can ignore how it works; encapsulation hides the concrete internals. They are cousins: one ignores detail, the other hides it."
+        },
+        {
+          "prompt": "When is it appropriate to introduce an interface for a family of behaviors?",
+          "options": [
+            "Always, for every single class you ever write",
+            "Only after you are certain there will be exactly one implementation forever",
+            "When a real second variant appears (or is clearly imminent), so the abstraction earns its indirection",
+            "Never; interfaces are outdated"
+          ],
+          "answer": 2,
+          "explain": "A one-implementation interface adds indirection with no flexibility gained. Introduce the abstraction when the second variant actually shows up, not speculatively."
+        },
+        {
+          "prompt": "For a short script that reads a CSV and prints a sum, the lesson recommends:",
+          "options": [
+            "Building an abstract base class and a full inheritance hierarchy for safety",
+            "Using none of the four pillars, since straight-line procedural code is clearer",
+            "Adding at least one interface to look professional",
+            "Wrapping every value in a getter and setter"
+          ],
+          "answer": 1,
+          "explain": "The pillars are load-bearing structure. On a straight-line task with no families of types or hidden invariants, forcing them in produces 'enterprise' code harder to read than plain procedural logic."
+        }
+      ]
+    },
+    {
+      "title": "Spot the SOLID Violation",
+      "lessonSlug": "solid-principles",
+      "questions": [
+        {
+          "prompt": "A Report class both generates the report and saves it to disk. Which principle is violated?",
+          "options": [
+            "Single Responsibility Principle",
+            "Liskov Substitution Principle",
+            "Interface Segregation Principle",
+            "Dependency Inversion Principle"
+          ],
+          "answer": 0,
+          "explain": "The class has two reasons to change: report logic and storage logic. Splitting into Report and ReportSaver gives each a single responsibility."
+        },
+        {
+          "prompt": "A Square subclass overrides set_width to also change the height, breaking code that sets width and height independently on a Rectangle. Which principle is violated?",
+          "options": [
+            "Open/Closed Principle",
+            "Liskov Substitution Principle",
+            "Single Responsibility Principle",
+            "Interface Segregation Principle"
+          ],
+          "answer": 1,
+          "explain": "A subtype must be substitutable for its base without surprises. Square breaks Rectangle's contract, so it should not inherit from it; a shared Shape abstraction is the fix."
+        },
+        {
+          "prompt": "A Worker interface forces a Robot to implement eat(), which is meaningless for a robot. The best fix demonstrates which principle?",
+          "options": [
+            "Dependency Inversion: inject eat() from outside",
+            "Interface Segregation: split into smaller Workable and Eatable interfaces",
+            "Open/Closed: add an if-check for robots",
+            "Single Responsibility: give Robot two responsibilities"
+          ],
+          "answer": 1,
+          "explain": "No client should depend on methods it does not use. Splitting the fat interface into Workable and Eatable lets Robot implement only what applies to it."
+        },
+        {
+          "prompt": "A high-level Service class does self.db = MySqlDatabase() directly in its constructor. Which SOLID principle does this violate, and what is the fix?",
+          "options": [
+            "Liskov; make MySqlDatabase a subclass of Service",
+            "Single Responsibility; move db creation to a getter",
+            "Dependency Inversion; inject the database abstraction into the constructor",
+            "Open/Closed; add a second constructor for each database"
+          ],
+          "answer": 2,
+          "explain": "High-level code should depend on abstractions, not a hard-wired concrete class. Injecting the db lets you swap Postgres or a fake for tests without editing Service."
+        },
+        {
+          "prompt": "According to the lesson, what is the correct overall attitude toward SOLID?",
+          "options": [
+            "Apply all five maximally to every class from the very first line of code",
+            "Treat them as pressure-relief valves: apply each one when its specific smell actually appears",
+            "Ignore them entirely; they are outdated",
+            "Only ever apply Single Responsibility and skip the rest"
+          ],
+          "answer": 1,
+          "explain": "SOLID makes change cheap in code that changes often. Applied preemptively to tiny, stable scripts it produces a maze of needless classes and interfaces, so apply each when its pain shows up."
+        }
+      ]
+    }
+  ]
+}

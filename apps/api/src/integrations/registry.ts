@@ -1,0 +1,60 @@
+import type { PlatformAdapter } from './adapter.js';
+import { codeforcesAdapter } from './codeforces.js';
+import { atcoderAdapter } from './atcoder.js';
+import { leetcodeAdapter } from './leetcode.js';
+import { githubAdapter } from './github.js';
+import { gfgAdapter } from './gfg.js';
+import { codechefAdapter } from './codechef.js';
+import { ctftimeAdapter } from './ctftime.js';
+import { tryhackmeAdapter } from './tryhackme.js';
+import { hacktheboxAdapter } from './hackthebox.js';
+
+/** Every supported platform. Adding one = import + one line here. */
+export const adapters: Record<string, PlatformAdapter> = {
+  codeforces: codeforcesAdapter,
+  atcoder: atcoderAdapter,
+  leetcode: leetcodeAdapter,
+  codechef: codechefAdapter,
+  github: githubAdapter,
+  gfg: gfgAdapter,
+  ctftime: ctftimeAdapter,
+  tryhackme: tryhackmeAdapter,
+  hackthebox: hacktheboxAdapter,
+};
+
+export type CookieNeed = 'no' | 'optional' | 'recommended' | 'required';
+export interface PlatformInfo {
+  label: string;
+  category: 'coding' | 'cyber';
+  cookie: CookieNeed;
+  handleLabel: string;
+  handleHint?: string;
+  cookieHelp?: string;
+}
+
+/** Per-platform capabilities → drives the Settings UI (only show cookie where needed). */
+export const platformInfo: Record<string, PlatformInfo> = {
+  codeforces: { label: 'Codeforces', category: 'coding', cookie: 'no', handleLabel: 'Handle' },
+  atcoder: { label: 'AtCoder', category: 'coding', cookie: 'no', handleLabel: 'Username' },
+  leetcode: { label: 'LeetCode', category: 'coding', cookie: 'optional', handleLabel: 'Username',
+    handleHint: 'Username alone syncs your COMPLETE history: full activity heatmap (every year), solved counts, contest ratings, and your latest submissions in detail. No cookie needed for any of that.',
+    cookieHelp: 'OPTIONAL — only needed if you also want every individual past submission imported with its source code (used by the AI mentor for L4 bug-spotting). Paste your LEETCODE_SESSION cookie from DevTools → Application → Cookies → leetcode.com.' },
+  codechef: { label: 'CodeChef', category: 'coding', cookie: 'no', handleLabel: 'Username' },
+  github: { label: 'GitHub', category: 'coding', cookie: 'no', handleLabel: 'Username' },
+  gfg: { label: 'GeeksforGeeks', category: 'coding', cookie: 'no', handleLabel: 'Username',
+    handleHint: 'Username alone syncs everything: full heatmap (every year), complete solved-problem history with dates, coding score. No cookie needed at all.' },
+  ctftime: { label: 'CTFtime', category: 'cyber', cookie: 'no', handleLabel: 'Team ID',
+    handleHint: 'The number in your CTFtime team URL, e.g. ctftime.org/team/12345 → 12345.' },
+  tryhackme: { label: 'TryHackMe', category: 'cyber', cookie: 'optional', handleLabel: 'Username',
+    cookieHelp: 'Public profile stats work by username; a session cookie enables richer detail.' },
+  hackthebox: { label: 'Hack The Box', category: 'cyber', cookie: 'recommended', handleLabel: 'User ID',
+    cookieHelp: 'HTB needs an App Token (Profile → App Tokens on the HTB site) to read your machines/rank.' },
+};
+
+export function getAdapter(platform: string): PlatformAdapter {
+  const a = adapters[platform];
+  if (!a) throw new Error(`Unknown platform: ${platform}`);
+  return a;
+}
+
+export const supportedPlatforms = Object.keys(adapters);

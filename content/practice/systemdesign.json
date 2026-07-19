@@ -1,0 +1,604 @@
+[
+  {
+    "domain": "system-design",
+    "topic": "Scalability: Vertical vs Horizontal",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "What is the fundamental difference between vertical and horizontal scaling?",
+        "options": [
+          "Vertical is for databases, horizontal for web servers only",
+          "Vertical adds power to one machine (more CPU/RAM); horizontal adds more machines - vertical hits a hardware ceiling and stays a single point of failure, horizontal can grow far further but forces you to handle distribution",
+          "Horizontal is always cheaper in every case",
+          "They differ only in cloud billing terms"
+        ],
+        "answer": 1,
+        "explain": "Scaling up is simple - same code, bigger box - but the biggest buyable machine bounds you, cost grows non-linearly, and one box failing takes everything down. Scaling out has no practical ceiling and tolerates machine loss, but introduces distributed problems: load balancing, shared state, partial failures. Most real systems scale up until simple, out when necessary."
+      },
+      {
+        "prompt": "Why do web/application servers scale horizontally so easily while databases resist it?",
+        "options": [
+          "Databases are written in older languages",
+          "App servers are typically stateless - any server can serve any request - so adding copies just works; databases hold the shared mutable state, and replicating or splitting THAT raises consistency problems",
+          "Web servers use less electricity",
+          "Databases cannot run on more than one machine"
+        ],
+        "answer": 1,
+        "explain": "The recipe for easy horizontal scaling is statelessness: push sessions, files, and data out of the app tier so any instance is interchangeable behind a load balancer. All that state lands in the data tier, which now bears the hard part - keeping copies consistent and deciding who owns which rows. Hence the whole toolbox of replication, sharding, and caching."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Scalability: Vertical vs Horizontal",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Your service at 2x traffic needs far MORE than 2x servers to keep latency. What non-obvious bottlenecks typically cause such non-linear scaling?",
+        "options": [
+          "Servers slow down as more are purchased",
+          "Shared contention points: a database everyone hits, lock contention, cache stampedes, connection pool limits - the parts that do NOT scale with added app servers dominate, per Amdahl-style limits",
+          "Load balancers refuse extra traffic",
+          "Nothing; scaling is always linear"
+        ],
+        "answer": 1,
+        "explain": "Adding app servers only multiplies the part of the work that was parallel. Every request still funnels into shared resources - the primary database, a global lock, one queue - and their queuing delay grows steeply near saturation. Scalability engineering is largely hunting the serial fraction: cache reads, shard writes, remove cross-request coordination."
+      },
+      {
+        "prompt": "When is choosing vertical scaling over horizontal actually the sound engineering decision?",
+        "options": [
+          "Never - horizontal is always superior",
+          "When one bigger box comfortably covers realistic growth: you avoid distributed-system complexity (consistency, orchestration, debugging) that would cost more than the hardware - many businesses never outgrow a single beefy database",
+          "Only when the team cannot spell 'cluster'",
+          "When you need more than five nines of availability"
+        ],
+        "answer": 1,
+        "explain": "Distribution is a complexity loan you pay interest on daily: harder debugging, failure modes, operational load. A modern server with hundreds of GB of RAM handles workloads that once demanded clusters. If projections say 10x growth fits one machine, scale up and add a replica for failover. Choose boring until the numbers force interesting."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Load Balancing",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "Beyond spreading traffic, what second critical job does a load balancer perform?",
+        "options": [
+          "Compressing all responses",
+          "Health checking: it probes backends and stops routing to failed ones, turning individual server crashes into non-events for users",
+          "Storing user session data",
+          "Encrypting the database"
+        ],
+        "answer": 1,
+        "explain": "Distribution without health awareness would keep sending every Nth user to a dead server. Active checks (periodic probe requests) and passive checks (watching real request failures) let the balancer eject sick backends and readmit recovered ones. This is what converts 'a server died' from an outage into a capacity blip - the availability half of the job."
+      },
+      {
+        "prompt": "Round-robin sends each request to the next server in the ring. When does this simple strategy misbehave?",
+        "options": [
+          "It never misbehaves; it is provably optimal",
+          "When requests or servers are unequal: a server stuck with slow requests keeps receiving new ones at the same rate - 'least connections' adapts by favoring servers with fewer in-flight requests",
+          "When there are more than 10 servers",
+          "When requests arrive at night"
+        ],
+        "answer": 1,
+        "explain": "Round-robin assumes uniform request cost and server capacity. Real traffic mixes 5ms and 5s requests; a backend bogged down with heavy ones still gets its equal share and builds a queue. Least-connections uses in-flight count as a live load signal, naturally steering around slow or weak servers. Choose the algorithm by how unequal your load really is."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Load Balancing",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Layer 4 vs Layer 7 load balancing - what is the real trade-off?",
+        "options": [
+          "L4 is software, L7 is hardware",
+          "L4 forwards by IP/port without reading content - fast and protocol-agnostic; L7 terminates HTTP and can route by path/header/cookie, enabling smart routing at the cost of more processing per request",
+          "L7 cannot handle HTTPS traffic",
+          "L4 balancers only work with UDP"
+        ],
+        "answer": 1,
+        "explain": "An L4 balancer shovels TCP bytes - cheap, millions of connections, but blind to what they carry. An L7 balancer parses requests, so it can send /api to one pool and /static to another, do TLS termination, retries, and canary routing by header. Common design: an L4 tier for raw scale in front of L7 tiers for intelligence."
+      },
+      {
+        "prompt": "Sticky sessions (pinning a user to one server) let stateful apps work behind a balancer. Why do designs try to avoid needing them?",
+        "options": [
+          "Stickiness is illegal under GDPR",
+          "Pinning undermines the point of the pool: load skews toward hot servers, a server crash loses its users' sessions, and scaling in/out disrupts pinned users - externalizing session state keeps every server interchangeable",
+          "Cookies cannot store server identifiers",
+          "Sticky sessions double bandwidth usage"
+        ],
+        "answer": 1,
+        "explain": "Stickiness reintroduces state into a tier you wanted stateless: the balancer can no longer pick the best server, draining a server for deploys strands sessions, and failure means logged-out users. Storing sessions in Redis or signed cookies restores interchangeability - any server serves anyone, and the balancer is free to balance. Stickiness is a workaround, not a goal."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Caching Strategies and Eviction",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "Why does caching produce such dramatic speedups in typical systems?",
+        "options": [
+          "Caches compress data to make it smaller",
+          "Access patterns are skewed (a small hot set gets most reads), so keeping that hot set in fast memory answers most requests without touching the slow database",
+          "Caches have magical hardware",
+          "Databases deliberately throttle reads"
+        ],
+        "answer": 1,
+        "explain": "Caching works because of locality: 20% of items often serve 80%+ of reads. Memory answers in microseconds what disk-backed queries answer in milliseconds, and every hit also removes load from the database, which speeds up the remaining misses. The effectiveness ceiling is the hit rate, which is why cache metrics start there."
+      },
+      {
+        "prompt": "What is the difference between write-through and write-back (write-behind) caching?",
+        "options": [
+          "Write-through skips the cache entirely",
+          "Write-through writes cache AND database synchronously - safe but each write pays full latency; write-back writes cache now, database later - fast writes, but a cache crash can lose acknowledged data",
+          "Write-back means deleting after writing",
+          "They differ only in naming convention"
+        ],
+        "answer": 1,
+        "explain": "The choice is durability vs write latency. Write-through keeps cache and store always consistent, at the store's write speed. Write-back acknowledges from memory and flushes asynchronously - great for absorbing write bursts, but acknowledged-yet-unflushed data dies with the cache node unless replicated. Use write-back only where that loss window is acceptable."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Caching Strategies and Eviction",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "In cache-aside, code updates the database then INVALIDATES (deletes) the cached key rather than updating it in place. Why is delete safer than update?",
+        "options": [
+          "Deleting is faster than writing",
+          "Two concurrent in-place updates can land in cache in the wrong order, freezing stale data indefinitely; deletion forces the next reader to refetch fresh data, making staleness self-correcting",
+          "Caches cannot overwrite existing keys",
+          "Updates would double memory usage"
+        ],
+        "answer": 1,
+        "explain": "With update-in-place, writer A (older value) can hit the cache after writer B (newer), and the wrong value sticks until the next write - unbounded staleness. Delete-on-write makes the cache converge: worst case, a brief race window ends at the next miss-and-refill. Rule of thumb: caches repopulate cheaply, so prefer invalidation over trying to keep them perfectly written."
+      },
+      {
+        "prompt": "A celebrity's profile expires from cache and 10,000 concurrent requests all miss and hit the database at once. What is this and how is it prevented?",
+        "options": [
+          "Cache poisoning; fix with checksums",
+          "A cache stampede (thundering herd); mitigate with request coalescing (one flight refills, others wait), staggered/jittered TTLs, or serving stale data while one request refreshes",
+          "A memory leak; add more RAM",
+          "Normal behavior that needs no handling"
+        ],
+        "answer": 1,
+        "explain": "The cache was absorbing that key's entire load; its expiry transfers the full read rate to the database in one instant - which can cascade into a full outage. Defenses share one idea: ensure only ONE request pays the recompute cost. Locks/single-flight coalesce the refill, TTL jitter prevents synchronized expiry across keys, and stale-while-revalidate hides the refill entirely."
+      },
+      {
+        "prompt": "Why is LRU (evict least-recently-used) the default eviction policy, and when does it perform badly?",
+        "options": [
+          "LRU is random eviction with better marketing",
+          "LRU bets that recent access predicts future access - true for most workloads; it fails under sequential scans (one pass through a big table evicts the whole hot set for items never reused)",
+          "LRU only works for image data",
+          "LRU is never bad; it is provably optimal"
+        ],
+        "answer": 1,
+        "explain": "Temporal locality makes LRU a good default: what you touched recently, you will likely touch again. But a batch job scanning millions of rows floods the cache with single-use entries, flushing genuinely hot data - the scan-pollution problem. Fixes include LFU (frequency-based), segmented/2Q designs that require a second touch before full admission, or bypassing cache for scans."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Database Sharding and Replication",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "Replication and sharding both use multiple database machines. What different problems do they solve?",
+        "options": [
+          "They are interchangeable redundancy techniques",
+          "Replication copies the SAME data to several nodes - for read scaling and surviving failures; sharding SPLITS data across nodes so each holds a fraction - for write scaling and datasets too big for one machine",
+          "Sharding is replication done twice",
+          "Replication is for SQL, sharding for NoSQL"
+        ],
+        "answer": 1,
+        "explain": "Replication = more copies: reads spread across replicas, and a dead primary has a stand-in. But every node still stores everything and applies every write. Sharding = less data per node: writes and storage divide across shards. They compose - real systems shard for capacity, then replicate each shard for availability."
+      },
+      {
+        "prompt": "In leader-based (primary-replica) replication, why do all writes go to the leader while reads can hit any replica?",
+        "options": [
+          "Replicas lack write permissions in SQL syntax",
+          "A single write point imposes one authoritative order on changes - replicas just replay the leader's log; letting every node accept writes would require resolving conflicting concurrent updates",
+          "The leader has faster disks by definition",
+          "Reads are illegal on the leader"
+        ],
+        "answer": 1,
+        "explain": "One writer means no write conflicts: the leader serializes all changes into a log and replicas apply it in order, guaranteeing they converge to the same state. Multi-leader gains write availability but must answer 'both sides updated the same row - now what?' with merge rules. Single-leader trades some availability for that simplicity, which is why it is the default."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Database Sharding and Replication",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "A user updates their profile, then immediately sees the OLD data on refresh. The system uses async replicas for reads. What happened and what is one fix?",
+        "options": [
+          "The database lost the write permanently",
+          "Replication lag: the read hit a replica that had not applied the write yet; fix with read-your-writes routing - serve that user's reads from the primary (or a caught-up replica) briefly after their write",
+          "The browser cached the page; nothing server-side",
+          "Profiles must never use replicas"
+        ],
+        "answer": 1,
+        "explain": "Async replication means replicas trail the primary by some lag - usually milliseconds, sometimes seconds under load. Users forgive stale views of OTHERS' data but not of their own edits. Read-your-writes consistency targets exactly that: pin the writer's subsequent reads to the primary for a short window (or compare log positions). Full sync replication would fix it too, at a heavy latency cost."
+      },
+      {
+        "prompt": "Why is the shard key the most consequential choice in a sharding design?",
+        "options": [
+          "It sets the database's license fee",
+          "It fixes data placement: a skewed key creates hot shards that negate scaling, and any query NOT containing the key must fan out to every shard - cross-shard joins and transactions become expensive or impossible",
+          "It determines the SQL dialect used",
+          "It only affects backup schedules"
+        ],
+        "answer": 1,
+        "explain": "Shard by user_id and all one user's data lives together: their queries hit one shard. But 'orders by product' now queries every shard, and a mega-customer makes a hot shard. The key should match the dominant access pattern and spread load evenly - and it is nearly frozen once chosen, since changing it means re-placing all data. Design queries first, then pick the key."
+      },
+      {
+        "prompt": "In leader failover, why is automatic promotion of a replica after a missed heartbeat dangerous without careful fencing?",
+        "options": [
+          "Replicas are always too slow to lead",
+          "The old leader may not be dead - just partitioned or paused; if it keeps accepting writes while the new leader also does, you get split brain: two divergent histories, possibly losing acknowledged data",
+          "Promotion erases all indexes",
+          "Heartbeats are unreliable only on Sundays"
+        ],
+        "answer": 1,
+        "explain": "'No heartbeat' cannot distinguish crashed from unreachable-but-alive. A GC pause or network partition can trigger promotion while the old leader still serves writers - two leaders, diverging data, and a reconciliation nightmare. Real systems use quorum-based leader election plus fencing (revoking the old leader's write ability, e.g., via epoch tokens) before the new leader accepts writes."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "CAP Theorem and Consistency Models",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "What does the CAP theorem actually force you to choose, and when?",
+        "options": [
+          "Choose any two of C, A, P at design time, permanently",
+          "Only DURING a network partition: keep serving (availability, risking stale/conflicting data) or refuse/wait (consistency, sacrificing availability) - partitions themselves are not optional in a distributed system",
+          "Whether to use SQL or NoSQL",
+          "Between speed, cost, and security"
+        ],
+        "answer": 1,
+        "explain": "The popular 'pick two' framing misleads: partition tolerance is not a choice, because networks WILL fail. CAP's real content is the dilemma at partition time - nodes that cannot talk must either answer with possibly-stale data (AP) or decline until they can coordinate (CP). In normal operation, no CAP sacrifice is happening at all."
+      },
+      {
+        "prompt": "A bank account balance check and a social media like-counter - which consistency stance suits each, and why?",
+        "options": [
+          "Both need strict consistency at all costs",
+          "Balance: strong consistency - acting on a stale balance causes real harm (double spending); like-count: eventual consistency is fine - a briefly wrong count harms nobody and buys availability and speed",
+          "Both should be eventually consistent for speed",
+          "Consistency models do not apply to counters"
+        ],
+        "answer": 1,
+        "explain": "The consistency question is a business question: what breaks if this read is stale? Money movements need reads that reflect all prior writes - errors compound into real losses. A like-counter off by three for two seconds is invisible. Engineering strong consistency where nobody needs it costs latency and availability; classify each data type by its actual staleness tolerance."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "CAP Theorem and Consistency Models",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "What does 'eventual consistency' guarantee, and what does it deliberately NOT promise?",
+        "options": [
+          "Data becomes consistent within a fixed 5-second SLA",
+          "It promises replicas converge to the same value once writes stop reaching them - but nothing about HOW LONG that takes or what mix of old/new values readers see meanwhile",
+          "Every read sees the latest write eventually retried",
+          "It guarantees no conflicts can ever occur"
+        ],
+        "answer": 1,
+        "explain": "It is a liveness promise (convergence will happen) with no safety bound (any staleness may be observed in the interim - you might even see a value flip new-old-new across successive reads from different replicas). That is why systems layer session guarantees on top: read-your-writes and monotonic reads restore sanity for a single user without paying for global strong consistency."
+      },
+      {
+        "prompt": "In quorum replication with N=3 replicas, why does setting W=2 writes and R=2 reads give strongly-consistent-style reads?",
+        "options": [
+          "Because 2+2=4 is even",
+          "W + R > N guarantees every read quorum OVERLAPS every write quorum in at least one node - some node in your read set has the latest write, and version numbers identify it",
+          "Two writes are stored twice as safely",
+          "It does not; quorums are only for availability"
+        ],
+        "answer": 1,
+        "explain": "With 3 replicas, any 2 chosen for reading must share at least one member with any 2 that acknowledged the write (2+2 > 3) - the pigeonhole principle. The reader compares versions across its quorum and takes the newest. Tuning W and R trades latency for guarantees: W=1 makes writes fast but W+R<=N reads can miss recent writes entirely."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Message Queues and Async Processing",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "An e-commerce checkout sends a confirmation email. Why put 'send email' on a message queue instead of calling the email service inline?",
+        "options": [
+          "Queues make emails look more professional",
+          "Decoupling: checkout responds fast without waiting on the email service, an email outage no longer fails purchases, and the queue absorbs traffic spikes for workers to drain at their own pace",
+          "Email cannot be sent from web servers",
+          "Queues encrypt emails automatically"
+        ],
+        "answer": 1,
+        "explain": "Inline calls chain your availability and latency to every downstream service: checkout is now as slow and as fragile as the mail provider. A queue converts 'do it now' into 'record that it must be done' - buying failure isolation, load leveling (bursts queue up rather than overload), and independent scaling of workers. The trade: the work happens eventually, not before the response."
+      },
+      {
+        "prompt": "A worker crashes halfway through processing a message. Why do queues use acknowledge-after-processing rather than delete-on-delivery?",
+        "options": [
+          "Deleting messages is computationally expensive",
+          "If delivery deleted the message, the crash would lose the work forever; with acks, the unacknowledged message becomes visible again after a timeout and another worker retries it - at-least-once delivery",
+          "Workers enjoy repeating tasks",
+          "Acknowledgments are required by TCP"
+        ],
+        "answer": 1,
+        "explain": "The ack protocol means the queue only forgets a message after a worker confirms completion. Crash mid-task and the message reappears for redelivery - no work silently vanishes. The corollary: a message can be processed twice (worker finished but died before acking), which is why consumers must be idempotent. Exactly-once is at-least-once plus dedup at the consumer."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Message Queues and Async Processing",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "One malformed message keeps crashing its consumer, gets redelivered, and crashes it again, blocking progress. What is the standard remedy?",
+        "options": [
+          "Restart the queue server nightly",
+          "A dead-letter queue: after N failed attempts, shunt the poison message aside for inspection, letting the healthy stream flow - paired with alerting so someone investigates the DLQ",
+          "Delete the whole queue and start fresh",
+          "Increase worker memory until it stops crashing"
+        ],
+        "answer": 1,
+        "explain": "At-least-once redelivery plus a deterministic failure equals an infinite crash loop - one bad message can starve the entire pipeline. Bounded retries with exponential backoff handle transient errors; the DLQ handles persistent ones by quarantining, not discarding. The DLQ is a diagnostic goldmine: it preserves the exact input that broke your code."
+      },
+      {
+        "prompt": "When does log-based streaming (Kafka-style) fit better than a classic task queue (RabbitMQ/SQS-style)?",
+        "options": [
+          "Whenever you need messages at all - Kafka is newer",
+          "When events need MULTIPLE independent consumers, replay from history, or strict per-key ordering: the log retains records for all readers at their own positions, while task queues delete each message once one worker consumes it",
+          "Only for video streaming workloads",
+          "When messages are smaller than 1 KB"
+        ],
+        "answer": 1,
+        "explain": "A task queue models 'jobs to complete once': message consumed, message gone. A log models 'events that happened': analytics, search indexing, and billing each read the same stream independently, new consumers replay weeks of history, and partitioning by key preserves per-entity order. For simple background jobs, the task queue's simplicity (per-message acks, easy retries) wins."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Rate Limiting",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "Why do public APIs rate limit even their legitimate, paying users?",
+        "options": [
+          "To punish popular applications",
+          "To protect shared capacity: one client's bug or burst (a retry loop, a runaway script) could degrade service for everyone - limits keep the blast radius per client bounded and make capacity planning possible",
+          "Because HTTP requires a limit header",
+          "Only to prevent password attacks"
+        ],
+        "answer": 1,
+        "explain": "An API is a shared resource; without limits, fairness and stability depend on every client behaving - including their bugs. An accidental infinite retry loop from one customer can be indistinguishable from a DoS. Rate limits convert 'one bad client can hurt all' into 'one bad client gets 429s'. They also protect clients from their own runaway costs."
+      },
+      {
+        "prompt": "What should a well-behaved client do on receiving 429 Too Many Requests?",
+        "options": [
+          "Retry immediately in a tight loop until it works",
+          "Back off - honor the Retry-After header if present, else wait with exponential backoff plus jitter - because instant retries amplify the very overload that triggered the limit",
+          "Switch to a different HTTP method",
+          "Treat it as success and continue"
+        ],
+        "answer": 1,
+        "explain": "Immediate retries from thousands of throttled clients create a synchronized wave that keeps the server pinned - a retry storm. Exponential backoff spaces attempts out; jitter (randomness) prevents clients from retrying in lockstep. Servers help by sending Retry-After and remaining-quota headers, making good behavior easy to implement."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Rate Limiting",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Why is token bucket the most common rate limiting algorithm compared to a fixed window counter?",
+        "options": [
+          "Token bucket needs no memory at all",
+          "Fixed windows allow 2x bursts at boundaries (full quota at 0:59 plus full quota at 1:01); token bucket refills continuously and caps bursts at bucket size, allowing SHORT bursts while enforcing the average rate",
+          "Fixed windows only work in single-server setups",
+          "Token bucket blocks all bursts entirely"
+        ],
+        "answer": 1,
+        "explain": "Fixed window's flaw is the boundary: a client can spend 100 requests at the end of one minute and 100 at the start of the next - 200 in seconds. Token bucket separates two knobs: refill rate (sustained average) and bucket capacity (tolerated burst). Clients get natural burstiness for interactive use while the long-run rate stays enforced, and it is O(1) per check."
+      },
+      {
+        "prompt": "You deploy rate limiting across 10 API gateway instances. Why does purely local (per-instance) limiting fail, and what is the usual compromise?",
+        "options": [
+          "Local counters overflow 32-bit integers",
+          "A client spread across instances gets ~10x the intended limit, and uneven routing makes limits inconsistent; the fix is shared state (e.g., Redis counters) - often as a hybrid where local checks handle most traffic and sync periodically",
+          "Rate limiting only works on one machine by definition",
+          "Each instance must have its own domain name"
+        ],
+        "answer": 1,
+        "explain": "Limits are per-client, but a load balancer scatters one client's requests across all instances - each instance sees only a fraction. Centralized counters in Redis restore a global view but add a network hop per request and a failure dependency. Common middle ground: batched or async syncing of local counters, accepting small transient overage for latency and resilience."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Content Delivery Networks",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "How does a CDN make a website in Virginia load fast for a user in Mumbai?",
+        "options": [
+          "By upgrading the user's Internet plan",
+          "By caching content on edge servers near Mumbai: the user fetches from a nearby node instead of crossing the planet, cutting round-trip latency dramatically - physics (distance) is the thing being optimized",
+          "By compressing the ocean cables",
+          "By moving the whole site to India permanently"
+        ],
+        "answer": 1,
+        "explain": "Light in fiber gives an unavoidable ~200ms+ round trip from India to the US East Coast, and a page needs many round trips (TLS, requests). A CDN edge 20km away answers in a few ms for anything cached. The origin is contacted only on cache misses. No amount of server optimization beats moving the content closer - latency is geography."
+      },
+      {
+        "prompt": "Which content is trivially CDN-cacheable, and which needs more care?",
+        "options": [
+          "Everything is equally cacheable",
+          "Static assets (images, JS, CSS, videos) cache trivially - same bytes for everyone; personalized or rapidly-changing responses (your cart, live prices) need short TTLs, cache keys per segment, or must bypass caching",
+          "Only text files can be cached",
+          "Nothing dynamic can ever touch a CDN"
+        ],
+        "answer": 1,
+        "explain": "Cacheability = how many users can share the same bytes for how long. A logo serves millions identically for a year (with versioned filenames for updates). 'Your cart' is one user's data - caching it risks showing it to someone else, a classic CDN misconfiguration breach. Between the extremes sit segment-cacheable things (per-region pages) handled with careful cache keys and short TTLs."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Content Delivery Networks",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "You must fix a bug in app.js, which is CDN-cached for a year. Why do teams prefer versioned filenames (app.a3f9.js) over purging the CDN cache?",
+        "options": [
+          "Purging is forbidden by CDN contracts",
+          "A new hashed filename is a NEW url - deploys become instant and atomic (HTML references the new name; old cached copies become irrelevant), while purges propagate slowly across edges and can race with cached HTML",
+          "Hashes make JavaScript execute faster",
+          "Versioned files skip the CDN entirely"
+        ],
+        "answer": 1,
+        "explain": "Cache invalidation is hard; changing the name sidesteps it. Content-hashed filenames make each build's assets immutable - cache forever, no staleness possible, rollbacks equally trivial (old HTML points at old names, still cached). Purging remains for emergencies (leaked data, wrong content), but the routine path is: immutable assets, long TTLs, short-TTL HTML that references them."
+      },
+      {
+        "prompt": "Besides latency, what protective role does a CDN play during a DDoS attack?",
+        "options": [
+          "It legally prosecutes attackers",
+          "Its massive, globally distributed capacity absorbs and diffuses attack traffic at the edges, cached responses are served without touching your origin, and the origin's IP can be hidden entirely behind the CDN",
+          "It refunds bandwidth costs",
+          "CDNs make DDoS attacks impossible to attempt"
+        ],
+        "answer": 1,
+        "explain": "A CDN's aggregate bandwidth exceeds most attacks by orders of magnitude, and the attack splinters across hundreds of edge sites instead of concentrating on your servers. Cached content is served without origin involvement, and origin IP concealment (accepting traffic only from CDN ranges) prevents attackers from bypassing the shield. Edge-level filtering and challenges handle application-layer floods."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Microservices vs Monolith",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "What is the primary organizational (not technical) argument for microservices?",
+        "options": [
+          "Small services use less total CPU",
+          "Independent teams can develop, deploy, and scale their services without coordinating releases - team autonomy at scale is the core payoff, more than any runtime property",
+          "Microservices eliminate all bugs",
+          "Each service can skip code review"
+        ],
+        "answer": 1,
+        "explain": "In a large monolith, fifty teams share one deploy pipeline: releases queue, one team's breakage blocks everyone. Services with clear ownership let each team ship on its own cadence with its own stack choices. This mirrors Conway's law - architecture follows communication structure. Small teams on one codebase have no such coordination pain, hence 'monolith first' advice."
+      },
+      {
+        "prompt": "What immediate costs arrive the moment you split a monolith into services?",
+        "options": [
+          "No costs; splitting is pure benefit",
+          "In-process calls become network calls that fail and add latency; debugging spans machines; transactions across services lose ACID; and you now operate deployment, monitoring, and versioning for many moving parts",
+          "The code must be rewritten in Go",
+          "Only the hosting bill changes"
+        ],
+        "answer": 1,
+        "explain": "A function call cannot time out or half-succeed; an RPC can do both. Splitting converts reliable in-memory interactions into distributed-systems problems: retries, partial failure, tracing across services, eventual consistency where a transaction used to suffice. Microservices trade this operational complexity for autonomy - a good trade only when the coordination pain exceeds it."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Microservices vs Monolith",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Why does 'shared database between microservices' defeat the purpose of the split?",
+        "options": [
+          "Databases cannot accept multiple connections",
+          "The schema becomes a hidden coupling: any table change requires coordinating every service touching it, so 'independent' services must again deploy in lockstep - a distributed monolith with network overhead added",
+          "It doubles licensing fees",
+          "Shared databases are slower by law"
+        ],
+        "answer": 1,
+        "explain": "Service independence rests on owning your data behind an API you can evolve. A shared schema is the tightest coupling there is - invisible in code review, discovered when another team's migration breaks you. Each service owning its store restores autonomy, at the price of no cross-service joins/transactions (hence APIs, events, and data duplication). Sharing the DB pays microservice costs while keeping monolith coupling."
+      },
+      {
+        "prompt": "Service B is slow, causing threads in service A to pile up waiting, which crashes A, then C. What is the pattern that prevents this cascade?",
+        "options": [
+          "Remove all timeouts so requests eventually finish",
+          "Circuit breaker plus timeouts and fallbacks: after enough failures, A stops calling B entirely (failing fast or degrading gracefully), periodically probing for recovery - containing the failure instead of propagating the wait",
+          "Restart all services simultaneously every hour",
+          "Merge A, B, and C back into one process"
+        ],
+        "answer": 1,
+        "explain": "Cascading failure spreads through WAITING: every thread blocked on a sick dependency is a thread not serving others, until the caller dies too. Tight timeouts bound each wait; the circuit breaker converts repeated failure into instant rejection (protecting both caller and the struggling callee from pile-on); fallbacks (cached data, defaults) keep partial functionality. Bulkheads (isolated pools) complete the containment kit."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Consistent Hashing",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "With naive hash(key) % N distribution across cache servers, what disaster happens when you add one server (N=4 to 5)?",
+        "options": [
+          "Nothing; modulo handles it gracefully",
+          "Almost every key's modulo result changes, remapping ~80% of keys to different servers - a near-total cache flush that hammers the database, when only ~20% needed to move",
+          "The new server refuses connections",
+          "Keys are duplicated on all servers"
+        ],
+        "answer": 1,
+        "explain": "hash % 4 and hash % 5 agree only when the hash lands the same in both - roughly 1/5 of keys. Changing N invalidates nearly the whole cache at once, and every miss becomes a database read: a self-inflicted stampede. The ideal is moving only K/N keys (the new server's fair share) - exactly what consistent hashing achieves."
+      },
+      {
+        "prompt": "How does consistent hashing achieve minimal key movement when nodes join or leave?",
+        "options": [
+          "It stores a lookup table of every key's location",
+          "Nodes and keys hash onto the same ring; each key belongs to the next node clockwise - adding a node claims only the ring segment before it, and removal spills only that node's keys to its successor",
+          "It rehashes everything but faster",
+          "It forbids adding nodes after launch"
+        ],
+        "answer": 1,
+        "explain": "The insight is making placement RELATIVE (position on a shared ring) rather than arithmetic over N. A new node splits one existing segment: only keys in that slice move, everything else is untouched - K/N movement instead of nearly K. Node loss is equally local: its keys slide to the clockwise successor. Membership changes become cheap, which is the whole point for elastic clusters."
+      }
+    ]
+  },
+  {
+    "domain": "system-design",
+    "topic": "Consistent Hashing",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "Basic consistent hashing with one point per node balances load poorly. Why, and how do virtual nodes fix it?",
+        "options": [
+          "The ring is too small for many nodes",
+          "Random placement makes some ring segments far larger than others (and a node's failure dumps its whole load on ONE successor); mapping each physical node to 100+ ring points averages out segment sizes and spreads failover across many nodes",
+          "Virtual nodes add more physical memory",
+          "Hash functions cannot generate enough positions"
+        ],
+        "answer": 1,
+        "explain": "A few random points on a circle carve wildly uneven arcs - some nodes own multiples of their fair share. With many virtual points per node, each physical node owns many small scattered slices whose total evens out statistically. Bonus: when a node dies, its slices redistribute across MANY successors instead of doubling one neighbor's load, and heterogeneous hardware gets proportional vnode counts."
+      },
+      {
+        "prompt": "In Dynamo-style stores, how does consistent hashing combine with replication to place data?",
+        "options": [
+          "Replicas go to randomly chosen nodes each write",
+          "Each key writes to its primary ring position AND the next N-1 DISTINCT physical nodes clockwise (the preference list), so any node's failure leaves replicas at known, adjacent positions - placement stays deterministic with no central directory",
+          "All replicas live on the same physical node for speed",
+          "Replication requires abandoning the ring"
+        ],
+        "answer": 1,
+        "explain": "The ring answers placement for replicas too: walk clockwise from the key's position collecting the next N distinct physical nodes (skipping vnodes of already-chosen machines, often spanning failure zones). Any client can compute where data lives from ring membership alone - no lookup service. Failures are handled locally: the next node in the walk takes over, often with hinted handoff until recovery."
+      }
+    ]
+  }
+]

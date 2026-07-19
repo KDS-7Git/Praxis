@@ -1,0 +1,638 @@
+import { createHash } from 'node:crypto';
+import { query } from '../db.js';
+import { upsert, upsertNothing, D } from '../dialect.js';
+import { getProvider, chatWithFallback, type ChatMessage } from './provider.js';
+import { adapters } from '../integrations/registry.js';
+import type { ProblemMeta } from '../integrations/adapter.js';
+import {
+  canonicalTag, cfProblemset, atcoderProblemset, lcProblemsByTopic, gfgProblemsByCategory,
+  lcTopicFor, gfgCategoryFor, type CandidateProblem,
+} from './problemsets.js';
+
+// ── Learner profile ──────────────────────────────────────────────────────────
+export interface LearnerProfile {
+  strong: { topic: string; solved: number; score: number }[];
+  weak: { topic: string; solved: number; score: number }[];
+  totalSolved: number;
+  cfRating: number | null;
+  dueRevisions: number;
+  summary: string;
+}
+
+export async function getLearnerProfile(userId: number): Promise<LearnerProfile> {
+  const mastery = await query<{ topic: string; solved: number; score: number }>(
+    'select topic, solved, score from mastery where user_id=$1 order by score desc', [userId],
+  );
+  const rows = mastery.rows;
+  const strong = rows.filter((r) => r.score >= 0.5).slice(0, 6);
+  const weak = [...rows].reverse().filter((r) => r.solved > 0).slice(0, 6);
+  const solvedRes = await query<{ n: number }>(
+    `select count(distinct concat(platform,':',platform_problem_id)) as n
+       from submissions where user_id=$1 and verdict='OK'`, [userId]);
+  const cf = await query<{ rating: number | null }>(
+    `select rating from platform_accounts where user_id=$1 and platform='codeforces'`, [userId]);
+  const due = await query<{ n: number }>(
+    `select count(*) as n from srs_state where user_id=$1 and due_at <= now()`, [userId]);
+
+  const strongList = strong.map((s) => s.topic).join(', ') || 'still forming';
+  const weakList = weak.map((s) => s.topic).join(', ') || 'not enough data yet';
+  return {
+    strong, weak,
+    totalSolved: Number(solvedRes.rows[0].n),
+    cfRating: cf.rows[0]?.rating ?? null,
+    dueRevisions: Number(due.rows[0].n),
+    summary: `You have solved ${solvedRes.rows[0].n} problems. Strongest areas: ${strongList}. ` +
+      `Areas to grow: ${weakList}. ${Number(due.rows[0].n)} revisions are due.`,
+  };
+}
+
+// ── Authenticity ("was this solve genuinely earned?") ────────────────────────
+/**
+ * Looks at every problem the user SUBMITTED code for and judges whether the solve
+ * looks earned, combining:
+ *  - mentor involvement: an explicit reveal (L5) or deep hints (L3/L4) before the AC,
+ *  - the user's skill level: first-try ACs far above their rating, especially in
+ *    topics where their mastery is still weak, suggest a copied/peeked solution.
+ * Flagged problems are seeded into the spaced-repetition queue for genuine revision.
+ */
+export async function computeAuthenticity(userId: number): Promise<number> {
+  const cf = await query<{ rating: number | null }>(
+    `select rating from platform_accounts where user_id=$1 and platform='codeforces'`, [userId]);
+  const userRating = cf.rows[0]?.rating ?? 1500;
+
+  const masteryRes = await query<{ topic: string; score: number }>(
+    'select topic, score from mastery where user_id=$1', [userId]);
+  const mastery = new Map(masteryRes.rows.map((r) => [r.topic, Number(r.score)]));
+  const tagMastery = (tags: string[]) => {
+    const scores = tags.map((t) => mastery.get(t)).filter((s): s is number => s != null);
+    return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+  };
+
+  // Deepest hint level the mentor gave per problem (before/while they solved it).
+  const evs = await query<{ platform: string; problem_id: string; maxlev: number }>(
+    `select platform, problem_id, max(hint_level) as maxlev
+       from mentor_events where user_id=$1 group by platform, problem_id`, [userId]);
+  const hintLevel = new Map(evs.rows.map((r) => [`${r.platform}:${r.problem_id}`, Number(r.maxlev)]));
+
+  // First submission + attempts + solved flag per submitted problem.
+  const rows = await query<{ platform: string; pid: string; first_verdict: string; attempts: string; solved: number; rating: number | null; tags: string[] | null }>(
+    `with ordered as (
+        select s.platform, s.platform_problem_id as pid, s.verdict, s.submitted_at,
+               row_number() over (partition by s.platform, s.platform_problem_id order by s.submitted_at) as rn,
+               count(*) over (partition by s.platform, s.platform_problem_id) as attempts,
+               max(case when s.verdict='OK' then 1 else 0 end) over (partition by s.platform, s.platform_problem_id) as solved
+          from submissions s where s.user_id=$1)
+     select o.platform, o.pid, o.verdict as first_verdict, o.attempts as attempts, o.solved,
+            p.rating, p.tags
+       from ordered o
+       join problems p on p.platform=o.platform and p.platform_problem_id=o.pid
+      where o.rn=1`,
+    [userId],
+  );
+  let flagged = 0;
+  for (const r of rows.rows) {
+    if (!Number(r.solved)) continue; // only judge problems they actually got accepted
+    const key = `${r.platform}:${r.pid}`;
+    const lev = hintLevel.get(key) ?? -1;
+    const firstTryAC = r.first_verdict === 'OK' && Number(r.attempts) === 1;
+    const gap = r.rating != null ? r.rating - userRating : null;
+    const skill = tagMastery(r.tags ?? []);
+
+    let reason: string | null = null;
+    if (lev >= 5) reason = 'revealed_solution';
+    else if (lev >= 3) reason = 'assisted_solve'; // solved only after deep hints / bug-spotting
+    else if (firstTryAC && gap != null && gap > 400) reason = 'suspected_peek';
+    else if (firstTryAC && gap != null && gap > 250 && skill < 0.25) reason = 'suspected_peek'; // above level AND weak topic
+    if (!reason) continue;
+
+    await query(
+      `insert into srs_state (user_id, item_type, item_id, due_at, reason)
+       values ($1,'problem',$2, ${D.intervalAhead(reason === 'suspected_peek' ? 1 : 2, 'day')}, $3)
+       ${upsertNothing('user_id, item_type, item_id', 'user_id')}`,
+      [userId, key, reason],
+    );
+    flagged++;
+  }
+  return flagged;
+}
+
+// ── Hint engine (L0–L5) ──────────────────────────────────────────────────────
+const LEVEL_GOAL = [
+  'Reframe the problem in plain terms and restate the constraints. Do NOT hint at the approach.',
+  'Point only at the *family* of ideas this problem belongs to (e.g. "monotonic stack shape"). No algorithm.',
+  'Nudge toward the right data structure or invariant. Still no full algorithm.',
+  'Give the algorithm skeleton at a high level; leave the logic for them to fill in.',
+  "Look at THEIR code and point at the specific bug or missing case. Do not rewrite it for them.",
+  'Provide the full worked solution. (This is a gated reveal.)',
+];
+
+function heuristicHint(level: number, problem: { name: string | null; rating: number | null; tags: string[] }, code?: string): string {
+  const tags = problem.tags.length ? problem.tags.join(', ') : 'general';
+  switch (level) {
+    case 0: return `Restate "${problem.name ?? 'this problem'}" in your own words: what are the inputs, the output, and the exact constraints/limits? Small examples first.`;
+    case 1: return `This problem's ideas live in the area of: ${tags}. Which of those feels closest to what the constraints allow?`;
+    case 2: return `Think about which data structure makes the key operation cheap. Given the tags (${tags}), what invariant would you maintain as you scan the input?`;
+    case 3: return `Skeleton: (1) parse & sort/preprocess if needed, (2) iterate maintaining the invariant for ${tags}, (3) combine partial answers. Fill in each step yourself.`;
+    case 4: return code
+      ? `Reviewing your attempt: check your base cases and loop bounds first (off-by-one and empty-input are the usual culprits here), then confirm the invariant holds after every update.`
+      : `Paste your current code and I'll point at the specific line. Common bug for ${tags}: an incorrect base case or an unhandled edge (n=0/1).`;
+    default: return `Full solutions are a gated reveal — but for ${tags} problems the standard pattern is to reduce to a known subproblem. Try level 3's skeleton once more before unlocking.`;
+  }
+}
+
+interface ResolvedProblem {
+  problemId: string; // canonical platform problem id (e.g. resolved LC slug)
+  name: string | null;
+  rating: number | null;
+  tags: string[];
+  difficulty: string | null;
+  statement: string | null;
+}
+
+/**
+ * Resolve a (possibly loose) problem reference into REAL metadata so hints are
+ * grounded, never guessed: stored problems table → platform lookup (LeetCode
+ * GraphQL) → Codeforces problemset cache. Freshly fetched problems are cached
+ * back into the problems table.
+ */
+async function resolveProblem(platform: string, problemId: string): Promise<ResolvedProblem> {
+  const id = problemId.trim();
+  const fallback: ResolvedProblem = { problemId: id, name: id, rating: null, tags: [], difficulty: null, statement: null };
+
+  const lookup = async (pid: string) => {
+    const pr = await query<{ platform_problem_id: string; name: string | null; rating: number | null; tags: string[] | null }>(
+      'select platform_problem_id, name, rating, tags from problems where platform=$1 and platform_problem_id=$2',
+      [platform, pid]);
+    return pr.rows[0] ?? null;
+  };
+  const stored = await lookup(id) ?? (platform === 'codeforces' ? await lookup(id.toUpperCase()) : null);
+  // Difficulty buckets (e.g. GfG "medium") are not topic tags — they don't ground a hint.
+  const storedTopicTags = (stored?.tags ?? []).filter((t) => !NON_TOPIC_TAGS.has(String(t).toLowerCase()));
+  if (stored && (storedTopicTags.length || stored.rating != null)) {
+    return { problemId: stored.platform_problem_id, name: stored.name, rating: stored.rating,
+      tags: storedTopicTags, difficulty: null, statement: null };
+  }
+
+  // Platform lookup (LeetCode: slug/number/URL/title → topic tags + statement).
+  let meta: ProblemMeta | null = null;
+  try { meta = (await adapters[platform]?.fetchProblemMeta?.(id)) ?? null; } catch { /* stay graceful */ }
+  // Codeforces: the cached public problemset has name/rating/tags for every problem.
+  if (!meta && platform === 'codeforces') {
+    try {
+      const cf = (await cfProblemset()).find((p) => p.id.toUpperCase() === id.toUpperCase());
+      if (cf) {
+        meta = {
+          problem: { platform, platformProblemId: cf.id, name: cf.name, rating: cf.rating, tags: cf.tags, url: cf.url },
+          difficulty: null, statement: null,
+        };
+      }
+    } catch { /* stay graceful */ }
+  }
+  if (!meta) return stored ? { ...fallback, problemId: stored.platform_problem_id, name: stored.name } : fallback;
+
+  const p = meta.problem;
+  await query(
+    `insert into problems (platform, platform_problem_id, name, rating, tags, url)
+     values ($1,$2,$3,$4,$5,$6)
+     ${upsert('platform, platform_problem_id',
+       'name=excluded.name, rating=coalesce(excluded.rating, problems.rating), tags=excluded.tags, url=excluded.url',
+       'name=values(name), rating=coalesce(values(rating), rating), tags=values(tags), url=values(url)')}`,
+    [p.platform, p.platformProblemId, p.name, p.rating, p.tags, p.url],
+  ).catch(() => {});
+  return {
+    problemId: p.platformProblemId, name: p.name, rating: p.rating, tags: p.tags,
+    difficulty: meta.difficulty, statement: meta.statement,
+  };
+}
+
+/** A pasted custom question becomes its own grounded pseudo-problem. */
+function customProblem(text: string): ResolvedProblem {
+  const clean = text.trim();
+  const firstLine = clean.split('\n')[0].slice(0, 80) || 'Custom question';
+  return {
+    problemId: 'custom-' + createHash('md5').update(clean).digest('hex').slice(0, 8),
+    name: firstLine, rating: null, tags: [], difficulty: null,
+    statement: clean.slice(0, 4000),
+  };
+}
+
+function problemFacts(problem: ResolvedProblem, isCustom: boolean): string {
+  return (
+    `Problem: ${problem.name}` +
+    ` (${[problem.rating != null ? `rating ${problem.rating}` : '', problem.difficulty ?? ''].filter(Boolean).join(', ') || 'difficulty unknown'};` +
+    ` official topic tags: ${problem.tags.join(', ') || (isCustom ? 'none — custom question, derive the approach from the statement below' : 'UNKNOWN')}).\n` +
+    (problem.statement ? `Problem statement${isCustom ? ' (pasted by the learner)' : ' (excerpt)'}:\n${problem.statement}\n` : '')
+  );
+}
+
+export async function generateHint(
+  userId: number,
+  input: { platform: string; problemId?: string; custom?: string; code?: string; level: number },
+): Promise<{ hint: string; level: number; provider: string; revealed: boolean; eventId: number | null; problem: { id: string; name: string | null; tags: string[] } }> {
+  const level = Math.max(0, Math.min(5, input.level | 0));
+  const isCustom = Boolean(input.custom?.trim());
+  const problem = isCustom
+    ? customProblem(input.custom!)
+    : await resolveProblem(input.platform, input.problemId ?? '');
+  const profile = await getLearnerProfile(userId);
+
+  let hint: string;
+  let provider = 'heuristic';
+  if (getProvider().id === 'heuristic') {
+    hint = heuristicHint(level, problem, input.code);
+  } else {
+    const facts = problemFacts(problem, isCustom);
+    const messages: ChatMessage[] = [
+      { role: 'system', content:
+        'You are Praxis, a competitive-programming mentor. You give HINTS, never full solutions ' +
+        `unless the requested level is 5. Personalize to the learner. Current hint level ${level}: ${LEVEL_GOAL[level]} ` +
+        'Ground every hint STRICTLY in the provided problem statement and official topic tags. ' +
+        'If the tags/statement are marked UNKNOWN, say you could not fetch the problem and hint only from what the learner shared — NEVER guess the technique. ' +
+        'Keep it to 2-4 sentences.' },
+      { role: 'user', content:
+        `Learner profile: ${profile.summary}\n\n` +
+        facts +
+        (input.code ? `Their current code:\n\`\`\`\n${input.code.slice(0, 4000)}\n\`\`\`\n` : '') +
+        `Give the level-${level} hint.` },
+    ];
+    const r = await chatWithFallback(messages, { maxTokens: 400 });
+    hint = r.text; provider = r.provider;
+  }
+
+  // Telemetry row only — the hint TEXT is stored (and shown in history) solely
+  // when the user explicitly saves the exchange (POST /api/mentor/history).
+  const ev = await query<{ id: number }>(
+    `insert into mentor_events (user_id, platform, problem_id, hint_level, revealed, provider)
+     values ($1,$2,$3,$4,$5,$6) returning id`,
+    [userId, input.platform, problem.problemId, level, level >= 5, provider],
+  );
+  const eventId = ev.rows[0]?.id ?? null;
+  if (level >= 5 && !isCustom) {
+    // A revealed solution means this problem needs genuine revision later.
+    await query(
+      `insert into srs_state (user_id, item_type, item_id, due_at, reason)
+       values ($1,'problem',$2, ${D.intervalAhead(2, 'day')}, 'revealed_solution')
+       ${upsert('user_id, item_type, item_id', "due_at=excluded.due_at, reason='revealed_solution'", "due_at=values(due_at), reason='revealed_solution'")}`,
+      [userId, `${input.platform}:${problem.problemId}`],
+    );
+  }
+  return { hint, level, provider, revealed: level >= 5, eventId, problem: { id: problem.problemId, name: problem.name, tags: problem.tags } };
+}
+
+/**
+ * Follow-up question on an earlier hint: same problem grounding + the running
+ * conversation transcript, so the user can ask for clarification without spoilers.
+ */
+export async function followUpHint(
+  userId: number,
+  input: { platform: string; problemId?: string; custom?: string; question: string; transcript?: { role: 'user' | 'assistant'; content: string }[] },
+): Promise<{ answer: string; provider: string }> {
+  if (getProvider().id === 'heuristic') {
+    return {
+      answer: 'Follow-up questions need a real AI provider (set AI_PROVIDER=ollama or anthropic). ' +
+        'Meanwhile: re-read the hint, write down what is still unclear, and try a small example by hand.',
+      provider: 'heuristic',
+    };
+  }
+  const isCustom = Boolean(input.custom?.trim()) || input.platform === 'custom';
+  const problem = input.custom?.trim()
+    ? customProblem(input.custom)
+    : await resolveProblem(input.platform, input.problemId ?? '');
+  const profile = await getLearnerProfile(userId);
+  const history = (input.transcript ?? []).slice(-8).map((m) => ({
+    role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+    content: String(m.content).slice(0, 2000),
+  }));
+  const messages: ChatMessage[] = [
+    { role: 'system', content:
+      'You are Praxis, a competitive-programming mentor in an ongoing hint conversation. ' +
+      'Answer the learner\'s follow-up clearly, but do NOT hand over the full solution unless a previous message in this conversation already revealed it. ' +
+      'Ground every answer STRICTLY in the provided problem statement, topic tags, and the conversation so far — never guess. Keep it to 2-5 sentences.' },
+    { role: 'user', content:
+      `Learner profile: ${profile.summary}\n\n` + problemFacts(problem, isCustom) },
+    ...history,
+    { role: 'user', content: String(input.question).slice(0, 2000) },
+  ];
+  const r = await chatWithFallback(messages, { maxTokens: 500 });
+  return { answer: r.text, provider: r.provider };
+}
+
+/** Delete one saved exchange from history (user-initiated). */
+export async function deleteMentorExchange(userId: number, eventId: number) {
+  const r = await query('delete from mentor_events where id=$1 and user_id=$2', [eventId, userId]);
+  return { ok: r.rowCount > 0 };
+}
+
+/** Explicitly save an exchange to history (user-initiated — nothing is kept otherwise). */
+export async function saveMentorExchange(userId: number, eventId: number, hint: string, code?: string) {
+  const r = await query(
+    `update mentor_events set hint=$3, code=$4 where id=$1 and user_id=$2`,
+    [eventId, userId, hint.slice(0, 20000), code ? code.slice(0, 8000) : null],
+  );
+  return { ok: r.rowCount > 0 };
+}
+
+/** Past mentor exchanges (newest first) so the user can revisit earlier hints. */
+export async function getMentorHistory(userId: number, limit = 40) {
+  const res = await query(
+    `select e.id, e.platform, e.problem_id, e.hint_level, e.revealed, e.provider, e.hint, e.code, e.created_at,
+            p.name, p.url
+       from mentor_events e
+       left join problems p on p.platform=e.platform and p.platform_problem_id=e.problem_id
+      where e.user_id=$1 and e.hint is not null
+      order by e.id desc limit $2`,
+    [userId, limit],
+  );
+  return res.rows.map((r) => ({
+    id: r.id, platform: r.platform, problemId: r.problem_id, level: r.hint_level,
+    revealed: Boolean(r.revealed), provider: r.provider, hint: r.hint, code: r.code,
+    name: r.name, url: r.url, at: new Date(r.created_at).toISOString(),
+  }));
+}
+
+// ── Strength/weakness model ──────────────────────────────────────────────────
+export interface TagWeakness {
+  tag: string; // canonical tag key
+  label: string; // display form
+  score: number; // 0..1, higher = weaker
+  acRate: number | null; // per-submission acceptance for this tag (null if too few)
+  ac: number; wa: number; solved: number; attempted: number; peeks: number;
+  why: string;
+}
+
+const NON_TOPIC_TAGS = new Set(['school', 'basic', 'easy', 'medium', 'hard', 'general', '*special']);
+
+/**
+ * The user's weakness profile, straight from their own account history:
+ *  - per-tag acceptance rate (how many WAs/TLEs vs ACs their submissions took),
+ *  - per-tag solve rate (attempted problems they never got accepted on),
+ *  - problems "solved" only after revealing/peeking a solution (srs_state flags).
+ * Higher score = weaker = worth practicing.
+ */
+export async function computeWeaknesses(userId: number): Promise<TagWeakness[]> {
+  const stats = await query<{ tag: string; subs: number; ac: number; solved: number; attempted: number }>(
+    `select jt.tag as tag, count(*) as subs,
+            sum(case when s.verdict='OK' then 1 else 0 end) as ac,
+            count(distinct case when s.verdict='OK' then concat(s.platform,':',s.platform_problem_id) end) as solved,
+            count(distinct concat(s.platform,':',s.platform_problem_id)) as attempted
+       from submissions s
+       join problems p on p.platform=s.platform and p.platform_problem_id=s.platform_problem_id
+       ${D.jsonArrayJoin('p.tags', 'jt', 'tag')}
+      where s.user_id=$1
+      group by jt.tag`,
+    [userId],
+  );
+  const peeksRes = await query<{ tag: string; peeks: number }>(
+    `select jt.tag as tag, count(distinct st.item_id) as peeks
+       from srs_state st
+       join problems p on p.platform=${D.before('st.item_id', ':')}
+                      and p.platform_problem_id=${D.afterLast('st.item_id', ':')}
+       ${D.jsonArrayJoin('p.tags', 'jt', 'tag')}
+      where st.user_id=$1 and st.item_type='problem'
+        and st.reason in ('revealed_solution','suspected_peek')
+      group by jt.tag`,
+    [userId],
+  );
+  const peekMap = new Map<string, number>();
+  for (const r of peeksRes.rows) {
+    const c = canonicalTag(r.tag);
+    peekMap.set(c, (peekMap.get(c) ?? 0) + Number(r.peeks));
+  }
+
+  interface Agg { label: string; labelSubs: number; subs: number; ac: number; solved: number; attempted: number; }
+  const agg = new Map<string, Agg>();
+  for (const r of stats.rows) {
+    const c = canonicalTag(r.tag);
+    if (NON_TOPIC_TAGS.has(c) || NON_TOPIC_TAGS.has(r.tag.toLowerCase())) continue;
+    const a = agg.get(c) ?? { label: r.tag, labelSubs: 0, subs: 0, ac: 0, solved: 0, attempted: 0 };
+    if (Number(r.subs) > a.labelSubs) { a.label = r.tag; a.labelSubs = Number(r.subs); }
+    a.subs += Number(r.subs); a.ac += Number(r.ac);
+    a.solved += Number(r.solved); a.attempted += Number(r.attempted);
+    agg.set(c, a);
+  }
+
+  const out: TagWeakness[] = [];
+  for (const [tag, a] of agg) {
+    if (!a.attempted) continue;
+    const wa = a.subs - a.ac;
+    const acRate = a.subs >= 3 ? a.ac / a.subs : null;
+    const solveRate = a.solved / a.attempted;
+    const peeks = peekMap.get(tag) ?? 0;
+    const score = (1 - (acRate ?? 0.55)) * 0.45 + (1 - solveRate) * 0.25 + (Math.min(peeks, 3) / 3) * 0.3;
+    const why: string[] = [];
+    if (acRate != null && acRate < 0.6) why.push(`${Math.round(acRate * 100)}% acceptance (${wa} failed vs ${a.ac} accepted tries)`);
+    if (solveRate < 1) why.push(`${a.solved}/${a.attempted} attempted problems solved`);
+    if (peeks) why.push(`${peeks} solved by revealing/peeking the solution`);
+    out.push({
+      tag, label: a.label, score: Math.round(score * 100) / 100, acRate,
+      ac: a.ac, wa, solved: a.solved, attempted: a.attempted, peeks,
+      why: why.join(', ') || 'limited practice so far',
+    });
+  }
+  return out.sort((x, y) => y.score - x.score);
+}
+
+// ── Personalized problem suggestions (per platform, weakness-driven) ─────────
+const DEFAULT_WEAK = ['dynamic-programming', 'graph', 'greedy', 'binary-search', 'math'];
+
+async function platformRatings(userId: number): Promise<Map<string, number | null>> {
+  const res = await query<{ platform: string; rating: number | null }>(
+    'select platform, rating from platform_accounts where user_id=$1', [userId]);
+  return new Map(res.rows.map((r) => [r.platform, r.rating != null ? Number(r.rating) : null]));
+}
+
+async function solvedIds(userId: number, platform: string): Promise<Set<string>> {
+  const res = await query<{ pid: string }>(
+    `select distinct platform_problem_id as pid from submissions
+      where user_id=$1 and platform=$2 and verdict='OK'`, [userId, platform]);
+  return new Set(res.rows.map((r) => r.pid));
+}
+
+/** Pick up to `limit` from weak-tag-scored candidates, ≤3 per dominant tag for variety. */
+function pickDiverse(cands: (CandidateProblem & { weakMatches: number })[], weakSet: Set<string>, limit: number) {
+  const seenTag = new Map<string, number>();
+  const picked: typeof cands = [];
+  for (const p of cands) {
+    const key = p.tags.map(canonicalTag).find((t) => weakSet.has(t)) ?? 'x';
+    const c = seenTag.get(key) ?? 0;
+    if (c >= 3) continue;
+    seenTag.set(key, c + 1);
+    picked.push(p);
+    if (picked.length >= limit) break;
+  }
+  return picked;
+}
+
+export async function getSuggestions(userId: number, platform = 'codeforces', limit = 12) {
+  const all = await computeWeaknesses(userId);
+  let weak = all.slice(0, 6);
+  let usingDefaults = false;
+  if (!weak.length) {
+    usingDefaults = true;
+    weak = DEFAULT_WEAK.map((t) => ({
+      tag: t, label: t.replace(/-/g, ' '), score: 0.5, acRate: null,
+      ac: 0, wa: 0, solved: 0, attempted: 0, peeks: 0, why: 'no history yet — starter mix',
+    }));
+  }
+  const weakSet = new Set(weak.map((w) => w.tag));
+  const ratings = await platformRatings(userId);
+  const solved = await solvedIds(userId, platform);
+  const weaknesses = weak.map((w) => ({ tag: w.tag, label: w.label, why: w.why, score: w.score }));
+  const methodology = usingDefaults
+    ? 'Not enough history to profile you yet — showing a balanced starter mix. Sync more platforms to personalize.'
+    : 'Weak areas are computed from YOUR history: low acceptance rate (many failed tries per AC), unsolved attempts, and problems you only solved after revealing a solution.';
+
+  let suggestions: (CandidateProblem & { weakMatches: number })[] = [];
+  let reason = '';
+
+  if (platform === 'codeforces') {
+    const base = ratings.get('codeforces') ?? 1200;
+    const lo = base - 100, hi = base + 300;
+    let problems: CandidateProblem[] = [];
+    try { problems = await cfProblemset(); } catch { /* empty → note below */ }
+    suggestions = pickDiverse(
+      problems
+        .filter((p) => !solved.has(p.id) && p.rating! >= lo && p.rating! <= hi
+          && p.tags.some((t) => weakSet.has(canonicalTag(t))))
+        .map((p) => ({ ...p, weakMatches: p.tags.filter((t) => weakSet.has(canonicalTag(t))).length }))
+        .sort((a, b) => b.weakMatches - a.weakMatches || Math.abs(a.rating! - base) - Math.abs(b.rating! - base)),
+      weakSet, limit);
+    reason = `Codeforces problems rated ${lo}–${hi} (around your ${base}) in your weak areas.`;
+  } else if (platform === 'atcoder') {
+    const base = ratings.get('atcoder') ?? 400;
+    const lo = base - 100, hi = base + 400;
+    let problems: CandidateProblem[] = [];
+    try { problems = await atcoderProblemset(); } catch { /* empty */ }
+    suggestions = problems
+      .filter((p) => !solved.has(p.id) && p.rating! >= lo && p.rating! <= hi)
+      .sort((a, b) => Math.abs(a.rating! - (base + 150)) - Math.abs(b.rating! - (base + 150)))
+      .slice(0, limit)
+      .map((p) => ({ ...p, weakMatches: 0 }));
+    reason = `AtCoder problems with estimated difficulty ${lo}–${hi} (around your ${base}). AtCoder publishes no topic tags, so these are difficulty-targeted only.`;
+  } else if (platform === 'leetcode') {
+    const r = ratings.get('leetcode');
+    const diff: 'EASY' | 'MEDIUM' | 'HARD' = r == null || r < 1500 ? 'EASY' : r < 1900 ? 'MEDIUM' : 'HARD';
+    const diff2: 'EASY' | 'MEDIUM' | 'HARD' = diff === 'MEDIUM' ? 'HARD' : 'MEDIUM';
+    const topics = weak.map((w) => lcTopicFor(w.tag)).filter((t): t is string => !!t).slice(0, 4);
+    const fetched = await Promise.all([
+      ...topics.map((t) => lcProblemsByTopic(t, diff)),
+      ...topics.map((t) => lcProblemsByTopic(t, diff2)),
+    ]);
+    const byId = new Map<string, CandidateProblem>();
+    for (const p of fetched.flat()) if (!byId.has(p.id)) byId.set(p.id, p);
+    suggestions = pickDiverse(
+      [...byId.values()]
+        .filter((p) => !solved.has(p.id))
+        .map((p) => ({ ...p, weakMatches: p.tags.filter((t) => weakSet.has(canonicalTag(t))).length }))
+        .sort((a, b) => b.weakMatches - a.weakMatches),
+      weakSet, limit);
+    reason = `LeetCode ${diff.toLowerCase()}/${diff2.toLowerCase()} problems on your weak topics${topics.length ? ` (${topics.join(', ')})` : ''}.`;
+  } else if (platform === 'gfg') {
+    const score = ratings.get('gfg'); // GfG coding score
+    const wanted = score == null || score < 100 ? new Set(['School', 'Basic', 'Easy'])
+      : score < 300 ? new Set(['Easy', 'Medium']) : new Set(['Medium', 'Hard']);
+    const cats = [...new Set(weak.map((w) => gfgCategoryFor(w.tag)).filter((c): c is string => !!c))].slice(0, 4);
+    const fetched = await Promise.all(cats.map((c) => gfgProblemsByCategory(c)));
+    const byId = new Map<string, CandidateProblem>();
+    for (const p of fetched.flat()) if (!byId.has(p.id)) byId.set(p.id, p);
+    suggestions = pickDiverse(
+      [...byId.values()]
+        .filter((p) => !solved.has(p.id) && (!p.difficulty || wanted.has(p.difficulty)))
+        .map((p) => ({ ...p, weakMatches: p.tags.filter((t) => weakSet.has(canonicalTag(t))).length }))
+        .sort((a, b) => b.weakMatches - a.weakMatches),
+      weakSet, limit);
+    reason = `GfG ${[...wanted].join('/')} problems in your weak categories${cats.length ? ` (${cats.join(', ')})` : ''}.`;
+  } else {
+    return {
+      platform, weaknesses, methodology, suggestions: [],
+      note: 'No public problemset source for this platform yet — try Codeforces, LeetCode, GFG or AtCoder.',
+    };
+  }
+
+  return {
+    platform,
+    reason,
+    methodology,
+    weaknesses,
+    suggestions: suggestions.map((p) => ({
+      id: p.id, name: p.name, rating: p.rating, difficulty: p.difficulty, tags: p.tags.slice(0, 4), url: p.url,
+    })),
+    ...(suggestions.length ? {} : { note: 'No unsolved matches found right now — the problemset source may be unavailable, or try another platform.' }),
+  };
+}
+
+// ── Revisions (spaced repetition, SM-2-lite) ─────────────────────────────────
+/**
+ * Build the canonical problem URL from a stored `platform:problemId` item id, so a
+ * revision always links to the exact problem on the right platform — even when the
+ * problems table has no stored url (e.g. an AtCoder reveal never cached with metadata).
+ */
+export function platformProblemUrl(platform: string, pid: string): string | null {
+  if (!pid) return null;
+  switch (platform) {
+    case 'codeforces': {
+      const m = /^(\d+)([A-Za-z]\d*)$/.exec(pid); // e.g. 1934A → contest 1934, index A
+      return m ? `https://codeforces.com/contest/${m[1]}/problem/${m[2]}`
+        : `https://codeforces.com/problemset/problem/${pid}`;
+    }
+    case 'atcoder': {
+      const contest = pid.includes('_') ? pid.slice(0, pid.lastIndexOf('_')) : pid; // abc067_a → abc067
+      return `https://atcoder.jp/contests/${contest}/tasks/${pid}`;
+    }
+    case 'leetcode': return `https://leetcode.com/problems/${pid}/`;
+    case 'gfg': return `https://www.geeksforgeeks.org/problems/${pid}/1`;
+    case 'codechef': return `https://www.codechef.com/problems/${pid}`;
+    default: return null;
+  }
+}
+
+/** Split a `platform:problemId` srs item id (problem ids may themselves contain ':'). */
+function splitItemId(itemId: string): { platform: string; pid: string } {
+  const i = itemId.indexOf(':');
+  return i < 0 ? { platform: '', pid: itemId } : { platform: itemId.slice(0, i), pid: itemId.slice(i + 1) };
+}
+
+export async function getRevisions(userId: number, limit = 20) {
+  await computeAuthenticity(userId);
+  const res = await query(
+    `select st.item_id, st.reason, st.due_at, st.reps, p.name, p.url, p.rating, p.tags
+       from srs_state st
+       left join problems p
+         on p.platform = ${D.before('st.item_id', ':')}
+        and p.platform_problem_id = ${D.afterLast('st.item_id', ':')}
+      where st.user_id=$1 and st.item_type='problem' and st.due_at <= ${D.intervalAhead(3, 'day')}
+      order by st.due_at asc limit $2`,
+    [userId, limit],
+  );
+  return res.rows.map((r) => {
+    const { platform, pid } = splitItemId(r.item_id);
+    // Prefer the stored url; otherwise derive it from the platform + problem id.
+    const url = r.url ?? platformProblemUrl(platform, pid);
+    return {
+      itemId: r.item_id, platform, reason: r.reason, dueAt: new Date(r.due_at).toISOString(),
+      reps: r.reps, name: r.name, url, rating: r.rating, tags: r.tags ?? [],
+    };
+  });
+}
+
+/** Record a revision review. quality 0-5 (SM-2). Reschedules the item. */
+export async function reviewRevision(userId: number, itemId: string, quality: number) {
+  const q = Math.max(0, Math.min(5, quality | 0));
+  const cur = await query<{ ease: number; interval_days: number; reps: number }>(
+    `select ease, interval_days, reps from srs_state where user_id=$1 and item_type='problem' and item_id=$2`,
+    [userId, itemId]);
+  const s = cur.rows[0] ?? { ease: 2.5, interval_days: 0, reps: 0 };
+  let { ease, interval_days: interval, reps } = s;
+  if (q < 3) { reps = 0; interval = 1; }
+  else {
+    reps += 1;
+    interval = reps === 1 ? 1 : reps === 2 ? 6 : Math.round(interval * ease);
+    ease = Math.max(1.3, ease + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)));
+  }
+  const dueAt = new Date(Date.now() + interval * 86_400_000); // portable: compute the due date in JS
+  await query(
+    `update srs_state set ease=$3, interval_days=$4, reps=$5, due_at=$6
+       where user_id=$1 and item_type='problem' and item_id=$2`,
+    [userId, itemId, ease, interval, reps, dueAt]);
+  return { itemId, nextInDays: interval, ease: Math.round(ease * 100) / 100 };
+}

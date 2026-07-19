@@ -1,0 +1,230 @@
+{
+  "slug": "cybersecurity-bugbounty",
+  "title": "Bug Bounty Hunting",
+  "domain": "cyber",
+  "summary": "A beginner-friendly, ethics-first path into bug bounty hunting, from how programs and scope work to recon, finding real web and API bugs, and writing reports that get fixed and paid.",
+  "order": 9,
+  "lessons": [
+    {
+      "slug": "how-bug-bounty-works",
+      "title": "How Bug Bounty Programs Work",
+      "kind": "read",
+      "body": "Bug bounty programs let organizations invite independent security researchers to find and report vulnerabilities in return for recognition or money. Instead of one internal team, hundreds of hunters probe the same target, surfacing bugs that traditional testing misses. Before you touch a keyboard, learn how the ecosystem works, because the difference between a researcher and a criminal is authorization.\n\nPlatforms. Most programs run on managed platforms such as HackerOne and Bugcrowd (also Intigriti and YesWeHack). They handle registration, scope publication, report submission, triage, and payment. You create a researcher account, browse programs, and pick one whose scope and rules you can follow.\n\nProgram types. A Vulnerability Disclosure Program (VDP) accepts reports but usually pays only reputation. A paid bounty program pays cash scaled to severity. Programs may be public (anyone can join) or private (invite-only, earned through a solid track record and signal).\n\nScope is the contract. Every program publishes a scope: the exact domains, apps, IPs, and mobile packages you are allowed to test, plus an out-of-scope list you must never touch (third-party services, production customer data, other tenants). Read it twice. Testing anything outside scope is unauthorized and can be a crime, no matter how good your intentions. Also honor rules that forbid noisy techniques such as automated scanning, denial of service, or social engineering.\n\nOnly ever add authorized hosts to your target list:\n\n```bash\n# Add ONLY hosts the program scope explicitly authorizes\necho \"app.example.com\"  >> in-scope.txt\necho \"api.example.com\"  >> in-scope.txt\n# Never add anything on the out-of-scope list\n```\n\nThe lifecycle. You find a bug, write a clear report, and submit it. A triager validates it, assigns severity (often via CVSS), and the program may award a bounty and later ship a fix. Duplicates (someone reported it first) earn nothing, so clarity and speed matter. Expect many reports to be marked \"informative\" or \"N/A\" early on; that is normal, and each one teaches you the program's bar.\n\nDisclosure. Coordinated disclosure is the norm: report privately, give the vendor reasonable time to remediate, and only discuss publicly if and when the program's policy allows. Never drop a live bug on social media for clout.\n\nGetting started safely. Sharpen your skills first on intentionally vulnerable labs you host yourself (OWASP Juice Shop, DVWA) and on CTFs, where exploitation is fully authorized. When you move to a real program, treat its scope and rules of engagement as a legal boundary, not a suggestion. The goal is to reduce harm and get paid for it, never to cause it."
+    },
+    {
+      "slug": "recon-at-scale",
+      "title": "Recon at Scale",
+      "kind": "read",
+      "body": "Recon is the process of mapping a target's attack surface: every domain, subdomain, host, and endpoint you are authorized to test. Because most programs scope a broad \"*.example.com\", the hunter who enumerates the most surface often finds the bug nobody else did. Recon is where consistent bounty income begins. Everything below assumes the wildcard is inside the program's authorized scope.\n\nPassive first. Start with sources that do not touch the target directly, such as certificate transparency logs and public DNS datasets. Then run active enumeration tools that query many sources at once. Two staples are subfinder and amass:\n\n```bash\n# Fast passive subdomain enumeration\nsubfinder -d example.com -all -silent -o subs.txt\n\n# Deeper, multi-source enumeration (passive mode)\namass enum -passive -d example.com -o amass.txt\n\ncat subs.txt amass.txt | sort -u > all-subs.txt\n```\n\nProbe what is live. A subdomain list is just names until you find which ones answer. httpx probes each host, follows to real web servers, and records status codes, titles, and technologies so you can prioritize:\n\n```bash\ncat all-subs.txt | httpx -silent -status-code -title -tech-detect \\\n  -o live.txt\n```\n\nLook for the interesting outliers: a `staging.` or `dev.` host, an admin panel, an old framework version, a 401 that hints at a hidden API. These are where access-control and misconfiguration bugs hide.\n\nContent discovery. On each live host, enumerate paths and parameters that are not linked anywhere. Tools like ffuf brute-force directories and files from a wordlist:\n\n```bash\nffuf -u https://app.example.com/FUZZ -w wordlist.txt \\\n  -mc 200,204,301,302,401,403 -o ffuf.json\n```\n\nThrottle your requests. Aggressive scanning can degrade a production service and violate program rules; use `-rate` limits and test during sensible hours. Recon must be respectful, not a self-inflicted denial of service.\n\nOrganize everything. Save output per target with dates so you can diff later. New subdomains and endpoints appear over time, and re-running recon on a schedule surfaces fresh surface before other hunters notice. A simple directory structure (host, date, tool) plus a note of what you have already tested keeps you efficient.\n\nRoot cause of \"attack surface\" bugs: forgotten, unmonitored assets. Companies spin up staging servers, acquire other firms, and expose new APIs faster than they inventory them. That gap between what exists and what the security team watches is exactly what recon reveals, and it is also the defensive lesson: defenders should maintain a live asset inventory, monitor certificate transparency for their own domains, and decommission stale hosts. Stay strictly inside the authorized scope; a wildcard grants the parent domain, not the whole internet."
+    },
+    {
+      "slug": "finding-common-web-bugs",
+      "title": "Finding Common Web Bugs: IDOR, Access Control, Logic",
+      "kind": "read",
+      "body": "Once you have mapped a target, you hunt for actual vulnerabilities. For beginners the highest-yield, most consistently rewarded classes are broken access control, Insecure Direct Object References (IDOR), and business logic flaws. They rarely need exotic payloads; they need you to understand the application and ask, \"what if I am not supposed to do this?\" Only ever test applications in scope.\n\nIDOR. An app exposes a reference to an object (an ID, filename, or account number) and fails to check that the requesting user is allowed to access it. Log in as a low-privilege user, find a request that references your own object, and change the identifier:\n\n```http\nGET /api/v1/users/1001/invoices HTTP/1.1\nHost: app.example.com\nAuthorization: Bearer <your-token>\n```\n\nSwap `1001` for `1002`. If you see another user's data, that is an IDOR. Try sequential IDs, UUIDs leaked elsewhere, and IDs in JSON bodies, headers, and hidden fields. The root cause is trusting an identifier's obscurity instead of performing a server-side authorization check.\n\nBroken access control. Beyond object IDs, test whether roles are enforced. Can a normal user reach `/admin` directly? Does the API accept an admin-only action if you simply call its endpoint? Try removing or downgrading a `role` field, replaying an admin request with a normal token, or forcing browsing to functions hidden only in the UI. Vertical escalation crosses privilege levels; horizontal escalation reaches a peer's data.\n\nBusiness logic flaws. These abuse legitimate features in unintended sequences. Classic examples: applying a discount coupon multiple times, setting a negative quantity to gain credit, skipping a payment step by calling the \"confirm\" endpoint directly, or racing two requests so a one-time action runs twice. No scanner finds these; they come from modeling the intended workflow and then breaking its assumptions.\n\n```http\nPOST /checkout HTTP/1.1\n{ \"item\": \"A1\", \"quantity\": -3, \"coupon\": \"SAVE10\" }\n```\n\nHow to defend. Enforce authorization on every object and action server-side, deny by default, and derive the user's identity from the session, never from a client-supplied ID. Validate business invariants on the server (quantities are positive, a coupon is single-use, state transitions are legal) rather than trusting the client or the UI. Add server-side idempotency keys and locks to defeat race conditions.\n\nRoot cause across all three: the server trusts the client to stay within intended bounds. Attackers do not use the UI; they craft requests directly. When you report these, show the exact requests and the unauthorized result. Practice the mindset first on Juice Shop or a CTF, then apply it only within an authorized program."
+    },
+    {
+      "slug": "api-testing-essentials",
+      "title": "API Testing Essentials",
+      "kind": "read",
+      "body": "Modern apps are powered by APIs (REST and GraphQL), and APIs are a rich, often under-tested bounty surface. They expose granular actions, change frequently, and are sometimes shielded only by a thin web UI that hides how much you can actually do. Learn to test them directly. Everything here assumes the API is inside an authorized scope.\n\nAuthentication and authorization. Find how the API authenticates (bearer token, API key, cookie) and then question every access decision. Broken Object Level Authorization (BOLA/IDOR) is the number-one API risk: does `/api/orders/{id}` check that the order belongs to you? Broken Function Level Authorization asks whether a normal user can call an admin-only method. Test by replaying a privileged request with a lower-privileged token, or with no token at all:\n\n```bash\n# Does the endpoint leak data without a valid token?\ncurl -s https://api.example.com/v1/orders/1002 \\\n  -H \"Authorization: Bearer INVALID\"\n```\n\nMass assignment. Many frameworks bind incoming JSON fields straight onto database objects. If the API accepts a field the UI never sends, you may set attributes you should not control, such as your own role or account balance:\n\n```bash\ncurl -s -X PATCH https://api.example.com/v1/users/me \\\n  -H \"Authorization: Bearer <token>\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"me@x.com\",\"role\":\"admin\",\"isVerified\":true}'\n```\n\nIf the server returns `role: admin`, it blindly trusted extra fields. The root cause is auto-binding untrusted input to internal models without an allowlist.\n\nRate limits and resource abuse. Probe whether sensitive actions (login, OTP, password reset, coupon redemption) are throttled. Missing rate limits enable credential stuffing, OTP brute force, and denial of wallet on paid APIs. Test gently and within program rules; a few requests demonstrate the gap without hammering production.\n\nExcessive data exposure. APIs often return full objects and rely on the client to hide fields. Inspect raw JSON responses for data the UI never displays: password hashes, internal flags, other users' PII, or tokens. That over-sharing is itself the bug.\n\nGraphQL specifics. Introspection queries can reveal the entire schema; deeply nested or aliased queries can be abused for enumeration and load. Check whether introspection is disabled in production and whether authorization is enforced per resolver.\n\nHow to defend. Enforce object- and function-level authorization on every endpoint, bind input through explicit allowlists (never mass-assign), return only the fields a client needs, apply rate limits and account lockout on sensitive operations, and disable introspection in production. Validate input against a strict schema.\n\nRoot cause: APIs expose raw capability, and developers assume the client is the only caller. When you report an API bug, include the exact request, the token's privilege level, and the sensitive response. Practice on a deliberately vulnerable API lab (such as crAPI or VAmPI) before touching a live program."
+    },
+    {
+      "slug": "writing-a-great-report",
+      "title": "Writing a Great Vulnerability Report",
+      "kind": "read",
+      "body": "Finding a bug is half the job; a great report is what gets it fixed and paid. Triagers read hundreds of submissions, so a clear, reproducible, impact-driven report stands out, earns higher severity, and builds your reputation. A brilliant finding buried in a vague report often gets closed as \"informative.\"\n\nStructure. Use a predictable format the triager can skim:\n\n```markdown\n## Title\nIDOR in /api/v1/invoices lets any user read others' invoices\n\n## Summary\nThe invoice endpoint does not verify ownership, so any\nauthenticated user can read any invoice by changing the ID.\n\n## Steps to Reproduce\n1. Log in as user A (token below).\n2. Send: GET /api/v1/invoices/1002\n3. Observe user B's invoice returned (see response).\n\n## Impact\nAny user can enumerate and read all customers' invoices,\nexposing names, addresses, and amounts (PII breach).\n\n## Remediation\nEnforce a server-side ownership check: reject if\ninvoice.owner_id != current_user.id (return 403).\n```\n\nReproduction is king. Give exact, numbered steps a triager can follow verbatim, including the request, required account/role, and the observed versus expected result. Provide raw HTTP requests or curl commands rather than screenshots alone. If it needs two accounts (attacker and victim), say so and supply both. If they cannot reproduce it, they cannot reward it.\n\nImpact drives severity. Do not just say \"IDOR exists\"; explain what an attacker gains. Who is affected, what data or capability is exposed, and how bad is the worst case? Tie it to real consequences (account takeover, PII disclosure, financial loss). Many platforms use CVSS to score severity, so framing impact in terms of confidentiality, integrity, and availability helps the triager agree with a higher rating.\n\nProof of concept, minimally. Demonstrate the bug with the least intrusive evidence possible. Read one extra record to prove access; do not dump the whole database. Never pivot deeper, exfiltrate real customer data, or degrade the service. Redact any sensitive data you did happen to see, and mention that you stopped at proof.\n\nRemediation. Suggest a concrete fix. It shows depth, speeds the patch, and reflects the defensive core of this work: for an IDOR, recommend a server-side ownership check; for mass assignment, an input allowlist. You understand the root cause, so share it.\n\nProfessional tone. Be concise, factual, and courteous, even if the first response is slow or the bug is downgraded. Avoid hype, threats, or deadlines. Politely provide more detail if asked.\n\nRoot cause of rejected reports: the finding is real but unclear, unreproducible, or its impact is not articulated. Treat the report as the product. A clean writeup with steps, impact, and a fix turns a raw observation into an actionable, rewardable, and ultimately fixed vulnerability."
+    },
+    {
+      "slug": "ethics-legal-safe-harbor",
+      "title": "Ethics, Legal Boundaries, and Safe Harbor",
+      "kind": "read",
+      "body": "This lesson is the backbone of everything else: the legal and ethical rules that separate authorized security research from a computer crime. Skill without discipline is dangerous. Bug bounty hunting is legal only because a program grants you permission, and only within the exact limits it sets.\n\nAuthorization is everything. You may test a system only when you have explicit permission: a public bug bounty scope, a signed engagement, or a lab you own. Laws such as the U.S. Computer Fraud and Abuse Act (CFAA), the UK Computer Misuse Act, and equivalents worldwide criminalize unauthorized access to computers. \"I was just curious\" or \"I meant to help\" is not a defense. The program's scope and policy define the boundary of your authorization; step outside it and you are no longer a researcher.\n\nStay inside scope. Test only the assets listed as in-scope, and never the out-of-scope ones (third-party providers, other customers, unrelated domains). A wildcard like `*.example.com` authorizes that organization's subdomains, not any third party they happen to link to. When in doubt, ask the program before testing, or do not test.\n\nMinimize harm. Even inside scope, act with restraint. Do not run denial-of-service or heavy automated scans against production, do not access or exfiltrate real user data beyond the minimum needed to prove a bug, do not pivot to deeper systems, and never modify or delete data. If you accidentally access sensitive data, stop, do not save it, and disclose that in your report.\n\n```text\nGolden rules\n1. No written authorization -> no testing.\n2. Prove the bug with the least intrusive action possible.\n3. Never use, keep, or share data you can access.\n4. Report privately; disclose publicly only if allowed.\n```\n\nSafe harbor. Many programs publish a safe-harbor statement promising they will not pursue legal action for good-faith research that follows their policy. Read it carefully: it protects you only if you stay within scope and rules. No safe-harbor clause means you carry more legal risk, so weigh that before participating. Safe harbor is not a blank check; it is conditional on your good faith and compliance.\n\nResponsible, coordinated disclosure. Report the vulnerability privately to the program, give reasonable time to fix it, and coordinate any public write-up. Never sell a bug on the side, never extort (\"pay me or I release it\"), and never weaponize a finding. Doing so is criminal and destroys the trust the whole ecosystem depends on.\n\nRoot cause of researchers getting into legal trouble: treating permission as implied rather than explicit. The mindset that keeps you safe and effective is simple: get authorization first, stay strictly within it, cause the least harm necessary, and always disclose responsibly. Master that, and your skills become a career instead of a liability."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "How Programs and Scope Work",
+      "lessonSlug": "how-bug-bounty-works",
+      "questions": [
+        {
+          "prompt": "What defines the boundary of what you are authorized to test in a bug bounty program?",
+          "options": [
+            "The program's published scope and rules of engagement",
+            "Whatever assets you can technically reach from the target",
+            "Any subdomain that resolves to an IP address",
+            "The reputation level of your researcher account"
+          ],
+          "answer": 0,
+          "explain": "The scope and rules are the contract that grants authorization. Testing anything outside them is unauthorized, regardless of what you can technically reach."
+        },
+        {
+          "prompt": "What is the main difference between a VDP and a paid bounty program?",
+          "options": [
+            "A VDP has no scope, a bounty program does",
+            "A VDP is illegal; a bounty program is legal",
+            "A VDP typically rewards only reputation, while a bounty program pays cash scaled to severity",
+            "A VDP is only for internal employees"
+          ],
+          "answer": 2,
+          "explain": "A Vulnerability Disclosure Program accepts reports for recognition; a paid bounty program awards money based on severity. Both require staying in scope."
+        },
+        {
+          "prompt": "Why does a duplicate report usually earn no reward?",
+          "options": [
+            "Duplicates are always out of scope",
+            "Another researcher already reported the same issue first",
+            "The bug is not real",
+            "The platform charges a fee for duplicates"
+          ],
+          "answer": 1,
+          "explain": "Bounties reward the first valid report of an issue. If someone reported it before you, it is a duplicate, which is why clear, fast reporting matters."
+        },
+        {
+          "prompt": "What is the correct way to handle a serious bug you find in a real program?",
+          "options": [
+            "Sell it to the highest bidder",
+            "Exploit it fully to measure maximum impact",
+            "Post the proof-of-concept publicly for reputation",
+            "Report it privately and coordinate disclosure with the program"
+          ],
+          "answer": 3,
+          "explain": "Coordinated disclosure means reporting privately, giving time to fix, and only going public if the program's policy allows it. Public dumps and sales are unethical and often illegal."
+        },
+        {
+          "prompt": "What is the safest way for a beginner to build skills before joining a real program?",
+          "options": [
+            "Test random live websites quietly",
+            "Practice on self-hosted vulnerable labs and CTFs where testing is authorized",
+            "Skip practice and submit reports to learn from rejections",
+            "Scan large companies with automated tools"
+          ],
+          "answer": 1,
+          "explain": "Intentionally vulnerable labs (Juice Shop, DVWA) and CTFs provide fully authorized practice. Testing live sites without permission is unauthorized access."
+        }
+      ]
+    },
+    {
+      "title": "Recon and Web Bug Hunting",
+      "lessonSlug": "finding-common-web-bugs",
+      "questions": [
+        {
+          "prompt": "Why does thorough recon lead to bugs other hunters miss?",
+          "options": [
+            "It automatically exploits vulnerabilities",
+            "It encrypts your traffic to avoid detection",
+            "It bypasses the need for authorization",
+            "It maps forgotten, unmonitored assets like staging and dev hosts where flaws hide"
+          ],
+          "answer": 3,
+          "explain": "Organizations expose assets faster than they inventory them. Recon surfaces that gap, and outliers like staging or admin hosts are prime bug locations."
+        },
+        {
+          "prompt": "After enumerating subdomains, why run a tool like httpx over the list?",
+          "options": [
+            "To delete inactive subdomains",
+            "To exploit each host automatically",
+            "To register the subdomains for yourself",
+            "To find which hosts are live and gather status codes, titles, and technologies for prioritization"
+          ],
+          "answer": 3,
+          "explain": "A name list is just names until probed. httpx shows which hosts respond and surfaces details (status, title, tech) that help you prioritize interesting targets."
+        },
+        {
+          "prompt": "How do you test for an IDOR?",
+          "options": [
+            "Encode your payload in base64",
+            "Change an object identifier (such as an ID) in your request and see if you can access another user's data",
+            "Guess the admin password",
+            "Send thousands of requests to crash the server"
+          ],
+          "answer": 1,
+          "explain": "IDOR is a missing authorization check on an object. You test it by altering an identifier you control and observing whether another user's object is returned."
+        },
+        {
+          "prompt": "Which is an example of a business logic flaw rather than an injection bug?",
+          "options": [
+            "A single quote breaking a SQL query",
+            "A script tag executing in the browser",
+            "The server fetching an internal URL",
+            "Applying a single-use coupon multiple times or using a negative quantity to gain credit"
+          ],
+          "answer": 3,
+          "explain": "Business logic flaws abuse legitimate features in unintended ways (reusing coupons, negative quantities). Scanners rarely find them; they require understanding the workflow."
+        },
+        {
+          "prompt": "What is the shared root cause of IDOR, broken access control, and logic flaws?",
+          "options": [
+            "Slow database queries",
+            "Missing HTTPS certificates",
+            "Weak encryption algorithms",
+            "The server trusts the client to stay within intended bounds instead of enforcing rules server-side"
+          ],
+          "answer": 3,
+          "explain": "All three arise when the server relies on the client or UI to enforce limits. The fix is server-side authorization and validation of every object, action, and invariant."
+        }
+      ]
+    },
+    {
+      "title": "APIs, Reporting, and Ethics",
+      "lessonSlug": "ethics-legal-safe-harbor",
+      "questions": [
+        {
+          "prompt": "What is a mass assignment vulnerability in an API?",
+          "options": [
+            "Encrypting all fields in a response",
+            "Sending too many requests at once",
+            "Assigning the same ID to many users",
+            "The API binds untrusted input fields directly onto internal objects, letting you set attributes like role or balance"
+          ],
+          "answer": 3,
+          "explain": "Mass assignment auto-binds incoming JSON to internal models without an allowlist, so extra fields (role, isVerified) can set attributes you should not control."
+        },
+        {
+          "prompt": "In a vulnerability report, why is impact so important?",
+          "options": [
+            "It replaces the need for reproduction steps",
+            "It is only needed for informational bugs",
+            "It explains what an attacker actually gains, which drives the severity rating and the reward",
+            "It makes the report longer"
+          ],
+          "answer": 2,
+          "explain": "Triagers rate severity by impact (confidentiality, integrity, availability). Clearly stating who is affected and the worst case justifies a higher rating and bounty."
+        },
+        {
+          "prompt": "What is the right amount of proof to include in a bug report?",
+          "options": [
+            "The least intrusive evidence needed, such as reading one extra record, then stop",
+            "Delete data to show you have write access",
+            "Dump the entire database to prove maximum impact",
+            "No proof; a description is enough"
+          ],
+          "answer": 0,
+          "explain": "Demonstrate the bug with minimal, non-destructive proof. Never exfiltrate real data, pivot deeper, or modify anything. Redact any sensitive data you happened to see."
+        },
+        {
+          "prompt": "What does a safe-harbor statement provide, and what is its key condition?",
+          "options": [
+            "Protection to test any company on the internet",
+            "A promise not to pursue legal action for good-faith research, but only if you stay within scope and rules",
+            "Unlimited legal immunity for any hacking",
+            "A guarantee that every bug is paid"
+          ],
+          "answer": 1,
+          "explain": "Safe harbor protects good-faith research that follows the program's policy. It is conditional; step outside scope or rules and the protection no longer applies."
+        },
+        {
+          "prompt": "Which action is clearly illegal and unethical, even for a skilled researcher?",
+          "options": [
+            "Telling a program you will release the bug publicly unless they pay you",
+            "Reporting a bug privately and waiting for a fix",
+            "Practicing on a self-hosted lab",
+            "Suggesting a remediation in your report"
+          ],
+          "answer": 0,
+          "explain": "Threatening disclosure for payment is extortion, a crime. Legitimate research means reporting privately, coordinating disclosure, and never weaponizing a finding."
+        }
+      ]
+    }
+  ]
+}

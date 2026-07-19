@@ -1,0 +1,236 @@
+{
+  "slug": "cybersecurity-crypto",
+  "title": "Cryptography & Attacks",
+  "domain": "cyber",
+  "summary": "A hands-on, ethics-first journey through cryptography where you break weak ciphers in a CTF lab, then learn the modern algorithms and configurations that resist the same attacks.",
+  "order": 7,
+  "lessons": [
+    {
+      "slug": "classical-ciphers-and-frequency-analysis",
+      "title": "Classical Ciphers and Frequency Analysis",
+      "kind": "read",
+      "body": "Modern cryptography stands on the graves of broken classical ciphers, and learning to break them teaches you how cryptanalysts think. A cipher transforms plaintext into ciphertext with an algorithm and a key; a good cipher stays secure even when the algorithm is public (Kerckhoffs's principle). Classical ciphers fail this test, which is exactly why they are perfect CTF warm-ups. Only ever decrypt challenges you are given or systems you own.\n\nThe Caesar cipher shifts each letter by a fixed amount. With only 25 possible shifts, you brute-force it instantly:\n\n```python\nct = \"KHOOR\"\nfor k in range(26):\n    print(k, ''.join(chr((ord(c)-65-k) % 26 + 65) for c in ct))\n```\n\nOne line reads HELLO. That is the whole point of a small keyspace: if a key can be guessed, the cipher is broken.\n\nA monoalphabetic substitution cipher maps each letter to another consistently. Its keyspace is huge (26! permutations), so brute force fails, yet it still falls to frequency analysis. In English, E, T, A, O, I, N appear most often, and short words, doubled letters, and digraphs like TH and ER leak structure. Count letter frequencies in the ciphertext, line them up against expected English frequencies, and guess-and-refine:\n\n```python\nfrom collections import Counter\nct = \"...\".lower()\nfor ch, n in Counter(c for c in ct if c.isalpha()).most_common():\n    print(ch, n)\n```\n\nThe most common ciphertext letter probably maps to E, and you unravel the rest by hand.\n\nThe Vigenere cipher was long called unbreakable. It uses a repeating keyword, so the same plaintext letter encrypts differently depending on position, flattening naive frequency counts. Its weakness is that repeating key. Find the key length (via Kasiski examination or the index of coincidence), split the ciphertext into columns that share one key letter, and frequency-analyse each column as a Caesar cipher.\n\nRoot cause of every break here: these ciphers leak the statistical structure of the plaintext, and their keyspaces are either tiny or reduce to many tiny ones. Substitution preserves letter frequencies; short repeating keys create exploitable patterns.\n\nHow do we defend? We do not reinvent these; we use vetted modern algorithms with large random keys, where ciphertext is statistically indistinguishable from random noise. If your ciphertext reveals frequency patterns, the scheme is broken by definition.\n\nIn the CTF crypto lab, try: identify whether a challenge is Caesar (brute-force 26 shifts), substitution (frequency-analyse), or Vigenere (find key length, then column-wise). CyberChef's \"Frequency distribution\" and \"Vigenere Decode\" operations automate the grunt work. Building this instinct, that visible patterns equal weakness, prepares you for the modern attacks in the lessons ahead."
+    },
+    {
+      "slug": "xor-and-one-time-pad-pitfalls",
+      "title": "XOR, One-Time Pads, and Key Reuse",
+      "kind": "read",
+      "body": "XOR (exclusive OR) is the atom of symmetric cryptography, and understanding it unlocks a whole class of CTF challenges. XOR returns 1 only when two bits differ. It has three properties that matter: it is self-inverse (a XOR b XOR b = a), commutative, and anything XORed with itself is zero. Encryption is simply ciphertext = plaintext XOR key; decryption reuses the same key.\n\n```python\nfrom pwn import xor  # pip install pwntools\npt = b\"SECRET\"\nkey = b\"K\"\nct = xor(pt, key)      # single-byte XOR (key repeats)\nprint(xor(ct, key))    # b'SECRET'\n```\n\nSingle-byte XOR is trivial to break: brute-force all 256 key bytes and score each output for readable text (spaces and common letters). This is a classic CTF task:\n\n```python\nfor k in range(256):\n    out = xor(ct, k)\n    if all(32 <= c < 127 for c in out):\n        print(k, out)\n```\n\nThe one-time pad (OTP) is XOR done perfectly: a truly random key, at least as long as the message, used exactly once. It has information-theoretic security, unbreakable even with infinite computing power, because every possible plaintext is equally likely. But the conditions are brutal: the key must be random, secret, as long as the data, and never reused. Break any rule and the security collapses.\n\nThe famous failure is key reuse (the \"two-time pad\"). If two messages share a key, XORing the ciphertexts cancels the key entirely:\n\n```\nc1 XOR c2 = (p1 XOR k) XOR (p2 XOR k) = p1 XOR p2\n```\n\nThe key vanishes, leaving the XOR of two plaintexts, which leaks heavily to crib-dragging: guess a common word (a \"crib\") like \" the \", XOR it at each position against c1 XOR c2, and wherever the result is readable English you have recovered a chunk of the other message. Extend fragments back and forth until both plaintexts fall out.\n\nRoot cause: reuse destroys the randomness guarantee. A stream cipher (RC4, AES-CTR, ChaCha20) is essentially a pseudo-random keystream XORed with plaintext, so the same rule holds, never reuse a keystream, which means never reuse a nonce or IV under the same key. Nonce reuse in modern stream ciphers is a real-world break, not just a CTF trick.\n\nDefend by treating every keystream as one-time: generate a fresh random nonce per message, never hardcode keys, and prefer authenticated modes (next lesson) so tampering is also detected.\n\nIn the XOR lab, try: brute-force a single-byte XOR flag, then take two ciphertexts encrypted with the same repeating key and crib-drag common words to recover both plaintexts. CyberChef's \"XOR Brute Force\" recipe is a fast first pass before you script it."
+    },
+    {
+      "slug": "aes-modes-ecb-and-cbc-attacks",
+      "title": "Symmetric Crypto: AES Modes, ECB Penguin, and CBC Bit-Flipping",
+      "kind": "read",
+      "body": "AES is the workhorse block cipher of modern computing, but a strong cipher used in a weak mode is still broken. AES encrypts fixed 16-byte blocks; a \"mode of operation\" decides how multiple blocks are chained. The mode often matters more than the cipher itself.\n\nECB (Electronic Codebook) encrypts each block independently. Identical plaintext blocks always produce identical ciphertext blocks, so patterns survive encryption. The classic demo is the \"ECB penguin\": encrypt a bitmap of Tux in ECB and the penguin's outline stays clearly visible, because repeated pixel regions map to repeated ciphertext. In CTFs you detect ECB by spotting repeated 16-byte blocks:\n\n```python\nct = bytes.fromhex(\"...\")\nblocks = [ct[i:i+16] for i in range(0, len(ct), 16)]\nprint(\"ECB!\" if len(blocks) != len(set(blocks)) else \"not ECB\")\n```\n\nECB also enables byte-at-a-time decryption and cut-and-paste attacks when you control part of the plaintext. Never use ECB.\n\nCBC (Cipher Block Chaining) fixes the pattern leak by XORing each plaintext block with the previous ciphertext block before encrypting, seeded by a random IV, so identical blocks now encrypt differently. But CBC is malleable: since decryption XORs the previous ciphertext block into the result, flipping a bit in ciphertext block N flips the same bit in plaintext block N+1 (while scrambling block N). This is the CBC bit-flipping attack, a CTF staple for tampering with cookies and tokens:\n\n```\nplaintext[N+1] = decrypt(cipher[N+1]) XOR cipher[N]\n# attacker controls cipher[N], so controls specific bits of plaintext[N+1]\n```\n\nIf a token decrypts to role=user and you know the byte layout, you flip the exact bytes in the prior block to make it role=admin, sacrificing one scrambled block you may not care about. The related padding oracle attack exploits servers that reveal whether decrypted padding is valid, decrypting data one byte at a time without the key.\n\nRoot cause: encryption provides confidentiality, not integrity. ECB and CBC do nothing to detect tampering, so an attacker can modify ciphertext in meaningful ways.\n\nThe defense is authenticated encryption (AEAD): use AES-GCM or ChaCha20-Poly1305, which add an authentication tag that detects any modification. Decryption fails loudly if even one bit changed, defeating bit-flipping and padding oracles. Always use a random IV/nonce, never reuse a nonce under the same key, and never build your own mode.\n\n```python\nfrom Crypto.Cipher import AES  # pycryptodome\nc = AES.new(key, AES.MODE_GCM)\nct, tag = c.encrypt_and_digest(b\"role=user\")\n# verification on decrypt raises ValueError if the data was tampered with\n```\n\nIn the AES lab, try: detect ECB by finding repeated blocks, then perform a CBC bit-flip to escalate a \"user\" token to \"admin\". Switch the same challenge to AES-GCM and confirm your tampering now throws an authentication error instead of silently succeeding."
+    },
+    {
+      "slug": "hashing-and-password-cracking",
+      "title": "Hashing, Salting, and Password Cracking",
+      "kind": "read",
+      "body": "A cryptographic hash function maps any input to a fixed-size digest and is designed to be one-way (you cannot reverse it) and collision-resistant (you cannot find two inputs with the same digest). Hashes are not encryption, there is no key and no \"decrypt\", they exist for integrity checks and password storage. Learning how they get cracked teaches you how to store them safely.\n\nPasswords are never stored in plaintext; the server stores H(password) and compares hashes at login. But hashing alone is weak against offline cracking once a database leaks. Fast hashes like MD5 or SHA-256 can be tried billions of times per second on a GPU.\n\nAttackers use three approaches. A dictionary attack hashes every word in a wordlist (like rockyou.txt) and compares. A brute-force attack tries all character combinations. Rainbow tables are precomputed chains that trade disk space for speed to reverse unsalted hashes. In practice you reach for hashcat or John the Ripper:\n\n```\n# hashcat: -m 0 = MD5, -a 0 = wordlist attack\nhashcat -m 0 -a 0 hashes.txt rockyou.txt\n\n# john with a wordlist, then show cracked results\njohn --format=raw-md5 --wordlist=rockyou.txt hashes.txt\njohn --show hashes.txt\n```\n\nThe key defense against precomputation is a salt: a unique random value stored beside each hash and mixed in before hashing. Salting means identical passwords produce different hashes, so one rainbow table cannot crack many accounts and each password must be attacked individually. A \"pepper\" is a secret added on top, kept outside the database.\n\nBut salting is not enough if the hash is fast. The real fix is a slow, purpose-built password hash: bcrypt, scrypt, or Argon2 (today's recommended choice). These are deliberately expensive with tunable cost and memory, so an attacker managing billions of SHA-256 guesses per second is reduced to thousands per second:\n\n```python\nimport bcrypt\nh = bcrypt.hashpw(b\"hunter2\", bcrypt.gensalt(rounds=12))\nbcrypt.checkpw(b\"hunter2\", h)  # True; a unique salt is embedded inside h\n```\n\nRoot cause of crackable passwords: fast, unsalted hashes let attackers precompute and parallelise guesses cheaply, and human passwords carry low entropy. Salting kills precomputation; slow hashing kills throughput; strong, unique passwords kill dictionaries.\n\nHashes also power integrity: comparing a file's SHA-256 to a published value detects tampering, and HMAC (a keyed hash) authenticates messages. Avoid MD5 and SHA-1 for security purposes, both are broken for collision resistance.\n\nIn the cracking lab, try: fingerprint a hash type with hashid, crack a batch of unsalted MD5 hashes using hashcat and rockyou.txt, then observe that the same passwords, salted and bcrypt-hashed, resist your wordlist far longer. Always crack only lab-provided or CTF hashes, never data you are not authorised to test."
+    },
+    {
+      "slug": "rsa-basics-and-common-attacks",
+      "title": "RSA Basics and Common Attacks",
+      "kind": "read",
+      "body": "RSA is the classic public-key cryptosystem, and CTFs love it because small implementation mistakes create elegant math attacks. Public-key crypto uses a key pair: a public key to encrypt (or verify) and a private key to decrypt (or sign). RSA's security rests on the difficulty of factoring a large number n into its two prime factors p and q.\n\nThe setup: choose primes p and q, compute the modulus n = p*q, pick a public exponent e (commonly 65537), and derive the private exponent d. Encryption is c = m^e mod n; decryption is m = c^d mod n. If you can factor n, you can compute d and break everything:\n\n```python\nfrom Crypto.Util.number import inverse\nphi = (p-1) * (q-1)\nd = inverse(e, phi)\nm = pow(c, d, n)   # decrypt once you know the factors\n```\n\nSeveral \"textbook RSA\" mistakes are recurring CTF attacks:\n\nSmall e, no padding: if e = 3 and the message is short, m^3 may be smaller than n, so no modular wrap-around occurs and you simply take the integer cube root of c to recover m. Fix: OAEP padding randomises messages so this cannot happen.\n\nSmall or close primes: if n is small enough, factor it directly (FactorDB, msieve). If p and q are close together, Fermat's factorization finds them fast. Fix: large (2048-bit or more) primes generated far apart.\n\nShared factors: if two public keys reuse a prime (n1 and n2 share a factor), computing gcd(n1, n2) instantly reveals it and factors both moduli. This happens when weak random number generators produce non-unique primes:\n\n```python\nimport math\np = math.gcd(n1, n2)   # if result > 1, both moduli are broken\n```\n\nCommon modulus attack: the same message encrypted under the same n with two coprime exponents can be recovered without factoring, via the extended Euclidean algorithm. Hastad's broadcast attack recovers a message sent to several recipients with a low e.\n\nRoot cause: RSA is secure only with large random primes and proper padding. \"Textbook\" RSA (raw m^e mod n, no padding, tiny parameters) is deterministic and malleable, and small parameters make the underlying math tractable.\n\nDefend by never rolling your own RSA: use a vetted library with OAEP padding for encryption and PSS for signatures, keys of 2048 bits or more, and a well-seeded random source. RSA also underpins digital signatures, where the private key signs and the public key verifies authenticity.\n\nIn the RSA lab, try: given n, e, and c from a challenge, attempt to factor n on FactorDB, compute phi and d, and decrypt; then take a shared-prime pair and recover the factor with a single gcd. Python's pycryptodome and sympy, plus a tool like RsaCtfTool, automate most classic cases so you can focus on recognising which attack applies."
+    },
+    {
+      "slug": "tls-and-pki-overview",
+      "title": "TLS and PKI: Trust on the Wire",
+      "kind": "read",
+      "body": "Everything you have learned, symmetric ciphers, hashing, and public-key crypto, comes together in TLS, the protocol that secures HTTPS and most internet traffic. TLS gives three guarantees: confidentiality (encryption), integrity (tamper detection), and authentication (you are really talking to the intended server).\n\nTLS solves a bootstrapping problem: symmetric encryption is fast but both sides need the same key, and you cannot send that key over an insecure channel. The solution is a hybrid scheme. During the handshake, the parties use asymmetric crypto (a key exchange such as Ephemeral Diffie-Hellman) to agree on a shared symmetric session key, then switch to fast symmetric encryption (AES-GCM) for the actual data.\n\nThe handshake, simplified: the client offers supported ciphers, the server replies with its certificate and chosen cipher, both sides run the key exchange to derive session keys, and encrypted communication begins. TLS 1.3 streamlines this to one round trip and mandates forward secrecy, meaning later theft of the server's long-term key cannot decrypt past sessions, because the ephemeral exchange keys are discarded.\n\nAuthentication is where PKI (Public Key Infrastructure) enters. How do you know a public key belongs to the real server and not an attacker? A Certificate Authority (CA) that your system already trusts digitally signs the server's certificate, binding a domain name to a public key. Your browser verifies that signature chain up to a trusted root CA, a chain of trust:\n\n```\nRoot CA  ->  Intermediate CA  ->  server certificate (example.com)\n```\n\nInspect it yourself:\n\n```\necho | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null | openssl x509 -noout -dates -issuer -subject\n```\n\nAttacks cluster around breaking one guarantee. A man-in-the-middle (MITM) intercepts traffic; TLS defeats it only if certificate validation is enforced, so a client that ignores certificate errors is wide open. Downgrade attacks try to force weak legacy ciphers, mitigated by disabling old protocols like SSLv3 and TLS 1.0. Stripping attacks downgrade HTTPS to HTTP, defended by HSTS (Strict-Transport-Security), which tells browsers to always use HTTPS. Historically, flaws like Heartbleed (a memory-leak bug in OpenSSL) and stolen or weak CA keys have broken TLS in practice.\n\nRoot cause of most TLS failures: not the cryptography itself but implementation and trust errors, skipping certificate validation, supporting obsolete ciphers, or a compromised CA.\n\nDefend by enforcing certificate validation everywhere (including in your own API clients), using TLS 1.2+ with forward-secret AEAD ciphers, enabling HSTS, and keeping libraries patched. High-assurance clients can pin a service to a known certificate or key.\n\nIn the TLS lab, try: use openssl s_client to read a server's certificate chain and expiry, then run a scanner like testssl.sh against a lab host to flag weak protocols and ciphers. Only scan systems you own or are explicitly authorised to test."
+    },
+    {
+      "slug": "ctf-crypto-toolkit",
+      "title": "The CTF Crypto Toolkit",
+      "kind": "read",
+      "body": "You have the concepts; now build the workbench that turns them into flags. This lesson assembles the practical toolkit CTF players use daily, applied only to challenges and systems you are authorised to solve.\n\nStart with CyberChef, a browser-based \"cyber swiss army knife\". You chain operations into a \"recipe\", from Base64 and hex decoding to XOR brute force, ROT13, and frequency analysis. Its \"Magic\" operation auto-detects likely encodings and is the fastest way to peel back layers of a mystery blob. Because it runs locally in your browser, it is perfect for quick triage: paste the ciphertext, try \"Magic\", then refine by hand.\n\nFor anything scripted, Python is the lingua franca, and two libraries do the heavy lifting. pwntools gives fast helpers (especially xor) and clean I/O for talking to a remote challenge service:\n\n```python\nfrom pwn import remote, xor\nio = remote('chal.ctf.lab', 1337)\nio.recvline()\nio.sendline(b'guess')\nprint(io.recvline())\n```\n\npycryptodome implements the real algorithms, AES, RSA, hashing, so you can decrypt, sign, and manipulate ciphertext precisely:\n\n```python\nfrom Crypto.Cipher import AES\nfrom Crypto.Util.number import long_to_bytes, inverse\n# rebuild a key, decrypt a block, or recover RSA plaintext with pow(c, d, n)\n```\n\nFor RSA specifically, keep a few specialised tools ready: FactorDB (look up known factorizations of n), sympy or gmpy2 for big-integer math and exact integer roots, and RsaCtfTool, which automates dozens of classic attacks (small e, Wiener, common factors) in one command.\n\nAdd general utilities: hashid or hash-identifier to fingerprint a hash, hashcat and John the Ripper to crack it, xxd and hexdump to inspect raw bytes, and openssl to parse certificates and keys. A recurring first step is simply recognising encodings: Base64 often ends in = padding and uses A-Z a-z 0-9 + /; hex is 0-9 a-f; a long decimal string is frequently an RSA integer.\n\nTrain deliberately. CryptoHack is the standout learning platform, structured challenges that walk you from XOR and encodings through AES, RSA, and elliptic curves, with a friendly community and write-ups. Complement it with picoCTF's crypto category for beginners and the crypto tracks on broader CTF platforms. Keep a personal notes file of solved patterns, because crypto CTF is largely pattern recognition: is this ECB, a padding oracle, a small-e RSA, a reused nonce?\n\nA reliable solving methodology: identify the encoding or scheme, restate what you are given (n, e, c? an IV and ciphertext? a bare hash?), match it to a known weakness from earlier lessons, then reach for the matching tool. Automate the math, verify with small test cases, and read others' write-ups afterward to grow your library of tricks.\n\nIn the toolkit lab, try: run an unknown blob through CyberChef's \"Magic\", script a single-byte XOR solve with pwntools, and set up pycryptodome to decrypt an AES-CBC sample. Then register on CryptoHack and clear the Introduction and General sections to cement the full workflow."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "XOR, One-Time Pads, and Key Reuse Check",
+      "lessonSlug": "xor-and-one-time-pad-pitfalls",
+      "questions": [
+        {
+          "prompt": "Which property of XOR lets the same key both encrypt and decrypt?",
+          "options": [
+            "XOR is only defined for prime numbers",
+            "XOR is self-inverse: a XOR b XOR b = a",
+            "XOR always outputs zero",
+            "XOR reverses the byte order of its inputs"
+          ],
+          "answer": 1,
+          "explain": "Because XORing twice with the same value cancels out (a XOR b XOR b = a), applying the key to the ciphertext recovers the plaintext."
+        },
+        {
+          "prompt": "Why is a correctly used one-time pad unbreakable even with infinite computing power?",
+          "options": [
+            "Because the key is hashed with SHA-256 first",
+            "Because a truly random key as long as the message makes every possible plaintext equally likely",
+            "Because AES protects the key",
+            "Because the ciphertext is sent over TLS"
+          ],
+          "answer": 1,
+          "explain": "With a random key at least as long as the message and used once, the ciphertext gives no information: any plaintext of that length is equally consistent with it (information-theoretic security)."
+        },
+        {
+          "prompt": "What goes wrong when the same one-time-pad key encrypts two different messages?",
+          "options": [
+            "The ciphertexts become identical",
+            "XORing the two ciphertexts cancels the key, leaving p1 XOR p2, which leaks to crib-dragging",
+            "The key is automatically revealed in plaintext",
+            "Nothing; reuse is safe if the key is random"
+          ],
+          "answer": 1,
+          "explain": "c1 XOR c2 = p1 XOR p2, so the key disappears. Guessing common words (cribs) and XORing them in recovers both plaintexts piece by piece."
+        },
+        {
+          "prompt": "How do you typically break single-byte XOR in a CTF?",
+          "options": [
+            "Factor the ciphertext into primes",
+            "Brute-force all 256 possible key bytes and score each output for readable text",
+            "Request the key from the server",
+            "Run it through bcrypt"
+          ],
+          "answer": 1,
+          "explain": "There are only 256 possible single bytes, so you try them all and keep the decryption that looks like plausible English or printable text."
+        },
+        {
+          "prompt": "How does the two-time-pad rule apply to modern stream ciphers like AES-CTR or ChaCha20?",
+          "options": [
+            "It does not apply; modern ciphers are immune",
+            "Reusing a nonce/IV under the same key reuses the keystream, recreating the same catastrophic XOR flaw",
+            "You must reuse the nonce for performance",
+            "Nonces only matter for hashing"
+          ],
+          "answer": 1,
+          "explain": "Stream ciphers XOR a keystream with the plaintext, so reusing a nonce under one key reuses that keystream, which is exactly the two-time-pad failure. Use a fresh nonce every time."
+        }
+      ]
+    },
+    {
+      "title": "AES Modes and Integrity Check",
+      "lessonSlug": "aes-modes-ecb-and-cbc-attacks",
+      "questions": [
+        {
+          "prompt": "Why does ECB mode leak the 'penguin' pattern of an encrypted image?",
+          "options": [
+            "It uses a weak key",
+            "Identical plaintext blocks always encrypt to identical ciphertext blocks, preserving structure",
+            "It compresses the image first",
+            "It stores the image in plaintext"
+          ],
+          "answer": 1,
+          "explain": "ECB encrypts each block independently, so repeated regions of the plaintext produce repeated ciphertext, and large-scale patterns survive encryption."
+        },
+        {
+          "prompt": "In a CBC bit-flipping attack, flipping a bit in ciphertext block N affects which plaintext?",
+          "options": [
+            "The same bit position in plaintext block N+1 (while scrambling block N)",
+            "Every block equally",
+            "Only the key",
+            "Nothing, CBC prevents all tampering"
+          ],
+          "answer": 0,
+          "explain": "CBC decryption XORs the previous ciphertext block into the result, so a controlled change to block N flips the matching bit in plaintext block N+1, at the cost of corrupting block N."
+        },
+        {
+          "prompt": "What underlying gap makes both bit-flipping and padding oracle attacks possible?",
+          "options": [
+            "Weak passwords",
+            "The mode provides confidentiality but no integrity, so tampering is not detected",
+            "The key is too long",
+            "The IV is random"
+          ],
+          "answer": 1,
+          "explain": "ECB and CBC hide the data but do nothing to prove it was unmodified, so an attacker can alter ciphertext in meaningful ways without detection."
+        },
+        {
+          "prompt": "Which choice best defends against ciphertext tampering?",
+          "options": [
+            "Switch from AES to ECB",
+            "Use authenticated encryption (AEAD) like AES-GCM, which adds a tag that detects any modification",
+            "Reuse the IV for consistency",
+            "Encrypt twice with the same key"
+          ],
+          "answer": 1,
+          "explain": "AEAD modes attach an authentication tag; decryption fails loudly if even one bit changed, defeating bit-flipping and padding oracle attacks."
+        },
+        {
+          "prompt": "What is the correct rule for the IV/nonce in these modes?",
+          "options": [
+            "Always use a fixed IV of all zeros",
+            "Use a random IV/nonce and never reuse a nonce under the same key",
+            "Reuse the IV to save bandwidth",
+            "Derive the IV from the plaintext"
+          ],
+          "answer": 1,
+          "explain": "A unique, unpredictable IV per encryption keeps identical plaintexts from colliding; nonce reuse under one key breaks GCM and CTR security completely."
+        }
+      ]
+    },
+    {
+      "title": "RSA Fundamentals and Attacks Check",
+      "lessonSlug": "rsa-basics-and-common-attacks",
+      "questions": [
+        {
+          "prompt": "RSA's security fundamentally relies on the difficulty of which problem?",
+          "options": [
+            "Sorting large arrays",
+            "Factoring the modulus n into its prime factors p and q",
+            "Reversing SHA-256",
+            "Guessing the IV"
+          ],
+          "answer": 1,
+          "explain": "If you can factor n = p*q, you can compute phi and derive the private exponent d, which breaks the whole system."
+        },
+        {
+          "prompt": "Why can a short message encrypted with e = 3 and no padding be recovered by taking a cube root?",
+          "options": [
+            "Because the key is public",
+            "Because m^3 may be smaller than n, so no modular reduction happens and c is just the integer m^3",
+            "Because e = 3 disables encryption",
+            "Because cube roots decrypt any RSA message"
+          ],
+          "answer": 1,
+          "explain": "When m^3 < n there is no wrap-around modulo n, so the ciphertext is exactly m^3 and an integer cube root recovers m directly. Padding (OAEP) prevents this."
+        },
+        {
+          "prompt": "Two RSA public keys share a common prime factor. How is this exploited?",
+          "options": [
+            "By brute-forcing e",
+            "Computing gcd(n1, n2) instantly reveals the shared prime and factors both moduli",
+            "By taking a square root of n",
+            "It cannot be exploited"
+          ],
+          "answer": 1,
+          "explain": "If n1 and n2 share a prime, their greatest common divisor is that prime, so a single gcd breaks both keys. It arises from weak random primes."
+        },
+        {
+          "prompt": "Why is 'textbook' RSA (raw m^e mod n, no padding) insecure in practice?",
+          "options": [
+            "It is too slow to use",
+            "It is deterministic and malleable; proper padding like OAEP is needed for real security",
+            "It uses primes that are too large",
+            "It requires TLS to function"
+          ],
+          "answer": 1,
+          "explain": "Without randomised padding, the same plaintext always gives the same ciphertext and the math is manipulable, enabling several classic attacks. OAEP fixes this."
+        },
+        {
+          "prompt": "Once you have factored n and obtained p and q, how do you recover the private key?",
+          "options": [
+            "You cannot without the original random seed",
+            "Compute phi = (p-1)(q-1), then d = e^-1 mod phi, and decrypt with m = c^d mod n",
+            "Hash n with SHA-1",
+            "XOR c with e"
+          ],
+          "answer": 1,
+          "explain": "The primes give you phi, from which the private exponent d is the modular inverse of e. With d you decrypt any ciphertext, so factoring equals full compromise."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,236 @@
+{
+  "slug": "computer-networks",
+  "title": "Computer Networks",
+  "domain": "cn",
+  "summary": "Build a developer's mental model of networking by tracing a real request through layers, addresses, transport, DNS, TLS, sockets, and the CLI tools that expose it all.",
+  "order": 4,
+  "lessons": [
+    {
+      "slug": "the-layered-model",
+      "title": "The Layered Model: What Each Layer Really Does",
+      "kind": "read",
+      "body": "When you run `curl https://example.com`, five layers each do one job and hand off to the next. Forget memorizing OSI's seven layers as a list; think about who touches your bytes and why.\n\n**Link layer** moves frames between two devices on the same physical network using MAC addresses (like `a4:83:e7:...`). Your Wi-Fi card and Ethernet cable live here. It has no idea what the internet is; it just gets a frame to the next hop.\n\n**Network layer (IP)** gives every host a routable address and figures out the path across many hops. IP is *best-effort*: packets can be dropped, duplicated, or arrive out of order. Routers only read the IP header.\n\n**Transport layer (TCP/UDP)** turns unreliable packets into something usable. TCP adds ordering, retransmission, and flow control. UDP adds almost nothing. Ports live here, so your browser and Spotify can share one IP.\n\n**Application layer (HTTP, DNS, SSH)** is the meaning of the bytes. HTTP says `GET /index.html`; the layers below neither know nor care.\n\nHere is the key intuition: each layer *encapsulates* the one above it. Your HTTP request becomes the payload of a TCP segment, which becomes the payload of an IP packet, which becomes the payload of an Ethernet frame:\n\n```\n[ Ethernet [ IP [ TCP [ HTTP GET /index.html ] ] ] ]\n```\n\nYou can watch this directly. Open Wireshark, capture a request, and click one packet. The tree view literally shows Frame -> Ethernet -> IPv4 -> TCP -> HTTP, each with its own header:\n\n```\nEthernet II, Src: a4:83:e7..., Dst: 00:1a:2b...\nInternet Protocol Version 4, Src: 192.168.1.10, Dst: 93.184.216.34\nTransmission Control Protocol, Src Port: 54221, Dst Port: 443\n```\n\nWhy layers? So each part can change independently. Switching from Wi-Fi to Ethernet swaps the link layer without touching HTTP. Moving from IPv4 to IPv6 swaps the network layer without rewriting TCP. This separation is why the internet could grow for decades without a rewrite.\n\nWhen debugging, ask *which layer is failing*. Can't reach any host? Link or IP. Can ping the IP but the app hangs? Transport or application. `ping` works but `curl` fails? DNS or HTTP. Naming the layer turns a vague 'the internet is broken' into a testable question, and every tool you'll learn later targets a specific layer."
+    },
+    {
+      "slug": "ip-addressing-subnets",
+      "title": "IP Addressing and Subnets",
+      "kind": "read",
+      "body": "An IPv4 address is 32 bits, written as four bytes: `192.168.1.10`. Each byte is 0-255. That address alone is not enough to route; you also need to know which part identifies the *network* and which identifies the *host*. That split is the subnet mask, usually written in CIDR notation as a slash and a number.\n\n`192.168.1.10/24` means the first 24 bits (`192.168.1`) are the network, and the last 8 bits (`.10`) are the host. So every address from `192.168.1.0` to `192.168.1.255` is on the same local network. The `/24` is the mask `255.255.255.0`.\n\nWhy does this matter to a developer? Because it decides whether two machines can talk *directly* or must go through a router. If your laptop is `192.168.1.10/24` and a server is `192.168.1.50`, they share a network and talk over the link layer. If the server is `10.0.5.7`, it is on a different network, so your packets go to the *default gateway* (your router) first.\n\nCheck your own setup:\n\n```\n$ ip addr show\n2: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP>\n    inet 192.168.1.10/24 brd 192.168.1.255 scope global wlan0\n\n$ ip route\ndefault via 192.168.1.1 dev wlan0\n192.168.1.0/24 dev wlan0 scope link\n```\n\nThat says: for anything in `192.168.1.0/24`, go direct; for everything else, hand it to `192.168.1.1`.\n\n**Private vs public.** Ranges `10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16` are private; they are reused inside every home and office and are not routable on the public internet. Your router uses NAT to share one public IP among many private ones. That is why your laptop thinks it is `192.168.1.10` but a website sees your router's public address.\n\n**Subnetting math.** A `/24` gives 256 addresses (2^8), but two are reserved: `.0` is the network address and `.255` is broadcast, leaving 254 usable hosts. A `/25` splits that in half (128 addresses). Fewer host bits means more networks but fewer hosts each. This is exactly how cloud VPCs carve `10.0.0.0/16` into subnets like `10.0.1.0/24` per availability zone.\n\nQuick sanity check: are `192.168.1.10/24` and `192.168.2.10/24` on the same network? No, the third byte differs and the mask covers it, so they need a router between them."
+    },
+    {
+      "slug": "tcp-vs-udp",
+      "title": "TCP vs UDP: Handshake and Reliability",
+      "kind": "read",
+      "body": "IP delivers packets with no guarantees. TCP and UDP are the two ways to build on top of it, and the difference is entirely about *what promises you want*.\n\n**TCP is a reliable, ordered stream.** Before any data flows, it establishes a connection with the three-way handshake:\n\n```\nClient -> Server:  SYN         (seq=x)     \"let's talk, my seq starts at x\"\nServer -> Client:  SYN, ACK    (seq=y, ack=x+1)  \"ok, mine starts at y, got yours\"\nClient -> Server:  ACK         (ack=y+1)   \"got yours, go\"\n```\n\nYou can see this in Wireshark: filter `tcp.flags.syn==1` and you'll spot the SYN and SYN-ACK opening every connection. Only after this does your `GET /` travel. TCP then numbers every byte, acknowledges what it receives, and retransmits anything lost. It also does flow control (don't overwhelm a slow receiver) and congestion control (back off when the network is full). The cost is latency: that handshake is a full round trip *before* useful data, plus TLS adds more.\n\n**UDP is fire-and-forget.** There is no handshake, no acknowledgment, no retransmission, no ordering. You send a datagram and hope. If it's lost, it's gone unless your application handles it.\n\nWhy would anyone choose that? Because sometimes late data is worthless. In a live video call, a packet from 200ms ago is useless; retransmitting it just adds delay and jitter. Better to drop it and move on. So UDP powers real-time media, DNS queries (small, one-shot, retry cheaply), and QUIC/HTTP3 (which rebuilds reliability itself, on its own terms).\n\nA concrete way to feel the difference: watch a TCP connection close cleanly with a FIN handshake, while a UDP 'connection' has no close at all because there was never a connection to begin with.\n\n```\n$ ss -t state established        # active TCP connections\n$ ss -u -a                       # UDP sockets, mostly stateless\n```\n\nDecision rule for developers: if losing a byte corrupts the result (web pages, file transfer, database queries), use TCP. If freshness beats completeness and you can tolerate loss (game state, live audio, telemetry), use UDP. Most of the time you use TCP without thinking, because HTTP, SSH, and SQL all sit on it. When someone says 'the connection reset,' they mean a TCP RST packet tore down a stream, which is a concept UDP does not even have."
+    },
+    {
+      "slug": "dns",
+      "title": "DNS: Turning Names into Addresses",
+      "kind": "read",
+      "body": "Every connection ultimately needs an IP address, but you type `github.com`. DNS is the distributed phone book that translates names to addresses, and it runs *before* almost every request you make.\n\nWatch a real lookup with `dig`:\n\n```\n$ dig example.com\n;; ANSWER SECTION:\nexample.com.    3600    IN    A    93.184.216.34\n\n;; Query time: 24 msec\n;; SERVER: 192.168.1.1#53\n```\n\nThat says: `example.com` is `93.184.216.34`, cache it for 3600 seconds (the TTL), and the answer came from your resolver on port 53.\n\n**How the answer is found.** DNS is hierarchical. Reading a name right-to-left: the *root* servers know where `.com`'s servers are; the `.com` TLD servers know where `example.com`'s *authoritative* servers are; those authoritative servers hold the actual record. Your local resolver walks this chain (recursion) so you don't have to:\n\n```\nresolver -> root:  where is .com?\nresolver -> .com:  where is example.com?\nresolver -> ns.example.com:  what is example.com's A record?  -> 93.184.216.34\n```\n\nIn practice this whole walk happens once, then everything caches the result until the TTL expires. That is why the first visit to a site feels slightly slower and the second is instant.\n\n**Record types you'll actually meet.** `A` maps a name to an IPv4 address, `AAAA` to IPv6. `CNAME` is an alias pointing one name at another (common for CDNs). `MX` directs email. `TXT` holds arbitrary text and is how you prove domain ownership or configure SPF/DKIM for email. `NS` names the authoritative servers.\n\n**Why developers care.** DNS caching is the source of countless 'it works on my machine' bugs. You update a record, but a stale cache still serves the old IP for the remaining TTL. When you deploy and traffic still hits the old server, suspect DNS TTL first. Trace the chain explicitly:\n\n```\n$ dig +trace example.com     # shows every step from root down\n$ dig @8.8.8.8 example.com    # ask a specific resolver, bypassing local cache\n```\n\nAnd remember DNS is usually the *first* thing to fail invisibly: if `ping 93.184.216.34` works but `ping example.com` says 'name or service not known', networking is fine and DNS is broken. Splitting the problem that way saves hours."
+    },
+    {
+      "slug": "http-https-tls",
+      "title": "HTTP, HTTPS, and TLS Basics",
+      "kind": "read",
+      "body": "HTTP is a text-based request/response protocol. Once TCP connects, the client sends a request and the server sends a response. Run `curl -v` and you see the raw exchange:\n\n```\n$ curl -v http://example.com\n> GET / HTTP/1.1\n> Host: example.com\n> User-Agent: curl/8.4.0\n> Accept: */*\n>\n< HTTP/1.1 200 OK\n< Content-Type: text/html; charset=UTF-8\n< Content-Length: 1256\n<\n<!doctype html>...\n```\n\nLines starting with `>` are what you sent, `<` are what came back. A request has a *method* (`GET`, `POST`, `PUT`, `DELETE`), a path, headers, and an optional body. A response has a *status code* (`200` OK, `301` moved, `404` not found, `500` server error), headers, and a body. The `Host` header matters: one IP can serve many sites, so the server needs the name to pick the right one.\n\nHTTP is stateless; each request stands alone. State is faked with cookies (a header the server sets and the browser echoes back) and tokens.\n\n**HTTPS is HTTP inside TLS.** Everything above still happens, but wrapped in an encrypted tunnel so nobody between you and the server can read or tamper with it. TLS gives you three things: *encryption* (privacy), *integrity* (no tampering), and *authentication* (you're really talking to example.com, proven by a certificate).\n\nThe TLS handshake happens right after the TCP handshake:\n\n```\nClient -> Server: ClientHello  (I support these ciphers/TLS versions)\nServer -> Client: ServerHello + Certificate  (chosen cipher, here's my cert)\n... key exchange establishes a shared secret ...\nBoth: Finished  -> encrypted application data flows\n```\n\nThe certificate is signed by a Certificate Authority your system already trusts. Your browser checks that the name matches, the signature chains to a trusted root, and it hasn't expired. That is why a self-signed or expired cert throws a warning: authentication failed, even though encryption would still work.\n\nInspect it directly:\n\n```\n$ curl -v https://example.com 2>&1 | grep -i 'subject\\|issuer\\|SSL'\n*  subject: CN=example.com\n*  issuer: C=US, O=DigiCert Inc, CN=DigiCert TLS RSA SHA256 2020 CA1\n*  SSL connection using TLSv1.3\n```\n\nCommon developer gotcha: `curl` fails with 'certificate verify failed' but the browser works. Usually a missing intermediate cert in the chain or a clock skew making the cert look expired. TLS problems are almost always about *trust and time*, not encryption strength."
+    },
+    {
+      "slug": "sockets-and-ports",
+      "title": "Sockets and Ports",
+      "kind": "read",
+      "body": "A *port* is a 16-bit number (0-65535) that lets one machine run many network services at once. An IP address gets a packet to the right host; the port gets it to the right *program*. A connection is uniquely identified by four things: source IP, source port, destination IP, destination port. That tuple is why your browser can have ten tabs open to the same server without confusion, each uses a different source port.\n\n**Well-known ports** are conventions: 80 is HTTP, 443 HTTPS, 22 SSH, 53 DNS, 5432 Postgres. When you type a URL with no port, the browser assumes 80 or 443. Ports below 1024 usually require root to bind.\n\nA *socket* is the programming interface to all this: an endpoint you read from and write to like a file. The server side follows a fixed pattern: create a socket, `bind` it to a port, `listen`, then `accept` connections. The client just `connect`s.\n\nHere is a tiny TCP echo server and client in Python:\n\n```python\n# server.py\nimport socket\ns = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\ns.bind(('127.0.0.1', 9000))   # claim port 9000\ns.listen()\nprint('listening on 9000')\nconn, addr = s.accept()        # blocks until a client connects\nprint('client:', addr)         # e.g. ('127.0.0.1', 54233)\ndata = conn.recv(1024)\nconn.sendall(b'echo: ' + data)\nconn.close()\n```\n\n```python\n# client.py\nimport socket\nc = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\nc.connect(('127.0.0.1', 9000))\nc.sendall(b'hello')\nprint(c.recv(1024))            # b'echo: hello'\n```\n\nRun the server, then the client, and the server prints the client's *ephemeral* port (something like 54233) chosen automatically by the OS. `SOCK_STREAM` means TCP; `SOCK_DGRAM` would mean UDP, where you'd use `sendto`/`recvfrom` and skip the connection.\n\nYou can watch the listening socket from the shell:\n\n```\n$ ss -tlnp\nState   Local Address:Port   Process\nLISTEN  127.0.0.1:9000       python\n```\n\nThe infamous error `Address already in use` means a previous process still holds that port (often in TIME_WAIT after closing). Setting `SO_REUSEADDR` before `bind` lets you restart immediately. And binding to `127.0.0.1` accepts only local connections, while `0.0.0.0` accepts from any interface, a distinction that decides whether your dev server is reachable from other machines."
+    },
+    {
+      "slug": "tools-and-debugging",
+      "title": "Common Tools and Debugging",
+      "kind": "read",
+      "body": "Networking debugging is about isolating *which layer* fails, and each tool targets a layer. Work bottom-up.\n\n**ping** tests basic IP reachability using ICMP. If it replies, the host is up and routing works to it:\n\n```\n$ ping -c 3 example.com\n64 bytes from 93.184.216.34: icmp_seq=1 ttl=56 time=23.4 ms\n64 bytes from 93.184.216.34: icmp_seq=2 ttl=56 time=22.9 ms\n```\n\nThe `time` is round-trip latency; `ttl` hints at hop count. No reply could mean the host is down, unreachable, or just blocking ICMP (many servers do), so 'ping fails' alone is not proof of a dead host.\n\n**traceroute** shows the path hop by hop by sending packets with increasing TTL and watching where each expires:\n\n```\n$ traceroute example.com\n 1  192.168.1.1     1.2 ms       # your router\n 2  10.20.0.1       8.9 ms       # ISP\n 3  * * *                        # a hop not replying\n 6  93.184.216.34   23.1 ms      # destination\n```\n\nWhen a connection is slow or dies mid-path, traceroute shows *where*. A row of `* * *` that never recovers points at the failing hop.\n\n**curl** tests the application layer. `-v` shows headers and the TLS handshake; `-I` fetches only headers; timing flags reveal where latency lives:\n\n```\n$ curl -o /dev/null -s -w 'dns:%{time_namelookup} connect:%{time_connect} tls:%{time_appconnect} total:%{time_total}\\n' https://example.com\ndns:0.021 connect:0.045 tls:0.120 total:0.210\n```\n\nThat one line splits total time into DNS, TCP connect, and TLS, so you can tell whether a slow request is DNS, the network, or the server itself.\n\n**ss / netstat** shows sockets on your own machine, answering 'is anything listening?' and 'who am I connected to?':\n\n```\n$ ss -tlnp          # listening TCP sockets + owning process\n$ ss -tn state established   # current connections\n$ netstat -tulpn    # older equivalent\n```\n\nUse this when a service 'isn't running', it's often listening on `127.0.0.1` instead of `0.0.0.0`, or on the wrong port.\n\n**A debugging ladder** ties it together. Can't load a site? (1) `ping 8.8.8.8`, is IP up at all? (2) `ping example.com`, DNS working? (3) `curl -v`, does TCP connect and TLS complete? (4) read the HTTP status. Each rung isolates one layer, turning 'the internet is broken' into a single failing step you can actually fix. `dig` for DNS and Wireshark for packet-level truth round out the kit when the CLI isn't enough."
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Layers, Addressing, and Transport",
+      "lessonSlug": "tcp-vs-udp",
+      "questions": [
+        {
+          "prompt": "You can `ping 93.184.216.34` successfully, but the web app served there hangs when you open it in a browser. Which layers are most likely still fine, and where should you look?",
+          "options": [
+            "Everything is broken; restart the network",
+            "IP/network layer works; look at the transport or application layer",
+            "The application works; look at the link layer",
+            "DNS is the only possible cause"
+          ],
+          "answer": 1,
+          "explain": "A successful ping proves IP-layer reachability and routing. Since the address responds but the app stalls, the problem is higher up in TCP (transport) or HTTP (application), not in IP or the link layer."
+        },
+        {
+          "prompt": "Two hosts are configured as 192.168.1.10/24 and 192.168.2.10/24. Can they communicate directly on the same local network?",
+          "options": [
+            "Yes, they share the 192.168 prefix",
+            "No, the /24 mask puts them on different networks, so a router is needed",
+            "Yes, all private addresses are on one network",
+            "Only if they use UDP"
+          ],
+          "answer": 1,
+          "explain": "A /24 mask makes the first three bytes the network portion. Because the third byte differs (1 vs 2), they are on different networks and must route through a gateway to reach each other."
+        },
+        {
+          "prompt": "Why does TCP add latency before any application data is sent, while UDP does not?",
+          "options": [
+            "TCP encrypts every packet by default",
+            "TCP performs a three-way handshake (SYN, SYN-ACK, ACK) to establish a connection first",
+            "UDP compresses data so it is faster",
+            "TCP always uses a slower physical link"
+          ],
+          "answer": 1,
+          "explain": "TCP establishes a connection with a three-way handshake before data flows, costing a round trip. UDP is connectionless and sends datagrams immediately, trading reliability for lower initial latency."
+        },
+        {
+          "prompt": "For a live voice call, why is UDP often preferred over TCP?",
+          "options": [
+            "UDP guarantees every packet arrives in order",
+            "Late-arriving audio is useless, so dropping lost packets beats retransmitting them and adding delay",
+            "UDP is encrypted and TCP is not",
+            "TCP cannot carry audio data"
+          ],
+          "answer": 1,
+          "explain": "In real-time media, a retransmitted packet arrives too late to be useful and only adds jitter. UDP drops the loss and keeps going, prioritizing freshness over completeness, which suits live audio."
+        },
+        {
+          "prompt": "In the encapsulation view of a web request, what is the correct nesting from outermost to innermost?",
+          "options": [
+            "HTTP wraps TCP wraps IP wraps Ethernet",
+            "Ethernet wraps IP wraps TCP wraps HTTP",
+            "IP wraps Ethernet wraps HTTP wraps TCP",
+            "TCP wraps HTTP wraps Ethernet wraps IP"
+          ],
+          "answer": 1,
+          "explain": "Each lower layer encapsulates the one above. The Ethernet frame carries an IP packet, which carries a TCP segment, whose payload is the HTTP message, exactly the Frame->IP->TCP->HTTP tree Wireshark shows."
+        }
+      ]
+    },
+    {
+      "title": "Names, TLS, and the Web",
+      "lessonSlug": "dns",
+      "questions": [
+        {
+          "prompt": "`ping 93.184.216.34` works, but `ping example.com` returns 'name or service not known'. What is the most likely cause?",
+          "options": [
+            "The physical network is down",
+            "DNS resolution is failing, since raw IP connectivity works but name lookup does not",
+            "TLS certificate is expired",
+            "The TCP handshake failed"
+          ],
+          "answer": 1,
+          "explain": "Reaching the IP directly proves the network path is fine. The only added step for the name is DNS, so a failure to resolve the name while the IP works points squarely at DNS."
+        },
+        {
+          "prompt": "You updated a DNS A record but users still hit the old server for a while. What is the usual reason?",
+          "options": [
+            "TLS handshakes cache the IP forever",
+            "The old record is still cached until its TTL expires",
+            "IP addresses cannot be changed once set",
+            "The browser ignores DNS entirely"
+          ],
+          "answer": 1,
+          "explain": "DNS answers are cached for their TTL. Resolvers and clients keep serving the old IP until that TTL elapses, which is why record changes appear to propagate gradually."
+        },
+        {
+          "prompt": "In the DNS hierarchy, what does a root server tell your resolver when looking up example.com?",
+          "options": [
+            "The final IP address of example.com",
+            "Where to find the .com TLD servers",
+            "The TLS certificate for example.com",
+            "The MX record for email"
+          ],
+          "answer": 1,
+          "explain": "Root servers do not hold individual records. Reading the name right-to-left, the root directs the resolver to the .com TLD servers, which in turn point to example.com's authoritative servers."
+        },
+        {
+          "prompt": "A user reports `curl` fails with 'certificate verify failed' but the site loads in their browser. What are the most likely culprits?",
+          "options": [
+            "The encryption algorithm is too strong",
+            "A missing intermediate certificate in the chain or a wrong system clock (time skew)",
+            "The server is using UDP",
+            "The DNS TTL is too long"
+          ],
+          "answer": 1,
+          "explain": "TLS failures are usually about trust and time: a missing intermediate cert breaks the chain to a trusted root, and a skewed clock makes a valid cert look expired. Browsers sometimes paper over the former with cached intermediates."
+        },
+        {
+          "prompt": "What three guarantees does TLS add on top of plain HTTP?",
+          "options": [
+            "Speed, compression, and caching",
+            "Encryption (privacy), integrity (no tampering), and authentication (verified identity)",
+            "Routing, addressing, and port assignment",
+            "Retransmission, ordering, and flow control"
+          ],
+          "answer": 1,
+          "explain": "TLS provides encryption so eavesdroppers can't read the data, integrity so it can't be silently altered, and authentication via a CA-signed certificate proving you reached the real server. Ordering and retransmission are TCP's job, not TLS's."
+        }
+      ]
+    },
+    {
+      "title": "Sockets, Ports, and Debugging",
+      "lessonSlug": "tools-and-debugging",
+      "questions": [
+        {
+          "prompt": "What four values uniquely identify a single TCP connection?",
+          "options": [
+            "Only the destination IP and port",
+            "Source IP, source port, destination IP, destination port",
+            "MAC address and DNS name",
+            "Just the source and destination MAC addresses"
+          ],
+          "answer": 1,
+          "explain": "A connection is the 4-tuple of source IP, source port, destination IP, and destination port. Differing source ports are exactly why many browser tabs can connect to the same server IP and port simultaneously without collision."
+        },
+        {
+          "prompt": "Your dev server runs but teammates on other machines can't reach it. `ss -tlnp` shows it listening on 127.0.0.1:9000. What is wrong?",
+          "options": [
+            "The port number is invalid",
+            "It is bound to 127.0.0.1, which only accepts local connections; it should bind 0.0.0.0",
+            "TCP is disabled",
+            "DNS has not resolved the server name"
+          ],
+          "answer": 1,
+          "explain": "Binding to 127.0.0.1 (loopback) accepts only connections from the same machine. To be reachable from other hosts, the server must bind 0.0.0.0 (all interfaces)."
+        },
+        {
+          "prompt": "You want to know whether a slow HTTPS request is caused by DNS, the TCP connection, or TLS. Which tool best breaks the time down?",
+          "options": [
+            "ping with a large packet size",
+            "curl with -w timing variables like time_namelookup, time_connect, time_appconnect",
+            "traceroute to the server",
+            "ss -tlnp on the server"
+          ],
+          "answer": 1,
+          "explain": "curl's -w format exposes time_namelookup (DNS), time_connect (TCP), and time_appconnect (TLS), letting you attribute latency to a specific phase. ping and traceroute measure raw reachability, not the request phases."
+        },
+        {
+          "prompt": "A `traceroute` shows several hops replying normally, then '* * *' repeated until the end with no destination reply. What does this most likely indicate?",
+          "options": [
+            "DNS is misconfigured on your machine",
+            "The path fails or is filtered at that hop, so packets aren't getting through beyond it",
+            "The TLS certificate expired",
+            "Your source port is already in use"
+          ],
+          "answer": 1,
+          "explain": "traceroute reveals where a path breaks. Normal hops followed by persistent '* * *' with no destination reply points to a failing or filtering hop where traffic stops progressing."
+        },
+        {
+          "prompt": "When restarting a server you get 'Address already in use' even though the old process exited. What commonly causes this and helps?",
+          "options": [
+            "The CPU is overloaded; add more cores",
+            "The port is still held (often in TIME_WAIT); setting SO_REUSEADDR before bind allows immediate reuse",
+            "DNS cached the wrong IP; flush DNS",
+            "The certificate must be renewed"
+          ],
+          "answer": 1,
+          "explain": "After a socket closes, the port can linger in TIME_WAIT, so a quick restart can't rebind it. Setting SO_REUSEADDR before bind lets the new process reuse the address immediately."
+        }
+      ]
+    }
+  ]
+}

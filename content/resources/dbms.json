@@ -1,0 +1,163 @@
+[
+  {
+    "domain": "dbms",
+    "topic": "Relational Model & Foundations",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "CMU 15-445/645: Database Systems (Andy Pavlo)",
+        "url": "https://15445.courses.cs.cmu.edu/",
+        "kind": "course",
+        "note": "The gold-standard DB internals course; all lectures free on YouTube."
+      },
+      {
+        "title": "Database System Concepts (Silberschatz, Korth, Sudarshan)",
+        "url": "https://www.db-book.com/",
+        "kind": "book",
+        "note": "The standard university DBMS textbook, with free slides and exercises on the site."
+      },
+      {
+        "title": "Codd (1970): A Relational Model of Data for Large Shared Data Banks",
+        "url": "https://dl.acm.org/doi/10.1145/362384.362685",
+        "kind": "paper",
+        "note": "The original paper that invented the relational model."
+      },
+      {
+        "title": "PostgreSQL Tutorial (official docs)",
+        "url": "https://www.postgresql.org/docs/current/tutorial.html",
+        "kind": "docs",
+        "note": "Gentle official introduction to relational concepts using a real production database."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "SQL",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "SQLBolt",
+        "url": "https://sqlbolt.com/",
+        "kind": "course",
+        "note": "Interactive in-browser lessons; the fastest way to go from zero to writing queries."
+      },
+      {
+        "title": "PostgreSQL Exercises",
+        "url": "https://pgexercises.com/",
+        "kind": "tool",
+        "note": "Well-crafted graded exercises on a realistic schema, solvable in the browser."
+      },
+      {
+        "title": "Mode SQL Tutorial",
+        "url": "https://mode.com/sql-tutorial/",
+        "kind": "course",
+        "note": "Excellent free path from basic SELECTs to window functions and analytics SQL."
+      },
+      {
+        "title": "SQLZoo",
+        "url": "https://sqlzoo.net/",
+        "kind": "course",
+        "note": "Long-running interactive SQL practice site with progressively harder problems."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Indexing & Query Performance",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "Use The Index, Luke!",
+        "url": "https://use-the-index-luke.com/",
+        "kind": "book",
+        "note": "Free web book on SQL indexing and tuning; the single best resource on B-tree indexes for developers."
+      },
+      {
+        "title": "PostgreSQL docs: Indexes",
+        "url": "https://www.postgresql.org/docs/current/indexes.html",
+        "kind": "docs",
+        "note": "Authoritative reference for index types (B-tree, hash, GIN, GiST) and when to use them."
+      },
+      {
+        "title": "SQLite: The Query Planner",
+        "url": "https://www.sqlite.org/queryplanner.html",
+        "kind": "docs",
+        "note": "Remarkably clear explanation of how a real query planner uses indexes."
+      },
+      {
+        "title": "B-Tree Visualization (USF)",
+        "url": "https://www.cs.usfca.edu/~galles/visualization/BTree.html",
+        "kind": "tool",
+        "note": "Interactive animation of B-tree inserts, deletes, and splits."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Transactions & Concurrency Control",
+    "level": "advanced",
+    "items": [
+      {
+        "title": "PostgreSQL docs: Transaction Isolation",
+        "url": "https://www.postgresql.org/docs/current/transaction-iso.html",
+        "kind": "docs",
+        "note": "Practical, precise description of isolation levels and anomalies in a real MVCC engine."
+      },
+      {
+        "title": "A Critique of ANSI SQL Isolation Levels (Berenson et al.)",
+        "url": "https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/tr-95-51.pdf",
+        "kind": "paper",
+        "note": "The classic paper defining snapshot isolation and the real anomaly taxonomy."
+      },
+      {
+        "title": "Jepsen: Consistency Models",
+        "url": "https://jepsen.io/consistency",
+        "kind": "article",
+        "note": "Interactive map relating serializability, snapshot isolation, linearizability, and friends."
+      },
+      {
+        "title": "Hermitage: testing transaction isolation levels",
+        "url": "https://github.com/ept/hermitage",
+        "kind": "tool",
+        "note": "Martin Kleppmann's runnable scripts showing how real databases differ on isolation."
+      }
+    ]
+  },
+  {
+    "domain": "dbms",
+    "topic": "Distributed Databases",
+    "level": "advanced",
+    "items": [
+      {
+        "title": "Designing Data-Intensive Applications (Martin Kleppmann)",
+        "url": "https://dataintensive.net/",
+        "kind": "book",
+        "note": "The modern bible on replication, partitioning, and distributed transactions."
+      },
+      {
+        "title": "MIT 6.824 / 6.5840: Distributed Systems",
+        "url": "https://pdos.csail.mit.edu/6.824/",
+        "kind": "course",
+        "note": "Build Raft and a sharded KV store; lectures and labs freely available."
+      },
+      {
+        "title": "In Search of an Understandable Consensus Algorithm (Raft paper)",
+        "url": "https://raft.github.io/raft.pdf",
+        "kind": "paper",
+        "note": "The consensus algorithm behind etcd, CockroachDB, and TiDB, written to be readable."
+      },
+      {
+        "title": "Spanner: Google's Globally-Distributed Database (OSDI 2012)",
+        "url": "https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf",
+        "kind": "paper",
+        "note": "Landmark paper on globally consistent transactions with TrueTime."
+      },
+      {
+        "title": "Jepsen Analyses",
+        "url": "https://jepsen.io/analyses",
+        "kind": "article",
+        "note": "Rigorous real-world tests of how distributed databases actually fail."
+      }
+    ]
+  }
+]
