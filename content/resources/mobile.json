@@ -1,0 +1,100 @@
+[
+  {
+    "domain": "cyber",
+    "topic": "Mobile App Security — Standards & Defense",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "OWASP MASVS — Mobile Application Security Verification Standard",
+        "url": "https://mas.owasp.org/MASVS/",
+        "kind": "docs",
+        "note": "The industry-standard security requirements model for mobile apps, organized into control groups (storage, crypto, auth, network, platform, code quality, resilience, privacy). Use it as the checklist that defines what 'secure' means before you build or test."
+      },
+      {
+        "title": "OWASP MASTG — Mobile Application Security Testing Guide",
+        "url": "https://mas.owasp.org/MASTG/",
+        "kind": "docs",
+        "note": "The companion testing manual to MASVS, with concrete Android and iOS test cases, techniques, and demos for verifying each control. Turns the MASVS requirements into hands-on assessment procedures."
+      },
+      {
+        "title": "Android Security Checklist (Security best practices)",
+        "url": "https://developer.android.com/privacy-and-security/security-tips",
+        "kind": "docs",
+        "note": "Google's official best-practice guide covering data storage, permissions, IPC, WebView, networking/HTTPS, input validation, and crypto. The primary reference for defensive coding on Android."
+      },
+      {
+        "title": "Android Keystore System",
+        "url": "https://developer.android.com/privacy-and-security/keystore",
+        "kind": "docs",
+        "note": "Explains hardware-backed key storage (TEE/StrongBox), non-exportable keys, and key-use authorizations with Kotlin/Java examples. Essential for storing cryptographic keys and secrets correctly instead of hard-coding them."
+      },
+      {
+        "title": "Sign your app (Android app signing & Play App Signing)",
+        "url": "https://developer.android.com/studio/publish/app-signing",
+        "kind": "docs",
+        "note": "Covers app signing keys, upload keys, and Google-managed Play App Signing for protecting release integrity. Key reading for understanding how signing anchors app authenticity and update trust."
+      },
+      {
+        "title": "Play Integrity API",
+        "url": "https://developer.android.com/google/play/integrity",
+        "kind": "docs",
+        "note": "Lets your backend verify that requests come from an unmodified app binary installed via Google Play on a genuine device. The go-to anti-tamper and anti-abuse defense for high-value actions."
+      },
+      {
+        "title": "Google Play's Billing System",
+        "url": "https://developer.android.com/google/play/billing",
+        "kind": "docs",
+        "note": "Documents the Play Billing Library plus server-side purchase verification via the Play Developer API and Real-time Developer Notifications. Shows how to validate purchases on your backend so in-app entitlements can't be spoofed."
+      },
+      {
+        "title": "OWASP Mobile Application Security (MAS) project home",
+        "url": "https://mas.owasp.org/",
+        "kind": "docs",
+        "note": "The umbrella project hub linking MASVS, MASTG, the MAS Checklist, MASWE weaknesses, and crackme practice targets. A single entry point for authoritative, free mobile security resources."
+      }
+    ]
+  },
+  {
+    "domain": "cyber",
+    "topic": "Reverse Engineering & Dynamic Analysis Tools",
+    "level": "advanced",
+    "items": [
+      {
+        "title": "jadx — Dex to Java Decompiler",
+        "url": "https://github.com/skylot/jadx",
+        "kind": "tool",
+        "note": "Open-source decompiler that turns Android DEX/APK bytecode back into readable Java source and resources. The go-to first pass for statically understanding an app you own before dynamic instrumentation."
+      },
+      {
+        "title": "Apktool — Official Documentation",
+        "url": "https://apktool.org/docs/the-basics/intro",
+        "kind": "docs",
+        "note": "Reverse-engineers APK resources and smali, and rebuilds/re-signs modified apps. Essential for inspecting manifests, decoding resources, and repackaging your own builds for testing."
+      },
+      {
+        "title": "Frida — Dynamic Instrumentation Documentation",
+        "url": "https://frida.re/docs/home/",
+        "kind": "docs",
+        "note": "Dynamic instrumentation toolkit that injects JavaScript into running processes to hook functions and inspect or modify runtime behavior. The core of dynamic analysis on apps you control across Android, iOS, and desktop."
+      },
+      {
+        "title": "Objection — Runtime Mobile Exploration",
+        "url": "https://github.com/sensepost/objection",
+        "kind": "tool",
+        "note": "A Frida-powered toolkit that gives ready-made commands for SSL pinning bypass, memory inspection, and keystore access without writing hooks by hand. Speeds up dynamic testing of your own mobile apps."
+      },
+      {
+        "title": "Ghidra — Software Reverse Engineering Framework",
+        "url": "https://github.com/NationalSecurityAgency/ghidra",
+        "kind": "tool",
+        "note": "NSA's open-source disassembler and decompiler for analyzing native binaries and shared libraries. Use it to reverse the C/C++ .so components that Java-focused tools like jadx cannot reach."
+      },
+      {
+        "title": "MobSF — Mobile Security Framework Documentation",
+        "url": "https://mobsf.github.io/docs/",
+        "kind": "docs",
+        "note": "Automated static and dynamic analysis platform for Android and iOS that aggregates decompilation, manifest review, and runtime tracing in one report. A strong orchestration layer for assessing apps you own end to end."
+      }
+    ]
+  }
+]

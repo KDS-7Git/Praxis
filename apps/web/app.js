@@ -99,8 +99,10 @@ const CYBER_CAT_META = {
   crypto: { icon: '⚿', color: '#a98bff', label: 'Cryptography' },
   forensics: { icon: '⚲', color: '#f0b429', label: 'Forensics' },
   reversing: { icon: '↺', color: '#f2545b', label: 'Reverse engineering' },
+  mobile: { icon: '▤', color: '#3ddc84', label: 'Mobile / Android' },
   pwn: { icon: '⚡', color: '#ff5f7e', label: 'Binary / logic exploitation' },
   network: { icon: '⇄', color: '#18b0b8', label: 'Network / protocols' },
+  recon: { icon: '⌖', color: '#56cfe1', label: 'Recon & enumeration' },
   osint: { icon: '⊙', color: '#37d693', label: 'OSINT / recon' },
   stego: { icon: '▦', color: '#b15cf0', label: 'Steganography' },
   cloud: { icon: '☁', color: '#3b82f6', label: 'Cloud misconfig' },
@@ -1078,7 +1080,7 @@ async function vResources() {
 // ── AI Studio ──
 const GEN_FIELDS = { content: ['domain', 'topic', 'difficulty'], quiz: ['domain', 'topic', 'difficulty', 'count'], practice: ['domain', 'topic', 'difficulty', 'count'], resources: ['domain', 'topic', 'difficulty'], resource_text: ['domain', 'topic', 'difficulty'], code_exercise: ['language', 'topic', 'difficulty'], lab: ['category', 'mode', 'topic', 'difficulty'] };
 // Full cyber-security taxonomy for lab browsing + AI generation (delivered as isolated challenges).
-const CYBER_CATEGORIES = [['web', 'Web exploitation'], ['crypto', 'Cryptography'], ['forensics', 'Forensics'], ['reversing', 'Reverse engineering'], ['pwn', 'Binary / logic exploitation'], ['network', 'Network / protocols'], ['osint', 'OSINT / recon'], ['stego', 'Steganography'], ['cloud', 'Cloud misconfig'], ['misc', 'Misc']];
+const CYBER_CATEGORIES = [['web', 'Web exploitation'], ['crypto', 'Cryptography'], ['forensics', 'Forensics'], ['reversing', 'Reverse engineering'], ['mobile', 'Mobile / Android'], ['pwn', 'Binary / logic exploitation'], ['network', 'Network / protocols'], ['recon', 'Recon & enumeration'], ['osint', 'OSINT / recon'], ['stego', 'Steganography'], ['cloud', 'Cloud misconfig'], ['misc', 'Misc']];
 const KIND_LABEL = { content: 'lesson', resources: 'web resources (links)', resource_text: 'text resource (article)', code_exercise: 'code exercise' };
 async function vGenerate() {
   view().innerHTML = loading();

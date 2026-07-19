@@ -1,0 +1,112 @@
+[
+  {
+    "domain": "cyber",
+    "topic": "Hands-On Learning & Practice Platforms",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "TryHackMe",
+        "url": "https://tryhackme.com/",
+        "kind": "practice",
+        "note": "Browser-based, gamified cybersecurity training with guided beginner rooms and in-browser attack machines, so you need no local setup. Its structured learning paths make it one of the gentlest on-ramps for newcomers."
+      },
+      {
+        "title": "Hack The Box",
+        "url": "https://www.hackthebox.com/",
+        "kind": "practice",
+        "note": "A large library of hackable virtual machines and challenges plus the beginner-friendly HTB Academy for guided modules. Great for building practical penetration-testing skills once you want more open-ended targets."
+      },
+      {
+        "title": "PortSwigger Web Security Academy",
+        "url": "https://portswigger.net/web-security",
+        "kind": "practice",
+        "note": "Free, hands-on web security training from the makers of Burp Suite, with interactive labs on SQL injection, XSS, and more. The best starting point for learning to find and exploit web vulnerabilities."
+      },
+      {
+        "title": "picoCTF",
+        "url": "https://picoctf.org/",
+        "kind": "practice",
+        "note": "A free capture-the-flag platform built by Carnegie Mellon that is explicitly aimed at beginners and students. Its retired challenges stay available year-round so you can practice at your own pace."
+      },
+      {
+        "title": "OverTheWire Wargames",
+        "url": "https://overthewire.org/wargames/",
+        "kind": "practice",
+        "note": "Classic free wargames, starting with Bandit, that teach Linux command-line and security fundamentals through SSH-based puzzles. Ideal first stop for building the terminal fluency every security path assumes."
+      },
+      {
+        "title": "VulnHub",
+        "url": "https://www.vulnhub.com/",
+        "kind": "practice",
+        "note": "A free repository of intentionally vulnerable virtual machine images you download and hack in your own lab. Perfect for offline, self-paced boot-to-root practice without any account or time limits."
+      },
+      {
+        "title": "Metasploitable",
+        "url": "https://sourceforge.net/projects/metasploitable/",
+        "kind": "tool",
+        "note": "An intentionally insecure Linux virtual machine designed as a safe, legal target for practicing exploitation and Metasploit. Run it in an isolated lab to learn attacks without touching real systems."
+      },
+      {
+        "title": "OWASP Juice Shop",
+        "url": "https://owasp.org/www-project-juice-shop/",
+        "kind": "tool",
+        "note": "A modern, deliberately insecure web application from OWASP covering the full Top 10 with a built-in scoreboard of hackable challenges. A friendly, self-hostable playground for learning web-app security hands-on."
+      }
+    ]
+  },
+  {
+    "domain": "cyber",
+    "topic": "Methodology, Tools & Reference",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "Nmap Reference Guide",
+        "url": "https://nmap.org/book/man.html",
+        "kind": "docs",
+        "note": "The canonical man-page reference for Nmap, covering every scan type, host-discovery and timing option, NSE scripting, and output format. The single source of truth when you need exact flag behavior during scanning and enumeration."
+      },
+      {
+        "title": "Metasploit Framework Documentation",
+        "url": "https://docs.metasploit.com/",
+        "kind": "docs",
+        "note": "Rapid7's official documentation hub for the Metasploit Framework, spanning msfconsole usage, module and payload selection, meterpreter, and pivoting. Use it to move from ad-hoc exploitation to a repeatable, well-understood workflow."
+      },
+      {
+        "title": "Hashcat Wiki",
+        "url": "https://hashcat.net/wiki/",
+        "kind": "tool",
+        "note": "Reference wiki for hashcat, the leading GPU-accelerated password recovery tool, documenting hash modes, attack modes (dictionary, mask, rule-based), and tuning. Pair it with John the Ripper (openwall.com/john) for CPU-side and format-conversion coverage."
+      },
+      {
+        "title": "GTFOBins",
+        "url": "https://gtfobins.github.io/",
+        "kind": "tool",
+        "note": "A searchable catalog of Unix binaries that can be abused to bypass restrictions, escalate privileges, or break out of restricted shells. An essential quick-lookup during post-exploitation and privilege-escalation on Linux targets."
+      },
+      {
+        "title": "HackTricks",
+        "url": "https://book.hacktricks.wiki/",
+        "kind": "docs",
+        "note": "A large, continuously updated knowledge base of hands-on pentesting techniques organized by service, port, and platform. Acts as a practical methodology checklist for enumeration through privilege escalation across web, network, and cloud."
+      },
+      {
+        "title": "MITRE ATT&CK",
+        "url": "https://attack.mitre.org/",
+        "kind": "docs",
+        "note": "A globally referenced knowledge base of real-world adversary tactics and techniques (the ATT&CK matrices). Use it to structure engagements around actual attacker behavior and to map findings to a shared vocabulary for reporting and detection."
+      },
+      {
+        "title": "OWASP Web Security Testing Guide (WSTG)",
+        "url": "https://owasp.org/www-project-web-security-testing-guide/",
+        "kind": "docs",
+        "note": "The community standard methodology for testing web application security, with a numbered test catalog covering authentication, session management, input validation, and business logic. The go-to framework for making web assessments systematic and complete."
+      },
+      {
+        "title": "NIST SP 800-115: Technical Guide to Information Security Testing and Assessment",
+        "url": "https://csrc.nist.gov/pubs/sp/800/115/final",
+        "kind": "book",
+        "note": "NIST's authoritative guide for planning and conducting security tests and examinations, including the review/target-identification/exploitation/reporting phases. A vendor-neutral methodology reference that grounds engagements in a recognized formal standard."
+      }
+    ]
+  }
+]

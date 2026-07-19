@@ -16,3 +16,5 @@ coverage/
 *.key
 labs/instances/
 data/
+__pycache__/
+*.pyc
