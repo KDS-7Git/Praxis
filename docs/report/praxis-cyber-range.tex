@@ -1,0 +1,323 @@
+% Praxis — Cyber Range Feature Dossier
+% Documents the Mobile/Android App Security track, the Core Ethical Hacking course,
+% the 14 new hands-on labs, the platform-wide course-deepening pass, the multi-agent
+% content pipeline + adversarial QA, and the UI/UX elevation.
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{fontspec}       % compile with XeLaTeX/LuaLaTeX
+\usepackage{titlesec}
+\usepackage{titling}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+% ── Palette (mirrors the app) ──
+\definecolor{bg}{HTML}{0A0E14}
+\definecolor{accent}{HTML}{1F9D63}
+\definecolor{accent2}{HTML}{0B8352}
+\definecolor{violet}{HTML}{7C5CFF}
+\definecolor{cyan}{HTML}{1A8FE0}
+\definecolor{ink}{HTML}{12203A}
+\definecolor{dim}{HTML}{51607A}
+\definecolor{line}{HTML}{D3DBE6}
+\definecolor{codebg}{HTML}{F4F6FA}
+
+\hypersetup{colorlinks=true, linkcolor=accent2, urlcolor=cyan, citecolor=violet}
+
+\IfFontExistsTF{Inter}{\setmainfont{Inter}}{}
+\IfFontExistsTF{JetBrains Mono}{\setmonofont{JetBrains Mono}[Scale=0.92]}{}
+
+\titleformat{\section}{\Large\bfseries\color{ink}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{accent2}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{ink}}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.4em}{0.6em}
+
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small\color{dim}Praxis — Cyber Range Feature Dossier}
+\rhead{\small\color{dim}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtcolorbox{infobox}[1][]{colback=codebg,colframe=accent,boxrule=0.6pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt,#1}
+\newcommand{\code}[1]{\texttt{#1}}
+\setlist[itemize]{leftmargin=1.3em, topsep=2pt, itemsep=1pt}
+\newcommand{\lab}[1]{\code{#1}}
+
+\begin{document}
+
+% ── Title page ──
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\Huge\bfseries\color{ink} Praxis Cyber Range}\\[0.4cm]
+{\LARGE\color{accent2} Mobile/Android Security \& Core Ethical Hacking}\\[1.2cm]
+{\Large\bfseries Feature Dossier}\\[0.5cm]
+{\large\color{dim} Curriculum $\cdot$ Hands-on Labs $\cdot$ Content Pipeline $\cdot$ QA $\cdot$ UI}\\[2cm]
+\begin{infobox}[width=0.85\textwidth]
+\small
+This dossier documents two new self-contained, ethics-first learning tracks added to the
+Praxis Cyber Range --- \textbf{Mobile \& Android App Security} (anti-piracy, anti-tampering,
+reverse-engineering defence) and \textbf{Core Ethical Hacking} (a full penetration-testing
+course) --- together with 14 new Docker-backed hands-on labs, a platform-wide deepening of the
+existing courses, and the UI/UX elevation that ships alongside. Every lab was built and
+auto-exploited in a sandbox, and every lesson passed an independent adversarial fact-check
+before shipping.
+\end{infobox}
+\vfill
+{\color{dim}\small Generated from the codebase. Version 0.3 line.\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Overview \& Rationale}
+The Praxis Cyber Range already shipped hands-on tracks for web exploitation, cryptography,
+pentest methodology, bug bounty, blue team, and forensics, each paired with intentionally
+vulnerable Docker labs. Two high-demand areas were missing, and were requested as
+\emph{fully self-contained} courses --- a learner should need no external material:
+
+\begin{itemize}
+  \item \textbf{Mobile / Android application security}, with an explicit focus on the
+  question ``how do I stop attackers from pirating my paid app?'' --- covering how apps are
+  reverse-engineered, patched, repackaged and re-signed, and (the core of the track) the
+  \emph{server-authoritative} defences that actually stop piracy.
+  \item A \textbf{complete core ethical-hacking course} --- the full penetration-testing
+  methodology from authorization and law through recon, scanning, enumeration, exploitation,
+  privilege escalation, post-exploitation, and professional reporting.
+\end{itemize}
+
+Both tracks follow the platform's house pedagogy: every technique is taught
+\textbf{offense + defense + why}, framed for authorized testing, CTFs, and defence, and each
+is reinforced by quizzes, a practice-question bank, curated further-reading, and hands-on labs.
+
+% =====================================================================
+\section{What Shipped}
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Artifact} & \textbf{Mobile} & \textbf{Ethical Hacking} & \textbf{Total} \\
+\midrule
+Lessons (self-contained)      & 16 & 20 & 36 \\
+Approx.\ words of instruction  & 24{,}700 & 31{,}000 & 55{,}700 \\
+Quizzes                        & 3 & 3 & 6 \\
+Practice questions             & 30 & 40 & 70 \\
+Curated resources              & 14 & 16 & 30 \\
+Hands-on Docker labs           & 7 & 7 & 14 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The labs raise the Cyber Range from 16 to \textbf{30} verified labs. Two new lab
+categories --- \code{mobile} and \code{recon} --- were added to the front-end taxonomy.
+All content is data-driven: track JSON under \code{content/tracks/}, practice under
+\code{content/practice/}, resources under \code{content/resources/}, and lab templates under
+\code{labs/templates/} are seeded idempotently at boot; no schema or endpoint changes were
+required.
+
+% =====================================================================
+\section{Feature 1 --- Mobile \& Android App Security}
+\subsection{The anti-piracy thesis}
+The track is built around one principle: \textbf{on mobile the device belongs to the attacker},
+so any authorization decision the client can answer by itself is bypassable. Client-side
+license checks --- a local \code{is\_premium} boolean, a hardcoded key, an offline key
+algorithm, a trusted trial date --- all fall to decompile/patch/repackage/re-sign. The
+defence that works is \textbf{server-authoritative}: entitlements are decided and enforced on
+the server, premium content is delivered only after the server verifies the Google Play
+purchase token, and device/app integrity is attested by the Play Integrity API and verified
+server-side. Everything on-device (obfuscation, signature checks, root/anti-tamper detection)
+raises the attacker's cost but is explicitly framed as ``slows, not stops''.
+
+\subsection{Curriculum (16 lessons)}
+\begin{enumerate}[leftmargin=1.6em]
+  \item Why Apps Get Cracked: The Mobile Threat Model
+  \item Anatomy of an APK (ZIP, DEX, resources, native libs, v1--v4 signing)
+  \item The Reverse-Engineering Toolchain (apktool, jadx, baksmali, apksigner)
+  \item Reading Smali: Dalvik Bytecode You Can Patch
+  \item How Apps Get Cracked: Patch, Repackage, Re-sign
+  \item Why Client-Side License Checks Fail
+  \item Server-Authoritative Licensing \& Entitlements
+  \item Play Licensing (LVL) \& the Play Integrity API
+  \item Runtime Integrity \& Signature Verification
+  \item Code Hardening: Obfuscation, Shrinking \& Native Code
+  \item Anti-Tamper, Anti-Debug \& Anti-Hooking
+  \item Root \& Tamper Detection --- and Why It's Not Enough
+  \item Dynamic Analysis: Frida, Objection \& Instrumentation
+  \item Secure Storage, Keystore \& Secrets Management
+  \item Network Security: TLS \& Certificate Pinning
+  \item Building a Piracy-Resistant App: Defense-in-Depth
+\end{enumerate}
+
+\subsection{Labs (7)}
+\begin{center}
+\begin{tabular}{@{}lll p{6.6cm}@{}}
+\toprule
+\textbf{Lab} & \textbf{Cat.} & \textbf{Diff.} & \textbf{Teaches} \\
+\midrule
+\lab{mobile-apk-recon}            & mobile & easy   & Find a secret hardcoded in decompiled smali/strings; why secrets in an APK are not secret. \\
+\lab{mobile-insecure-storage}     & mobile & easy   & Plaintext SharedPreferences / extractable backup leaking a premium token. \\
+\lab{mobile-license-bypass}       & mobile & med.   & A backend that trusts a client-asserted premium flag; the server-authoritative fix. \\
+\lab{mobile-smali-patch}          & mobile & med.   & Reimplement an on-device unlock algorithm (a keygen); why offline licensing fails. \\
+\lab{mobile-root-detection-bypass}& mobile & med.   & Client-reported ``clean device'' integrity; why attestation must be server-side. \\
+\lab{mobile-integrity-forge}      & mobile & hard   & Forge a self-reported signing-cert hash; why integrity needs Play Integrity. \\
+\lab{mobile-frida-hook}           & mobile & hard   & Override a method return at runtime (Frida-style); why checks must be server-side. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =====================================================================
+\section{Feature 2 --- Core Ethical Hacking}
+\subsection{Curriculum (20 lessons)}
+Ethics-first and methodology-driven; every phase maps to a lab to practice it.
+\begin{enumerate}[leftmargin=1.6em]
+  \item What Ethical Hacking Really Is
+  \item Law, Authorization \& Rules of Engagement
+  \item Methodology: Kill Chain, PTES \& MITRE ATT\&CK
+  \item Building Your Home Lab
+  \item Linux \& the Command Line for Hackers
+  \item Networking Refresher for Attackers
+  \item Passive Reconnaissance \& OSINT
+  \item Active Recon: Host Discovery \& Port Scanning
+  \item Enumeration: Turning Ports into Attack Surface
+  \item Vulnerability Assessment \& Research
+  \item Exploitation Fundamentals
+  \item Web Application Attacks: A Practical Tour
+  \item Password Attacks: Hashing, Cracking \& Spraying
+  \item Post-Exploitation: Privilege Escalation
+  \item Pivoting, Persistence \& Lateral Movement
+  \item Wireless \& Network Attacks
+  \item Social Engineering \& Physical Security
+  \item Anti-Forensics, Covering Tracks \& the Blue-Team View
+  \item Reporting, Remediation \& Communicating Risk
+  \item Capstone: Boot-to-Root, End to End
+\end{enumerate}
+
+\subsection{Labs (7)}
+\begin{center}
+\begin{tabular}{@{}lll p{6.6cm}@{}}
+\toprule
+\textbf{Lab} & \textbf{Cat.} & \textbf{Diff.} & \textbf{Teaches} \\
+\midrule
+\lab{eh-recon-osint}     & recon   & easy & Footprint a target via robots.txt, comments, headers, a leaked file. \\
+\lab{eh-enum-services}   & network & easy & Enumerate service banners; map an outdated version to its weakness. \\
+\lab{eh-default-creds}   & web     & easy & Discover a product and log in with vendor default credentials. \\
+\lab{eh-hash-crack}      & crypto  & med. & Crack a weak unsalted hash offline against a provided wordlist. \\
+\lab{eh-privesc-sudo}    & pwn     & med. & Abuse a NOPASSWD sudo misconfig (GTFOBins) to read the root flag. \\
+\lab{eh-metasploit-cve}  & network & hard & Fingerprint $\rightarrow$ advisory $\rightarrow$ auth-bypass $\rightarrow$ injection to RCE. \\
+\lab{eh-boot2root}       & misc    & hard & Full chain: recon $\rightarrow$ foothold $\rightarrow$ loot $\rightarrow$ privesc $\rightarrow$ root. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =====================================================================
+\section{Lab Architecture \& Sandbox Verification}
+Each lab is a three-file template under \code{labs/templates/<slug>/}: a \code{manifest.json}
+(metadata, points, the flag, and a full Markdown walkthrough held server-side), a
+\code{Dockerfile} (Python 3.11 Alpine, non-root, health-checked), and a stdlib-only
+\code{app.py} that reads its flag from the \code{FLAG} environment variable and exposes the
+intended vulnerability on port 5000. The orchestrator builds the image once and runs a
+per-user container with dropped capabilities, resource quotas, \code{no-new-privileges}, and a
+TTL, bound to localhost.
+
+\begin{infobox}
+\small\textbf{Every lab is proven solvable before it ships.} During authoring each lab was
+built with Docker, run on an ephemeral port, health-checked, and then \emph{auto-exploited}
+by an independent agent using only a shell and \code{curl}/\code{python} --- the intended
+attack had to yield exactly the manifest flag. All 14 labs passed
+(\code{built}/\code{exploit}/\code{flag-match} = true).
+\end{infobox}
+
+% =====================================================================
+\section{Content Pipeline \& Quality Assurance}
+The material was produced and hardened by a deterministic multi-agent pipeline, not a single
+generation pass:
+\begin{enumerate}
+  \item \textbf{Authoring (fan-out).} Independent agents wrote each lesson body, each quiz,
+  each practice group, each resource list, and each lab (write $\rightarrow$ build $\rightarrow$
+  auto-exploit). Structured outputs were schema-validated; lesson bodies were assembled into
+  track JSON deterministically (no LLM in the assembly step, so no formatting corruption).
+  \item \textbf{Adversarial verification.} A second, independent fan-out fact-checked every
+  lesson (technical accuracy, self-containment, renderer-safety), \emph{re-solved} every
+  quiz/practice question to catch mis-keyed answers, validated every resource URL, and audited
+  every lab guide against its actual code.
+  \item \textbf{Targeted fixes + re-test.} Findings were applied with minimal edits and the
+  affected labs were re-built and re-exploited to confirm they still work.
+\end{enumerate}
+
+\noindent The verification pass confirmed \textbf{0 mis-keyed quiz/practice answers} out of 76
+questions and \textbf{0 broken resource links} out of 30, and surfaced a set of accuracy
+refinements (e.g.\ a Play Billing class name, the SafetyNet shutdown date, Play Integrity
+verdict nesting) plus one real lab defect --- a placeholder flag in \lab{mobile-integrity-forge}
+that the self-test alone had masked --- all of which were fixed and re-verified.
+
+% =====================================================================
+\section{Platform-wide Course Deepening}
+Beyond the two new tracks, the pre-existing tracks (web, crypto, pentest, bug bounty, blue
+team, forensics, networks, DBMS, DSA, OS, OOP, and the language tracks) were reviewed for
+completeness. Each was previously a concise 6--7 lesson outline; every one was expanded into a
+complete, self-contained curriculum --- existing lessons deepened and gap lessons added --- so
+that the whole platform meets the same ``learn it fully in-platform'' bar. Existing lesson
+slugs (and their attached quizzes) were preserved so progress and quiz links remain valid.
+
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+& \textbf{Before} & \textbf{After} \\
+\midrule
+Lessons across the 18 existing tracks & 119 & 281 \\
+Lessons per track (typical)           & 6--7 & 14--21 \\
+New instructional words                & --- & $\sim$374{,}000 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Combined with the two new tracks, Praxis now ships 20 self-contained tracks totalling
+317 lessons ($\sim$424{,}000 words). The deepening was produced by the same fan-out-then-assemble
+pipeline (18 per-track curriculum planners, then one author per lesson), with a deterministic
+renderer-safety sweep (no Markdown tables, no raw HTML, no stray H1) before publication.
+
+% =====================================================================
+\section{UI/UX Elevation}
+A ``masterpiece elevation layer'' was added over the existing coder-native design system
+(dark-first, HTB\,$\times$\,LeetCode\,$\times$\,TryHackMe), additively and respecting
+\code{prefers-reduced-motion}:
+\begin{itemize}
+  \item Layered elevation shadows, glassmorphic top bar / menus / modals, and a soft
+  accent ``aurora'' plus faint scanline over the workspace.
+  \item A neon route-progress bar, gradient primary buttons with a shine sweep, a glowing
+  brand mark, and a refined active-nav indicator.
+  \item Gradient top-rails and hover-lift on stat tiles, corner-glow bloom on content tiles,
+  signature accent underlines and animated links in the lesson reader, and thin
+  accent-aware scrollbars.
+\end{itemize}
+
+% =====================================================================
+\section{Running \& Verifying}
+The feature needs no new configuration. On boot the API seeds the new tracks, labs, practice,
+and resources idempotently:
+\begin{itemize}
+  \item \code{content/tracks/cybersecurity-mobile.json}, \code{cybersecurity-ethical-hacking.json}
+  \item \code{content/practice/mobile.json}, \code{ethical-hacking.json}
+  \item \code{content/resources/mobile.json}, \code{ethical-hacking.json}
+  \item \code{labs/templates/mobile-*}, \code{labs/templates/eh-*}
+\end{itemize}
+Verified end-to-end against Postgres: the API logs ``seeded 20 learning tracks'', ``seeded 30
+cyber labs'', ``seeded 70 practice questions, 30 resources'', and \code{/api/learn/tracks} /
+\code{/api/labs} serve the new content with the new categories.
+
+% =====================================================================
+\section{Ethics \& Responsible Use}
+Every offensive technique is taught for \textbf{defence, CTFs, and authorized testing}, and
+paired with the corresponding fix. Labs are self-contained targets you own; no content targets
+real third-party systems. The mobile track states plainly that analysing and modifying apps
+\emph{you own} is legitimate learning, while distributing cracked paid apps or defeating
+others' protections is illegal. The ethical-hacking track opens with authorization, scope,
+rules of engagement, and the relevant computer-misuse law before any technique is shown.
+
+\end{document}

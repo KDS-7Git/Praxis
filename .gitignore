@@ -18,3 +18,9 @@ labs/instances/
 data/
 __pycache__/
 *.pyc
+
+# LaTeX build artifacts
+docs/report/*.aux
+docs/report/*.out
+docs/report/*.toc
+docs/report/missfont.log
