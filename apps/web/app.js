@@ -1643,6 +1643,7 @@ const CRUMB = { dashboard: 'Dashboard', roadmap: 'Roadmap', plan: 'Daily Plan', 
 let pageTimer = null;
 function router() {
   if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
+  rpStart();
   const hash = location.hash || '#/dashboard'; const parts = hash.slice(2).split('/'); const v = parts[0] || 'dashboard';
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === v));
   $('crumbs').innerHTML = `<span class="mono faint">~/</span><b>${(CRUMB[v] || 'Dashboard').toLowerCase()}</b>`;
@@ -1655,6 +1656,12 @@ function router() {
   window.scrollTo(0, 0);
   (routes[v] || vDashboard)();
 }
+// ── Route progress bar (neon nprogress-style sweep on navigation) ──
+const rpbar = document.createElement('div'); rpbar.id = 'rpbar'; document.body.appendChild(rpbar);
+let rpTimer = null;
+function rpStart() { clearTimeout(rpTimer); rpbar.classList.add('go'); rpbar.style.width = '0'; requestAnimationFrame(() => { rpbar.style.width = '78%'; }); }
+function rpDone() { rpbar.style.width = '100%'; clearTimeout(rpTimer); rpTimer = setTimeout(() => { rpbar.classList.remove('go'); rpbar.style.width = '0'; }, 280); }
+try { new MutationObserver(() => rpDone()).observe(view(), { childList: true }); } catch (e) { /* no-op */ }
 window.addEventListener('hashchange', router);
 $('themeBtn').onclick = () => { const cur = document.documentElement.getAttribute('data-theme'); const next = cur === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', next); localStorage.setItem('praxis_theme', next); };
 $('syncBtn').onclick = doSync;
