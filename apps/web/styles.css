@@ -128,6 +128,20 @@ select{cursor:pointer;appearance:none;background-image:linear-gradient(45deg,tra
 label{font-size:.72rem;font-weight:600;color:var(--dim);letter-spacing:.02em}
 .field{display:flex;flex-direction:column;gap:5px}
 
+/* ── Per-platform fetch progress ── */
+.plat-prog{display:flex;flex-wrap:wrap;align-items:center;gap:7px 12px;padding:2px 4px 10px 40px;margin-top:-4px;border-bottom:1px solid var(--line)}
+.plat-prog:last-child{border-bottom:0}
+.prog-label{color:var(--dim);font-family:var(--mono);font-size:.72rem;white-space:nowrap}
+.prog-row{display:flex;align-items:center;gap:8px;flex:1;min-width:240px}
+.prog-track{flex:1;height:6px;background:var(--surface-3);border:1px solid var(--line);border-radius:99px;overflow:hidden;max-width:300px}
+.prog-fill{display:block;height:100%;background:linear-gradient(90deg,var(--accent-2),var(--accent));border-radius:99px;transition:width .5s ease}
+.prog-fill.full{background:var(--good)}
+.prog-chip{font-size:.67rem;font-family:var(--mono);padding:1px 8px;border-radius:99px;border:1px solid var(--line-2);color:var(--faint);white-space:nowrap}
+.prog-chip.run{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft);display:inline-flex;align-items:center;gap:6px}
+.prog-chip.done{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
+.prog-chip.err{color:var(--crit);border-color:var(--crit-soft)}
+.spinner.sm{width:9px;height:9px;border-width:2px;vertical-align:middle}
+
 /* ── Preference rows + toggle switch ── */
 /* A settings row: title/description on the left, an iOS-style switch pinned right, aligned. */
 .pref-row{display:flex;align-items:flex-start;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
@@ -553,12 +567,50 @@ tbody tr:last-child td{border-bottom:0} tbody tr:hover{background:var(--surface-
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}
   .brand .logo::after{display:none}}
 
+/* ── Collapsible sidebar (desktop icon rail) ── */
+.nav-collapse{display:grid}
+.shell{transition:grid-template-columns .18s ease}
+.shell.nav-collapsed{--sidebar-w:68px}
+.shell.nav-collapsed .brand{justify-content:center;padding:6px 0 14px}
+.shell.nav-collapsed .brand .logo{display:none}
+.shell.nav-collapsed #nav a{justify-content:center;gap:0;padding:10px 0;font-size:0}
+.shell.nav-collapsed #nav a .ico{font-size:17px;opacity:1}
+.shell.nav-collapsed #nav a.active::before{left:-12px}
+/* Section labels become subtle dividers when collapsed. */
+.shell.nav-collapsed .nav-sec{font-size:0;height:1px;padding:0;margin:10px 16px;background:var(--line);overflow:hidden}
+.shell.nav-collapsed .side-foot .ver{display:none}
+#navCollapse{font-size:1rem;line-height:1}
+
 /* ── Responsive ── */
 @media (max-width:820px){
   :root{--sidebar-w:0px}
-  .shell{grid-template-columns:1fr}
+  .shell{grid-template-columns:1fr;transition:none}
+  .shell.nav-collapsed{--sidebar-w:0px}                 /* collapse is a desktop-only rail */
   .sidebar{position:fixed;left:-240px;width:224px;transition:left .2s} .sidebar.open{left:0}
+  .shell.nav-collapsed .sidebar{width:224px}            /* keep the mobile drawer full-width */
+  .shell.nav-collapsed .brand .logo{display:inline}
+  .shell.nav-collapsed #nav a{justify-content:flex-start;gap:11px;padding:8px 11px;font-size:.9rem}
+  .shell.nav-collapsed .nav-sec{font-size:.62rem;height:auto;padding:12px 12px 5px;margin:0;background:none}
   .topbar{padding:11px 16px} .page{padding:16px 16px 44px}
   .menu-toggle{display:grid!important}
+  .nav-collapse{display:none}
 }
 .menu-toggle{display:none}
+
+/* ── Segmented control (a real iOS-style segmented toggle for filters) ── */
+.segbar{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.segbar .seg{padding:5px 12px;border-radius:7px;font-size:.8rem;color:var(--dim);cursor:pointer;font-weight:500;
+  white-space:nowrap;user-select:none;transition:background .12s,color .12s}
+.segbar .seg:hover{color:var(--text)}
+.segbar .seg.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+
+/* ── Code Lab exercise browser: filter toolbar, sticky group headers, lazy loading ── */
+.ex-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:2px 0 6px}
+.ex-toolbar input{flex:1;min-width:170px}
+.ex-group-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:9px;margin-top:6px;padding:9px 4px 6px;
+  font-family:var(--display);font-size:.82rem;font-weight:650;letter-spacing:-.01em;color:var(--dim);
+  background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(6px)}
+.ex-group-head::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--dcol,var(--accent))}
+.ex-group-head .ct{margin-left:auto;font-family:var(--mono);font-size:.7rem;color:var(--faint);font-weight:400}
+.ex-sentinel{height:1px}
+.ex-more{display:flex;align-items:center;justify-content:center;gap:9px;padding:16px;color:var(--faint);font-size:.82rem}

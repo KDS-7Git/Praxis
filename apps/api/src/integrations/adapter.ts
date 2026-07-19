@@ -82,6 +82,13 @@ export interface ProblemMeta {
   statement: string | null; // plain-text excerpt of the problem statement
 }
 
+/** Enough to locate one stored submission for an on-demand source-code fetch. */
+export interface SubmissionRef {
+  submissionId: string;      // platform_submission_id
+  problemId: string;         // platform_problem_id (CF "1696B", AtCoder "agc004_a")
+  url: string | null;        // the problem's stored url (contest id can be parsed from it)
+}
+
 export interface PlatformAdapter {
   readonly id: string;
   fetchProfile(cred: AuthCredential): Promise<Profile>;
@@ -92,4 +99,10 @@ export interface PlatformAdapter {
   fetchDailyActivity?(cred: AuthCredential, opts?: { recentYears?: number }): Promise<ActivityDay[]>;
   /** Optional: look up one problem by id/slug/url/number (grounds mentor hints). */
   fetchProblemMeta?(problemId: string): Promise<ProblemMeta | null>;
+  /**
+   * Optional: fetch ONE submission's source code (for the AI mentor). Some platforms serve
+   * this publicly (AtCoder), some only with the user's session cookie (Codeforces), and some
+   * not at all (GfG). Returns null when unavailable. Backfilled lazily, off the sync path.
+   */
+  fetchSubmissionCode?(cred: AuthCredential, ref: SubmissionRef): Promise<string | null>;
 }

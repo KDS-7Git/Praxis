@@ -66,16 +66,32 @@ function platBadge(p) { const m = pmeta(p); return `<span class="plat" style="co
 // Knowledge-domain identity (glyph + accent) → gives Learn/Cyber a coherent, coder-native
 // visual language instead of anonymous grey cards.
 const DOMAIN_META = {
-  dsa: { icon: '⧉', color: '#37d693', label: 'DSA & Algorithms' },
-  os: { icon: '❖', color: '#42b6ff', label: 'Operating Systems' },
-  dbms: { icon: '⛁', color: '#a98bff', label: 'Databases' },
-  cn: { icon: '⇄', color: '#f0b429', label: 'Computer Networks' },
-  oop: { icon: '◈', color: '#f2545b', label: 'OOP & Design' },
-  lang: { icon: '‹›', color: '#18b0b8', label: 'Languages' },
-  cyber: { icon: '⌘', color: '#ff5f7e', label: 'Security' },
-  systemdesign: { icon: '▤', color: '#f59e2f', label: 'System Design' },
+  dsa: { icon: '⧉', color: '#37d693', label: 'DSA & Algorithms', short: 'DSA' },
+  os: { icon: '❖', color: '#42b6ff', label: 'Operating Systems', short: 'OS' },
+  dbms: { icon: '⛁', color: '#a98bff', label: 'Databases', short: 'DBMS' },
+  cn: { icon: '⇄', color: '#f0b429', label: 'Computer Networks', short: 'Networks' },
+  oop: { icon: '◈', color: '#f2545b', label: 'OOP & Design', short: 'OOP' },
+  lang: { icon: '‹›', color: '#18b0b8', label: 'Languages', short: 'Languages' },
+  cyber: { icon: '⌘', color: '#ff5f7e', label: 'Security', short: 'Security' },
+  systemdesign: { icon: '▤', color: '#f59e2f', label: 'System Design', short: 'System Design' },
 };
-const dmeta = (d) => DOMAIN_META[d] || { icon: '▹', color: 'var(--accent)', label: d };
+const dmeta = (d) => DOMAIN_META[d] || { icon: '▹', color: 'var(--accent)', label: humanize(d) };
+// Slug/enum → human label: "dynamic-programming" → "Dynamic Programming", "two_pointers" → "Two Pointers".
+// Known CS acronyms stay upper-case. Used wherever a raw tag/topic/difficulty/level would otherwise show.
+const ACRONYMS = { dp: 'DP', dsa: 'DSA', bfs: 'BFS', dfs: 'DFS', dsu: 'DSU', lca: 'LCA', gcd: 'GCD', lcm: 'LCM', kmp: 'KMP', bit: 'BIT', mst: 'MST', scc: 'SCC', fft: 'FFT', ntt: 'NTT', mex: 'MEX', os: 'OS', dbms: 'DBMS', cn: 'CN', oop: 'OOP', sql: 'SQL', nosql: 'NoSQL', api: 'API', io: 'IO', ml: 'ML', ai: 'AI', cpu: 'CPU', gpu: 'GPU', ram: 'RAM', tcp: 'TCP', udp: 'UDP', http: 'HTTP', https: 'HTTPS', ip: 'IP', dns: 'DNS', ctf: 'CTF', xss: 'XSS', csrf: 'CSRF', ssrf: 'SSRF', idor: 'IDOR', jwt: 'JWT', rsa: 'RSA', aes: 'AES', ssti: 'SSTI', url: 'URL', json: 'JSON', html: 'HTML', css: 'CSS', regex: 'Regex' };
+function humanize(s) {
+  if (s == null || s === '') return '';
+  const str = String(s).trim();
+  // Only rewrite raw slugs (lowercase words joined by - or _). Anything already containing
+  // spaces, capitals or punctuation (e.g. "Hashing / Hash Maps", "Union-Find (DSU)") is an
+  // intentional display label — leave it exactly as authored.
+  if (!/^[a-z0-9]+([-_][a-z0-9]+)*$/.test(str)) return str;
+  return str.split(/[-_]+/).filter(Boolean)
+    .map((w) => ACRONYMS[w] || w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+// Concise, human domain name for chips/headers (falls back to humanize for unknown slugs).
+const domLabel = (d) => DOMAIN_META[d]?.short || DOMAIN_META[d]?.label || humanize(d);
 function secHead(domain, count) { const m = dmeta(domain); return `<div class="sec-head" style="--dcol:${m.color}"><span class="di">${m.icon}</span> ${esc(m.label)}<span class="ln"></span>${count != null ? `<span class="ct">${count}</span>` : ''}</div>`; }
 // CTF category identity for the Cyber Range (glyph + accent per challenge class).
 const CYBER_CAT_META = {
@@ -335,7 +351,7 @@ async function vDashboard() {
         <div class="legend">Less <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More</div></div></section>
     <section class="card mb"><div class="card-head"><h2>Rating</h2><span class="pills">${tabs}</span></div><div class="card-body"><div class="chart-wrap" id="rc">${ratingChart(skey ? series[skey] : [])}</div></div></section>
     <div class="grid g2 mb">
-      <section class="card"><div class="card-head"><h2>Skill graph</h2><span class="hint">solved by tag</span></div><div class="card-body"><div class="bars">${tagList.length ? tagList.map((t) => `<div class="bar"><span class="n" title="${esc(t.tag)}">${esc(t.tag)}</span><span class="track"><i style="width:${Math.max(4, (t.solved / maxT) * 100)}%"></i></span><span class="v">${t.solved}</span></div>`).join('') : '<div class="empty">Sync to build your skill graph.</div>'}</div></div></section>
+      <section class="card"><div class="card-head"><h2>Skill graph</h2><span class="hint">solved by tag</span></div><div class="card-body"><div class="bars">${tagList.length ? tagList.map((t) => `<div class="bar"><span class="n" title="${esc(t.tag)}">${esc(humanize(t.tag))}</span><span class="track"><i style="width:${Math.max(4, (t.solved / maxT) * 100)}%"></i></span><span class="v">${t.solved}</span></div>`).join('') : '<div class="empty">Sync to build your skill graph.</div>'}</div></div></section>
       <section class="card"><div class="card-head"><h2>Contest radar</h2><a href="#/contests">all →</a></div><div class="card-body"><ul class="list">${(contests.contests || []).slice(0, 5).map((c) => `<li>${platBadge(c.platform)}<span class="grow">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</span><span class="meta" style="color:var(--accent)">${relFuture(c.startsInMs)}</span></li>`).join('') || '<div class="empty">No upcoming contests.</div>'}</ul></div></section>
     </div>
     <section class="card"><div class="card-head"><h2>Recent submissions</h2></div><div class="card-body"><ul class="list">${(recent.submissions || []).map((s) => `<li><span class="vd ${vdClass(s.verdict)}">${esc(s.verdict || '—')}</span>${platBadge(s.platform)}<span class="grow">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name || s.problemId)}</a>` : esc(s.name || s.problemId)}</span>${s.rating ? `<span class="diff dim">${s.rating}</span>` : ''}<span class="meta">${relPast(s.submittedAt)}</span></li>`).join('') || '<div class="empty">No submissions yet.</div>'}</ul></div></section>`;
@@ -471,7 +487,7 @@ async function saveConvo(silent) {
   else if (!silent) toast('Could not save', 'err');
 }
 function continueChat(h) {
-  convo = { platform: h.platform, problemId: h.problemId, eventId: h.id, code: h.code || undefined,
+  convo = { platform: h.platform, problemId: h.problemId, eventId: h.id, code: h.code || undefined, level: h.level,
     msgs: [{ role: 'assistant', head: 'saved chat', meta: relPast(h.at), content: h.hint || '' }] };
   if ($('saveHint')) { $('saveHint').textContent = '💾 Save to history'; $('saveHint').disabled = false; }
   drawConvo();
@@ -510,8 +526,8 @@ async function refreshMentorHistory() {
   m.innerHTML = mentorHistoryRows(_histCache); bindMentorHistory(m);
 }
 function suggBodyHtml(sugg) {
-  const chips = (sugg.weaknesses || []).slice(0, 5).map((w) => `<span class="chip" title="${esc(w.why)}" style="color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)">${esc(w.label)}</span>`).join('');
-  const rows = (sugg.suggestions || []).map((s) => `<li><span class="diff dim">${s.rating != null ? s.rating : esc(s.difficulty || '')}</span><span class="grow"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></span><span class="meta">${esc((s.tags || []).slice(0, 2).join(', '))}</span></li>`).join('');
+  const chips = (sugg.weaknesses || []).slice(0, 5).map((w) => `<span class="chip" title="${esc(w.why)}" style="color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)">${esc(humanize(w.label))}</span>`).join('');
+  const rows = (sugg.suggestions || []).map((s) => `<li><span class="diff dim">${s.rating != null ? s.rating : esc(humanize(s.difficulty || ''))}</span><span class="grow"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></span><span class="meta">${esc((s.tags || []).slice(0, 2).map(humanize).join(', '))}</span></li>`).join('');
   return `<p class="dim" style="font-size:.83rem;margin:0 0 6px">${esc(sugg.reason || '')}</p>
     ${chips ? `<div class="pills" style="margin:0 0 8px">${chips}</div>` : ''}
     <ul class="list">${rows || `<div class="empty">${esc(sugg.note || 'No suggestions right now.')}</div>`}</ul>
@@ -530,7 +546,7 @@ async function vMentor(presetPlatform, presetProblem) {
   view().innerHTML = head('AI Mentor', `Personalized to how you think — hints, not spoilers.`, `<span class="chip">${esc(ai.provider)}${ai.provider === 'heuristic' ? ' · offline' : ' · ' + esc(ai.model || '')}</span>`) + `
     <section class="card mb"><div class="card-head"><h2>Learner profile</h2><span class="hint">${profile.dueRevisions || 0} revisions due</span></div>
       <div class="card-body"><p class="dim" style="color:var(--text)">${esc(profile.summary || 'Sync your platforms to build your profile.')}</p>
-      <div class="pills" style="margin-top:10px">${(profile.strong || []).map((s) => `<span class="chip" style="color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)">${esc(s.topic)}</span>`).join('')}</div></div></section>
+      <div class="pills" style="margin-top:10px">${(profile.strong || []).map((s) => `<span class="chip" style="color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)">${esc(humanize(s.topic))}</span>`).join('')}</div></div></section>
     <section class="card mb" id="chatCard"><div class="card-head"><h2>Ask the mentor</h2><span class="hint">hints, not spoilers — follow up anytime</span></div><div class="card-body">
       <div class="row" style="align-items:flex-end">
         <div class="field"><label>Platform</label><select id="hp"><option>codeforces</option><option>atcoder</option><option>leetcode</option><option>gfg</option><option value="custom">✍ custom question</option></select></div>
@@ -539,9 +555,9 @@ async function vMentor(presetPlatform, presetProblem) {
         <button class="btn" id="getHint">Get L0 hint</button></div>
       <div class="field" id="customWrap" style="display:none;margin-top:10px"><label>Your question</label><textarea id="customQ" class="editor" rows="4" placeholder="Paste the full problem / question text here — the mentor hints from exactly what you paste."></textarea></div>
       <details style="margin-top:10px"><summary class="dim" style="cursor:pointer;font-size:.8rem">＋ Attach your code (optional — enables L4 bug-spotting)</summary><textarea id="hcode" class="editor" rows="4" placeholder="paste your attempt" style="margin-top:8px"></textarea></details>
-      <div class="chat" id="chat"><div class="bubble ai"><div class="who">Mentor</div>Pick a problem — or paste a custom question — and a hint level. I start high-level and only go deeper as you ask. You can also continue any saved chat from the history below.</div></div>
+      <div class="chat" id="chat"><div class="bubble ai"><div class="who">Mentor</div>Pick a problem — or paste a custom question — and a hint level. I work out the full solution privately, then hint only as much as your level allows. Follow-ups <b>clarify at that same level</b> — raise the level to go deeper. You can also continue any saved chat below.</div></div>
       <div id="hintActions" style="margin-top:10px;display:none">
-        <div class="row"><input id="fuQ" placeholder="Ask a follow-up or clarification…" style="flex:1"><button class="btn sm" id="fuBtn">Ask</button></div>
+        <div class="row"><input id="fuQ" placeholder="Ask a clarification — stays at this level; raise the level to go deeper…" style="flex:1"><button class="btn sm" id="fuBtn">Ask</button></div>
         <div style="margin-top:6px"><button class="btn ghost sm" id="saveHint">💾 Save to history</button><span class="faint" style="font-size:.74rem;margin-left:8px" id="saveNote"></span></div>
       </div></div></section>
     <div class="grid g2 mb">
@@ -567,7 +583,7 @@ async function vMentor(presetPlatform, presetProblem) {
       : { platform: $('hp').value, problemId: pid, level: hintLevel, code: $('hcode').value || undefined });
     const pinfo = r.problem && r.problem.name ? `${r.problem.name}${r.problem.tags && r.problem.tags.length ? ` [${r.problem.tags.slice(0, 4).join(', ')}]` : ''}` : '';
     convo = { platform: custom ? 'custom' : $('hp').value, problemId: (r.problem && r.problem.id) || pid,
-      customText: custom ? cq : undefined, eventId: r.eventId, code: $('hcode').value || undefined,
+      customText: custom ? cq : undefined, eventId: r.eventId, code: $('hcode').value || undefined, level: r.level,
       msgs: [{ role: 'assistant', head: `L${r.level}`, meta: `${r.provider}${pinfo ? ' · ' + pinfo : ''}`, content: r.hint }] };
     $('saveHint').textContent = '💾 Save to history'; $('saveHint').disabled = false;
     drawConvo();
@@ -577,7 +593,7 @@ async function vMentor(presetPlatform, presetProblem) {
   $('fuBtn').onclick = async () => {
     const q = $('fuQ').value.trim(); if (!q || !convo) return;
     $('fuQ').value = ''; convo.msgs.push({ role: 'user', content: q }); drawConvo(true);
-    const r = await post('/api/mentor/followup', { platform: convo.platform, problemId: convo.problemId, custom: convo.customText, question: q,
+    const r = await post('/api/mentor/followup', { platform: convo.platform, problemId: convo.problemId, custom: convo.customText, question: q, level: convo.level,
       transcript: convo.msgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content })) });
     convo.msgs.push({ role: 'assistant', content: r.answer || 'No answer — is the AI provider running?' });
     $('saveHint').textContent = '💾 Save to history'; $('saveHint').disabled = false;
@@ -636,7 +652,7 @@ async function vLesson(id) {
   const pb = $('practiceBody');
   if (ex && ex.exercise) {
     pb.innerHTML = `<p class="dim" style="margin-top:0">Reinforce this concept by solving a related <b>${esc(ex.language)}</b> problem:</p>
-      <div class="row-link" onclick="location.hash='#/code/${esc(ex.exercise.slug)}'"><span class="badge ${ex.exercise.difficulty}">${esc(ex.exercise.difficulty)}</span><span class="grow">${esc(ex.exercise.title)}</span><span class="meta">solve →</span></div>
+      <div class="row-link" onclick="location.hash='#/code/${esc(ex.exercise.slug)}'">${diffBadge(ex.exercise.difficulty)}<span class="grow">${esc(ex.exercise.title)}</span><span class="meta">solve →</span></div>
       <button class="btn ghost sm" id="genEx" style="margin-top:12px">✦ Generate a fresh problem for this lesson</button>`;
   } else {
     pb.innerHTML = `<p class="dim">No pre-made exercise matched. Generate one for this concept:</p><button class="btn" id="genEx">✦ Generate a coding problem</button>`;
@@ -782,8 +798,15 @@ async function vCode() {
         <span class="grow"></span><span class="ide-status ok" id="plStatus">ready · python</span></div>
       <div class="ide-term"><div class="ide-term-head"><span class="tdot" id="plDot"></span> Output</div><div class="term-out" id="plOut">▶ Run your code to see output here.</div></div>
     </section>
-    <section class="card"><div class="card-head"><h2>Exercises <span class="hint">${(ex.exercises || []).length} available</span></h2><select id="exLang" style="width:auto"><option value="">all languages</option>${L.map((l) => `<option>${l}</option>`).join('')}</select></div>
-      <div class="card-body" style="padding:6px 18px"><div id="exList">${exRows(ex.exercises || [])}</div></div></section>`;
+    <section class="card" id="exCard"><div class="card-head"><h2>Exercises <span class="hint" id="exCount">${(ex.exercises || []).length} available</span></h2></div>
+      <div class="card-body" style="padding:10px 18px 16px">
+        <div class="ex-toolbar">
+          <input id="exSearch" placeholder="🔎 Search exercises — title, language…">
+          <div class="segbar" id="exDiff"><span class="seg on" data-d="">All</span><span class="seg" data-d="easy">Beginner</span><span class="seg" data-d="medium">Intermediate</span><span class="seg" data-d="hard">Advanced</span></div>
+          <select id="exLang" style="width:auto"><option value="">All languages</option>${L.map((l) => `<option>${l}</option>`).join('')}</select>
+        </div>
+        <div id="exList"></div>
+      </div></section>`;
   enhanceEditor($('plCode'), $('plLang').value, { gutter: true });
   bindIdeToggles();
   const setLang = (l) => { $('plFile').textContent = 'scratch.' + ext(l); setStatus($('plStatus'), 'ready · ' + l, 'ok'); };
@@ -791,14 +814,66 @@ async function vCode() {
   $('plLang').onchange = () => { const l = $('plLang').value; $('plCode').value = SNIP[l] ?? ''; enhanceEditor($('plCode'), l, { gutter: true }); setLang(l); };
   $('plReset').onclick = () => { $('plCode').value = SNIP[$('plLang').value] ?? ''; enhanceEditor($('plCode'), $('plLang').value, { gutter: true }); $('plOut').textContent = '▶ Run your code to see output here.'; setStatus($('plStatus'), 'reset · ' + $('plLang').value, 'ok'); };
   $('plRun').onclick = () => runInto($('plOut'), $('plStatus'), $('plDot'), { language: $('plLang').value, code: $('plCode').value, stdin: $('plIn').value }, 'ran');
-  const bind = () => view().querySelectorAll('[data-ex]').forEach((a) => a.onclick = () => location.hash = '#/code/' + a.dataset.ex);
-  bind();
-  $('exLang').onchange = async () => { const r = await api('/api/code/exercises' + ($('exLang').value ? '?language=' + $('exLang').value : '')); $('exList').innerHTML = exRows(r.exercises || []); bind(); };
+  // Exercise browser: client-side filter (search + difficulty tier + language), grouped by
+  // difficulty, and lazily painted as you scroll — so a large library never dumps at once.
+  const allEx = ex.exercises || [];
+  let activeTier = '';
+  let exIO = null;
+  const TIER_ORDER = ['easy', 'medium', 'hard'];
+  const TIER_LABEL = { easy: 'Beginner', medium: 'Intermediate', hard: 'Advanced' };
+  const TIER_COL = { easy: 'var(--good)', medium: 'var(--warn)', hard: 'var(--crit)' };
+  const tierOf = (d) => DIFF_CLS[String(d).toLowerCase()] || 'medium';
+  function renderExercises() {
+    const listEl = $('exList'); if (!listEl) return;
+    const q = ($('exSearch').value || '').trim().toLowerCase();
+    const lang = $('exLang').value;
+    const items = allEx.filter((e) =>
+      (!lang || e.language === lang) &&
+      (!activeTier || tierOf(e.difficulty) === activeTier) &&
+      (!q || `${e.title} ${e.language} ${e.difficulty}`.toLowerCase().includes(q)));
+    $('exCount').textContent = `${items.length} exercise${items.length === 1 ? '' : 's'}`;
+    // Ordered render plan: a group header, then its rows, per difficulty tier.
+    const plan = [];
+    for (const t of TIER_ORDER) {
+      const g = items.filter((e) => tierOf(e.difficulty) === t).sort((a, b) => a.title.localeCompare(b.title));
+      if (!g.length) continue;
+      plan.push({ head: TIER_LABEL[t], col: TIER_COL[t], count: g.length });
+      g.forEach((e) => plan.push({ ex: e }));
+    }
+    if (exIO) { exIO.disconnect(); exIO = null; }
+    listEl.innerHTML = '';
+    if (!plan.length) { listEl.innerHTML = `<div class="empty">No exercises match${q ? ' your search' : ''}.</div>`; return; }
+    const nodeHtml = (n) => n.head
+      ? `<div class="ex-group-head" style="--dcol:${n.col}">${esc(n.head)}<span class="ct">${n.count}</span></div>`
+      : `<div class="row-link" data-ex="${esc(n.ex.slug)}">${platBadge(n.ex.language)}${diffBadge(n.ex.difficulty)}<span class="grow">${esc(n.ex.title)}</span>${n.ex.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">solve →</span></div>`;
+    const sentinel = document.createElement('div'); sentinel.className = 'ex-sentinel';
+    const more = document.createElement('div'); more.className = 'ex-more'; more.innerHTML = '<span class="spinner"></span> loading more…';
+    listEl.appendChild(sentinel); listEl.appendChild(more);
+    let painted = 0; const PAGE = 14;
+    const bindRows = () => listEl.querySelectorAll('[data-ex]:not([data-bound])').forEach((a) => { a.dataset.bound = '1'; a.onclick = () => location.hash = '#/code/' + a.dataset.ex; });
+    const paintMore = () => {
+      let html = ''; const end = Math.min(plan.length, painted + PAGE);
+      for (; painted < end; painted++) html += nodeHtml(plan[painted]);
+      sentinel.insertAdjacentHTML('beforebegin', html);
+      bindRows();
+      if (painted >= plan.length) { if (exIO) exIO.disconnect(); more.remove(); sentinel.remove(); }
+    };
+    paintMore();
+    if (painted < plan.length) {
+      if ('IntersectionObserver' in window) {
+        exIO = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) paintMore(); }, { rootMargin: '320px' });
+        exIO.observe(sentinel);
+      } else { while (painted < plan.length) paintMore(); }
+    }
+  }
+  renderExercises();
+  $('exSearch').oninput = renderExercises;
+  $('exLang').onchange = renderExercises;
+  $('exDiff').querySelectorAll('.seg').forEach((s) => s.onclick = () => { activeTier = s.dataset.d; $('exDiff').querySelectorAll('.seg').forEach((x) => x.classList.toggle('on', x === s)); renderExercises(); });
 }
-const exRows = (ex) => ex.length ? ex.map((e) => `<div class="row-link" data-ex="${esc(e.slug)}">${platBadge(e.language)}<span class="badge ${e.difficulty}">${esc(e.difficulty)}</span><span class="grow">${esc(e.title)}</span>${e.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">solve →</span></div>`).join('') : '<div class="empty">No exercises — generate some in AI Studio.</div>';
 const testBar = (results) => `<div class="testbar">${(results || []).map((x, i) => `<span class="tcell ${x.pass ? 'pass' : x.timedOut ? 'time' : 'fail'}" title="Test ${i + 1}: ${x.pass ? 'passed' : x.timedOut ? 'timed out' : 'failed'}">${x.pass ? '✓' : x.timedOut ? '⏱' : '✕'}</span>`).join('')}</div>`;
 const DIFF_CLS = { beginner: 'easy', easy: 'easy', intermediate: 'medium', medium: 'medium', advanced: 'hard', hard: 'hard' };
-const diffBadge = (d) => `<span class="badge ${DIFF_CLS[String(d).toLowerCase()] || ''}">${esc(d)}</span>`;
+const diffBadge = (d) => `<span class="badge ${DIFF_CLS[String(d).toLowerCase()] || ''}">${esc(humanize(d))}</span>`;
 const fmtClock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 // Worked examples (Input → Output) like a LeetCode/GFG problem statement.
 function samplesHtml(samples) {
@@ -882,14 +957,14 @@ async function vPractice() {
   view().innerHTML = head('Practice', `Sharpen up with mixed questions at your level — ${total} in the bank.`) + `
     <section class="card mb"><div class="card-head"><h2>Start a set</h2></div><div class="card-body">
       <div class="row" style="align-items:flex-end">
-        <div class="field"><label>Domain</label><select id="prDom"><option value="">all</option>${domains.map((d) => `<option>${d}</option>`).join('')}</select></div>
-        <div class="field"><label>Difficulty</label><select id="prDiff"><option value="">all</option><option>beginner</option><option>intermediate</option><option>advanced</option></select></div>
+        <div class="field"><label>Domain</label><select id="prDom"><option value="">All domains</option>${domains.map((d) => `<option value="${esc(d)}">${esc(dmeta(d).label)}</option>`).join('')}</select></div>
+        <div class="field"><label>Difficulty</label><select id="prDiff"><option value="">All levels</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></div>
         <div class="field"><label>Questions</label><select id="prN"><option>5</option><option selected>10</option><option>15</option></select></div>
         <div class="field"><label>Mode</label><select id="prMode"><option value="open">Open (untimed)</option><option value="auto">Timed — auto</option><option value="custom">Timed — custom</option></select></div>
         <div class="field" id="prMinWrap" style="display:none"><label>Minutes</label><input id="prMin" type="number" min="1" max="180" value="15" style="width:90px"></div>
         <button class="btn" id="prStart">Start</button></div>
       <p class="faint" id="prModeHint" style="font-size:.76rem;margin:8px 0 0">Timed-auto assigns time by difficulty (60s/90s/120s per question). The test auto-submits when time runs out.</p>
-      <div class="pills" style="margin-top:14px">${domains.map((d) => { const n = counts.filter((x) => x.domain === d).reduce((s, x) => s + x.count, 0); return `<span class="chip">${esc(d)} · ${n}</span>`; }).join('')}</div></div></section>
+      <div class="pills" style="margin-top:14px">${domains.map((d) => { const n = counts.filter((x) => x.domain === d).reduce((s, x) => s + x.count, 0); return `<span class="chip">${esc(domLabel(d))} · ${n}</span>`; }).join('')}</div></div></section>
     <div id="prMount"></div>`;
   $('prMode').onchange = () => { $('prMinWrap').style.display = $('prMode').value === 'custom' ? '' : 'none'; };
   $('prStart').onclick = async () => {
@@ -913,7 +988,7 @@ function renderPractice(qs, opts = {}) {
   const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   m.innerHTML = `<section class="card pad">
     <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">${qs.length} questions${totalSec ? ' · timed test' : ''}</h2>${totalSec ? `<span class="chip" id="prTimer" style="font-family:var(--mono)">⏱ ${fmt(left)}</span>` : ''}</div>
-    <div>${qs.map((x, i) => `<div class="q" data-id="${x.id}"><div class="prompt"><b>Q${i + 1}.</b> <span class="chip">${esc(x.domain)}/${esc(x.difficulty)}</span> ${esc(x.prompt)}</div>${(x.options || []).map((o, oi) => `<label class="opt" data-id="${x.id}" data-o="${oi}">${esc(o)}</label>`).join('')}</div>`).join('')}</div>
+    <div>${qs.map((x, i) => `<div class="q" data-id="${x.id}"><div class="prompt"><b>Q${i + 1}.</b> <span class="chip">${esc(domLabel(x.domain))} · ${esc(humanize(x.difficulty))}</span> ${esc(x.prompt)}</div>${(x.options || []).map((o, oi) => `<label class="opt" data-id="${x.id}" data-o="${oi}">${esc(o)}</label>`).join('')}</div>`).join('')}</div>
     <button class="btn" id="prSub" style="margin-top:12px">Submit</button><div id="prRes"></div></section>`;
   m.querySelectorAll('.opt').forEach((o) => o.onclick = () => { if (done) return; ans[o.dataset.id] = +o.dataset.o; m.querySelectorAll(`.opt[data-id="${o.dataset.id}"]`).forEach((x) => x.classList.toggle('sel', x === o)); });
   const submit = async () => {
@@ -972,21 +1047,21 @@ async function vResources() {
   let dom = '', q = '';
   view().innerHTML = head('Resources', 'Curated web references and AI-written notes for every topic.') + `
     <div class="row mb"><input id="resQ" placeholder="🔎 Search resources — title, topic, note…" style="flex:1;min-width:220px"></div>
-    <div class="pills mb" id="rdoms"><span class="chip click on" data-d="">all</span>${domains.map((d) => `<span class="chip click" data-d="${esc(d.domain)}">${esc(d.domain)} · ${d.count}</span>`).join('')}</div>
+    <div class="pills mb" id="rdoms"><span class="chip click on" data-d="">All</span>${domains.map((d) => `<span class="chip click" data-d="${esc(d.domain)}">${esc(domLabel(d.domain))} · ${d.count}</span>`).join('')}</div>
     <div id="resBody"></div>`;
   const resourceRow = (it) => {
     const isText = it.body && (it.kind === 'text' || !it.url);
     const title = isText
       ? `<a data-read="${it.id}" style="cursor:pointer">${esc(it.title)}</a>`
       : it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title);
-    return `<li style="flex-wrap:wrap"><span class="chip">${esc(it.kind)}</span><span class="grow">${title}${it.note ? `<div class="faint" style="font-size:.78rem;white-space:normal">${esc(it.note)}</div>` : ''}</span>${it.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">${isText ? 'read → · ' : ''}${esc(it.level)}</span></li>`;
+    return `<li style="flex-wrap:wrap"><span class="chip">${esc(humanize(it.kind))}</span><span class="grow">${title}${it.note ? `<div class="faint" style="font-size:.78rem;white-space:normal">${esc(it.note)}</div>` : ''}</span>${it.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">${isText ? 'read → · ' : ''}${esc(humanize(it.level))}</span></li>`;
   };
   const byId = {}; all.forEach((x) => byId[x.id] = x);
   const match = (x) => (!dom || x.domain === dom) &&
     (!q || `${x.title} ${x.topic} ${x.note || ''} ${x.kind} ${x.domain}`.toLowerCase().includes(q));
   function draw() {
     const list = all.filter(match);
-    const byTopic = {}; list.forEach((x) => (byTopic[x.domain + ' · ' + x.topic] ??= []).push(x));
+    const byTopic = {}; list.forEach((x) => (byTopic[domLabel(x.domain) + ' · ' + humanize(x.topic)] ??= []).push(x));
     $('resBody').innerHTML = Object.keys(byTopic).length
       ? Object.entries(byTopic).map(([t, items]) => `<section class="card mb"><div class="card-head"><h2>${esc(t)}</h2></div><div class="card-body" style="padding:6px 18px"><ul class="list">${items.map(resourceRow).join('')}</ul></div></section>`).join('')
       : `<div class="empty">No resources match${q ? ' your search' : ''}.</div>`;
@@ -1014,12 +1089,12 @@ async function vGenerate() {
     <section class="card mb"><div class="card-head"><h2>Generate</h2></div><div class="card-body">
       <div class="row" style="align-items:flex-end">
         <div class="field"><label>Kind</label><select id="gKind">${Object.keys(GEN_FIELDS).map((k) => `<option value="${k}">${KIND_LABEL[k] || k}</option>`).join('')}</select></div>
-        <div class="field" id="wDom"><label>Domain</label><select id="gDom"><option value="auto">✦ Auto-detect</option><option>dsa</option><option>os</option><option>dbms</option><option>cn</option><option>oop</option><option>lang</option><option>cyber</option></select></div>
+        <div class="field" id="wDom"><label>Domain</label><select id="gDom"><option value="auto">✦ Auto-detect</option>${['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber'].map((d) => `<option value="${d}">${esc(dmeta(d).label)}</option>`).join('')}</select></div>
         <div class="field" id="wLang" style="display:none"><label>Language</label><select id="gLang"><option>python</option><option>cpp</option><option>javascript</option><option>java</option><option>go</option><option>bash</option></select></div>
         <div class="field" id="wCat" style="display:none"><label>Category</label><select id="gCat"><option value="auto">✦ Auto-detect</option>${CYBER_CATEGORIES.map((c) => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></div>
         <div class="field" id="wMode" style="display:none"><label>Lab type</label><select id="gMode"><option value="guided">guided (walkthrough shown)</option><option value="practice">practice (solution gated)</option></select></div>
         <div class="field" style="flex:1;min-width:140px"><label>Topic</label><input id="gTopic" placeholder="e.g. dynamic programming"></div>
-        <div class="field"><label>Difficulty</label><select id="gDiff"><option>beginner</option><option>intermediate</option><option>advanced</option><option>easy</option><option>medium</option><option>hard</option></select></div>
+        <div class="field"><label>Difficulty</label><select id="gDiff">${['beginner', 'intermediate', 'advanced', 'easy', 'medium', 'hard'].map((d) => `<option value="${d}">${humanize(d)}</option>`).join('')}</select></div>
         <div class="field" id="wCount"><label>Count</label><select id="gCount"><option>4</option><option>5</option><option>6</option></select></div>
         <button class="btn" id="gBtn"${off ? ' disabled' : ''}>Generate</button></div>
       <p class="faint" style="font-size:.78rem;margin-top:8px">Jobs run locally on Ollama (one at a time). Labs are auto-exploited to validate before publishing — every category is delivered as an isolated, self-contained challenge.</p></div></section>
@@ -1196,9 +1271,34 @@ function prefRow(id, title, desc, { checked = false, disabled = false } = {}) {
       <label class="switch" title="${checked ? 'On' : 'Off'}"><input type="checkbox" id="${id}"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''}><span class="track"></span><span class="thumb"></span></label>
     </div>`;
 }
+// Per-platform fetch-progress: submission count + a source-code completion bar + a live status chip.
+function platProgInner(pg) {
+  if (!pg) return '';
+  const chip = pg.syncing ? '<span class="prog-chip run"><span class="spinner sm"></span>fetching…</span>'
+    : pg.status === 'error' ? '<span class="prog-chip err">error</span>'
+    : pg.backfillDone ? '<span class="prog-chip done">✓ history complete</span>'
+    : '<span class="prog-chip">idle</span>';
+  const sub = `<span class="prog-label">${pg.stored} submissions${pg.target ? ` · ${pg.target} solved` : ''}</span>`;
+  let code = '';
+  if (pg.codeCapable) {
+    const pct = pg.codeTarget ? Math.round((pg.codeFilled / pg.codeTarget) * 100) : 0;
+    code = `<div class="prog-row"><span class="prog-label">code ${pg.codeFilled}/${pg.codeTarget}</span><div class="prog-track"><span class="prog-fill${pct >= 100 ? ' full' : ''}" style="width:${pct}%"></span></div><span class="prog-label">${pct}%</span></div>`;
+  }
+  return `${sub}${code}${chip}`;
+}
+const platProgHtml = (pg) => `<div class="plat-prog" data-p="${esc(pg.platform)}">${platProgInner(pg)}</div>`;
+async function refreshPlatProgress() {
+  if (!location.hash.startsWith('#/settings')) return;
+  const r = await api('/api/platforms/progress'); if (r.error) return;
+  let running = false;
+  (r.platforms || []).forEach((pg) => { const el = view().querySelector(`.plat-prog[data-p="${pg.platform}"]`); if (el) el.innerHTML = platProgInner(pg); if (pg.syncing) running = true; });
+  if (running) setTimeout(refreshPlatProgress, 3000);
+}
 async function vSettings() {
   view().innerHTML = loading();
-  const [plat, ai, health, users, set] = await Promise.all([api('/api/platforms'), api('/api/ai/status'), api('/api/health'), api('/api/users'), api('/api/settings')]);
+  const [plat, ai, health, users, set, prog] = await Promise.all([api('/api/platforms'), api('/api/ai/status'), api('/api/health'), api('/api/users'), api('/api/settings'), api('/api/platforms/progress')]);
+  const progMap = {}; (prog.platforms || []).forEach((p) => { progMap[p.platform] = p; });
+  const anyCodeCapable = (prog.platforms || []).some((p) => p.codeCapable);
   const S = (set && set.settings) || {};
   const aiOn = !!(set && set.aiAvailable);
   const ccDesc = 'Runs the AI model over your solved problems to reconcile each one\'s topic tags against a canonical second opinion — sharpens coverage accuracy across LeetCode, GfG, Codeforces and the rest. '
@@ -1206,8 +1306,8 @@ async function vSettings() {
         ? `<span class="tag warn">GPU-heavy</span>${set.crosscheckPending ? ` <span class="tag">${set.crosscheckPending} to check</span>` : ''}`
         : '<span class="tag warn">needs a real AI provider (set AI_PROVIDER=ollama or anthropic)</span>');
   view().innerHTML = head('Settings', 'Connect platforms, manage profiles, and check your setup.') + `
-    <section class="card mb"><div class="card-head"><h2>Connected platforms</h2><button class="btn ghost sm" id="syncAll">↻ Sync all</button></div><div class="card-body">
-      ${(plat.connected || []).map((p) => { const canCookie = ['optional', 'recommended', 'required'].includes(plat.info?.[p.platform]?.cookie) && p.authTier < 3; return `<div class="row-link"><span class="pchip"><span class="dot ${p.status !== 'ok' ? 'err' : ''}"></span>${platBadge(p.platform)}</span><span>${esc(p.handle)}</span>${p.authTier >= 3 ? '<span class="badge easy">🍪 cookie</span>' : ''}${p.solvedCount != null ? `<span class="badge">${p.solvedCount} solved</span>` : ''}${p.rating != null ? `<span class="diff" style="color:${rankColor(p.rating)}">${p.rating}</span>` : ''}<span class="meta">${p.lastSyncedAt ? relPast(p.lastSyncedAt) : 'never'}</span>${canCookie ? `<button class="btn ghost sm addCookie" data-p="${esc(p.platform)}" data-h="${esc(p.handle)}" title="Import your FULL submission history + source code (for the AI mentor). Solved counts &amp; heatmap already work without it." style="margin-left:auto">🍪 Add cookie</button>` : ''}<button class="btn danger sm disc" data-p="${esc(p.platform)}"${canCookie ? '' : ' style="margin-left:auto"'}>Disconnect</button></div>`; }).join('') || '<div class="empty">No platforms yet.</div>'}
+    <section class="card mb"><div class="card-head"><h2>Connected platforms</h2><span class="row" style="gap:6px">${anyCodeCapable ? '<button class="btn ghost sm" id="fetchCode" title="Import submission source code (AtCoder public; Codeforces uses your pasted cookie)">⤓ Fetch code</button>' : ''}<button class="btn ghost sm" id="syncAll">↻ Sync all</button></span></div><div class="card-body">
+      ${(plat.connected || []).map((p) => { const canCookie = ['optional', 'recommended', 'required'].includes(plat.info?.[p.platform]?.cookie) && p.authTier < 3; return `<div class="row-link"><span class="pchip"><span class="dot ${p.status !== 'ok' ? 'err' : ''}"></span>${platBadge(p.platform)}</span><span>${esc(p.handle)}</span>${p.authTier >= 3 ? '<span class="badge easy">🍪 cookie</span>' : ''}${p.solvedCount != null ? `<span class="badge">${p.solvedCount} solved</span>` : ''}${p.rating != null ? `<span class="diff" style="color:${rankColor(p.rating)}">${p.rating}</span>` : ''}<span class="meta">${p.lastSyncedAt ? relPast(p.lastSyncedAt) : 'never'}</span>${canCookie ? `<button class="btn ghost sm addCookie" data-p="${esc(p.platform)}" data-h="${esc(p.handle)}" title="Optional — unlock submission source code / richer detail for the AI mentor. Solved counts &amp; heatmap already work without it." style="margin-left:auto">${plat.info?.[p.platform]?.auth === 'login' ? '🔑 Add login' : '🍪 Add cookie'}</button>` : ''}<button class="btn danger sm disc" data-p="${esc(p.platform)}"${canCookie ? '' : ' style="margin-left:auto"'}>Disconnect</button></div>${progMap[p.platform] ? platProgHtml(progMap[p.platform]) : ''}`; }).join('') || '<div class="empty">No platforms yet.</div>'}
       ${(plat.connected || []).some((p) => ['optional', 'recommended', 'required'].includes(plat.info?.[p.platform]?.cookie) && p.authTier < 3) ? '<p class="faint" style="font-size:.76rem;margin:10px 2px 0">🍪 <b>Add cookie</b> imports every past submission with its source code (powers the AI mentor\'s bug-spotting). Your solved counts, ratings and activity heatmap are already complete without it.</p>' : ''}
       <div class="sep-h"></div>
       <div class="row" style="align-items:flex-end">
@@ -1218,7 +1318,7 @@ async function vSettings() {
         <div class="field" style="flex:1;min-width:160px"><label id="nhLabel">Handle</label><input id="nh" placeholder="username"></div>
         <button class="btn" id="addPlat">Connect</button></div>
       <p class="faint" id="handleHint" style="font-size:.78rem;margin-top:6px;display:none"></p>
-      <div class="field" id="cookieWrap" style="margin-top:10px;display:none"><label id="cookieLabel">Session cookie / token</label><input id="ntok" placeholder="paste session cookie"><p class="faint" id="cookieHelp" style="font-size:.78rem;margin-top:4px"></p></div>
+      <div class="field" id="cookieWrap" style="margin-top:10px;display:none"><label id="cookieLabel">Session cookie / token</label><input id="ntok" placeholder="paste session cookie"><label id="ntok2Label" style="display:none;margin-top:8px">JSESSIONID</label><input id="ntok2" placeholder="JSESSIONID" autocomplete="off" style="margin-top:4px;display:none"><input id="npass" type="password" placeholder="password" autocomplete="off" style="margin-top:8px;display:none"><p class="faint" id="cookieHelp" style="font-size:.78rem;margin-top:4px"></p></div>
       </div></section>
 
     <section class="card mb"><div class="card-head"><h2>Profiles</h2><button class="btn ghost sm" id="newProf">＋ New profile</button></div><div class="card-body">
@@ -1251,8 +1351,17 @@ async function vSettings() {
     $('nh').placeholder = (meta.handleLabel || 'username').toLowerCase();
     const hint = $('handleHint'); if (meta.handleHint) { hint.textContent = meta.handleHint; hint.style.display = ''; } else hint.style.display = 'none';
     const need = meta.cookie && meta.cookie !== 'no';
+    const login = meta.auth === 'login';
+    const fields = meta.cookieFields || null; // e.g. CF: [cf_clearance, JSESSIONID]
     $('cookieWrap').style.display = need ? '' : 'none';
-    if (need) { $('cookieLabel').textContent = `Session cookie / token (${meta.cookie})`; $('cookieHelp').textContent = meta.cookieHelp || ''; }
+    $('npass').style.display = need && login ? '' : 'none';
+    $('ntok2').style.display = $('ntok2Label').style.display = (need && fields && fields.length > 1) ? '' : 'none';
+    if (need) {
+      if (login) { $('cookieLabel').textContent = `${meta.label || 'Account'} email (optional login)`; $('ntok').placeholder = 'email you log in with'; }
+      else if (fields) { $('cookieLabel').textContent = fields[0].label; $('ntok').placeholder = fields[0].placeholder || fields[0].key; if (fields[1]) { $('ntok2Label').textContent = fields[1].label; $('ntok2').placeholder = fields[1].placeholder || fields[1].key; } }
+      else { $('cookieLabel').textContent = `Session cookie / token (${meta.cookie})`; $('ntok').placeholder = 'paste session cookie'; }
+      $('cookieHelp').textContent = meta.cookieHelp || '';
+    }
   };
   $('np').onchange = syncForm; syncForm();
   view().querySelectorAll('.addCookie').forEach((b) => b.onclick = () => {
@@ -1260,16 +1369,35 @@ async function vSettings() {
     const w = $('cookieWrap'); if (w) { w.style.display = ''; }
     $('ntok')?.focus();
     $('ntok')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    toast('Paste your session cookie, then Connect to import full history', 'ok');
+    toast(pinfo[b.dataset.p]?.auth === 'login' ? 'Enter your email + password, then Connect' : 'Paste your session cookie, then Connect to import source code', 'ok');
   });
   $('addPlat').onclick = async () => {
     const platform = $('np').value, handle = $('nh').value.trim();
-    const token = $('cookieWrap').style.display !== 'none' ? $('ntok').value.trim() : '';
+    const meta = pinfo[platform] || {};
     if (!handle) return toast('Enter a handle', 'err');
-    await post('/api/platforms', { platform, handle, token: token || undefined, authTier: token ? 3 : 1 });
+    let token = '';
+    if ($('cookieWrap').style.display !== 'none') {
+      if (meta.auth === 'login') {
+        const email = $('ntok').value.trim(), pass = $('npass').value;
+        if (email && pass) token = JSON.stringify({ u: email, p: pass });
+        else if (email || pass) return toast('Enter both email and password (or leave both blank).', 'err');
+      } else if (meta.cookieFields) {
+        // Named cookie boxes (e.g. CF cf_clearance + JSESSIONID) → a cookie string + this browser's
+        // exact User-Agent (cf_clearance is bound to it), stored as JSON {cookie, ua}.
+        const vals = [$('ntok').value.trim(), $('ntok2').value.trim()];
+        const parts = meta.cookieFields.map((f, i) => vals[i] ? `${f.key}=${vals[i].replace(/^[^=]*=/, '')}` : '').filter(Boolean);
+        if (parts.length) token = JSON.stringify({ cookie: parts.join('; '), ua: navigator.userAgent });
+      } else token = $('ntok').value.trim();
+    }
+    const btn = $('addPlat'), old = btn.textContent; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
+    const r = await post('/api/platforms', { platform, handle, token: token || undefined, authTier: token ? 3 : 1 });
+    btn.disabled = false; btn.textContent = old;
+    if (r.error) return toast(r.error, 'err'); // e.g. GeeksforGeeks login failed
     toast('Connected — syncing in background…', 'ok'); await post('/api/sync', { max: 300 }); vSettings();
   };
-  $('syncAll').onclick = async (e) => { e.target.disabled = true; e.target.innerHTML = '<span class="spinner"></span>'; await post('/api/sync', { max: 500 }); toast('Synced', 'ok'); vSettings(); };
+  $('syncAll').onclick = async (e) => { e.target.disabled = true; e.target.innerHTML = '<span class="spinner"></span>'; refreshPlatProgress(); await post('/api/sync', { max: 500 }); toast('Synced', 'ok'); vSettings(); };
+  if ($('fetchCode')) $('fetchCode').onclick = async (e) => { e.target.disabled = true; await post('/api/platforms/code-backfill', {}); e.target.disabled = false; toast('Fetching source code in the background…', 'ok'); setTimeout(refreshPlatProgress, 700); };
+  refreshPlatProgress(); // reflect any job already running in the background
   view().querySelectorAll('.disc').forEach((b) => b.onclick = async () => { await del('/api/platforms/' + b.dataset.p); toast('Disconnected'); vSettings(); });
   $('newProf').onclick = async () => { const name = prompt('New profile name:'); if (!name) return; const r = await post('/api/users', { displayName: name }); if (r.id) { setActiveUser(r.id); renderUserPick(); vSettings(); toast('Profile created', 'ok'); } };
   view().querySelectorAll('.swU').forEach((b) => b.onclick = () => { setActiveUser(b.dataset.id); renderUserPick(); toast('Switched'); vSettings(); });
@@ -1290,7 +1418,7 @@ async function vCoverage() {
   const s = c.summary;
   const transfers = (tr && tr.transfers) || [];
   const transferCard = transfers.length ? `<section class="card mb"><div class="card-head"><h2>⇄ Cross-platform practice</h2><span class="hint">transfer a pattern you know to another platform</span></div>
-    <div class="card-body"><ul class="list">${transfers.map((t) => `<li><span class="chip">${esc(t.tag.replace(/-/g, ' '))}</span><span class="grow">${platBadge(t.from.platform)} <span class="faint">${esc(t.from.name)}</span> <span style="color:var(--dim)">→</span> ${platBadge(t.to.platform)} ${t.to.url ? `<a href="${esc(t.to.url)}" target="_blank" rel="noopener">${esc(t.to.name)}</a>` : esc(t.to.name)}</span>${t.to.rating ? `<span class="diff dim">${t.to.rating}</span>` : t.to.difficulty ? `<span class="diff dim">${esc(t.to.difficulty)}</span>` : ''}</li>`).join('')}</ul></div></section>` : '';
+    <div class="card-body"><ul class="list">${transfers.map((t) => `<li><span class="chip">${esc(humanize(t.tag))}</span><span class="grow">${platBadge(t.from.platform)} <span class="faint">${esc(t.from.name)}</span> <span style="color:var(--dim)">→</span> ${platBadge(t.to.platform)} ${t.to.url ? `<a href="${esc(t.to.url)}" target="_blank" rel="noopener">${esc(t.to.name)}</a>` : esc(t.to.name)}</span>${t.to.rating ? `<span class="diff dim">${t.to.rating}</span>` : t.to.difficulty ? `<span class="diff dim">${esc(t.to.difficulty)}</span>` : ''}</li>`).join('')}</ul></div></section>` : '';
   view().innerHTML = head('Topic Coverage', 'Every core DSA/CP topic — what you\'ve genuinely solved vs. never touched. Gaps feed your daily plan &amp; suggestions.') + `
     <section class="stats mb">
       <div class="stat g"><div class="v">${s.percent}%</div><div class="l">Curriculum covered</div><div class="sub">${s.strong + s.learning}/${s.total} topics</div></div>
@@ -1529,6 +1657,14 @@ window.addEventListener('hashchange', router);
 $('themeBtn').onclick = () => { const cur = document.documentElement.getAttribute('data-theme'); const next = cur === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', next); localStorage.setItem('praxis_theme', next); };
 $('syncBtn').onclick = doSync;
 $('menuToggle').onclick = () => $('sidebar').classList.toggle('open');
+// Desktop: collapse the sidebar to an icon-only rail (persisted). Mobile keeps the drawer.
+const NAV_KEY = 'praxis_nav_collapsed';
+const applyNav = (collapsed) => {
+  $('shell').classList.toggle('nav-collapsed', collapsed);
+  const b = $('navCollapse'); if (b) { b.innerHTML = collapsed ? '»' : '«'; b.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar'; }
+};
+applyNav(localStorage.getItem(NAV_KEY) === '1');
+$('navCollapse').onclick = () => { const c = !$('shell').classList.contains('nav-collapsed'); localStorage.setItem(NAV_KEY, c ? '1' : '0'); applyNav(c); };
 if (localStorage.getItem('praxis_theme')) document.documentElement.setAttribute('data-theme', localStorage.getItem('praxis_theme'));
 api('/api/health').then((h) => { const v = $('verline'); if (v) v.textContent = `${h.profile || 'local'} · v0.3`; });
 renderUserPick();

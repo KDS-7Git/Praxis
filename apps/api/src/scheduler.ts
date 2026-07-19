@@ -55,6 +55,14 @@ export function startScheduler(log: (msg: string) => void) {
   // Deep submission backfill for any account not yet fully pulled, every 15m.
   cron.schedule('*/15 * * * *', () => { runBackfill((m) => log(m)).catch(() => {}); });
 
+  // Backfill submission SOURCE CODE for accepted submissions missing it, every 9m.
+  // AtCoder is public (cookie-free); Codeforces uses the account's pasted cookie when present.
+  cron.schedule('*/9 * * * *', async () => {
+    const { backfillSubmissionCode } = await import('./tracker/code-backfill.js');
+    const n = await backfillSubmissionCode(30, (m) => log(m)).catch(() => 0);
+    if (n) log(`submission code: ${n} filled`);
+  });
+
   // Backfill topic tags for tagless solved problems (LeetCode/GfG) so coverage fills in, every 12m.
   // When the (opt-in, GPU-heavy) LLM cross-check is enabled, also reconcile already-tagged
   // problems across every platform against a canonical second opinion from the model.

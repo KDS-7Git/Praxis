@@ -85,9 +85,9 @@ export async function aiRoutes(app: FastifyInstance) {
   // Follow-up question within an ongoing hint conversation (same problem grounding).
   app.post('/api/mentor/followup', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
-    const b = (req.body ?? {}) as { platform?: string; problemId?: string; custom?: string; question?: string; transcript?: any[] };
+    const b = (req.body ?? {}) as { platform?: string; problemId?: string; custom?: string; question?: string; level?: number; transcript?: any[] };
     if (!b.question || (!b.custom && (!b.platform || !b.problemId))) return reply.code(400).send({ error: 'question plus platform+problemId (or custom) are required' });
-    return followUpHint(uid, { platform: b.platform ?? 'custom', problemId: b.problemId, custom: b.custom, question: b.question, transcript: Array.isArray(b.transcript) ? b.transcript : [] });
+    return followUpHint(uid, { platform: b.platform ?? 'custom', problemId: b.problemId, custom: b.custom, question: b.question, level: b.level, transcript: Array.isArray(b.transcript) ? b.transcript : [] });
   });
 
   // Delete one saved exchange.

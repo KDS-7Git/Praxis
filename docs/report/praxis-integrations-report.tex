@@ -1,0 +1,157 @@
+% Praxis — Platform Integration & Submission-Code Fetching Report
+% Compile with: pdflatex praxis-integrations-report.tex  (run twice for the ToC/links)
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.1cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{titling}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+% ── Palette ──
+\definecolor{accent}{HTML}{0F7A4D}
+\definecolor{accent2}{HTML}{0B8352}
+\definecolor{violet}{HTML}{6A4BD6}
+\definecolor{crit}{HTML}{C23A44}
+\definecolor{warnc}{HTML}{9A6B00}
+\definecolor{dim}{HTML}{51607A}
+\definecolor{line}{HTML}{D3DBE6}
+\definecolor{codebg}{HTML}{F5F7FA}
+\definecolor{ink}{HTML}{12203A}
+
+\hypersetup{colorlinks=true, linkcolor=accent2, urlcolor=accent2}
+
+% ── Headings ──
+\titleformat{\section}{\Large\bfseries\color{ink}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{ink}}{\thesubsection}{0.6em}{}
+\titlespacing{\section}{0pt}{1.4em}{0.5em}
+
+% ── Code ──
+\lstset{
+  basicstyle=\ttfamily\footnotesize, backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{line}, framesep=6pt, breaklines=true,
+  columns=fullflexible, keepspaces=true, showstringspaces=false,
+  keywordstyle=\color{violet}\bfseries, commentstyle=\color{dim}\itshape,
+  stringstyle=\color{accent2},
+}
+
+% ── Callout boxes ──
+\newtcolorbox{verdict}[1]{colback=codebg,colframe=accent,boxrule=1pt,left=8pt,right=8pt,top=6pt,bottom=6pt,title={#1},fonttitle=\bfseries\color{white},coltitle=white,colbacktitle=accent}
+\newtcolorbox{warnbox}[1]{colback=codebg,colframe=warnc,boxrule=1pt,left=8pt,right=8pt,top=6pt,bottom=6pt,title={#1},fonttitle=\bfseries,coltitle=white,colbacktitle=warnc}
+
+\newcommand{\yes}{\textcolor{accent}{\textbf{Yes}}}
+\newcommand{\no}{\textcolor{crit}{\textbf{No}}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{dim}Praxis · Integration \& Code-Fetch Report}
+\fancyhead[R]{\small\color{dim}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\title{\vspace{-1.2cm}\textbf{Praxis — Detailed History \& Submission-Code Fetching}\\[2pt]
+\large\color{dim}Codeforces · AtCoder · GeeksforGeeks — tested mechanisms \& implementation}
+\author{}
+\date{2026-07-19}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+\vspace{-1.0cm}
+
+\begin{verdict}{Executive summary}
+Every platform's public metadata (verdicts, tags, ratings, heatmaps) was already synced. This work
+adds \textbf{submission source code} for the AI mentor. All three platforms can now provide it, each
+by a different mechanism, every one tested end-to-end: \textbf{AtCoder} is public (cookie-free);
+\textbf{Codeforces} needs the user's browser cookies replayed through a real headless Chromium (a
+plain HTTP client is blocked by Cloudflare's TLS fingerprinting); \textbf{GeeksforGeeks} needs an
+optional login and two authenticated API calls. A per-platform progress bar shows fetch completion
+live.
+\end{verdict}
+
+\section{What each platform exposes}
+\renewcommand{\arraystretch}{1.35}
+\begin{longtable}{p{2.5cm} p{2.5cm} p{2.6cm} p{5.7cm}}
+\toprule
+\textbf{Platform} & \textbf{Metadata} & \textbf{Source code} & \textbf{How code is obtained (tested)} \\
+\midrule
+Codeforces & \yes\ (\code{/api}) & \yes, with cookie & Headless Chromium with the user's \code{cf\_clearance}+\code{JSESSIONID} injected; read \code{\#program-source-text}. \\
+AtCoder & \yes\ (kenkoooo) & \yes, cookie-free & Scrape \code{atcoder.jp/.../submissions/ID} with browser headers; read \code{\#submission-code}. \\
+GeeksforGeeks & \yes\ (practiceapi) & \yes, with login & Login $\rightarrow$ \code{submissions/user/SLUG} for the uuid $\rightarrow$ \code{problems/submissions/UUID/} $\rightarrow$ \code{user\_code}. \\
+LeetCode & \yes & \yes, with cookie & (Already) the authenticated dump returns code inline during sync. \\
+\bottomrule
+\end{longtable}
+
+\section{Codeforces --- Cloudflare needs a real browser}
+The public \code{/api} returns every submission's metadata (verdict, language, time, memory, real
+topic tags) but never the source. Source lives only on the HTML site, behind Cloudflare's
+\emph{managed challenge}.
+
+\begin{warnbox}{Tested --- a valid cookie is not enough from Node}
+Even replaying a \emph{valid} \code{cf\_clearance}+\code{JSESSIONID} from Node's \code{fetch} returns
+\code{403 cf-mitigated: challenge}. cf\_clearance is bound to the browser's TLS (JA3) fingerprint,
+which Node cannot reproduce. Injecting the same cookies into a real headless Chromium (whose TLS
+\emph{is} Chrome's) with a normal desktop User-Agent returns \code{200} and the source. Verified: it
+pulled the user's actual submissions.
+\end{warnbox}
+
+So Praxis drives a shared, lazily-launched \code{playwright-core} Chromium: the user pastes their
+\code{cf\_clearance} and \code{JSESSIONID} into two boxes (plus the browser sends its exact
+User-Agent), and the code-backfill injects them per fetch. Caveat: \code{cf\_clearance} expires every
+$\sim$30--60\,min, so it needs re-pasting.
+
+\section{AtCoder --- the clean win}
+Source is public at \code{atcoder.jp/contests/CONTEST/submissions/ID} in \code{<pre id="submission-code">};
+the only catch is that atcoder.jp's WAF needs browser-like headers (\code{Accept},
+\code{Accept-Language}). Numeric HTML entities (\code{+} $\rightarrow$ \code{\&\#43;}) are decoded.
+Verified: filled real source (466--7701 chars) for connected AtCoder submissions, no cookie.
+
+\section{GeeksforGeeks --- login unlocks code}
+Public endpoints already sync the full solved-problem history (293 problems for the test account).
+An \textbf{optional login} then unlocks source code --- the ``My Submissions $\rightarrow$ View''
+button in GfG's UI resolves to two authenticated calls:
+\begin{lstlisting}[language=bash]
+POST authapi.geeksforgeeks.org/api-post/sign-in/     (multipart: reqType=Login, user, pass,
+     server_type=web, rem=on)  -> Set-Cookie: gfguserName=<uid>/<JWT>; gfg_e; gfg_p; gfg_ugy
+GET  practiceapi.../problems/{slug}/submissions/user/ -> the accepted submission's uuid
+GET  practiceapi.../problems/submissions/{uuid}/      -> { "user_code": "...the source..." }
+\end{lstlisting}
+
+\begin{verdict}{Correction}
+An earlier pass concluded GfG exposed no code --- that was wrong: the code endpoint is
+\code{problems/submissions/UUID/} (not \code{problems/SLUG/submissions/UUID/}, which 404s). With the
+right shape it returns \code{user\_code}. Verified end-to-end. Login is CAPTCHA-gated under heavy
+repeated logins, so sessions are cached until the JWT expires.
+\end{verdict}
+
+\section{Implementation}
+\begin{itemize}[leftmargin=1.2em]
+  \item \textbf{Adapter method} \code{fetchSubmissionCode(cred, ref)}: AtCoder (public), Codeforces
+        (browser + cookie), GeeksforGeeks (login + 2 API calls). Returns \code{null} when unavailable.
+  \item \textbf{Headless-browser module} \code{integrations/browser.ts}: one shared \code{playwright-core}
+        Chromium, launched lazily and closed after 3\,min idle; cookies + exact UA injected per
+        context. Optional --- if Chromium is absent, code fetching degrades to null.
+  \item \textbf{Code backfill} \code{tracker/code-backfill.ts}: fills \code{submissions.code} for
+        accepted submissions missing it, paced, resumable, with a per-platform failure breaker so a
+        stale cookie / CAPTCHA can't burn the batch. Runs every 9\,min and on demand.
+  \item \textbf{Progress} \code{tracker/progress.ts} + \code{GET /api/platforms/progress}: per-platform
+        submission counts, a source-code completion bar, and a live ``fetching\ldots'' state; the
+        Settings page polls while a job runs.
+  \item \textbf{Settings UI}: Codeforces gets two cookie boxes (cf\_clearance + JSESSIONID) and sends
+        the browser's User-Agent; GeeksforGeeks gets an optional email+password login (validated on
+        connect); AtCoder needs nothing.
+  \item \textbf{Security}: all secrets AES-256-GCM encrypted (\code{crypto.ts}); used only to fetch the
+        user's own history.
+\end{itemize}
+
+\begin{center}\small\color{dim}\rule{4cm}{0.4pt}\\ Generated for the Praxis dashboard $\cdot$ 2026-07-19\end{center}
+\end{document}

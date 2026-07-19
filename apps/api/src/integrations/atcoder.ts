@@ -1,9 +1,26 @@
 import type {
-  AuthCredential, CanonicalSubmission, PlatformAdapter, Profile, RatingPoint, UpcomingContest,
+  AuthCredential, CanonicalSubmission, PlatformAdapter, Profile, RatingPoint, SubmissionRef, UpcomingContest,
 } from './adapter.js';
 
 const UA = { 'User-Agent': 'Praxis/0.1 (self-hosted dashboard)' };
+// atcoder.jp's nginx WAF 403s a bare UA — public submission pages need browser-like headers.
+const BROWSER_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9',
+};
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Decode the HTML entities AtCoder escapes inside the <pre id="submission-code"> block.
+ *  AtCoder numeric-escapes many chars (e.g. '+' → &#43;), so decode numeric entities too. */
+function decodeEntities(s: string): string {
+  return s
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&amp;/g, '&'); // last, so we don't re-trigger the above
+}
 
 const VERDICT: Record<string, string> = {
   AC: 'OK', WA: 'WRONG_ANSWER', TLE: 'TLE', MLE: 'MLE', RE: 'RTE',
@@ -87,6 +104,26 @@ export const atcoderAdapter: PlatformAdapter = {
       await sleep(250); // be polite
     }
     return out.slice(0, max);
+  },
+
+  /**
+   * AtCoder serves every submission's source PUBLICLY (cookie-free) at
+   * /contests/{contest}/submissions/{id} — just needs browser-like headers to clear the WAF.
+   * contest id is parsed from the stored problem url, falling back to the problem_id prefix
+   * (problem_id is always "{contest}_{index}").
+   */
+  async fetchSubmissionCode(_cred: AuthCredential, ref: SubmissionRef): Promise<string | null> {
+    const contest = ref.url?.match(/contests\/([^/]+)\/tasks/)?.[1]
+      ?? (ref.problemId.includes('_') ? ref.problemId.slice(0, ref.problemId.lastIndexOf('_')) : ref.problemId);
+    if (!contest || !ref.submissionId) return null;
+    try {
+      const res = await fetch(`https://atcoder.jp/contests/${contest}/submissions/${ref.submissionId}`, { headers: BROWSER_HEADERS });
+      if (!res.ok) return null;
+      const html = await res.text();
+      const m = html.match(/<pre[^>]*id="submission-code"[^>]*>([\s\S]*?)<\/pre>/);
+      const code = m ? decodeEntities(m[1]) : null;
+      return code && code.trim() ? code : null;
+    } catch { return null; }
   },
 
   async fetchRatingHistory({ handle }: AuthCredential): Promise<RatingPoint[]> {

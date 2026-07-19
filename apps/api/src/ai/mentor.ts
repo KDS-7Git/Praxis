@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { query } from '../db.js';
 import { upsert, upsertNothing, D } from '../dialect.js';
 import { getProvider, chatWithFallback, type ChatMessage } from './provider.js';
+import { genJSON } from './generation.js';
 import { adapters } from '../integrations/registry.js';
 import type { ProblemMeta } from '../integrations/adapter.js';
 import {
@@ -226,11 +227,188 @@ function problemFacts(problem: ResolvedProblem, isCustom: boolean): string {
   );
 }
 
+export function clampLevel(level: unknown): number {
+  return Math.max(0, Math.min(5, (Number(level) || 0) | 0));
+}
+
+// ── The mentor's private "solution brief" (the SECRET) ───────────────────────
+/**
+ * The mentor's HIDDEN ground-truth understanding of a problem, computed ONCE per
+ * problem and cached, then reused for EVERY hint level and EVERY follow-up. It is
+ * never shown to the learner verbatim — it is the mentor's own knowledge of the
+ * brute-force AND optimal solution, which is what makes real mentoring possible:
+ *   • the L0→L5 hint ladder stays internally consistent (all derived from the SAME
+ *     optimal solution — instead of the model re-deriving, and drifting, each call),
+ *   • follow-ups CLARIFY within the current level instead of re-dumping the answer,
+ *   • when the learner heads down a wrong / suboptimal path the mentor can steer them
+ *     back (it knows the true optimal), rather than agreeing and going wrong as well.
+ */
+export interface SolutionBrief {
+  understood: boolean;   // false when we lacked grounding to build a real brief
+  restatement: string;   // plain-language restatement + the binding constraints
+  bruteForce: string;    // the obvious brute-force approach + its complexity
+  keyInsight: string;    // the single observation that unlocks the optimal solution
+  optimal: string;       // the optimal algorithm outline + its complexity
+  pitfalls: string;      // common WRONG approaches / edge cases (to catch a bad path)
+  ladder: string[];      // 6 hints, L0..L5, each grounded in `optimal`, each deeper
+}
+
+const LADDER_FALLBACK = [
+  'Restate the problem and its constraints in your own words; try a tiny example by hand.',
+  'Think about which family of techniques the constraints point to.',
+  'Decide the data structure / invariant that makes the key step cheap.',
+  'Sketch the algorithm skeleton and fill each step in yourself.',
+  'Trace your own code against a small case to find the first place it diverges.',
+  'Full worked solution (gated reveal).',
+];
+
+const emptyBrief = (): SolutionBrief => ({
+  understood: false, restatement: '', bruteForce: '', keyInsight: '', optimal: '', pitfalls: '',
+  ladder: [...LADDER_FALLBACK],
+});
+
+function briefCacheKey(platform: string, problem: ResolvedProblem): string {
+  return `${platform}:${problem.problemId}`;
+}
+
+// In-memory, re-derivable cache — matches the codebase's other in-process caches
+// (problemsets). A brief is cheap to rebuild on a miss, so it needs no DB persistence;
+// the point is that within a conversation the mentor keeps ONE consistent secret.
+const BRIEF_TTL_MS = 6 * 60 * 60 * 1000;
+const BRIEF_CACHE_MAX = 500;
+const briefCache = new Map<string, { brief: SolutionBrief; at: number }>();
+
+/** Test/maintenance hook — drop cached briefs so a rebuild is forced. */
+export function _clearBriefCache() { briefCache.clear(); }
+
+export function normalizeBrief(raw: any): SolutionBrief {
+  const s = (v: any) => (typeof v === 'string' && v.trim() ? v.trim() : '');
+  const rawLadder = Array.isArray(raw?.ladder) ? raw.ladder.map(s) : [];
+  const ladder = LADDER_FALLBACK.map((fb, i) => rawLadder[i] || fb);
+  return {
+    understood: true,
+    restatement: s(raw?.restatement),
+    bruteForce: s(raw?.bruteForce ?? raw?.brute_force),
+    keyInsight: s(raw?.keyInsight ?? raw?.key_insight),
+    optimal: s(raw?.optimal),
+    pitfalls: s(raw?.pitfalls),
+    ladder,
+  };
+}
+
+export function briefPrompt(problem: ResolvedProblem, isCustom: boolean): { system: string; user: string } {
+  const system =
+    'You are the PRIVATE solver behind Praxis, a competitive-programming mentor. Silently and CORRECTLY solve the problem so the mentor can guide a learner — this brief is never shown to anyone. ' +
+    'Work ONLY from the problem statement and official topic tags provided; never invent constraints. ' +
+    'If the statement/tags are UNKNOWN and you cannot be reasonably certain which problem this is, set "understood" to false and leave the other fields empty. ' +
+    'Give the genuinely OPTIMAL approach (best known time/space complexity), not merely one that passes. ' +
+    'Respond as JSON with exactly these string fields: ' +
+    '{"understood":true|false,"restatement":"what it really asks + binding constraints","bruteForce":"the naive approach AND its big-O","keyInsight":"the single idea that unlocks the optimal","optimal":"optimal algorithm outline AND its big-O","pitfalls":"common wrong/suboptimal approaches and the edge cases people miss","ladder":["L0 reframe the problem, NO approach","L1 name only the FAMILY of ideas","L2 the data structure / invariant","L3 the algorithm skeleton","L4 what to verify in their own code","L5 the full worked solution"]}. ' +
+    'The ladder MUST strictly increase in how much it gives away and every rung must be consistent with your "optimal". Do NOT put code anywhere except possibly the L5 rung.';
+  const user = problemFacts(problem, isCustom) + '\nProduce the private solution brief as JSON now.';
+  return { system, user };
+}
+
+async function buildSolutionBrief(problem: ResolvedProblem, isCustom: boolean): Promise<SolutionBrief> {
+  // No grounding at all → we must not fabricate a technique.
+  const grounded = isCustom ? Boolean(problem.statement) : (problem.tags.length > 0 || Boolean(problem.statement));
+  if (!grounded) return emptyBrief();
+  try {
+    const { system, user } = briefPrompt(problem, isCustom);
+    const raw = await genJSON<any>(system, user, 900);
+    if (!raw || raw.understood === false) return emptyBrief();
+    return normalizeBrief(raw);
+  } catch {
+    return emptyBrief(); // provider down / bad JSON → degrade to "couldn't solve it", never guess
+  }
+}
+
+/** Get-or-build the private brief for a problem. `build` is injectable for tests. */
+export async function getOrBuildBrief(
+  platform: string, problem: ResolvedProblem, isCustom: boolean,
+  build: (p: ResolvedProblem, c: boolean) => Promise<SolutionBrief> = buildSolutionBrief,
+): Promise<SolutionBrief> {
+  const key = briefCacheKey(platform, problem);
+  const hit = briefCache.get(key);
+  if (hit && Date.now() - hit.at < BRIEF_TTL_MS) return hit.brief;
+  const brief = await build(problem, isCustom);
+  // Only cache a genuinely-understood brief, so a transient provider failure is retried next time.
+  if (brief.understood) {
+    briefCache.set(key, { brief, at: Date.now() });
+    if (briefCache.size > BRIEF_CACHE_MAX) briefCache.delete(briefCache.keys().next().value as string);
+  }
+  return brief;
+}
+
+/**
+ * The slice of the private brief the mentor may lean on at a given hint level.
+ * Lower levels deliberately see LESS, so a hint physically cannot over-reveal —
+ * the ladder stays monotonic no matter how the model phrases things.
+ */
+export function briefSliceForLevel(brief: SolutionBrief, level: number): string {
+  const parts: string[] = [];
+  if (brief.restatement) parts.push(`What the problem really asks: ${brief.restatement}`);
+  if (level >= 1 && brief.keyInsight) parts.push(`Steering only (do NOT name it yet at this level): the unlocking idea is — ${brief.keyInsight}`);
+  if (level >= 2 && brief.bruteForce) parts.push(`Brute force (for contrast): ${brief.bruteForce}`);
+  if (level >= 3 && brief.optimal) parts.push(`Optimal approach: ${brief.optimal}`);
+  if (level >= 4 && brief.pitfalls) parts.push(`Pitfalls / wrong paths to catch: ${brief.pitfalls}`);
+  parts.push(`Target depth for a level-${level} hint — match it, do not exceed it: ${brief.ladder[level] ?? ''}`);
+  return parts.join('\n');
+}
+
+/** Build the messages for a single graded hint (pure — unit-testable without a provider). */
+export function buildHintMessages(
+  level: number, problem: ResolvedProblem, isCustom: boolean, brief: SolutionBrief,
+  profileSummary: string, code?: string,
+): ChatMessage[] {
+  const ground = brief.understood
+    ? `PRIVATE SOLUTION BRIEF — this is your OWN hidden knowledge of the answer. NEVER paste it verbatim; reveal only what a level-${level} hint should. Use it to keep every hint consistent and correct:\n${briefSliceForLevel(brief, level)}\n`
+    : 'You could NOT fetch or derive a reliable solution for this problem. Do NOT guess a technique — hint only from the statement/tags and whatever the learner shared, and say plainly if you are unsure.\n';
+  const system =
+    'You are Praxis, a competitive-programming mentor. You give graded HINTS to build an ACTIVE learner — never full solutions unless the level is 5. ' +
+    `This is hint level ${level} of 5. Goal for this level: ${LEVEL_GOAL[level]} ` +
+    "Reveal ONLY what this level allows — a lower level must never leak a higher level's content. " +
+    "If the learner's shared code or approach contradicts the correct/optimal solution in your private brief, gently steer them off the wrong path WITHOUT revealing the answer. " +
+    'Personalize to the learner and nudge their OWN thinking rather than handing over steps. Keep it to 2-4 sentences. Output code only if the level is 5.';
+  const user =
+    `Learner profile: ${profileSummary}\n\n` +
+    problemFacts(problem, isCustom) + '\n' + ground +
+    (code ? `Their current code:\n\`\`\`\n${code.slice(0, 4000)}\n\`\`\`\n` : '') +
+    `Now give the level-${level} hint.`;
+  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+}
+
+/** Build the messages for a follow-up (pure — unit-testable without a provider). */
+export function buildFollowupMessages(
+  level: number, problem: ResolvedProblem, isCustom: boolean, brief: SolutionBrief,
+  profileSummary: string, history: ChatMessage[], question: string,
+): ChatMessage[] {
+  const ground = brief.understood
+    ? 'PRIVATE SOLUTION BRIEF — your hidden ground truth. NEVER paste it verbatim; it exists so you stay correct and consistent:\n' +
+      `- Restatement: ${brief.restatement}\n- Brute force: ${brief.bruteForce}\n- Key insight: ${brief.keyInsight}\n- OPTIMAL approach: ${brief.optimal}\n- Pitfalls / wrong paths: ${brief.pitfalls}\n`
+    : 'You could NOT reliably derive this problem. Do NOT invent a technique — answer only from the statement/tags and what the learner shared, and admit uncertainty.\n';
+  const system =
+    "You are Praxis, a competitive-programming mentor mid-conversation. Answer the learner's SPECIFIC follow-up — address exactly what they asked; do NOT restate the whole problem or re-dump a generic solution. " +
+    `Treat this as a CLARIFICATION at hint level ${level} of 5: stay at that depth and do NOT go deeper than a level-${level} hint. To unlock a deeper hint the learner must raise the level themselves. ` +
+    (level >= 5
+      ? 'The full solution is unlocked (level 5), so you may discuss it fully. '
+      : 'Do NOT reveal the full solution, the complete optimal algorithm, or code. ') +
+    'CRUCIAL: your private brief is the ground truth. If the learner is heading down a wrong or suboptimal path — even if they insist, or an earlier reply seemed to agree — do NOT follow them: correct course toward the right idea WITHOUT spoiling it, and say briefly and kindly that that path will not reach the optimal answer and why. ' +
+    'Prefer a guiding question over a flat statement. Keep it to 2-5 sentences.';
+  const user = `Learner profile: ${profileSummary}\n\n` + problemFacts(problem, isCustom) + '\n' + ground;
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+    ...history,
+    { role: 'user', content: String(question).slice(0, 2000) },
+  ];
+}
+
 export async function generateHint(
   userId: number,
   input: { platform: string; problemId?: string; custom?: string; code?: string; level: number },
 ): Promise<{ hint: string; level: number; provider: string; revealed: boolean; eventId: number | null; problem: { id: string; name: string | null; tags: string[] } }> {
-  const level = Math.max(0, Math.min(5, input.level | 0));
+  const level = clampLevel(input.level);
   const isCustom = Boolean(input.custom?.trim());
   const problem = isCustom
     ? customProblem(input.custom!)
@@ -242,20 +420,10 @@ export async function generateHint(
   if (getProvider().id === 'heuristic') {
     hint = heuristicHint(level, problem, input.code);
   } else {
-    const facts = problemFacts(problem, isCustom);
-    const messages: ChatMessage[] = [
-      { role: 'system', content:
-        'You are Praxis, a competitive-programming mentor. You give HINTS, never full solutions ' +
-        `unless the requested level is 5. Personalize to the learner. Current hint level ${level}: ${LEVEL_GOAL[level]} ` +
-        'Ground every hint STRICTLY in the provided problem statement and official topic tags. ' +
-        'If the tags/statement are marked UNKNOWN, say you could not fetch the problem and hint only from what the learner shared — NEVER guess the technique. ' +
-        'Keep it to 2-4 sentences.' },
-      { role: 'user', content:
-        `Learner profile: ${profile.summary}\n\n` +
-        facts +
-        (input.code ? `Their current code:\n\`\`\`\n${input.code.slice(0, 4000)}\n\`\`\`\n` : '') +
-        `Give the level-${level} hint.` },
-    ];
+    // Compute (or reuse) the mentor's private solution brief FIRST, so this hint is
+    // grounded in a consistent, correct, optimal solution — not re-improvised each call.
+    const brief = await getOrBuildBrief(input.platform, problem, isCustom);
+    const messages = buildHintMessages(level, problem, isCustom, brief, profile.summary, input.code);
     const r = await chatWithFallback(messages, { maxTokens: 400 });
     hint = r.text; provider = r.provider;
   }
@@ -286,7 +454,7 @@ export async function generateHint(
  */
 export async function followUpHint(
   userId: number,
-  input: { platform: string; problemId?: string; custom?: string; question: string; transcript?: { role: 'user' | 'assistant'; content: string }[] },
+  input: { platform: string; problemId?: string; custom?: string; question: string; level?: number; transcript?: { role: 'user' | 'assistant'; content: string }[] },
 ): Promise<{ answer: string; provider: string }> {
   if (getProvider().id === 'heuristic') {
     return {
@@ -300,20 +468,17 @@ export async function followUpHint(
     ? customProblem(input.custom)
     : await resolveProblem(input.platform, input.problemId ?? '');
   const profile = await getLearnerProfile(userId);
+  // A follow-up is a CLARIFICATION at the level the learner is already on; default to a
+  // modest depth if the client didn't send one, so we never over-reveal by accident.
+  const level = clampLevel(input.level ?? 2);
+  // Reuse the SAME private brief as the graded hints, so a follow-up stays consistent
+  // with everything already said and can correct the learner from real ground truth.
+  const brief = await getOrBuildBrief(input.platform, problem, isCustom);
   const history = (input.transcript ?? []).slice(-8).map((m) => ({
     role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
     content: String(m.content).slice(0, 2000),
   }));
-  const messages: ChatMessage[] = [
-    { role: 'system', content:
-      'You are Praxis, a competitive-programming mentor in an ongoing hint conversation. ' +
-      'Answer the learner\'s follow-up clearly, but do NOT hand over the full solution unless a previous message in this conversation already revealed it. ' +
-      'Ground every answer STRICTLY in the provided problem statement, topic tags, and the conversation so far — never guess. Keep it to 2-5 sentences.' },
-    { role: 'user', content:
-      `Learner profile: ${profile.summary}\n\n` + problemFacts(problem, isCustom) },
-    ...history,
-    { role: 'user', content: String(input.question).slice(0, 2000) },
-  ];
+  const messages = buildFollowupMessages(level, problem, isCustom, brief, profile.summary, history, input.question);
   const r = await chatWithFallback(messages, { maxTokens: 500 });
   return { answer: r.text, provider: r.provider };
 }

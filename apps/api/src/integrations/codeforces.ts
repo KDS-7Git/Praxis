@@ -4,10 +4,18 @@ import type {
   PlatformAdapter,
   Profile,
   RatingPoint,
+  SubmissionRef,
   UpcomingContest,
 } from './adapter.js';
 
 const BASE = 'https://codeforces.com/api';
+
+/** The CF credential is JSON {cookie, ua} (cookie + the browser UA that minted cf_clearance),
+ *  or a bare cookie string for backward-compat. */
+function parseCfToken(token: string): { cookie: string; ua?: string } {
+  try { const o = JSON.parse(token); if (o && typeof o.cookie === 'string') return { cookie: o.cookie, ua: o.ua }; } catch { /* not json */ }
+  return { cookie: token };
+}
 
 /** Map Codeforces verdicts to short canonical codes. */
 const VERDICT_MAP: Record<string, string> = {
@@ -146,6 +154,26 @@ export const codeforcesAdapter: PlatformAdapter = {
         },
       } satisfies CanonicalSubmission;
     });
+  },
+
+  /**
+   * Source code is NOT in the CF API — it lives only on the HTML site, behind Cloudflare's
+   * managed challenge. cf_clearance is bound to the browser's TLS fingerprint + UA, so a plain
+   * Node fetch is rejected (403) even WITH a valid cookie. We therefore drive a real headless
+   * Chromium (matching Chrome's TLS) with the user's pasted cf_clearance + JSESSIONID injected
+   * and their exact User-Agent — that passes Cloudflare and authenticates. Verified end-to-end.
+   */
+  async fetchSubmissionCode(cred: AuthCredential, ref: SubmissionRef): Promise<string | null> {
+    if (!cred.token) return null; // no cookie → Cloudflare blocks us; nothing to do
+    const contestId = ref.url?.match(/contest\/(\d+)/)?.[1] ?? ref.problemId.match(/^(\d+)/)?.[1];
+    if (!contestId || !ref.submissionId) return null;
+    const { cookie, ua } = parseCfToken(cred.token);
+    const { fetchPageText, cookiesForDomain } = await import('./browser.js');
+    return fetchPageText(
+      `https://codeforces.com/contest/${contestId}/submission/${ref.submissionId}`,
+      '#program-source-text',
+      { cookies: cookiesForDomain(cookie, '.codeforces.com'), userAgent: ua },
+    );
   },
 
   async fetchRatingHistory({ handle }: AuthCredential): Promise<RatingPoint[]> {
