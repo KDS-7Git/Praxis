@@ -45,7 +45,14 @@ async function pgQuery<T>(text: string, params: unknown[]): Promise<QueryResult<
   const pg = (await import('pg')).default;
   pgPool ??= new pg.Pool({ connectionString: config.databaseUrl });
   const res = await pgPool.query(text, params.map(coerce));
-  return { rows: res.rows as T[], rowCount: res.rowCount ?? res.rows.length };
+  // A simple-protocol query whose text holds MULTIPLE statements (e.g. a whole migration
+  // file) resolves to an ARRAY of per-statement results — where `res.rows` is undefined.
+  // Surface the last result that carries rows so migrate() doesn't crash on it.
+  if (Array.isArray(res)) {
+    const withRows = [...res].reverse().find((r) => r && r.rows !== undefined);
+    return { rows: (withRows?.rows ?? []) as T[], rowCount: withRows?.rowCount ?? (withRows?.rows?.length ?? 0) };
+  }
+  return { rows: res.rows as T[], rowCount: res.rowCount ?? (res.rows?.length ?? 0) };
 }
 
 /** Postgres-style query API (`$1,$2,…`, `returning col`), routed to the active driver. */

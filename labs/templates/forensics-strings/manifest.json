@@ -1,0 +1,12 @@
+{
+  "slug": "forensics-strings",
+  "title": "Forensics: Strings in a Memory Dump",
+  "category": "forensics",
+  "difficulty": "easy",
+  "points": 100,
+  "containerPort": 5000,
+  "requires": [],
+  "flag": "praxis{str1ngs_c4rv3_th3_ev1d3nc3}",
+  "summary": "A binary 'memory dump' is served at /evidence/dump.bin — extract its printable strings to recover the flag hidden among the noise.",
+  "guide": "## Objective\nA raw process dump (`/evidence/dump.bin`) was pulled from a seized machine. Recover the flag hidden inside it.\n\n## Background\nBinary artifacts — memory dumps, core files, firmware, malware samples — are mostly unreadable bytes, but they almost always contain **printable string runs**: config values, URLs, usernames, and (in CTFs) flags. The very first triage step is to carve those strings out and grep them.\n\n## How to exploit\n1. Download the artifact:\n   ```\n   curl -s http://TARGET:5000/evidence/dump.bin -o dump.bin\n   ```\n2. Carve out printable strings and search for the flag:\n   ```\n   strings dump.bin | grep -i praxis\n   ```\n   (No `strings` binary handy? `grep -a praxis dump.bin` or `tr -c '[:print:]' '\\n' < dump.bin | grep praxis` work too.)\n3. You'll see it alongside decoy metadata (`Make: Canon`, `GPS: ...`, `Case-ID: ...`). Submit the `praxis{...}` value.\n\n## Why it works\nNothing here is encrypted — the flag sits in cleartext among the bytes. Real dumps leak secrets the same way: API keys, passwords, and tokens left in process memory or swap are trivially recovered with `strings`, `grep -a`, `binwalk`, or a hex editor.\n\n## The fix (do this in real code)\nNever assume a binary blob hides its contents. Keep secrets out of memory longer than necessary, zero sensitive buffers after use, encrypt data at rest, and treat any dumped artifact as fully disclosed. Obscurity in bytes is not protection.\n\n## Submit\nPaste the `praxis{...}` flag into the flag box to score this lab."
+}

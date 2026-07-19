@@ -11,6 +11,11 @@ export interface Profile {
   maxRating: number | null;
   rank: string | null;
   avatar: string | null;
+  // All-time solved count when the platform reports it directly (cookie-free on
+  // LeetCode via submitStatsGlobal). Authoritative — used to backstop the count
+  // derived from stored submission rows, which may be capped. Optional: adapters
+  // that don't expose a solved total simply omit it.
+  solvedCount?: number | null;
 }
 
 export interface CanonicalProblem {
@@ -84,7 +89,7 @@ export interface PlatformAdapter {
   fetchRatingHistory(cred: AuthCredential): Promise<RatingPoint[]>;
   fetchUpcomingContests(): Promise<UpcomingContest[]>;
   /** Optional: full per-day submission counts (drives the heatmap without cookies). */
-  fetchDailyActivity?(cred: AuthCredential): Promise<ActivityDay[]>;
+  fetchDailyActivity?(cred: AuthCredential, opts?: { recentYears?: number }): Promise<ActivityDay[]>;
   /** Optional: look up one problem by id/slug/url/number (grounds mentor hints). */
   fetchProblemMeta?(problemId: string): Promise<ProblemMeta | null>;
 }

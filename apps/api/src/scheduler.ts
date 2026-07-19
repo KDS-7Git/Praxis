@@ -55,5 +55,19 @@ export function startScheduler(log: (msg: string) => void) {
   // Deep submission backfill for any account not yet fully pulled, every 15m.
   cron.schedule('*/15 * * * *', () => { runBackfill((m) => log(m)).catch(() => {}); });
 
+  // Backfill topic tags for tagless solved problems (LeetCode/GfG) so coverage fills in, every 12m.
+  // When the (opt-in, GPU-heavy) LLM cross-check is enabled, also reconcile already-tagged
+  // problems across every platform against a canonical second opinion from the model.
+  cron.schedule('*/12 * * * *', async () => {
+    const { enrichProblemTags, llmCrosscheckTags } = await import('./tracker/enrich.js');
+    const n = await enrichProblemTags(60, (m) => log(m)).catch(() => 0);
+    if (n) log(`tag enrichment: ${n} problems`);
+    const { getSetting } = await import('./settings.js');
+    if (await getSetting('llmTagCrosscheck').catch(() => false)) {
+      const c = await llmCrosscheckTags(40, (m) => log(m)).catch(() => 0);
+      if (c) log(`tag cross-check: ${c} problems`);
+    }
+  });
+
   log(`scheduler started (sync every ${everyN}m, contests hourly, reminders every 1m)`);
 }

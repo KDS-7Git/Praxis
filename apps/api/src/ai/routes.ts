@@ -2,9 +2,67 @@ import type { FastifyInstance } from 'fastify';
 import { requireUser } from '../http.js';
 import { providerStatus } from './provider.js';
 import { getLearnerProfile, generateHint, followUpHint, getMentorHistory, saveMentorExchange, deleteMentorExchange, getSuggestions, getRevisions, reviewRevision } from './mentor.js';
+import { getCoverage } from './topics.js';
+import { getDailyPlan } from './plan.js';
+import { getRoadmap, getPostmortem } from './roadmap.js';
+import { startInterview, interviewTurn, evaluateInterview } from './interview.js';
 
 export async function aiRoutes(app: FastifyInstance) {
   app.get('/api/ai/status', async () => providerStatus());
+
+  // Canonical DSA/CP topic coverage: strong / learning / weak / never-touched.
+  app.get('/api/coverage', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    return getCoverage(uid);
+  });
+
+  // Cross-platform pattern transfer: same-topic unsolved problems on another platform.
+  app.get('/api/coverage/transfer', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const { getPatternTransfer } = await import('./transfer.js');
+    return getPatternTransfer(uid);
+  });
+
+  // Today's plan: focus topic + problems to solve + revisions due + reading + a drill.
+  app.get('/api/plan', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    return getDailyPlan(uid);
+  });
+
+  // Roadmap hierarchy: this month + active week + today's derived focus (all visible).
+  app.get('/api/roadmap', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const force = (req.query as any)?.regenerate === '1';
+    return getRoadmap(uid, { force });
+  });
+  app.post('/api/roadmap/regenerate', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    return getRoadmap(uid, { force: true });
+  });
+  // Post-mortem of the latest rated contest, feeding suggested focus back into the roadmap.
+  app.get('/api/roadmap/postmortem', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    return getPostmortem(uid);
+  });
+
+  // Interview mode (stateless; client holds the transcript).
+  app.post('/api/interview/start', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const b = (req.body ?? {}) as { platform?: string; mode?: 'code' | 'whiteboard' | 'auto' };
+    const mode = ['code', 'whiteboard', 'auto'].includes(b.mode as string) ? b.mode! : 'auto';
+    return startInterview(uid, String(b.platform || 'codeforces'), mode);
+  });
+  app.post('/api/interview/turn', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const b = (req.body ?? {}) as { problem?: any; transcript?: any[]; message?: string; wantHint?: boolean; code?: string };
+    if (!b.message) return reply.code(400).send({ error: 'message is required' });
+    return interviewTurn({ problem: b.problem ?? {}, transcript: Array.isArray(b.transcript) ? b.transcript : [], message: b.message, wantHint: !!b.wantHint, code: b.code });
+  });
+  app.post('/api/interview/evaluate', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const b = (req.body ?? {}) as { problem?: any; transcript?: any[]; code?: string; hintCount?: number; submit?: { passed: number; total: number } | null };
+    return evaluateInterview({ problem: b.problem ?? {}, transcript: Array.isArray(b.transcript) ? b.transcript : [], code: b.code, hintCount: Number(b.hintCount) || 0, submit: b.submit || null });
+  });
 
   app.get('/api/mentor/profile', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;

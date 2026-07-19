@@ -19,15 +19,31 @@ export async function getOverview(userId: number, includeLabs = false): Promise<
   // Coding dashboard excludes cyber labs by default so DSA/CP activity isn't mixed
   // with the Cyber Range (which tracks its own streak). Opt in with includeLabs.
   const noLab = includeLabs ? '' : ` and platform <> 'lab'`;
-  const totals = await query<{ total: number; accepted: number; solved: number }>(
+  const totals = await query<{ total: number; accepted: number }>(
     `select count(*) as total,
-            sum(case when verdict='OK' then 1 else 0 end) as accepted,
-            count(distinct case when verdict='OK' then concat(platform,':',platform_problem_id) end) as solved
+            sum(case when verdict='OK' then 1 else 0 end) as accepted
        from submissions where user_id=$1${noLab}`,
     [userId],
   );
   const t = totals.rows[0];
-  const total = Number(t.total), accepted = Number(t.accepted), solved = Number(t.solved);
+  const total = Number(t.total), accepted = Number(t.accepted);
+
+  // Solved count, per platform, from stored submission rows (distinct accepted
+  // problems). These rows may be capped (LeetCode's public list is ~20), so we
+  // back each platform with its authoritative solved_count when the platform
+  // reports one (cookie-free on LeetCode via submitStatsGlobal) — same Math.max
+  // backstop pattern used below for totalSubmissions.
+  const perPlatSolved = await query<{ platform: string; solved: number }>(
+    `select platform, count(distinct case when verdict='OK' then platform_problem_id end) as solved
+       from submissions where user_id=$1${noLab} group by platform`, [userId]);
+  const authSolved = await query<{ platform: string; solved_count: number | null }>(
+    `select platform, solved_count from platform_accounts where user_id=$1${noLab}`, [userId]);
+  const solvedByPlat = new Map(perPlatSolved.rows.map((r) => [r.platform, Number(r.solved)]));
+  for (const r of authSolved.rows) {
+    if (r.solved_count == null) continue;
+    solvedByPlat.set(r.platform, Math.max(solvedByPlat.get(r.platform) ?? 0, Number(r.solved_count)));
+  }
+  const solved = [...solvedByPlat.values()].reduce((s, n) => s + n, 0);
 
   // Per-platform submission totals from calendar APIs (full history) vs stored rows
   // (may be capped, e.g. LeetCode without a cookie) — count whichever saw more.

@@ -8,6 +8,7 @@ import {
   canonicalTag, cfProblemset, atcoderProblemset, lcProblemsByTopic, gfgProblemsByCategory,
   lcTopicFor, gfgCategoryFor, type CandidateProblem,
 } from './problemsets.js';
+import { MASTER_TOPICS } from './topics.js';
 
 // ── Learner profile ──────────────────────────────────────────────────────────
 export interface LearnerProfile {
@@ -429,6 +430,18 @@ export async function computeWeaknesses(userId: number): Promise<TagWeakness[]> 
       why: why.join(', ') || 'limited practice so far',
     });
   }
+  // Untouched canonical topics are genuine gaps → surface them as weaknesses too, so the
+  // mentor and daily plan steer toward topics the user has NEVER attempted, not just weak
+  // ones. Scored 0.6 (below a badly-struggling touched topic, above a comfortable one).
+  const touched = new Set(out.map((w) => w.tag));
+  for (const mt of MASTER_TOPICS) {
+    if (touched.has(mt.slug)) continue;
+    out.push({
+      tag: mt.slug, label: mt.label, score: 0.6, acRate: null,
+      ac: 0, wa: 0, solved: 0, attempted: 0, peeks: 0,
+      why: 'never attempted — an untouched topic in your coverage',
+    });
+  }
   return out.sort((x, y) => y.score - x.score);
 }
 
@@ -555,7 +568,7 @@ export async function getSuggestions(userId: number, platform = 'codeforces', li
     methodology,
     weaknesses,
     suggestions: suggestions.map((p) => ({
-      id: p.id, name: p.name, rating: p.rating, difficulty: p.difficulty, tags: p.tags.slice(0, 4), url: p.url,
+      platform: p.platform || platform, id: p.id, name: p.name, rating: p.rating, difficulty: p.difficulty, tags: p.tags.slice(0, 4), url: p.url,
     })),
     ...(suggestions.length ? {} : { note: 'No unsolved matches found right now — the problemset source may be unavailable, or try another platform.' }),
   };

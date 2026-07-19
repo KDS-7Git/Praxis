@@ -1,0 +1,12 @@
+{
+  "slug": "network-xff-bypass",
+  "title": "Network: X-Forwarded-For Trust Bypass",
+  "category": "network",
+  "difficulty": "easy",
+  "points": 100,
+  "containerPort": 5000,
+  "requires": [],
+  "flag": "praxis{spoof3d_xff_is_n0t_1dentity}",
+  "summary": "An 'internal-only' endpoint decides access from the spoofable X-Forwarded-For header — set it to 127.0.0.1 to read the flag.",
+  "guide": "## Objective\nThe `/internal` endpoint returns `403` and claims it is restricted to the internal network (127.0.0.1). Convince it that your request is internal, and it will print the flag.\n\n## Background\nApps behind a reverse proxy can't see the real client IP directly, so they read it from a header the proxy sets — usually `X-Forwarded-For`. The mistake is trusting that header when the request did **not** actually pass through a trusted proxy: a client can send any `X-Forwarded-For` value it likes, so an IP-based allowlist built on it is no protection at all.\n\n## How to exploit\n1. Confirm the block:\n   ```\n   curl -i http://TARGET:5000/internal\n   ```\n   → `403 Forbidden`, and it echoes the IP it thinks you are.\n2. Spoof the trusted address:\n   ```\n   curl -s http://TARGET:5000/internal -H 'X-Forwarded-For: 127.0.0.1'\n   ```\n   The gate opens and the internal metrics page prints the `praxis{...}` flag.\n\n## Why it works\nThe server calls `headers.get('X-Forwarded-For')` and treats the first value as the *authentic* source IP. That header is entirely attacker-controlled, so the \"internal only\" check is decorative. The same class of bug enables auth bypass, rate-limit evasion, and log spoofing.\n\n## The fix (do this in real code)\n- Never derive trust from a client-settable header. Determine the peer IP from the actual TCP connection.\n- Only honour `X-Forwarded-For` when the request came from a proxy you control, and have that proxy **overwrite** (not append to) the header.\n- Put real authentication/authorization on sensitive endpoints instead of IP allowlists.\n\n## Submit\nPaste the `praxis{...}` flag into the flag box to score this lab."
+}

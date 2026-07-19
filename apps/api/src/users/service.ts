@@ -14,6 +14,7 @@ export interface PlatformAccount {
   maxRating: number | null;
   rank: string | null;
   avatar: string | null;
+  solvedCount: number | null;
   status: string;
   lastSyncedAt: string | null;
 }
@@ -68,7 +69,7 @@ export async function disconnectPlatform(userId: number, platform: string): Prom
 export async function listPlatforms(userId: number): Promise<PlatformAccount[]> {
   const res = await query(
     `select id, platform, handle, auth_tier, display_name, rating, max_rating, place, avatar,
-            status, last_synced_at
+            solved_count, status, last_synced_at
        from platform_accounts where user_id=$1 order by platform`,
     [userId],
   );
@@ -82,6 +83,7 @@ export async function listPlatforms(userId: number): Promise<PlatformAccount[]> 
     maxRating: r.max_rating,
     rank: r.place,
     avatar: r.avatar,
+    solvedCount: r.solved_count ?? null,
     status: r.status,
     lastSyncedAt: r.last_synced_at ? new Date(r.last_synced_at).toISOString() : null,
   }));

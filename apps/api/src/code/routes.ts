@@ -3,6 +3,7 @@ import { requireUser, rateLimited } from '../http.js';
 import { query } from '../db.js';
 import { D } from '../dialect.js';
 import { runCode, runAgainstTests, supportedLanguages } from './runner.js';
+import { generateEditorial, reviewCode } from '../ai/review.js';
 
 export async function codeRoutes(app: FastifyInstance) {
   app.get('/api/code/languages', async () => ({ languages: supportedLanguages }));
@@ -17,8 +18,9 @@ export async function codeRoutes(app: FastifyInstance) {
     if (b.code.length > 100_000) return reply.code(413).send({ error: 'code too large' });
     if ((b.stdin?.length ?? 0) > 100_000) return reply.code(413).send({ error: 'stdin too large' });
     try {
+      const t0 = Date.now();
       const r = await runCode(b.language, b.code, b.stdin ?? '', 10000);
-      return r;
+      return { ...r, ms: Date.now() - t0 }; // wall-clock incl. sandbox spin-up; UI shows it
     } catch (e: any) {
       return reply.code(500).send({ error: e.message ?? 'run failed' });
     }
@@ -40,9 +42,46 @@ export async function codeRoutes(app: FastifyInstance) {
   app.get('/api/code/exercises/:slug', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
     const res = await query(
-      `select id, slug, title, language, difficulty, prompt, starter, ${D.jsonLen('tests')} as num_tests
+      `select id, slug, title, language, difficulty, prompt, starter, tests, solution, ${D.jsonLen('tests')} as num_tests
          from code_exercises where slug=$1`, [(req.params as any).slug]);
-    return res.rows[0] ?? reply.code(404).send({ error: 'exercise not found' });
+    const row = res.rows[0];
+    if (!row) return reply.code(404).send({ error: 'exercise not found' });
+    // Expose the first 2 tests as worked SAMPLES (stdin → expected), like a LeetCode example;
+    // the remaining tests stay hidden for judging. `solution` is the gated editorial.
+    const tests: { stdin?: string; expected: string }[] = Array.isArray(row.tests) ? row.tests
+      : (typeof row.tests === 'string' ? JSON.parse(row.tests || '[]') : (row.tests ?? []));
+    const samples = tests.slice(0, 2).map((t) => ({ input: t.stdin ?? '', output: t.expected ?? '' }));
+    return {
+      id: row.id, slug: row.slug, title: row.title, language: row.language, difficulty: row.difficulty,
+      prompt: row.prompt, starter: row.starter, num_tests: Number(row.num_tests) || tests.length,
+      samples, editorial: row.solution || null, editorialLang: row.language,
+    };
+  });
+
+  // On-demand editorial for an exercise (LLM-grounded, heuristic fallback).
+  app.post('/api/code/exercises/:slug/editorial', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'code-editorial', 12, 60000)) return;
+    const ex = await query<{ title: string; prompt: string; language: string; solution: string }>(
+      'select title, prompt, language, solution from code_exercises where slug=$1', [(req.params as any).slug]);
+    if (!ex.rows.length) return reply.code(404).send({ error: 'exercise not found' });
+    const r = ex.rows[0];
+    return generateEditorial({ title: r.title, prompt: r.prompt, language: r.language, solution: r.solution });
+  });
+
+  // AI code review of the user's current solution (optionally grounded in the exercise prompt).
+  app.post('/api/code/review', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'code-review', 12, 60000)) return;
+    const b = (req.body ?? {}) as { language?: string; code?: string; slug?: string };
+    if (!b.code) return reply.code(400).send({ error: 'code is required' });
+    if (b.code.length > 100_000) return reply.code(413).send({ error: 'code too large' });
+    let prompt: string | null = null;
+    if (b.slug) {
+      const ex = await query<{ prompt: string }>('select prompt from code_exercises where slug=$1', [b.slug]);
+      prompt = ex.rows[0]?.prompt ?? null;
+    }
+    return reviewCode({ prompt, language: b.language ?? 'text', code: b.code });
   });
 
   // Judge a submission against the exercise's hidden tests.

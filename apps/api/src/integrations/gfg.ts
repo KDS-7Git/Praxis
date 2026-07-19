@@ -179,10 +179,12 @@ export const gfgAdapter: PlatformAdapter = {
   },
 
   /** Per-day submission counts for every year since the account was created (heatmap). */
-  async fetchDailyActivity({ handle }: AuthCredential): Promise<ActivityDay[]> {
+  async fetchDailyActivity({ handle }: AuthCredential, opts?: { recentYears?: number }): Promise<ActivityDay[]> {
     const info = await fetchProfileInfo(handle);
-    const createdYear = Number(info?.created_date?.slice(0, 4)) || new Date().getUTCFullYear() - 10;
     const thisYear = new Date().getUTCFullYear();
+    let createdYear = Number(info?.created_date?.slice(0, 4)) || thisYear - 10;
+    // Past years are immutable — routine syncs only re-pull the most recent N years.
+    if (opts?.recentYears) createdYear = Math.max(createdYear, thisYear - opts.recentYears + 1);
     const byDate = new Map<string, number>();
     for (let year = createdYear; year <= thisYear; year++) {
       const result = await postSubmissionsApi<Record<string, number>>(

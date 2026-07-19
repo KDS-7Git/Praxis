@@ -25,7 +25,7 @@ export function parseJSON<T = any>(text: string): T {
   return JSON.parse(s) as T;
 }
 
-async function genJSON<T = any>(system: string, user: string, maxTokens = 4096): Promise<T> {
+export async function genJSON<T = any>(system: string, user: string, maxTokens = 4096): Promise<T> {
   const sys = system + '\nRespond with ONLY valid JSON — no prose, no markdown fences.';
   try {
     return parseJSON<T>(await generate(sys, user, { json: true, maxTokens }));
@@ -38,6 +38,50 @@ async function genJSON<T = any>(system: string, user: string, maxTokens = 4096):
 
 const md5 = (s: string) => createHash('md5').update(s).digest('hex');
 const isStr = (x: any) => typeof x === 'string' && x.length > 0;
+
+// ── Auto-classification ("Detect category") — heuristic first (offline), then LLM ──
+const DOMAINS = ['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber'];
+const CYBER_CATS = ['web', 'crypto', 'forensics', 'reversing', 'pwn', 'network', 'osint', 'stego', 'cloud', 'misc'];
+export async function detectDomain(topic?: string): Promise<string> {
+  const t = (topic || '').toLowerCase();
+  const kw: [string, RegExp][] = [
+    ['cyber', /(security|exploit|vulnerab|xss|sql ?inject|crypto|forensic|pentest|ctf|malware|owasp|ssrf|csrf|jwt|steg)/],
+    ['os', /(operating system|process|thread|deadlock|scheduling|page ?replace|virtual memory|semaphore|mutex|kernel|paging|concurrency)/],
+    ['dbms', /(database|\bsql\b|normal ?form|transaction|\bindex|acid|\bjoin\b|b-?tree|relational|dbms)/],
+    ['cn', /(network|\btcp\b|\budp\b|\bip\b|routing|\bdns\b|osi|subnet|congestion|packet|ethernet)/],
+    ['oop', /(object.?orient|inheritance|polymorph|encapsulat|design pattern|solid principle|abstraction)/],
+    ['lang', /(python|java\b|c\+\+|javascript|golang|\brust\b|syntax|closure|generics|language feature)/],
+    ['dsa', /(array|tree|graph|dynamic programming|greedy|sorting|binary search|hash|stack|queue|recursion|algorithm|complexity|two pointer|sliding window)/],
+  ];
+  for (const [d, re] of kw) if (re.test(t)) return d;
+  try {
+    const r = await generate(`Classify a study topic into exactly one of: ${DOMAINS.join(', ')}.`, `Topic: "${topic}". Answer with ONLY the one domain code from the list.`, { maxTokens: 8, temperature: 0 });
+    const m = DOMAINS.find((d) => String(r).toLowerCase().includes(d));
+    if (m) return m;
+  } catch { /* offline → fall through */ }
+  return 'dsa';
+}
+export async function detectCategory(topic?: string): Promise<string> {
+  const t = (topic || '').toLowerCase();
+  const kw: [string, RegExp][] = [
+    ['web', /(xss|\bsql\b|ssrf|idor|csrf|jwt|web|http|cookie|auth ?bypass|ssti|traversal|command ?inject)/],
+    ['crypto', /(crypto|cipher|\brsa\b|\baes\b|\bxor\b|hash|encrypt|decrypt|key)/],
+    ['forensics', /(forensic|memory dump|pcap|disk image|carve|metadata|log analysis)/],
+    ['reversing', /(revers|binary|disassembl|ghidra|decompile)/],
+    ['pwn', /(pwn|buffer overflow|\brop\b|shellcode|heap|stack smash)/],
+    ['network', /(network|packet|protocol|nmap|\bport\b|traffic)/],
+    ['osint', /(osint|recon|reconnaissance|footprint)/],
+    ['stego', /(steg|steganograph|hidden data)/],
+    ['cloud', /(cloud|\bs3\b|\baws\b|\bgcp\b|azure|metadata service|\biam\b)/],
+  ];
+  for (const [c, re] of kw) if (re.test(t)) return c;
+  try {
+    const r = await generate(`Classify a CTF/security topic into exactly one of: ${CYBER_CATS.join(', ')}.`, `Topic: "${topic}". Answer with ONLY the one category code from the list.`, { maxTokens: 8, temperature: 0 });
+    const m = CYBER_CATS.find((c) => String(r).toLowerCase().includes(c));
+    if (m) return m;
+  } catch { /* offline → fall through */ }
+  return 'web';
+}
 
 // ── Track helper ─────────────────────────────────────────────────────────────
 async function ensureTrack(domain: string, title: string, slug: string): Promise<number> {
@@ -297,11 +341,21 @@ async function processQueue() {
       const claim = await query(`update gen_jobs set status='running', updated_at=now() where id=$1 and status='queued'`, [job.id]);
       if (claim.rowCount === 0) continue;
       try {
-        const result = await GENERATORS[job.kind](job.spec);
+        const spec = (typeof job.spec === 'string' ? JSON.parse(job.spec) : job.spec) as GenSpec;
+        // "Detect category": the user left domain/category on Auto → let the AI (heuristic first,
+        // then LLM) classify it from the topic before generating.
+        if ((spec as any).domain === 'auto') (spec as any).domain = await detectDomain(spec.topic);
+        if ((spec as any).category === 'auto') (spec as any).category = await detectCategory(spec.topic);
+        const result = await GENERATORS[job.kind](spec);
         await query(`update gen_jobs set status='done', result=$2, provider='ollama', updated_at=now() where id=$1`, [job.id, JSON.stringify(result)]);
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        const status = msg.includes('validation') || msg.includes('failed its own') || msg.includes('not capturable') ? 'rejected' : 'error';
+        // 'rejected' = the generated content failed its own quality/exploit gate (user can retry);
+        // 'error' = an infrastructure problem (Docker/model unreachable) the user must fix first.
+        // Labs use explicit 'lab rejected:' / 'lab error:' prefixes; keep legacy heuristics for others.
+        const status = msg.startsWith('lab error:') ? 'error'
+          : msg.startsWith('lab rejected:') || msg.includes('validation') || msg.includes('failed its own') || msg.includes('not capturable') ? 'rejected'
+          : 'error';
         await query(`update gen_jobs set status=$3, error=$2, updated_at=now() where id=$1`, [job.id, msg.slice(0, 1000), status]);
       }
     }

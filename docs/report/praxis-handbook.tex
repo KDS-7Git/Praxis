@@ -1,0 +1,730 @@
+% Praxis — Developer Handbook
+% Comprehensive engineering guide: architecture, modules, API, data model,
+% AI usage, deployment (incl. Android), env keys, and current/future scope.
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{fontspec}       % compile with XeLaTeX/LuaLaTeX
+\usepackage{titlesec}
+\usepackage{titling}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+% ── Palette (mirrors the app) ──
+\definecolor{bg}{HTML}{0A0E14}
+\definecolor{accent}{HTML}{1F9D63}
+\definecolor{accent2}{HTML}{0B8352}
+\definecolor{violet}{HTML}{7C5CFF}
+\definecolor{cyan}{HTML}{1A8FE0}
+\definecolor{ink}{HTML}{12203A}
+\definecolor{dim}{HTML}{51607A}
+\definecolor{line}{HTML}{D3DBE6}
+\definecolor{codebg}{HTML}{F4F6FA}
+
+\hypersetup{colorlinks=true, linkcolor=accent2, urlcolor=cyan, citecolor=violet}
+
+% Fonts: fall back gracefully if not installed
+\IfFontExistsTF{Inter}{\setmainfont{Inter}}{}
+\IfFontExistsTF{JetBrains Mono}{\setmonofont{JetBrains Mono}[Scale=0.92]}{}
+
+\titleformat{\section}{\Large\bfseries\color{ink}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{accent2}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{ink}}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.4em}{0.6em}
+
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small\color{dim}Praxis — Developer Handbook}
+\rhead{\small\color{dim}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{line},
+  breaklines=true, columns=fullflexible,
+  keywordstyle=\color{violet}, commentstyle=\color{dim}\itshape,
+  stringstyle=\color{accent2}, showstringspaces=false,
+  xleftmargin=6pt, framexleftmargin=6pt, aboveskip=8pt, belowskip=8pt,
+}
+
+\newtcolorbox{infobox}[1][]{colback=codebg,colframe=accent,boxrule=0.6pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt,#1}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\route}[2]{\code{#1}~\code{#2}}
+\setlist[itemize]{leftmargin=1.3em, topsep=2pt, itemsep=1pt}
+
+\begin{document}
+
+% ── Title page ──
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\Huge\bfseries\color{ink} Praxis}\\[0.4cm]
+{\LARGE\color{accent2} Developer Command Centre}\\[1.2cm]
+{\Large\bfseries The Complete Developer Handbook}\\[0.5cm]
+{\large\color{dim} Architecture $\cdot$ Modules $\cdot$ API $\cdot$ Data Model $\cdot$ AI $\cdot$ Deployment}\\[2cm]
+\begin{infobox}[width=0.8\textwidth]
+\small
+Praxis is a self-hostable, single-user-first ``developer command centre'': it unifies
+competitive-programming and DSA progress across platforms (Codeforces, LeetCode, AtCoder,
+GeeksforGeeks, CodeChef), a learn-by-doing curriculum, an in-browser judged Code Lab, an
+AI Mentor, topic-coverage analytics, a daily study plan, and a containerised Cyber Range
+of intentionally-vulnerable security labs.
+\end{infobox}
+\vfill
+{\color{dim}\small Generated from the codebase. Version 0.3 line.\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Introduction}
+% =====================================================================
+\subsection{What Praxis is}
+Praxis is a \textbf{self-hostable developer command centre}. Where a competitive programmer
+normally juggles five browser tabs (Codeforces, LeetCode, AtCoder, GfG, CodeChef), a
+spaced-repetition app, a notes folder, and a contest calendar, Praxis pulls all of it into a
+single dark, coder-native dashboard and layers learning and coaching on top.
+
+\subsection{What it does (feature map)}
+\begin{itemize}
+  \item \textbf{Track} — unified profile, solved counts, submissions, rating charts, an
+        activity heatmap, and streaks across every connected platform.
+  \item \textbf{Daily Plan} — a generated ``today'' track: a focus topic, problems to solve
+        (from \emph{all} connected platforms), spaced-repetition revisions due, an article to
+        read, and a practice drill; with a per-day checklist.
+  \item \textbf{Topic Coverage} — a canonical 28-topic DSA/CP curriculum scored
+        strong/learning/weak/never-touched, computed from the topic tags of solved problems
+        (with automatic tag enrichment for platforms that don't tag submissions).
+  \item \textbf{Contests} — an aggregated upcoming-contest feed plus a \emph{Contest coach}
+        (recent participation, the next contest to attend, and a rating-matched virtual round
+        for timed practice).
+  \item \textbf{Learn} — practical tracks (DSA, OS, DBMS, CN, OOP, languages, security) with
+        lessons, quizzes, and a matched code exercise per lesson.
+  \item \textbf{Code Lab} — a sandboxed, Docker-isolated multi-language judge: a scratch IDE
+        and judged exercises with examples, a gated editorial, a solve timer, and hidden tests.
+  \item \textbf{Practice} — timed/untimed mixed MCQ sets with review and weak-spot resource
+        recommendations.
+  \item \textbf{AI Mentor} — Socratic hints (levels L0--L5, never spoilers), follow-ups,
+        custom-question grounding, and spaced-repetition scheduling of ``peeked'' solves.
+  \item \textbf{AI Studio} — local generation of lessons, quizzes, practice, resources, code
+        exercises, and \emph{auto-validated} cyber labs.
+  \item \textbf{Cyber Range} — a catalogue of intentionally-vulnerable, containerised security
+        labs (web, crypto, forensics, network, pwn, recon\ldots) with flag submission, plus
+        learning paths and (optional) CTFtime/THM/HTB tracking.
+\end{itemize}
+
+\subsection{Design philosophy}
+Single-user-first, self-hostable, offline-capable (bundled fonts, keyless data sources,
+optional local LLM via Ollama), and \emph{cookie-optional} — public data (solved counts,
+ratings, heatmaps, contests) works with just a username; a session cookie is only needed to
+import full per-submission history with source code.
+
+% =====================================================================
+\section{Architecture}
+% =====================================================================
+\subsection{Deployment-profile-driven design}
+The same codebase runs in several \emph{deployment profiles} (\code{DEPLOYMENT\_PROFILE}),
+from a one-container all-in-one to a split Raspberry-Pi + PC-worker topology:
+\begin{itemize}
+  \item \textbf{all-in-one} — one API container serves the web SPA, runs the scheduler, and
+        (via the host Docker socket) spawns Cyber-Range lab containers. Postgres alongside.
+  \item \textbf{pi} — a lightweight always-on host (API + web + light scheduler) that offloads
+        heavy work (deep backfills, AI generation, lab orchestration) to a PC worker.
+  \item \textbf{pc-worker} / \textbf{pc-only} — the heavy-lifting node (Ollama, Docker labs).
+  \item \textbf{cloud} — managed Postgres, external object/compute.
+\end{itemize}
+
+\subsection{Runtime shape}
+\begin{itemize}
+  \item \textbf{API} (Fastify + TypeScript, run via \code{tsx}) exposes a REST API and serves
+        the static web client. A single in-process \textbf{scheduler} (\code{node-cron}) runs
+        periodic sync, contest refresh, reminders, embeddings, deep backfill, tag enrichment,
+        and lab reaping. In production these become worker jobs (BullMQ) with identical bodies.
+  \item \textbf{Database} is dual-dialect: Postgres or MySQL. All SQL is written Postgres-style
+        (\code{\$1,\$2}, \code{returning}) and translated by \code{dialect.ts}; migrations live
+        in \code{apps/api/migrations/\{pg,mysql\}/}.
+  \item \textbf{Web} is a dependency-free vanilla-JS single-page app (hash router) — no build
+        step, served statically by the API.
+  \item \textbf{Mobile} is an Expo / React Native client that shares the REST API.
+  \item \textbf{Integrations} are pluggable per-platform \emph{adapters} implementing one
+        \code{PlatformAdapter} interface, so adding a platform is a single new file.
+  \item \textbf{Sandboxes} — the Code Lab judge and the Cyber Range both run untrusted code in
+        locked-down Docker containers (\code{--network none}/isolated, dropped caps, quotas, TTL).
+\end{itemize}
+
+\begin{infobox}
+\textbf{Request lifecycle.} Browser $\rightarrow$ hash route $\rightarrow$ \code{api()} fetch
+(adds \code{X-Praxis-User}) $\rightarrow$ Fastify route $\rightarrow$ service/query (dialect-translated)
+$\rightarrow$ JSON $\rightarrow$ view render. Background: scheduler $\rightarrow$ \code{syncUser}
+$\rightarrow$ per-platform adapters (concurrent) $\rightarrow$ batched upserts $\rightarrow$
+mastery recompute $\rightarrow$ (fire-and-forget) contest refresh + tag enrichment.
+\end{infobox}
+
+% =====================================================================
+\section{Technology Stack \& Repository Layout}
+% =====================================================================
+\subsection{Stack}
+\begin{longtable}{@{}p{3.3cm}p{11cm}@{}}
+\toprule
+\textbf{Layer} & \textbf{Technology} \\ \midrule
+API & Node.js, TypeScript, Fastify, \code{tsx} runtime, \code{@fastify/static}, \code{@fastify/cors} \\
+DB & Postgres 16 (default) or MySQL 8 — \code{pg} / \code{mysql2} drivers, hand-rolled dialect layer \\
+Auth & JWT (\code{jsonwebtoken}); demo/single-user mode by default \\
+Crypto & AES-256-GCM secret encryption with a server pepper (\code{crypto.ts}) \\
+Scheduler & \code{node-cron} in-process (BullMQ-ready) \\
+AI & Provider abstraction: \code{heuristic} (offline), \code{ollama} (local), \code{anthropic}; embeddings for semantic search \\
+Sandboxing & Docker (Code Lab runner image; Cyber Range lab containers via host socket) \\
+Web & Vanilla JS SPA (no framework, no build), custom CSS design system, bundled woff2 fonts \\
+Mobile & Expo $\sim$51, React Native 0.74 \\
+Content & JSON seed files under \code{content/} + Docker lab templates under \code{labs/templates/} \\
+\bottomrule
+\end{longtable}
+
+\subsection{Top-level directory layout}
+\begin{longtable}{@{}p{3.6cm}p{10.8cm}@{}}
+\toprule
+\textbf{Path} & \textbf{Purpose} \\ \midrule
+\code{apps/api} & Fastify + TS backend, migrations, and the served web assets' host \\
+\code{apps/web} & Vanilla-JS SPA: \code{index.html}, \code{app.js}, \code{styles.css}, \code{fonts/} \\
+\code{apps/mobile} & Expo / React Native client (shares the REST API) \\
+\code{packages} & Shared code/config packages \\
+\code{content} & Seed content: \code{tracks/}, \code{practice/}, \code{resources/}, \code{code/} \\
+\code{labs/templates} & Cyber-Range lab templates (Dockerfile + app.py + manifest.json each) \\
+\code{infra} & Docker/build infrastructure (API Dockerfile, etc.) \\
+\code{docs} & Architecture, data-model, deployment, security docs, and this handbook \\
+\code{scripts} & Operational scripts \\
+\code{docker-compose.yml} & Profile-driven compose (db + api-serves-web + lab siblings) \\
+\code{.env.example} & Fully-documented environment template \\
+\bottomrule
+\end{longtable}
+
+% =====================================================================
+\section{Backend Module \& Function Inventory}
+% =====================================================================
+The backend (\code{apps/api/src/}, $\sim$53 TypeScript files) is a Fastify modular monolith.
+Below, every module and its exported surface.
+
+\subsection{Top-level}
+\begin{itemize}
+  \item \textbf{config.ts} — \code{config} (all env-driven knobs, grouped server/auth/sync/scheduler/\code{ai.*}/notifications/labs/\code{clist.*}); \code{Config} type.
+  \item \textbf{dialect.ts} — \code{dialect} (\code{pg}/\code{mysql} from URL); \code{upsert()} / \code{upsertNothing()} build dialect-correct upsert tails; \code{D} (SQL fragments: \code{dateStr}, \code{intervalAgo/Ahead}, \code{jsonArrayJoin}, \code{jsonLen}, \code{year}, \code{before}, \code{afterLast}, \code{rand}).
+  \item \textbf{db.ts} — \code{query()} (Postgres-style \code{\$n} routed to pg or mysql2, emulates \code{returning}); \code{migrate()} (applies \code{migrations/<dialect>/*.sql} idempotently; handles multi-statement array results); \code{waitForDb()}.
+  \item \textbf{crypto.ts} — \code{hashPassword}/\code{verifyPassword} (scrypt, timing-safe); \code{encryptSecret}/\code{decryptSecret} (AES-256-GCM, KEK from \code{ENCRYPTION\_PEPPER}).
+  \item \textbf{http.ts} — \code{requireUser()} (acting user id or 401); \code{rateLimited()} (in-memory sliding window, 429).
+  \item \textbf{server.ts} — entry point: Fastify build, security headers, static web, route registration, boot order (waitForDb $\to$ migrate $\to$ seed $\to$ demo user $\to$ backfill/embeddings $\to$ contest refresh $\to$ scheduler $\to$ listen).
+  \item \textbf{scheduler.ts} — \code{startScheduler()}: cron jobs — sync (\code{SYNC\_EVERY\_MIN}), contest refresh + reminders (hourly), reminder dispatch (1\,min), lab reaping (5\,min), embeddings + gen-queue (10\,min), tag enrichment (12\,min), deep backfill (15\,min).
+  \item \textbf{cli-sync.ts} — \code{npm run sync} one-shot terminal sync.
+\end{itemize}
+
+\subsection{auth/ \& users/}
+\begin{itemize}
+  \item \textbf{auth/service.ts} — \code{setDemoUserId}/\code{getDemoUserId}; \code{signToken}/\code{verifyToken} (JWT 30d); \code{register}/\code{login}; \code{resolveUserId()} (demo vs multi).
+  \item \textbf{auth/routes.ts} — \code{authRoutes()}: \code{/api/auth/config|register|login|me}.
+  \item \textbf{users/service.ts} — \code{ensureDemoUser()}; \code{connectPlatform()} (encrypts cred, resets backfill); \code{disconnectPlatform()}; \code{listPlatforms()}.
+  \item \textbf{users/routes.ts} — \code{userRoutes()}: \code{GET/POST /api/users}, \code{DELETE /api/users/:id} (cascade delete).
+\end{itemize}
+
+\subsection{integrations/ (platform adapters)}
+One \code{PlatformAdapter} interface (\code{adapter.ts}: \code{fetchProfile}, \code{fetchSubmissions}, \code{fetchRatingHistory}, \code{fetchUpcomingContests}, optional \code{fetchDailyActivity}, \code{fetchProblemMeta}). \code{registry.ts} exports \code{adapters}, \code{platformInfo}, \code{getAdapter()}, \code{supportedPlatforms}.
+\begin{itemize}
+  \item \textbf{codeforces} — public API; full submissions/rating/contests; real topic tags; 429 backoff.
+  \item \textbf{atcoder} — kenkoooo submissions + history; rating-band rank; no tags.
+  \item \textbf{leetcode} — GraphQL; \code{submitStatsGlobal} true solved count; $\sim$20 public recent, Tier-3 cookie unlocks full dump + source; \code{fetchDailyActivity} (cookie-free heatmap, incremental recent-years); \code{fetchProblemMeta} (topic tags).
+  \item \textbf{gfg} — cookie-free profile/solved history/day counts; \code{fetchProblemMeta}.
+  \item \textbf{github} — push events feed heatmap; repos as ``rating''.
+  \item \textbf{codechef} — rating/stars via community API.
+  \item \textbf{ctftime / tryhackme / hackthebox} — cyber platforms (rating/points, CTF radar; HTB needs App Token).
+  \item \textbf{contest-sources.ts} — \code{fetchClist} (keyed), \code{fetchCompeteApi}/\code{fetchContestHive} (keyless), \code{fetchAggregatedContests()} (merge+dedupe).
+\end{itemize}
+
+\subsection{tracker/}
+\begin{itemize}
+  \item \textbf{sync.ts} — \code{syncPlatformAccount()} (concurrent fetch + batched upserts, never throws); \code{syncUser()} (all accounts concurrent, then mastery); \code{refreshContests()} (per-platform + aggregator, dedupe, prune, per-source log); \code{updateMastery()} (solved-per-tag $\to$ saturating score). Internal \code{batchUpsert}, \code{upsertSubmissionsAndProblems}, \code{upsertActivityDays}.
+  \item \textbf{queries.ts} — \code{getOverview()} (totals/solved/streaks; merges rows + calendar via max); \code{getHeatmap()} (per-day, per-platform, \code{solved:null} for calendar-only); \code{getRatingHistory}, \code{getTagBreakdown}, \code{getRecentSubmissions}.
+  \item \textbf{routes.ts} — \code{trackerRoutes()}: overview/heatmap/rating/tags/submissions/platforms/sync.
+  \item \textbf{backfill.ts} — \code{runBackfill()} (deep full-history, one account at a time), \code{resetBackfill()}.
+  \item \textbf{enrich.ts} — \code{enrichProblemTags()} — backfills topic tags for tagless solved LeetCode/GfG problems via \code{fetchProblemMeta}, stamps \code{tags\_enriched}, recomputes mastery.
+\end{itemize}
+
+\subsection{contests/ \& notify/}
+\begin{itemize}
+  \item \textbf{contests/service.ts} — \code{getUpcomingContests()} (soonest, deduped); \code{getContestCoach()} (recent participation + next contest + rating-matched CF virtual round; 6\,h CF-list cache).
+  \item \textbf{contests/routes.ts} — \code{/api/contests} (self-heals empty feed), \code{/api/contests/coach}.
+  \item \textbf{notify/channels.ts} — \code{sendTelegram}, \code{sendEmail} (nodemailer), \code{deliver()} fan-out.
+  \item \textbf{notify/reminders.ts} — \code{scheduleRemindersForUpcoming()}, \code{dispatchDueReminders()}.
+\end{itemize}
+
+\subsection{learn/, practice/, code/}
+\begin{itemize}
+  \item \textbf{learn/service.ts} — \code{seedContent()}; \code{getTracks}/\code{getTrack}/\code{getLesson}/\code{getQuiz}; \code{submitQuiz}, \code{markLessonComplete}, \code{getLessonExercise} (title-overlap match), \code{getProgress}.
+  \item \textbf{practice/service.ts} — \code{seedPracticeAndResources()}; \code{practiceCounts}, \code{getPracticeSet}, \code{submitPractice}, \code{getResources}, \code{resourceDomains}.
+  \item \textbf{code/runner.ts} — Docker sandbox: \code{LANGS} (7 languages), \code{ensureRunnerImage()}, \code{runCode()} (\code{--network none}, dropped caps, quotas, TTL), \code{runAgainstTests()} (trimmed stdout judge).
+  \item \textbf{code/seed.ts} — \code{seedCodeExercises()}: expected outputs \emph{derived} by executing the reference solution.
+  \item \textbf{code/routes.ts} — languages/run/exercises/detail(+samples+editorial)/submit.
+\end{itemize}
+
+\subsection{cyber/}
+\begin{itemize}
+  \item \textbf{service.ts} — \code{seedLabs()} (stores only \code{flag\_hash}); \code{listLabs}, \code{getCyberOverview}, \code{getLab}/\code{getLabForClient} (gated guide/brief), \code{revealLabSolution}.
+  \item \textbf{orchestrator.ts} — \code{startLab()} (per-instance network + hardened container bound to 127.0.0.1, TTL), \code{stopLab}, \code{listInstances}, \code{reapExpiredLabs}, \code{submitFlag()} (sha256; feeds unified heatmap via synthetic \code{lab} submission).
+  \item \textbf{generator.ts} — \code{generateAndValidateLab()}: two-step gen then build $\to$ run $\to$ auto-exploit $\to$ confirm flag; \code{LabRejected} (content) vs \code{LabInfra} (operator); SSRF-guarded exploit URL.
+  \item \textbf{routes.ts} — labs list/overview/detail/solution/start/stop/flag.
+\end{itemize}
+
+\subsection{ai/}
+\begin{itemize}
+  \item \textbf{provider.ts} — \code{getProvider()}, \code{chatWithFallback()} (degrades to heuristic), \code{generate()} (heavy model; throws offline), \code{embed}/\code{embedOne}, \code{providerStatus()}. Classes: \code{AnthropicProvider}, \code{OllamaProvider}, \code{OpenAICompatProvider}, \code{HeuristicProvider}.
+  \item \textbf{mentor.ts} (651\,ln) — \code{getLearnerProfile}, \code{computeAuthenticity} (peek detection $\to$ SRS), \code{generateHint} (L0--L5, telemetry), \code{followUpHint}, save/delete/get history, \code{computeWeaknesses} (per-tag scoring + untouched topics), \code{getSuggestions} (weakness-driven picks), \code{getRevisions}, \code{reviewRevision} (SM-2-lite).
+  \item \textbf{problemsets.ts} — public problem catalogues (6\,h cache): \code{canonicalTag}, \code{cfProblemset}, \code{lcProblemsByTopic}, \code{gfgProblemsByCategory}, \code{atcoderProblemset}, \code{lcTopicFor}, \code{gfgCategoryFor}.
+  \item \textbf{topics.ts} — \code{MASTER\_TOPICS} (28 canonical topics, 4 groups), \code{getCoverage()} (strong/learning/weak/untouched + \%), \code{untouchedTopics()}.
+  \item \textbf{plan.ts} — \code{getDailyPlan()} (focus/solve/revise/read/drill; interleaves suggestions across connected platforms).
+  \item \textbf{embeddings.ts} — \code{upsertEmbedding}, \code{semanticSearch} (in-JS cosine), \code{backfillEmbeddings}.
+  \item \textbf{generation.ts} — \code{parseJSON}/\code{genJSON}; \code{enqueueJob}, \code{getJob}, \code{listJobs}, \code{resetRunningJobs}, \code{kickWorker}; generators (content/quiz/resources/practice/code/lab); single-flight \code{processQueue} (\code{done}/\code{rejected}/\code{error}).
+  \item \textbf{gen-routes.ts} — \code{/api/generate}, \code{/api/generate/jobs[/:id]}, \code{/api/search}.
+  \item \textbf{roadmap.ts} — \code{getRoadmap()} (month $\to$ week $\to$ today hierarchy, persisted in \code{plans}), \code{activeWeekTopicSlugs()} (drives the daily focus), \code{getPostmortem()} (last rated contest, feeds focus back). Heuristic + optional LLM coach note.
+  \item \textbf{review.ts} — \code{generateEditorial()} (idea/approach/complexity/pitfalls) and \code{reviewCode()} (correctness/complexity/style/edge cases); LLM-preferred, heuristic fallback.
+  \item \textbf{interview.ts} — \code{startInterview()} (weakness-relevant problem + opening), \code{interviewTurn()} (Socratic reply/nudge), \code{evaluateInterview()} (scores correctness/approach/communication).
+  \item \textbf{transfer.ts} — \code{getPatternTransfer()} — same-topic unsolved problems on a \emph{different} connected platform (tag-based, from enriched tags).
+  \item \textbf{routes.ts} — \code{/api/ai/status}, \code{/api/coverage}, \code{/api/coverage/transfer}, \code{/api/plan}, \code{/api/roadmap[/regenerate|/postmortem]}, \code{/api/interview/\{start,turn,evaluate\}}, and the \code{/api/mentor/*} surface.
+  \item \textbf{tracker/enrich.ts} — also LLM-tags platforms with no meta API (AtCoder) when a real provider is configured.
+\end{itemize}
+
+% =====================================================================
+\section{HTTP API Reference}
+% =====================================================================
+All \code{/api/*} routes are user-scoped via \code{requireUser} (demo: single/selected user via
+\code{X-Praxis-User}; multi: Bearer JWT) except auth and health.
+{\small
+\begin{longtable}{@{}p{1.4cm}p{6.4cm}p{6.4cm}@{}}
+\toprule
+\textbf{Verb} & \textbf{Path} & \textbf{Purpose / response} \\ \midrule
+\endhead
+GET & /api/health & liveness \\
+POST & /api/auth/register, /login & multi-mode accounts $\to$ \code{\{token,user\}} \\
+GET & /api/auth/me, /config & current user / auth mode \\
+GET & /api/users & profiles + counts \\
+POST & /api/users & new profile \\
+DELETE & /api/users/:id & delete profile (cascade) \\
+GET & /api/overview & totals, solved, acceptance, streaks, platforms \\
+GET & /api/heatmap & per-day cells (\code{?year|days|platform|includeLabs}) \\
+GET & /api/rating & rating series by platform \\
+GET & /api/tags & skill graph \\
+GET & /api/submissions & recent submissions (\code{?limit}) \\
+GET & /api/platforms & connected + supported + info \\
+POST/DELETE & /api/platforms[/:platform] & connect / disconnect \\
+POST & /api/sync & \code{\{max?\}} $\to$ per-platform summaries \\
+GET & /api/contests & upcoming feed + platform counts \\
+GET & /api/contests/coach & recent + next + virtual-round suggestion \\
+GET & /api/ai/status & provider/model/embeddings status \\
+GET & /api/coverage & topic coverage (strong/learning/weak/untouched) \\
+GET & /api/coverage/transfer & cross-platform pattern-transfer pairs \\
+GET & /api/plan & today's plan (focus derived from the active week) \\
+GET & /api/roadmap [/regenerate,/postmortem] & month$\to$week$\to$day hierarchy + contest post-mortem \\
+POST & /api/interview/\{start,turn,evaluate\} & mock-interview flow + scorecard \\
+POST & /api/code/exercises/:slug/editorial & on-demand editorial \\
+POST & /api/code/review & AI review of the user's code \\
+GET & /api/mentor/profile & learner profile \\
+POST & /api/mentor/hint & \code{\{platform,problemId|custom,code?,level\}} $\to$ hint \\
+GET/POST/DELETE & /api/mentor/history[/:id] & saved exchanges \\
+POST & /api/mentor/followup & conversation-aware follow-up \\
+GET & /api/mentor/suggestions & weakness-driven problem picks (\code{?platform}) \\
+GET & /api/mentor/revisions & SRS items due \\
+POST & /api/mentor/revise & \code{\{itemId,quality\}} $\to$ reschedule \\
+GET & /api/learn/tracks[/:slug] & tracks / track detail \\
+GET & /api/learn/lessons/:id[/exercise] & lesson / matched exercise \\
+POST & /api/learn/lessons/:id/complete, /exercise/generate & progress / queue gen \\
+GET/POST & /api/learn/quizzes/:id[/submit] & quiz / grade \\
+GET & /api/learn/progress & per-domain progress \\
+GET & /api/practice[/counts] & MCQ set / bank sizes \\
+POST & /api/practice/submit & grade + review \\
+GET & /api/resources & curated resources (\code{?domain|topic|level}) \\
+GET & /api/code/languages & supported languages \\
+POST & /api/code/run & \code{\{language,code,stdin\}} $\to$ \code{\{stdout,stderr,ms,...\}} \\
+GET & /api/code/exercises[/:slug] & list / detail (+2 samples + gated editorial) \\
+POST & /api/code/exercises/:slug/submit & judge (pass/fail per test only) \\
+POST & /api/generate & \code{\{kind,...\}} (needs real provider) \\
+GET & /api/generate/jobs[/:id], /search & job status / semantic search \\
+GET & /api/labs, /api/cyber/overview & labs + running / cyber dashboard \\
+GET & /api/labs/:slug & client-safe lab (gated guide) \\
+POST & /api/labs/:slug/\{start,flag,solution\} & launch / submit flag / reveal \\
+POST & /api/labs/instances/:id/stop & tear down \\
+\bottomrule
+\end{longtable}}
+
+% =====================================================================
+\section{Data Model}
+% =====================================================================
+Schema is identical across \code{migrations/pg/*.sql} and \code{migrations/mysql/*.sql}
+(applied in filename order at boot). No FK constraints (indexes only); arrays/vectors stored
+as JSON(B). Key tables:
+{\small
+\begin{longtable}{@{}p{3.2cm}p{11.2cm}@{}}
+\toprule
+\textbf{Table} & \textbf{Purpose \& notable columns} \\ \midrule
+users & accounts; \code{is\_demo}, \code{settings} (jsonb) \\
+platform\_accounts & connected accounts; \code{auth\_tier}, \code{encrypted\_credential}, \code{solved\_count} (008), \code{backfill\_done} (003) \\
+problems & canonical catalogue; \code{tags} (jsonb), \code{tags\_enriched} (009) \\
+submissions & normalized submissions; \code{verdict}, \code{code} (003), \code{authenticity\_score} \\
+activity\_days & (004) per-day counts from calendar APIs (full-history heatmap) \\
+rating\_history & per-contest rating points \\
+contests / contest\_reminders & upcoming feed / scheduled reminders \\
+mastery & per-tag skill graph (\code{score}, \code{solved}, \code{attempts}) \\
+srs\_state & spaced-repetition (\code{ease}, \code{interval\_days}, \code{due\_at}, \code{reason}) \\
+mentor\_events & hint telemetry + saved \code{hint}/\code{code} (005) \\
+tracks / lessons / quizzes / lesson\_progress / quiz\_attempts & learn curriculum + progress \\
+resources & curated + AI \code{body} (006) \\
+practice\_questions / practice\_attempts & MCQ bank + attempts \\
+code\_exercises / code\_submissions & judged exercises + results \\
+gen\_jobs & AI generation job queue (\code{status}, \code{result}, \code{error}) \\
+embeddings & JSON-array vectors (cosine in app) \\
+labs / lab\_instances / lab\_solves / flag\_submissions / lab\_reveals (007) & cyber labs (flag hash only) + lifecycle \\
+plans & (010) persisted monthly roadmap + derived weekly plans (\code{kind}, \code{period}, \code{payload}) \\
+notifications & delivery log \\
+\bottomrule
+\end{longtable}}
+Migration deltas: \textbf{003} submission source + backfill cursor; \textbf{004} \code{activity\_days};
+\textbf{005} saved mentor hints; \textbf{006} resource bodies; \textbf{007} practice-mode labs + reveals;
+\textbf{008} \code{solved\_count}; \textbf{009} \code{tags\_enriched}; \textbf{010} \code{plans} (roadmap).
+
+% =====================================================================
+\section{Frontend (Web SPA)}
+% =====================================================================
+The web client (\code{apps/web/app.js}, $\sim$1.3k lines, no framework, no build step) is a
+hash-routed SPA served statically by the API.
+
+\subsection{Core systems}
+\begin{itemize}
+  \item \textbf{Router} — \code{router()} maps \code{\#/<view>/<arg\ldots>} to a \code{v*()} view
+        function; sets the terminal-style \code{\textasciitilde/path} breadcrumb; clears the
+        page timer between views.
+  \item \textbf{\code{api()} / \code{post()} / \code{del()}} — fetch wrappers that attach the
+        \code{X-Praxis-User} header and \emph{never} swallow errors: a non-OK or non-JSON
+        response returns a normalised \code{\{error\}} so callers always have a real message.
+  \item \textbf{Heatmap} — SVG calendar/month renderers (\code{heatmap}, \code{heatmapMonths})
+        with a per-platform hover tooltip that labels every unit (submissions/solved) so no
+        cell is a bare number.
+  \item \textbf{Editor / IDE} — \code{enhanceEditor()} wraps a \code{<textarea>} with a
+        synced line-number gutter, an optional syntax-highlight overlay, and Tab-indent; the
+        Code Lab renders a full IDE window (traffic-light tab bar, toolbar, status, terminal,
+        test-chips, solve timer).
+  \item \textbf{Reader overlay} — \code{openReader()} shows text articles full-screen with the
+        article title as a heading and Prev/Next (buttons + arrow keys, Esc to close).
+  \item \textbf{Motion} — staggered page-entrance animation, count-up stat numbers
+        (\code{countUp}), a blinking terminal caret on the brand, hover glows; all gated behind
+        \code{prefers-reduced-motion}.
+  \item \textbf{Design system} — CSS custom properties (dark-first, light theme, Codeforces
+        rating ramp, heatmap ramp); \textbf{bundled fonts} (self-hosted woff2): \emph{Space
+        Grotesk} for headings/brand, \emph{JetBrains Mono} for all mono chrome, \emph{Inter} for body.
+\end{itemize}
+
+\subsection{Views (route $\rightarrow$ function)}
+\begin{longtable}{@{}p{3.4cm}p{3.6cm}p{7cm}@{}}
+\toprule
+\textbf{Route} & \textbf{Function} & \textbf{Purpose} \\ \midrule
+\code{\#/dashboard} & \code{vDashboard} & Unified profile, stats, heatmap, rating chart, skill graph, contest radar, recent submissions, ``Start daily plan'' CTA \\
+\code{\#/plan} & \code{vPlan} & Daily plan: focus topic, multi-platform Solve (w/ per-problem hint links), Revise, Read, Drill; per-day checklist \\
+\code{\#/coverage} & \code{vCoverage} & Canonical topic grid with strong/learning/weak/untouched status \\
+\code{\#/activity} & \code{vActivity} & Per-source activity explorer (authoritative solved counts) \\
+\code{\#/contests} & \code{vContests} & Upcoming feed + Contest coach + platform filters \\
+\code{\#/learn} & \code{vLearn}/\code{vTrack}/\code{vLesson} & Tracks $\rightarrow$ lessons $\rightarrow$ quiz + matched exercise \\
+\code{\#/code} & \code{vCode}/\code{vExercise} & Scratch IDE + judged exercise page (examples, editorial, timer) \\
+\code{\#/practice} & \code{vPractice} & Timed/untimed MCQ sets + weak-spot resources \\
+\code{\#/resources} & \code{vResources} & Curated resources + article reader overlay \\
+\code{\#/mentor} & \code{vMentor} & AI Mentor chat (deep-linkable to a specific problem), suggestions, revisions, history \\
+\code{\#/generate} & \code{vGenerate} & AI Studio generation jobs + semantic search \\
+\code{\#/cyber} & \code{vCyber}/\code{vLab} & Cyber Range: stats, learning paths, labs by category, lab runner \\
+\code{\#/settings} & \code{vSettings} & Platform connections (+ cookie hint), profiles, preferences, system info \\
+\bottomrule
+\end{longtable}
+
+% =====================================================================
+\section{Artificial Intelligence \& Tooling}
+% =====================================================================
+\subsection{Provider abstraction}
+All model calls go through \code{apps/api/src/ai/provider.js}, which supports three backends
+selected by \code{AI\_PROVIDER}:
+\begin{itemize}
+  \item \code{heuristic} — no model; deterministic templated output (offline default, keeps
+        every page working with no LLM).
+  \item \code{ollama} — a local model (\code{AI\_MODEL}, e.g.\ \code{qwen2.5-coder:7b}) at
+        \code{AI\_ENDPOINT}; privacy-preserving, self-hosted.
+  \item \code{anthropic} — the Claude API (\code{ANTHROPIC\_API\_KEY}) for higher-quality output.
+\end{itemize}
+A \code{chatWithFallback} path degrades gracefully; a daily token budget
+(\code{AI\_DAILY\_TOKEN\_BUDGET}) and privacy flag (\code{AI\_PRIVACY}) bound usage.
+
+\subsection{Where AI is used today}
+\begin{longtable}{@{}p{3.6cm}p{10.6cm}@{}}
+\toprule
+\textbf{Feature} & \textbf{What the model does} \\ \midrule
+AI Mentor & Socratic, level-gated hints (L0--L5) grounded in the real problem statement/tags; follow-up chat; custom-question hinting; an L4 code-review path (bug-spotting on the user's own code). \\
+AI Studio & Two-step generation (small JSON metadata + plain-text body/code) of lessons, quizzes, practice questions, resources, code exercises, and \emph{auto-validated} cyber labs. \\
+Cyber lab validation & Generated labs are built, run isolated, and \emph{auto-exploited} to prove the flag is capturable before publishing. \\
+Semantic search & Embeddings (\code{AI\_EMBED\_*}) index content for the AI-Studio search box. \\
+Weakness/coverage & Heuristic (not LLM): per-tag acceptance/solve-rate/peek scoring drives suggestions; untouched canonical topics count as weaknesses. \\
+Tag enrichment & Uses each platform's problem-meta API (not an LLM) to backfill topic tags for tagless solved problems so coverage is accurate. \\
+\bottomrule
+\end{longtable}
+
+% =====================================================================
+\section{Environment Configuration}
+% =====================================================================
+Every variable is read in \code{apps/api/src/config.ts}; the template is \code{.env.example}.
+\begin{longtable}{@{}p{4.4cm}p{9.8cm}@{}}
+\toprule
+\textbf{Key} & \textbf{Controls} \\ \midrule
+\code{PORT}, \code{HOST} & API bind address (default 4000). \\
+\code{DEPLOYMENT\_PROFILE} & all-in-one / pi / pc-worker / cloud. \\
+\code{DATABASE\_URL} & Postgres or MySQL connection string (dialect auto-detected). \\
+\code{AUTH\_MODE} & \code{demo} (single-user) or multi-user JWT. \\
+\code{JWT\_SECRET} & Token signing secret (change in prod). \\
+\code{ENCRYPTION\_PEPPER} & Pepper for AES-256-GCM encryption of stored platform cookies. \\
+\code{DEMO\_PLATFORMS} & Auto-connected accounts in demo mode, e.g.\ \code{codeforces:tourist}. \\
+\code{SYNC\_COUNT}, \code{DEEP\_SYNC\_MAX} & Routine vs deep-backfill submission caps. \\
+\code{AUTO\_SYNC}, \code{BACKFILL\_ENABLED} & Auto-sync new demo user; enable deep history backfill. \\
+\code{LEETCODE\_SESSION}, \code{GFG\_COOKIE}, \code{CF\_COOKIE} & Optional session cookies (full history + code). \\
+\code{CLIST\_ENABLED}, \code{CLIST\_USERNAME}, \code{CLIST\_API\_KEY} & Optional CLIST contest aggregator. \\
+\code{SCHEDULER\_ENABLED}, \code{SYNC\_EVERY\_MIN}, \code{CONTEST\_SYNC\_EVERY\_MIN} & In-process cron cadences. \\
+\code{AI\_PROVIDER}, \code{AI\_MODEL}, \code{AI\_GEN\_MODEL} & LLM backend + models (hint vs generation). \\
+\code{ANTHROPIC\_API\_KEY}, \code{AI\_ENDPOINT}, \code{AI\_API\_KEY}, \code{AI\_GEN\_TIMEOUT\_MS} & Provider endpoints/keys/timeout. \\
+\code{AI\_EMBED\_ENABLED}, \code{AI\_EMBED\_ENDPOINT}, \code{AI\_EMBED\_MODEL}, \code{AI\_EMBED\_DIM} & Embeddings for semantic search. \\
+\code{AI\_PRIVACY}, \code{AI\_DAILY\_TOKEN\_BUDGET} & Privacy mode and a hard daily token ceiling. \\
+\code{TELEGRAM\_BOT\_TOKEN}, \code{SMTP\_URL}, \code{NOTIFY\_FROM} & Contest-reminder delivery channels. \\
+\code{LAB\_DEFAULT\_TTL\_MIN}, \code{LAB\_ORCHESTRATOR\_URL} & Cyber-Range lab lifetime and (split-profile) orchestrator. \\
+\bottomrule
+\end{longtable}
+
+% =====================================================================
+\section{Deployment}
+% =====================================================================
+\subsection{Docker (recommended)}
+\begin{lstlisting}[language=bash]
+# All-in-one: Postgres + API (which also serves the web SPA)
+docker compose --profile all-in-one up -d
+# open http://localhost:4000
+\end{lstlisting}
+The API container mounts the host Docker socket (\code{/var/run/docker.sock}) so the Cyber
+Range can spawn sibling lab containers. The \code{./data/db} volume persists Postgres.
+
+\subsection{Local dev}
+\begin{lstlisting}[language=bash]
+docker compose --profile all-in-one up -d db     # just the database
+cd apps/api && npm install && npm start           # tsx; migrations auto-run on boot
+# API on :4000, serving apps/web statically
+\end{lstlisting}
+Migrations run automatically at startup (idempotent). Postgres and MySQL are both supported;
+set \code{DATABASE\_URL} accordingly.
+
+\subsection{Mobile / Android}
+\code{apps/mobile} is an \textbf{Expo SDK 51 (managed) / React Native 0.74} client that shares
+the REST API. It currently ships two screens (Dashboard, Contests) via a lightweight
+\code{useState} tab switch (no react-navigation) and reads the API base from
+\code{EXPO\_PUBLIC\_API\_BASE}.
+\begin{lstlisting}[language=bash]
+cd apps/mobile && npm install
+# Development run (device/emulator via the Expo Go app):
+npx expo start        # then press 'a' for Android, or scan the QR in Expo Go
+# API base: emulator -> http://10.0.2.2:4000 ; physical device -> the host's LAN IP
+\end{lstlisting}
+\begin{infobox}
+\textbf{Current state (accurate):} the mobile client is \emph{development-only} today — it runs
+through Expo Go and has \emph{no} EAS/release configuration. To produce an installable
+APK/AAB one must add \code{android.package} to \code{app.json}, configure \textbf{EAS}
+(\code{eas.json}), then \code{eas build -p android}; or run \code{expo prebuild} and build the
+native project with Gradle. Point the API base at the host's LAN IP and allow it in CORS.
+\end{infobox}
+
+% =====================================================================
+\section{Content System}
+% =====================================================================
+Content is file-seeded (idempotent) at boot:
+\begin{itemize}
+  \item \code{content/tracks/*.json} $\rightarrow$ \code{tracks}/\code{lessons}/\code{quizzes} (learn curriculum, incl.\ six cybersecurity tracks).
+  \item \code{content/practice/*.json} $\rightarrow$ \code{practice\_questions} (MCQ bank by domain/topic/difficulty).
+  \item \code{content/resources/*.json} $\rightarrow$ \code{resources} (articles/videos/books, some AI-written text).
+  \item \code{content/code/*.json} $\rightarrow$ \code{code\_exercises} (expected outputs derived by executing the reference solution at seed time).
+  \item \code{labs/templates/*/} $\rightarrow$ \code{labs} (each a Dockerfile + \code{app.py} + \code{manifest.json}; flag stored as a hash).
+\end{itemize}
+
+% =====================================================================
+\section{Changelog (recent engineering)}
+% =====================================================================
+This section records the substantial changes made in the most recent development cycle.
+
+\subsection{Correctness fixes}
+\begin{itemize}
+  \item \textbf{LeetCode solved count} — now fetched cookie-free via \code{submitStatsGlobal}
+        and stored on \code{platform\_accounts.solved\_count}; the dashboard/Activity use it as
+        an authoritative floor (previously capped at $\sim$20 stored rows).
+  \item \textbf{Contests} — added a startup refresh, an on-demand refresh when the feed is
+        empty, and per-source logging in \code{refreshContests}; LeetCode contests flow from
+        the keyless aggregators.
+  \item \textbf{Postgres migrate crash} — multi-statement pg migration files resolve to an
+        \emph{array} of results; \code{pgQuery} now handles that (previously crashed boot on a
+        fresh Postgres, so new columns never applied).
+  \item \textbf{Cyber-lab generation} — two-step generation (JSON spec + plain-code app), a
+        broadened FLAG regex (accepts \code{os.getenv}), a Docker preflight with a clear
+        message, and typed \emph{content-rejection vs infrastructure-error} so failures are
+        actionable; the web \code{api()} helper no longer hides errors.
+  \item \textbf{Activity solved undercount} and \textbf{GfG heatmap tooltip} (bare number)
+        fixed; a robust editor line-number gutter.
+\end{itemize}
+
+\subsection{Performance — sync}
+Manual sync went from tens of seconds to $\sim$1.6\,s via: batched multi-row upserts
+(\code{batchUpsert}, replacing $\sim$900 per-row inserts), concurrent per-platform sync and
+concurrent fetch/write \emph{within} a platform, moving contest refresh off the critical path
+(fire-and-forget), and an \textbf{incremental activity calendar} (routine syncs re-pull only
+the last two years, since past years are immutable; first sync/backfill still pulls full history).
+
+\subsection{New features}
+\begin{itemize}
+  \item \textbf{Topic Coverage} (\code{ai/topics.ts}, \route{GET}{/api/coverage}) with a
+        canonical 28-topic curriculum, plus \textbf{tag enrichment} (\code{tracker/enrich.ts})
+        that backfills topic tags for tagless solved problems (LeetCode etc.) so each solve is
+        categorised — coverage for the test account jumped from 11\% to 46\%.
+  \item \textbf{Daily Plan} (\code{ai/plan.ts}, \route{GET}{/api/plan}) with a dashboard CTA,
+        a per-day checklist, \emph{multi-platform} problem picks, and per-problem hint
+        deep-links into the Mentor.
+  \item \textbf{Contest coach} (\route{GET}{/api/contests/coach}) — recent participation, the
+        next contest, and a rating-matched virtual round for timed practice.
+  \item \textbf{Code Lab} rebuilt as a real IDE (gutter, terminal, test-chips, \textbf{solve
+        timer}); the problem page gained \textbf{examples}, a \textbf{gated editorial}, and run
+        timing.
+  \item \textbf{Cyber Range} expanded with three new Docker-tested labs (forensics, network,
+        pwn — now six categories) and surfaced the six learning tracks as ``learning paths.''
+  \item \textbf{Article reader overlay} (title heading + Prev/Next + keyboard nav).
+  \item \textbf{Look \& feel} — self-hosted coder fonts (Space Grotesk / JetBrains Mono /
+        Inter), a motion system, and domain/category colour-coding.
+\end{itemize}
+
+\subsection{Refinements}
+\begin{itemize}
+  \item \textbf{Editor gutter} — line numbers were driving the editor's height (growing it to the
+        full code length), so they drifted past the code; \code{.ln-inner} is now absolutely
+        positioned (fixed 21px line boxes) and clips/scrolls in exact lockstep with the textarea.
+  \item \textbf{Interview coding pad} — an optional in-interview code editor with an Auto/On/Off
+        toggle (Auto shows it $\sim$half the time, like real interviews); the code is fed to the
+        interviewer and the final evaluation.
+  \item \textbf{Interviewer discipline} — prompts hardened so the interviewer never reveals the
+        solution/approach/code unless a hint is explicitly requested (then only a tiny nudge).
+  \item \textbf{AI Studio ``Detect category''} — Domain/Category default to \emph{Auto-detect};
+        \code{detectDomain}/\code{detectCategory} (heuristic offline, LLM when configured) classify
+        the topic before generating.
+  \item \textbf{Honest interview evaluation} — the scorecard now genuinely analyses the attempt
+        (transcript + code + judge result + hint count): scores vary widely, low-effort/dismissive
+        attempts are scored 1-4 with a \emph{what-to-fix} list, strong attempts earn it, and a
+        \code{verdict} (strong/mixed/weak) with strengths/mistakes is returned.
+  \item \textbf{Interview formats} — \emph{Code playground} (a real judge: Run against
+        samples/custom stdin + Submit to hidden tests, from a seeded exercise) vs \emph{Whiteboard}
+        (a highlight-only notes pad); \emph{Auto} picks one. Judge results feed the evaluation.
+  \item \textbf{Roadmap} — persisted (built once, loaded thereafter; only \emph{Regenerate}
+        rebuilds), and Regenerate now reshuffles topics within each status tier so it visibly varies.
+  \item \textbf{Contest post-mortem} — expanded from one round to the last $\sim$8: trend
+        (improving/steady/sliding), gains/drops, average \& net delta, volatility, best/worst
+        rounds, a per-contest list, and a coverage-driven next focus.
+\end{itemize}
+
+% =====================================================================
+\section{Current Scope \& Known Limitations}
+% =====================================================================
+\begin{itemize}
+  \item \textbf{Cookie-optional depth} — without a stored session cookie, LeetCode exposes only
+        $\sim$20 recent submissions; aggregate counts, ratings, and the heatmap are complete,
+        but the itemised history and per-problem source code (for the Mentor's L4 review) require a cookie.
+  \item \textbf{Tag coverage} — problem tags are richest for Codeforces (which tags every
+        problem); LeetCode/AtCoder don't tag submissions, so coverage relies on the enrichment
+        pass (LeetCode/GfG problem-meta APIs). AtCoder has no public tags.
+  \item \textbf{Region} — the LeetCode integration targets \code{leetcode.com}; \code{leetcode.cn}
+        (separate stats) is not yet supported.
+  \item \textbf{Editorials} — the ``editorial'' currently surfaces the stored reference
+        solution; structured multi-section editorials/constraints are a content/generation extension.
+  \item \textbf{Single-user-first} — multi-tenant hardening, rate limiting, and quotas are
+        minimal by design for self-hosting.
+\end{itemize}
+
+% =====================================================================
+\section{Future Scope — where AI can go next}
+% =====================================================================
+The provider abstraction and the data already captured (submissions, coverage, SRS, contest
+history) make several high-leverage AI features cheap to add. Proposed, roughly by value:
+
+\subsection{Personalisation \& coaching}
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{LLM study-plan roadmaps} — replace the heuristic daily plan with an LLM that
+        composes an adaptive weekly/monthly roadmap from coverage + goals + the contest calendar.
+  \item \textbf{Contest post-mortems} — after a rated round, analyse solved/missed problems,
+        pinpoint the concept gaps, and feed them back into coverage and the plan.
+  \item \textbf{Interview mode} — an AI mock-interviewer that poses a problem, watches the
+        approach, gives real-time Socratic hints, and scores communication + correctness.
+  \item \textbf{Concept-level spaced repetition} — SRS over \emph{concepts} (not just peeked
+        problems), with AI-generated recall prompts for weak topics.
+\end{enumerate}
+
+\subsection{Content \& analysis}
+\begin{enumerate}[leftmargin=1.5em, resume]
+  \item \textbf{On-demand editorials} — generate full editorials (approach, complexity,
+        pitfalls, alternative solutions) grounded in the problem statement.
+  \item \textbf{AI code review of submissions} — extend L4 bug-spotting to proactive review of
+        accepted code (complexity, style, missed edge cases) when source is available.
+  \item \textbf{Natural-language data queries} — ``how's my DP going this month?'' answered by
+        RAG over the user's submissions/coverage.
+  \item \textbf{LLM tagging \& difficulty calibration} — tag problems the platforms don't tag
+        (AtCoder), and estimate difficulty, widening accurate coverage.
+  \item \textbf{Cross-platform pattern transfer} — ``you solved this pattern on CF; try its
+        LeetCode analogue'' via embedding similarity.
+\end{enumerate}
+
+\subsection{Interaction \& reach}
+\begin{enumerate}[leftmargin=1.5em, resume]
+  \item \textbf{Conversational daily check-in} — a chat/voice coach that reads the plan and nudges.
+  \item \textbf{Multi-modal intake} — OCR a contest problem from a screenshot into the Mentor.
+  \item \textbf{Guided lab exploitation} — Socratic, level-gated hints for Cyber-Range labs,
+        mirroring the DSA Mentor.
+\end{enumerate}
+
+\begin{infobox}
+\textbf{For the maintainer:} these are candidates, not commitments. The cheapest high-impact
+wins are (5) on-demand editorials and (8) LLM tagging — both reuse the existing two-step
+generation flow and directly deepen features users already touch.
+\end{infobox}
+
+\subsection{Agreed roadmap — now shipped}
+The following were selected and have since been \textbf{implemented and verified} (all routes
+render error-free; heuristic paths work offline, LLM paths activate with a real provider):
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Hierarchical planning} — \code{ai/roadmap.ts}, table \code{plans}, view \code{\#/roadmap}; the daily focus is now derived from the active week (\code{derivedFromWeek}); contest post-mortem feeds focus back.
+  \item \textbf{On-demand editorials + AI code review} — \code{ai/review.ts}, \code{\#/code/<slug>} (Generate editorial / Review buttons).
+  \item \textbf{Interview mode} — \code{ai/interview.ts}, view \code{\#/interview} with a live scorecard.
+  \item \textbf{Smarter coverage} — LLM tagging for AtCoder in \code{tracker/enrich.ts}; cross-platform pattern transfer in \code{ai/transfer.ts}, surfaced on \code{\#/coverage}.
+\end{enumerate}
+
+\noindent\textit{Original selection (for reference):}
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Hierarchical adaptive planning (primary).} A \emph{monthly} $\to$ \emph{weekly}
+        $\to$ \emph{daily} plan hierarchy: an LLM (or an efficient scheduling algorithm — whichever
+        performs best) builds the long-horizon roadmap from coverage, goals, and the contest
+        calendar; the \textbf{daily track is then \emph{derived from} the active weekly/monthly
+        plan} rather than computed in isolation. \textbf{All levels are surfaced to the user}
+        (month/week/day views) so they retain full visibility and control over their own data
+        and trajectory. Contest post-mortems feed back into the roadmap after each rated round.
+  \item \textbf{On-demand editorials + AI code review} of submissions.
+  \item \textbf{Interview mode} — an AI mock-interviewer (opt-in ``interview-friendly'' mode).
+  \item \textbf{Smarter coverage} — LLM tagging (esp.\ AtCoder) + cross-platform pattern transfer.
+\end{enumerate}
+
+\vspace{1em}
+\begin{center}\color{dim}\small — End of handbook —\end{center}
+
+\end{document}
+
+

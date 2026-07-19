@@ -18,6 +18,7 @@ import { learnRoutes } from './learn/routes.js';
 import { cyberRoutes } from './cyber/routes.js';
 import { codeRoutes } from './code/routes.js';
 import { practiceRoutes } from './practice/routes.js';
+import { settingsRoutes } from './settings.js';
 import { seedContent } from './learn/service.js';
 import { seedLabs } from './cyber/service.js';
 import { seedPracticeAndResources } from './practice/service.js';
@@ -58,6 +59,7 @@ await app.register(learnRoutes);
 await app.register(cyberRoutes);
 await app.register(codeRoutes);
 await app.register(practiceRoutes);
+await app.register(settingsRoutes);
 
 async function main() {
   await waitForDb();
@@ -91,6 +93,11 @@ async function main() {
     seedCodeExercises((m) => app.log.info(`[code] ${m}`)).catch(() => {}));
   import('./ai/embeddings.js').then(({ backfillEmbeddings }) =>
     backfillEmbeddings(200).then((r) => r.embedded && app.log.info(`[embed] warmed ${r.embedded} items`)).catch(() => {}));
+  // Populate the upcoming-contest feed right away so the Contests page isn't empty
+  // until the first hourly cron / manual sync (contests were previously only refreshed
+  // on sync or at :07 past the hour, so a fresh boot showed nothing).
+  import('./tracker/sync.js').then(({ refreshContests }) =>
+    refreshContests().then((n) => app.log.info(`[contests] startup refresh: ${n} contests`)).catch((e) => app.log.warn(`[contests] startup refresh failed: ${e}`)));
   startScheduler((m) => app.log.info(`[scheduler] ${m}`));
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`Praxis on http://localhost:${config.port} (profile=${config.deploymentProfile}, auth=${config.authMode})`);

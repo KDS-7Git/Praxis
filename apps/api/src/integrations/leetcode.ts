@@ -135,17 +135,28 @@ export const leetcodeAdapter: PlatformAdapter = {
   id: 'leetcode',
 
   async fetchProfile({ handle }: AuthCredential): Promise<Profile> {
+    // submitStatsGlobal.acSubmissionNum is public (no cookie) and reports the TRUE
+    // all-time solved count — the ["All"] entry. We need this because the public
+    // submission list caps at ~20, so counting stored rows alone badly undercounts.
     const data = await gql<{
-      matchedUser: { profile: { realName: string | null; userAvatar: string | null } } | null;
+      matchedUser: {
+        profile: { realName: string | null; userAvatar: string | null };
+        submitStatsGlobal: { acSubmissionNum: { difficulty: string; count: number }[] } | null;
+      } | null;
       userContestRanking: { rating: number } | null;
     }>(
       `query($u:String!){
-        matchedUser(username:$u){ profile{ realName userAvatar } }
+        matchedUser(username:$u){
+          profile{ realName userAvatar }
+          submitStatsGlobal{ acSubmissionNum{ difficulty count } }
+        }
         userContestRanking(username:$u){ rating }
       }`,
       { u: handle },
     );
     const rating = data?.userContestRanking?.rating != null ? Math.round(data.userContestRanking.rating) : null;
+    const acNums = data?.matchedUser?.submitStatsGlobal?.acSubmissionNum ?? [];
+    const solvedCount = acNums.find((a) => a.difficulty === 'All')?.count ?? null;
     return {
       handle,
       displayName: data?.matchedUser?.profile?.realName ?? null,
@@ -153,6 +164,7 @@ export const leetcodeAdapter: PlatformAdapter = {
       maxRating: rating,
       rank: null,
       avatar: data?.matchedUser?.profile?.userAvatar ?? null,
+      solvedCount,
     };
   },
 
@@ -206,12 +218,14 @@ export const leetcodeAdapter: PlatformAdapter = {
    * year, and each year's submissionCalendar maps epoch-day → count. This is what
    * keeps the heatmap complete even though the public submission list caps at ~20.
    */
-  async fetchDailyActivity({ handle }: AuthCredential): Promise<ActivityDay[]> {
+  async fetchDailyActivity({ handle }: AuthCredential, opts?: { recentYears?: number }): Promise<ActivityDay[]> {
     const meta = await gql<{ matchedUser: { userCalendar: { activeYears: number[] } } | null }>(
       `query($u:String!){ matchedUser(username:$u){ userCalendar{ activeYears } } }`,
       { u: handle },
     );
-    const years = meta?.matchedUser?.userCalendar?.activeYears ?? [];
+    let years = meta?.matchedUser?.userCalendar?.activeYears ?? [];
+    // Past years are immutable — routine syncs only re-pull the most recent N (huge speedup).
+    if (opts?.recentYears && years.length > opts.recentYears) years = years.slice(-opts.recentYears);
     const byDate = new Map<string, number>();
     for (const year of years) {
       const data = await gql<{ matchedUser: { userCalendar: { submissionCalendar: string } } | null }>(
