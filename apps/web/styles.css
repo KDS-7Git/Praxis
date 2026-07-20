@@ -1193,6 +1193,22 @@ tbody tr:last-child td{border-bottom:0} tbody tr:hover{background:var(--surface-
 .shell{transition:grid-template-columns .18s ease}
 .shell.nav-collapsed{--sidebar-w:68px}
 
+/* ── Embed mode (`?embed=1`) ────────────────────────────────────────────────
+   The native mobile app shows these views in a WebView beneath its own tab bar.
+   Strip our chrome so there is exactly one nav on screen, and drop the reading
+   measure — the viewport is already phone-width and the native shell supplies
+   the title. Everything below the topbar renders unchanged. */
+/* Zeroing --topbar-h is what keeps the sticky sub-header, the TOC rail, the
+   settings rail and the workspace height calc correct: they all offset
+   themselves by the topbar that no longer exists here. */
+.shell.embed{--sidebar-w:0px;--topbar-h:0px;grid-template-columns:1fr;transition:none}
+.shell.embed .sidebar,
+.shell.embed .topbar,
+.shell.embed .scrim{display:none}
+/* No topbar above, so the page reclaims that space; the extra bottom padding
+   keeps the last row clear of the native tab bar. */
+.shell.embed .page{max-width:none;padding:18px var(--gutter) 96px}
+
 /* ── Top-navigation layout (Settings → Stylings) ────────────────────────────
    The same nav, re-laid-out as a horizontal bar. Some people want the vertical
    space back; on wide screens a top bar also gives content the full width. */

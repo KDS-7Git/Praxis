@@ -16,6 +16,14 @@ function setActiveUser(id) { if (id) localStorage.setItem('praxis_user', String(
 // Layout is a taste question, not a fixed opinion: some people want the nav in
 // a side rail, some across the top; some want a tight measure, some the whole
 // screen. These are stored locally and applied to the shell on every load.
+// Embed mode: the native mobile app hosts these same views inside a WebView,
+// under its own tab bar. The sidebar and topbar would be a second, redundant
+// set of chrome there, so `?embed=1` renders the view alone.
+// Hidden with a class on #shell rather than by removing nodes, because the boot
+// sequence dereferences #menuToggle/#navCollapse/#crumbs without null checks.
+// The query string must precede the hash: `/?embed=1#/lesson/42`.
+const isEmbed = () => new URLSearchParams(location.search).get('embed') === '1';
+
 const navMode = () => localStorage.getItem('praxis_nav_mode') || 'side';
 const widthPref = () => localStorage.getItem('praxis_width') || 'wide';
 const themePref = () => localStorage.getItem('praxis_theme') || 'dark';
@@ -31,7 +39,13 @@ function applyPrefs() {
   root.style.setProperty('--page-max', w.max);
   root.style.setProperty('--page-read', w.read);
   const shell = $('shell');
-  if (shell) shell.classList.toggle('nav-top', navMode() === 'top');
+  const embed = isEmbed();
+  if (shell) {
+    shell.classList.toggle('embed', embed);
+    // `nav-top` would reinstate a top nav bar, which is the very chrome embed
+    // mode exists to remove — so embed wins over the stored preference.
+    shell.classList.toggle('nav-top', navMode() === 'top' && !embed);
+  }
   // The nav is laid out differently per mode, so it is re-rendered, then the
   // current route's active state is re-applied.
   if ($('nav')) { renderNav(); markActiveNav(); }

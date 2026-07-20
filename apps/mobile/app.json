@@ -8,19 +8,31 @@
     "scheme": "praxis",
     "splash": {
       "resizeMode": "contain",
-      "backgroundColor": "#0D1117"
+      "backgroundColor": "#0a0e14"
     },
-    "backgroundColor": "#0D1117",
+    "backgroundColor": "#0a0e14",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.praxis.dashboard"
     },
     "android": {
+      "package": "com.praxis.dashboard",
       "adaptiveIcon": {
-        "backgroundColor": "#0D1117"
-      }
+        "backgroundColor": "#0a0e14"
+      },
+      "permissions": ["POST_NOTIFICATIONS"],
+      "usesCleartextTraffic": true
     },
     "web": {
       "bundler": "metro"
-    }
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#37d693"
+        }
+      ]
+    ]
   }
 }
