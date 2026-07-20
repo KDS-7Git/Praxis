@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { requireUser } from '../http.js';
-import { getTracks, getTrack, getLesson, getQuiz, submitQuiz, markLessonComplete, getProgress, getLessonExercise } from './service.js';
+import { getTracks, getTrack, getLesson, getQuiz, submitQuiz, gradeQuizItems, markLessonComplete, getProgress, getTrackProgress, getLessonExercise } from './service.js';
 import { enqueueJob } from '../ai/generation.js';
 import { config } from '../config.js';
 
@@ -48,8 +48,18 @@ export async function learnRoutes(app: FastifyInstance) {
     const r = await submitQuiz(uid, Number((req.params as any).id), answers);
     return r ?? reply.code(404).send({ error: 'quiz not found' });
   });
+  // Grade a test composed by sampling questions across several quizzes.
+  app.post('/api/learn/quizzes/grade', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const items = ((req.body ?? {}) as { items?: { quizId: number; i: number; answer: number }[] }).items ?? [];
+    if (!Array.isArray(items) || items.length > 100) return reply.code(400).send({ error: 'items must be an array of at most 100 entries' });
+    return gradeQuizItems(uid, items);
+  });
   app.get('/api/learn/progress', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
+    // ?by=track gives per-track completion for the course catalogue; the
+    // default stays the domain rollup so existing callers are unaffected.
+    if ((req.query as any)?.by === 'track') return { progress: await getTrackProgress(uid) };
     return { progress: await getProgress(uid) };
   });
 }

@@ -10,6 +10,7 @@ import {
   lcTopicFor, gfgCategoryFor, type CandidateProblem,
 } from './problemsets.js';
 import { MASTER_TOPICS } from './topics.js';
+import { getTopicStats, staleness, humanDays } from './decay.js';
 
 // ── Learner profile ──────────────────────────────────────────────────────────
 export interface LearnerProfile {
@@ -533,6 +534,9 @@ export interface TagWeakness {
   score: number; // 0..1, higher = weaker
   acRate: number | null; // per-submission acceptance for this tag (null if too few)
   ac: number; wa: number; solved: number; attempted: number; peeks: number;
+  daysSinceTouch: number | null; // days since the last SOLVE in this topic (null = unknown)
+  staleness: number; // 0 (fresh) → 1 (long untouched); the recency term of `score`
+  stale: boolean; // convenience flag for the UI / focus.why
   why: string;
 }
 
@@ -542,10 +546,15 @@ const NON_TOPIC_TAGS = new Set(['school', 'basic', 'easy', 'medium', 'hard', 'ge
  * The user's weakness profile, straight from their own account history:
  *  - per-tag acceptance rate (how many WAs/TLEs vs ACs their submissions took),
  *  - per-tag solve rate (attempted problems they never got accepted on),
- *  - problems "solved" only after revealing/peeking a solution (srs_state flags).
+ *  - problems "solved" only after revealing/peeking a solution (srs_state flags),
+ *  - RECENCY: how long since they last solved anything in the topic (see decay.ts).
  * Higher score = weaker = worth practicing.
+ *
+ * The recency term is what stops a topic the user drilled two years ago and has not opened
+ * since from reading as "handled" forever — cumulative counts alone can never expire.
  */
 export async function computeWeaknesses(userId: number): Promise<TagWeakness[]> {
+  const topicStats = await getTopicStats(userId).catch(() => new Map());
   const stats = await query<{ tag: string; subs: number; ac: number; solved: number; attempted: number }>(
     `select jt.tag as tag, count(*) as subs,
             sum(case when s.verdict='OK' then 1 else 0 end) as ac,
@@ -562,7 +571,7 @@ export async function computeWeaknesses(userId: number): Promise<TagWeakness[]> 
     `select jt.tag as tag, count(distinct st.item_id) as peeks
        from srs_state st
        join problems p on p.platform=${D.before('st.item_id', ':')}
-                      and p.platform_problem_id=${D.afterLast('st.item_id', ':')}
+                      and p.platform_problem_id=${D.afterFirst('st.item_id', ':')}
        ${D.jsonArrayJoin('p.tags', 'jt', 'tag')}
       where st.user_id=$1 and st.item_type='problem'
         and st.reason in ('revealed_solution','suspected_peek')
@@ -594,14 +603,21 @@ export async function computeWeaknesses(userId: number): Promise<TagWeakness[]> 
     const acRate = a.subs >= 3 ? a.ac / a.subs : null;
     const solveRate = a.solved / a.attempted;
     const peeks = peekMap.get(tag) ?? 0;
-    const score = (1 - (acRate ?? 0.55)) * 0.45 + (1 - solveRate) * 0.25 + (Math.min(peeks, 3) / 3) * 0.3;
+    const days = topicStats.get(tag)?.daysSinceTouch ?? null;
+    const stale = staleness(days);
+    // The three performance terms keep their relative weights (0.45/0.25/0.30 scaled by 0.8);
+    // recency takes the remaining 0.2, so a perfectly-performed but long-abandoned topic can
+    // still surface as worth revisiting without drowning out genuine struggle.
+    const score = (1 - (acRate ?? 0.55)) * 0.36 + (1 - solveRate) * 0.2 + (Math.min(peeks, 3) / 3) * 0.24 + stale * 0.2;
     const why: string[] = [];
     if (acRate != null && acRate < 0.6) why.push(`${Math.round(acRate * 100)}% acceptance (${wa} failed vs ${a.ac} accepted tries)`);
     if (solveRate < 1) why.push(`${a.solved}/${a.attempted} attempted problems solved`);
     if (peeks) why.push(`${peeks} solved by revealing/peeking the solution`);
+    if (stale >= 0.25 && days != null) why.push(`not solved here in ${humanDays(days)}`);
     out.push({
       tag, label: a.label, score: Math.round(score * 100) / 100, acRate,
       ac: a.ac, wa, solved: a.solved, attempted: a.attempted, peeks,
+      daysSinceTouch: days, staleness: Math.round(stale * 100) / 100, stale: stale >= 0.25,
       why: why.join(', ') || 'limited practice so far',
     });
   }
@@ -614,6 +630,7 @@ export async function computeWeaknesses(userId: number): Promise<TagWeakness[]> 
     out.push({
       tag: mt.slug, label: mt.label, score: 0.6, acRate: null,
       ac: 0, wa: 0, solved: 0, attempted: 0, peeks: 0,
+      daysSinceTouch: null, staleness: 0, stale: false,
       why: 'never attempted — an untouched topic in your coverage',
     });
   }
@@ -659,7 +676,8 @@ export async function getSuggestions(userId: number, platform = 'codeforces', li
     usingDefaults = true;
     weak = DEFAULT_WEAK.map((t) => ({
       tag: t, label: t.replace(/-/g, ' '), score: 0.5, acRate: null,
-      ac: 0, wa: 0, solved: 0, attempted: 0, peeks: 0, why: 'no history yet — starter mix',
+      ac: 0, wa: 0, solved: 0, attempted: 0, peeks: 0,
+      daysSinceTouch: null, staleness: 0, stale: false, why: 'no history yet — starter mix',
     }));
   }
   const weakSet = new Set(weak.map((w) => w.tag));
@@ -780,37 +798,234 @@ function splitItemId(itemId: string): { platform: string; pid: string } {
   return i < 0 ? { platform: '', pid: itemId } : { platform: itemId.slice(0, i), pid: itemId.slice(i + 1) };
 }
 
-export async function getRevisions(userId: number, limit = 20) {
+export interface Revision {
+  itemId: string; platform: string; reason: string; dueAt: string; reps: number;
+  name: string | null; url: string | null; rating: number | null; tags: string[];
+  /** Human-readable justification, shown verbatim in the UI. */
+  why: string;
+  /** ISO timestamp of the user's last accepted submission for this problem. */
+  lastSolvedAt: string | null;
+  /** Whole days since that last solve. */
+  daysSince: number | null;
+  /** @deprecated alias of `daysSince`, kept so existing clients keep working. */
+  daysSinceSolved: number | null;
+  topic: string | null; topicLabel: string | null;
+  decayScore: number;
+  kind: 'due' | 'decay';
+}
+
+/** Turn a stored srs `reason` code into the sentence a human reads. */
+const DUE_REASON_TEXT: Record<string, string> = {
+  revealed_solution: 'you unlocked the full solution for this one',
+  assisted_solve: 'you only got this after deep hints',
+  suspected_peek: 'this went down first-try well above your level',
+  decay_review: 'you put this into the review ladder',
+};
+
+/**
+ * Deterministic 0..1 jitter for tie-breaks. Seeded by user + DAY + item, so the ordering of
+ * equally-decayed problems is stable for the whole day (refreshing the panel must not
+ * reshuffle the queue) yet still varies between users and across days. Never Math.random().
+ */
+function stableJitter(userId: number, day: string, itemId: string): number {
+  const h = createHash('md5').update(`${userId}:${day}:${itemId}`).digest();
+  return h.readUInt32BE(0) / 0xffffffff;
+}
+
+/** Normalized 0..1 difficulty from a platform rating; unknown ratings sit neutral at 0.5. */
+function difficultyWeight(rating: number | null): number {
+  if (rating == null) return 0.5;
+  return Math.min(1, Math.max(0, (rating - 800) / 1600));
+}
+
+const DECAY_CANDIDATE_CAP = 1000; // bound the scan; a user's solved set is small in practice
+
+/**
+ * The revision queue.
+ *
+ * Historically this returned ONLY explicit `srs_state` rows, which are written in just two
+ * situations — an L5 reveal, and computeAuthenticity's "suspected peek" heuristic (itself
+ * dependent on problems.rating, which is null for LeetCode/AtCoder). A user who simply
+ * solves problems honestly therefore generated no rows at all and saw an empty panel
+ * forever, which is precisely backwards: ordinary solved problems are exactly what needs
+ * revisiting before it fades.
+ *
+ * So the feed is a UNION of:
+ *   (i)  'due'   — explicit srs_state rows that have come due (unchanged behaviour), and
+ *   (ii) 'decay' — solved problems, ranked by a forgetting-curve score, computed ON READ.
+ *
+ * Nothing is mass-inserted: 467 solved problems must not become 467 srs rows. A decay
+ * candidate only earns a persisted srs_state row when the user actually reviews it
+ * (reviewRevision), at which point it graduates into the real SM-2 schedule.
+ */
+export async function getRevisions(userId: number, limit = 8): Promise<Revision[]> {
   await computeAuthenticity(userId);
-  const res = await query(
-    `select st.item_id, st.reason, st.due_at, st.reps, p.name, p.url, p.rating, p.tags
+  const day = new Date().toISOString().slice(0, 10);
+
+  // (i) Explicit SRS rows already due (or about to be).
+  const dueRes = await query(
+    `select st.item_id, st.reason, st.due_at, st.reps, p.name, p.url, p.rating, p.tags,
+            (select max(sub.submitted_at) from submissions sub
+              where sub.user_id = st.user_id and sub.verdict='OK'
+                and concat(sub.platform,':',sub.platform_problem_id) = st.item_id) as last_ok
        from srs_state st
        left join problems p
          on p.platform = ${D.before('st.item_id', ':')}
-        and p.platform_problem_id = ${D.afterLast('st.item_id', ':')}
+        and p.platform_problem_id = ${D.afterFirst('st.item_id', ':')}
       where st.user_id=$1 and st.item_type='problem' and st.due_at <= ${D.intervalAhead(3, 'day')}
       order by st.due_at asc limit $2`,
     [userId, limit],
   );
-  return res.rows.map((r) => {
+
+  const [topicStats, weaknesses] = await Promise.all([
+    getTopicStats(userId).catch(() => new Map()),
+    computeWeaknesses(userId).catch(() => [] as TagWeakness[]),
+  ]);
+  const weakByTag = new Map(weaknesses.map((w) => [w.tag, w]));
+
+  /** Pick the canonical topic that makes this problem most worth revisiting. */
+  const topicFor = (tags: string[]): { slug: string; label: string; weak: number; stale: number } | null => {
+    const canon = [...new Set((tags ?? []).map((t) => canonicalTag(String(t))))]
+      .filter((t) => !NON_TOPIC_TAGS.has(t));
+    if (!canon.length) return null;
+    const scored = canon.map((slug) => {
+      const w = weakByTag.get(slug);
+      const st = topicStats.get(slug);
+      return {
+        slug,
+        label: w?.label ?? st?.label ?? slug.replace(/-/g, ' '),
+        weak: w?.score ?? 0.5,
+        stale: staleness(st?.daysSinceTouch ?? null),
+      };
+    });
+    // The topic that is furthest gone drives the reason shown to the user.
+    return scored.sort((a, b) => (b.stale + b.weak) - (a.stale + a.weak))[0];
+  };
+
+  const now = Date.now();
+  const out: Revision[] = dueRes.rows.map((r) => {
     const { platform, pid } = splitItemId(r.item_id);
-    // Prefer the stored url; otherwise derive it from the platform + problem id.
-    const url = r.url ?? platformProblemUrl(platform, pid);
+    const tags: string[] = r.tags ?? [];
+    const t = topicFor(tags);
+    const lastOk = r.last_ok ? new Date(r.last_ok) : null;
+    const daysSince = lastOk ? Math.max(0, Math.floor((now - lastOk.getTime()) / 86_400_000)) : null;
+
+    const bits: string[] = [];
+    if (DUE_REASON_TEXT[r.reason]) bits.push(DUE_REASON_TEXT[r.reason]);
+    if (daysSince != null) bits.push(`solved ${humanDays(daysSince)} ago`);
+    if (t) {
+      const td = topicStats.get(t.slug)?.daysSinceTouch ?? null;
+      if (td != null && td >= 21) bits.push(`you have not touched ${t.label} in ${humanDays(td)}`);
+    }
+    bits.push(Number(r.reps) > 0 ? `review #${Number(r.reps) + 1} in the ladder` : 'first scheduled review');
+
     return {
       itemId: r.item_id, platform, reason: r.reason, dueAt: new Date(r.due_at).toISOString(),
-      reps: r.reps, name: r.name, url, rating: r.rating, tags: r.tags ?? [],
+      reps: Number(r.reps) || 0, name: r.name, url: r.url ?? platformProblemUrl(platform, pid),
+      rating: r.rating, tags,
+      why: bits.join(' · '),
+      lastSolvedAt: lastOk ? lastOk.toISOString() : null,
+      daysSince, daysSinceSolved: daysSince,
+      topic: t?.slug ?? null, topicLabel: t?.label ?? null,
+      decayScore: 1, kind: 'due' as const,
     };
   });
+  const seen = new Set(out.map((r) => r.itemId)); // an explicit due row always wins
+
+  if (out.length < limit) {
+    // (ii) Decay candidates: everything the user has SOLVED and not scheduled into the future.
+    const solvedRes = await query<{ platform: string; pid: string; last_ok: string; attempts: number; name: string | null; url: string | null; rating: number | null; tags: string[] | null }>(
+      `select s.platform, s.platform_problem_id as pid,
+              max(case when s.verdict='OK' then s.submitted_at end) as last_ok,
+              count(*) as attempts,
+              max(p.name) as name, max(p.url) as url, max(p.rating) as rating,
+              max(${D.asText('p.tags')}) as tags
+         from submissions s
+         left join problems p on p.platform=s.platform and p.platform_problem_id=s.platform_problem_id
+         left join srs_state st on st.user_id=s.user_id and st.item_type='problem'
+                               and st.item_id = concat(s.platform,':',s.platform_problem_id)
+        where s.user_id=$1
+          and (st.item_id is null or st.due_at <= now())
+        group by s.platform, s.platform_problem_id
+       having sum(case when s.verdict='OK' then 1 else 0 end) > 0
+        order by max(case when s.verdict='OK' then s.submitted_at end) asc
+        limit ${DECAY_CANDIDATE_CAP}`,
+      [userId],
+    );
+
+    const scored = solvedRes.rows.map((r) => {
+      const itemId = `${r.platform}:${r.pid}`;
+      const lastOk = r.last_ok ? new Date(r.last_ok) : null;
+      const daysSinceSolved = lastOk ? Math.max(0, Math.floor((now - lastOk.getTime()) / 86_400_000)) : null;
+      let tags: string[] = [];
+      try { const p = typeof r.tags === 'string' ? JSON.parse(r.tags) : r.tags; if (Array.isArray(p)) tags = p.map(String); } catch { /* tagless */ }
+      const t = topicFor(tags);
+
+      // Forgetting curve: mostly how long ago they solved it, adjusted by how cold the
+      // surrounding topic has gone, how weak they are at it, and how hard it was.
+      const age = Math.min(1, (daysSinceSolved ?? 0) / 180);
+      const topicStale = t?.stale ?? 0;
+      const weak = t?.weak ?? 0.5;
+      const decayScore = age * 0.45 + topicStale * 0.2 + weak * 0.25 + difficultyWeight(r.rating) * 0.1;
+
+      const bits: string[] = [];
+      if (daysSinceSolved != null) bits.push(`solved ${humanDays(daysSinceSolved)} ago`);
+      if (t) {
+        const td = topicStats.get(t.slug)?.daysSinceTouch ?? null;
+        if (td != null && td >= 21) bits.push(`you have not touched ${t.label} in ${humanDays(td)}`);
+        else if (weak >= 0.5) bits.push(`${t.label} is still a weak area`);
+      }
+      if (Number(r.attempts) > 2) bits.push(`it took you ${r.attempts} submissions`);
+
+      return {
+        itemId, platform: r.platform,
+        // The CATEGORY is 'decay'; the sentence lives in `why`. (These were previously
+        // conflated — `reason` carried prose, so clients could not switch on the kind.)
+        reason: 'decay',
+        why: bits.join(' · ') || 'worth a refresher',
+        dueAt: new Date(now).toISOString(),
+        reps: 0, name: r.name, url: r.url ?? platformProblemUrl(r.platform, r.pid),
+        rating: r.rating, tags,
+        lastSolvedAt: lastOk ? lastOk.toISOString() : null,
+        daysSince: daysSinceSolved, daysSinceSolved,
+        topic: t?.slug ?? null, topicLabel: t?.label ?? null,
+        decayScore: Math.round(decayScore * 1000) / 1000,
+        kind: 'decay' as const,
+      };
+    });
+
+    scored.sort((a, b) =>
+      (b.decayScore - a.decayScore) ||
+      // Deterministic within the day: same user + same date ⇒ same order.
+      (stableJitter(userId, day, a.itemId) - stableJitter(userId, day, b.itemId)));
+
+    for (const c of scored) {
+      if (out.length >= limit) break;
+      if (seen.has(c.itemId)) continue;
+      seen.add(c.itemId);
+      out.push(c);
+    }
+  }
+  return out.slice(0, limit);
 }
 
-/** Record a revision review. quality 0-5 (SM-2). Reschedules the item. */
+/**
+ * Record a revision review. quality 0-5 (SM-2). Reschedules the item.
+ *
+ * UPSERT, not UPDATE: decay candidates are computed on read and have no srs_state row yet, so
+ * the previous plain UPDATE silently affected zero rows and the review was lost — the user
+ * reviewed an item and it came straight back tomorrow. Reviewing is exactly the moment a
+ * decay candidate should graduate into the persisted SM-2 schedule.
+ */
 export async function reviewRevision(userId: number, itemId: string, quality: number) {
   const q = Math.max(0, Math.min(5, quality | 0));
   const cur = await query<{ ease: number; interval_days: number; reps: number }>(
     `select ease, interval_days, reps from srs_state where user_id=$1 and item_type='problem' and item_id=$2`,
     [userId, itemId]);
+  const existed = cur.rows.length > 0;
   const s = cur.rows[0] ?? { ease: 2.5, interval_days: 0, reps: 0 };
   let { ease, interval_days: interval, reps } = s;
+  ease = Number(ease); interval = Number(interval); reps = Number(reps);
   if (q < 3) { reps = 0; interval = 1; }
   else {
     reps += 1;
@@ -819,8 +1034,11 @@ export async function reviewRevision(userId: number, itemId: string, quality: nu
   }
   const dueAt = new Date(Date.now() + interval * 86_400_000); // portable: compute the due date in JS
   await query(
-    `update srs_state set ease=$3, interval_days=$4, reps=$5, due_at=$6
-       where user_id=$1 and item_type='problem' and item_id=$2`,
-    [userId, itemId, ease, interval, reps, dueAt]);
-  return { itemId, nextInDays: interval, ease: Math.round(ease * 100) / 100 };
+    `insert into srs_state (user_id, item_type, item_id, ease, interval_days, reps, due_at, reason)
+     values ($1,'problem',$2,$3,$4,$5,$6,$7)
+     ${upsert('user_id, item_type, item_id',
+       'ease=excluded.ease, interval_days=excluded.interval_days, reps=excluded.reps, due_at=excluded.due_at',
+       'ease=values(ease), interval_days=values(interval_days), reps=values(reps), due_at=values(due_at)')}`,
+    [userId, itemId, ease, interval, reps, dueAt, existed ? null : 'decay_review']);
+  return { itemId, nextInDays: interval, ease: Math.round(ease * 100) / 100, tracked: true };
 }

@@ -5,10 +5,11 @@
  * (works offline); an LLM coach-note is layered on when a real provider is configured.
  */
 import { query } from '../db.js';
-import { upsert } from '../dialect.js';
-import { getCoverage } from './topics.js';
+import { upsert, D } from '../dialect.js';
+import { getCoverage, MASTER_TOPICS } from './topics.js';
 import { generate } from './provider.js';
 import { getUpcomingContests } from '../contests/service.js';
+import { canonicalTag } from './problemsets.js';
 
 // ── date helpers (server-time; normal runtime, not a workflow) ──
 function monthKey(d: Date): string { return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; }
@@ -37,11 +38,31 @@ async function loadPlan(userId: number, kind: string, period: string): Promise<a
   const r = await query<{ payload: any }>('select payload from plans where user_id=$1 and kind=$2 and period=$3', [userId, kind, period]);
   return r.rows.length ? parsePayload(r.rows[0].payload) : null;
 }
+/**
+ * Persist a plan, ARCHIVING whatever it replaces. Regenerating used to overwrite `payload`
+ * in place, so the plan a user had already started working to vanished with no way back.
+ * The outgoing version is copied into plan_versions first, making a regenerate reversible
+ * and the prior plan inspectable.
+ */
 async function savePlan(userId: number, kind: string, period: string, payload: any): Promise<void> {
+  await query(
+    `insert into plan_versions (user_id, kind, period, payload, created_at)
+     select user_id, kind, period, payload, now() from plans
+      where user_id=$1 and kind=$2 and period=$3`,
+    [userId, kind, period]).catch(() => { /* archiving must never block the save */ });
   await query(
     `insert into plans (user_id, kind, period, payload, updated_at) values ($1,$2,$3,$4,now())
      ${upsert('user_id, kind, period', 'payload=excluded.payload, updated_at=now()', 'payload=values(payload), updated_at=now()')}`,
     [userId, kind, period, JSON.stringify(payload)]);
+}
+
+/** Archived earlier versions of one plan period, newest first. */
+export async function getPlanVersions(userId: number, kind: string, period: string, limit = 10) {
+  const r = await query<{ id: number; payload: any; created_at: string }>(
+    `select id, payload, created_at from plan_versions
+      where user_id=$1 and kind=$2 and period=$3 order by id desc limit $4`,
+    [userId, kind, period, limit]);
+  return r.rows.map((v) => ({ id: v.id, replacedAt: new Date(v.created_at).toISOString(), plan: parsePayload(v.payload) }));
 }
 
 // Fisher-Yates shuffle (Math.random is fine here — normal request handler, not a workflow).
@@ -108,23 +129,249 @@ async function getOrBuildWeek(userId: number, wk: string, month: any, force = fa
   return buildWeek(userId, wk, month);
 }
 
-/** The full visible hierarchy: this month, the active week, and today's derived focus. */
-export async function getRoadmap(userId: number, opts: { force?: boolean } = {}) {
+export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * The full visible hierarchy: a month, its active week, and today's derived focus.
+ *
+ * `period` (YYYY-MM) makes PAST plans reachable. Previously the month/week keys were derived
+ * from `new Date()` unconditionally, so every persisted row for an earlier period was
+ * write-only data the user could never see again. A past period is only ever LOADED, never
+ * built: fabricating a plan for a month that has already happened would invent a history the
+ * user never had — hence `{ exists:false }` instead.
+ */
+export async function getRoadmap(userId: number, opts: { force?: boolean; period?: string } = {}) {
   const now = new Date();
-  const mk = monthKey(now);
+  const currentMk = monthKey(now);
+  const mk = opts.period && MONTH_RE.test(opts.period) ? opts.period : currentMk;
+  const isCurrent = mk === currentMk;
+
+  if (!isCurrent) {
+    const month = await loadPlan(userId, 'month', mk);
+    if (!month) return { exists: false as const, period: mk, isCurrent: false as const };
+    // Weeks of a past month are shown from whatever was actually persisted for them.
+    const weekKeys = weeksOfMonth(mk);
+    const weeks = await Promise.all(weekKeys.map(async (wk) => ({ period: wk, plan: await loadPlan(userId, 'week', wk) })));
+    return {
+      exists: true as const, isCurrent: false as const, period: mk,
+      month, weeks: weeks.filter((w) => w.plan).map((w) => w.plan),
+      plannedWeekKeys: weekKeys,
+      coverage: month.coverage,
+      versions: await getPlanVersions(userId, 'month', mk).catch(() => []),
+    };
+  }
+
   const month = await getOrBuildMonth(userId, mk, opts.force);
   const wk = isoWeekKey(now);
   const week = await getOrBuildWeek(userId, wk, month, opts.force);
   return {
+    exists: true as const, isCurrent: true as const, period: mk,
     month, activeWeekKey: wk, activeWeek: week,
     today: { focus: (week.topics && week.topics[0]) || null },
     coverage: month.coverage,
   };
 }
 
+/** Every period this user has a persisted plan for — the index for browsing plan history. */
+export async function getRoadmapHistory(userId: number) {
+  const r = await query<{ kind: string; period: string; payload: any; updated_at: string }>(
+    'select kind, period, payload, updated_at from plans where user_id=$1 order by period desc', [userId]);
+  const months: any[] = []; const weeks: any[] = [];
+  for (const row of r.rows) {
+    const p = parsePayload(row.payload) ?? {};
+    const updatedAt = new Date(row.updated_at).toISOString();
+    if (row.kind === 'month') {
+      months.push({
+        period: row.period, updatedAt,
+        targetSolves: p.goal?.targetSolves ?? null,
+        coverage: p.coverage ?? null,
+        weeks: Array.isArray(p.weeks) ? p.weeks.length : 0,
+      });
+    } else if (row.kind === 'week') {
+      weeks.push({ period: row.period, theme: p.theme ?? null, updatedAt, month: p.month ?? null, targetSolves: p.targetSolves ?? null });
+    }
+  }
+  const currentMonth = monthKey(new Date());
+  return { months, weeks, currentMonth, currentWeek: isoWeekKey(new Date()) };
+}
+
+// ── Actuals: what the user ACTUALLY did, per day ─────────────────────────────
+const DATE_RE = /^\d{4}-\d\d-\d\d$/;
+const MAX_RANGE_DAYS = 366;
+const MASTER_LABEL = new Map(MASTER_TOPICS.map((t) => [t.slug, t.label]));
+
+export interface DayActuals {
+  date: string;
+  solved: number;
+  submissions: number;
+  byPlatform: Record<string, { solved: number; submissions: number }>;
+  topics: { slug: string; label: string; solved: number }[];
+  problems: { platform: string; id: string; name: string | null; url: string | null; verdict: string; rating: number | null }[];
+}
+
+/** Clamp a from/to pair into a valid, bounded UTC range. */
+export function normalizeRange(from?: string, to?: string): { from: string; to: string } {
+  const today = new Date().toISOString().slice(0, 10);
+  let end = to && DATE_RE.test(to) ? to : today;
+  let start = from && DATE_RE.test(from) ? from : new Date(Date.parse(`${end}T00:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10);
+  if (start > end) [start, end] = [end, start];
+  // Cap the span so a hostile ?from=1970-01-01 can't scan the whole table.
+  const span = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1;
+  if (span > MAX_RANGE_DAYS) start = new Date(Date.parse(`${end}T00:00:00Z`) - (MAX_RANGE_DAYS - 1) * 86_400_000).toISOString().slice(0, 10);
+  return { from: start, to: end };
+}
+
+/**
+ * Per-day ground truth from the submissions table: what was solved, on which platform, in
+ * which topics, and the actual problem list. This is what makes a past day or week
+ * inspectable — the plan says what was intended, this says what happened.
+ */
+export async function getActuals(userId: number, fromRaw?: string, toRaw?: string): Promise<{ from: string; to: string; days: DayActuals[]; totals: { solved: number; submissions: number; activeDays: number } }> {
+  const { from, to } = normalizeRange(fromRaw, toRaw);
+  const startTs = new Date(`${from}T00:00:00.000Z`);
+  const endTs = new Date(Date.parse(`${to}T00:00:00.000Z`) + 86_400_000); // exclusive upper bound
+
+  const res = await query<{ d: string; platform: string; pid: string; verdict: string; name: string | null; url: string | null; rating: number | null; tags: string | null }>(
+    `select ${D.dateStr('s.submitted_at')} as d, s.platform as platform, s.platform_problem_id as pid,
+            s.verdict as verdict, p.name as name, p.url as url, p.rating as rating,
+            ${D.asText('p.tags')} as tags
+       from submissions s
+       left join problems p on p.platform=s.platform and p.platform_problem_id=s.platform_problem_id
+      where s.user_id=$1 and s.submitted_at >= $2 and s.submitted_at < $3
+      order by s.submitted_at asc`,
+    [userId, startTs, endTs],
+  );
+
+  const byDate = new Map<string, DayActuals & { _solvedKeys: Set<string>; _topics: Map<string, Set<string>>; _seen: Map<string, DayActuals['problems'][number]> }>();
+  for (const r of res.rows) {
+    const d = r.d;
+    let day = byDate.get(d);
+    if (!day) {
+      day = { date: d, solved: 0, submissions: 0, byPlatform: {}, topics: [], problems: [], _solvedKeys: new Set(), _topics: new Map(), _seen: new Map() } as any;
+      byDate.set(d, day!);
+    }
+    const key = `${r.platform}:${r.pid}`;
+    const ok = r.verdict === 'OK';
+    day!.submissions++;
+    const bp = day!.byPlatform[r.platform] ?? (day!.byPlatform[r.platform] = { solved: 0, submissions: 0 });
+    bp.submissions++;
+    if (ok && !day!._solvedKeys.has(key)) {
+      day!._solvedKeys.add(key); day!.solved++; bp.solved++;
+      let tags: string[] = [];
+      try { const p = r.tags ? JSON.parse(r.tags) : []; if (Array.isArray(p)) tags = p.map(String); } catch { /* tagless */ }
+      for (const slug of new Set(tags.map((t) => canonicalTag(t)))) {
+        const set = day!._topics.get(slug) ?? new Set<string>();
+        set.add(key); day!._topics.set(slug, set);
+      }
+    }
+    // One row per PROBLEM per day; an AC anywhere in the day wins over a failed try.
+    const prev = day!._seen.get(key);
+    if (!prev) day!._seen.set(key, { platform: r.platform, id: r.pid, name: r.name, url: r.url, verdict: r.verdict, rating: r.rating });
+    else if (ok) prev.verdict = 'OK';
+  }
+
+  const days = [...byDate.values()]
+    .map((d) => {
+      d.problems = [...d._seen.values()];
+      d.topics = [...d._topics.entries()]
+        .map(([slug, set]) => ({ slug, label: MASTER_LABEL.get(slug) ?? slug.replace(/-/g, ' '), solved: set.size }))
+        .sort((a, b) => b.solved - a.solved);
+      const { _solvedKeys, _topics, _seen, ...clean } = d as any;
+      return clean as DayActuals;
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  return {
+    from, to, days,
+    totals: {
+      solved: days.reduce((s, d) => s + d.solved, 0),
+      submissions: days.reduce((s, d) => s + d.submissions, 0),
+      activeDays: days.length,
+    },
+  };
+}
+
+/** Actuals for exactly one day (used by the daily plan when inspecting a past date). */
+export async function getDayActuals(userId: number, date: string): Promise<DayActuals> {
+  const { days } = await getActuals(userId, date, date);
+  return days[0] ?? { date, solved: 0, submissions: 0, byPlatform: {}, topics: [], problems: [] };
+}
+
+/**
+ * EVERYTHING the user did on one calendar day — not just submissions but the learning
+ * surfaces too (lessons completed, labs solved, quiz and practice attempts). This is what
+ * makes a past roadmap day clickable: the plan records what was intended, this records what
+ * actually happened, across every part of the app that logs a timestamp.
+ *
+ * Each auxiliary query is individually fault-tolerant: a missing/empty optional table must
+ * degrade that ONE section to empty, never blow up the whole day view.
+ */
+export interface DayDetail extends DayActuals {
+  lessons: { id: number; title: string; slug: string; track: string | null; at: string | null }[];
+  labs: { id: number; title: string; category: string | null; difficulty: string | null; points: number | null; at: string | null }[];
+  quizzes: { id: number; quizId: number | null; title: string | null; score: number | null; total: number | null; at: string | null }[];
+  practice: { attempts: number; correct: number };
+  totals: { solved: number; submissions: number; lessons: number; labs: number; quizzes: number; practiceAttempts: number };
+  isEmpty: boolean;
+}
+
+export async function getDayDetail(userId: number, dateRaw: string): Promise<DayDetail> {
+  const date = DATE_RE.test(dateRaw) ? dateRaw : new Date().toISOString().slice(0, 10);
+  const start = new Date(`${date}T00:00:00.000Z`);
+  const end = new Date(Date.parse(`${date}T00:00:00.000Z`) + 86_400_000);
+  const win = [userId, start, end];
+
+  const [actuals, lessonRes, labRes, quizRes, practiceRes] = await Promise.all([
+    getDayActuals(userId, date),
+    query<{ id: number; title: string; slug: string; track: string | null; completed_at: string | null }>(
+      `select l.id as id, l.title as title, l.slug as slug, t.title as track, lp.completed_at as completed_at
+         from lesson_progress lp
+         join lessons l on l.id = lp.lesson_id
+         left join tracks t on t.id = l.track_id
+        where lp.user_id=$1 and lp.completed_at >= $2 and lp.completed_at < $3
+        order by lp.completed_at asc`, win).catch(() => ({ rows: [] as any[] })),
+    query<{ id: number; title: string; category: string | null; difficulty: string | null; points: number | null; solved_at: string | null }>(
+      `select lb.id as id, lb.title as title, lb.category as category, lb.difficulty as difficulty,
+              lb.points as points, ls.solved_at as solved_at
+         from lab_solves ls
+         join labs lb on lb.id = ls.lab_id
+        where ls.user_id=$1 and ls.solved_at >= $2 and ls.solved_at < $3
+        order by ls.solved_at asc`, win).catch(() => ({ rows: [] as any[] })),
+    query<{ id: number; quiz_id: number | null; title: string | null; score: number | null; total: number | null; taken_at: string | null }>(
+      `select qa.id as id, qa.quiz_id as quiz_id, q.title as title, qa.score as score,
+              qa.total as total, qa.taken_at as taken_at
+         from quiz_attempts qa
+         left join quizzes q on q.id = qa.quiz_id
+        where qa.user_id=$1 and qa.taken_at >= $2 and qa.taken_at < $3
+        order by qa.taken_at asc`, win).catch(() => ({ rows: [] as any[] })),
+    query<{ attempts: number; correct: number }>(
+      `select count(*) as attempts,
+              sum(case when correct then 1 else 0 end) as correct
+         from practice_attempts
+        where user_id=$1 and at >= $2 and at < $3`, win).catch(() => ({ rows: [] as any[] })),
+  ]);
+
+  const iso = (v: string | null) => (v ? new Date(v).toISOString() : null);
+  const lessons = lessonRes.rows.map((r) => ({ id: Number(r.id), title: r.title, slug: r.slug, track: r.track, at: iso(r.completed_at) }));
+  const labs = labRes.rows.map((r) => ({ id: Number(r.id), title: r.title, category: r.category, difficulty: r.difficulty, points: r.points == null ? null : Number(r.points), at: iso(r.solved_at) }));
+  const quizzes = quizRes.rows.map((r) => ({ id: Number(r.id), quizId: r.quiz_id == null ? null : Number(r.quiz_id), title: r.title, score: r.score == null ? null : Number(r.score), total: r.total == null ? null : Number(r.total), at: iso(r.taken_at) }));
+  const practice = { attempts: Number(practiceRes.rows[0]?.attempts ?? 0), correct: Number(practiceRes.rows[0]?.correct ?? 0) };
+
+  const totals = {
+    solved: actuals.solved, submissions: actuals.submissions,
+    lessons: lessons.length, labs: labs.length, quizzes: quizzes.length,
+    practiceAttempts: practice.attempts,
+  };
+  return {
+    ...actuals, lessons, labs, quizzes, practice, totals,
+    isEmpty: Object.values(totals).every((n) => n === 0),
+  };
+}
+
 /** Canonical topic slugs the ACTIVE week is themed around — used to derive the daily focus. */
 export async function activeWeekTopicSlugs(userId: number): Promise<string[]> {
-  try { const r = await getRoadmap(userId); return (r.activeWeek?.topics || []).map((t: any) => t.slug); }
+  // Always the CURRENT period, so this reads the active-week branch of the return union.
+  try { const r: any = await getRoadmap(userId); return (r.activeWeek?.topics || []).map((t: any) => t.slug); }
   catch { return []; }
 }
 

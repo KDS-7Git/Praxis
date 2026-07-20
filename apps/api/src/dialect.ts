@@ -59,8 +59,23 @@ export const D = {
   before(col: string, delim: string): string {
     return dialect === 'pg' ? `split_part(${col},'${delim}',1)` : `substring_index(${col},'${delim}',1)`;
   },
-  /** substring after the last delimiter. */
-  afterLast(col: string, delim: string): string {
-    return dialect === 'pg' ? `split_part(${col},'${delim}',2)` : `substring_index(${col},'${delim}',-1)`;
+  /**
+   * Substring AFTER THE FIRST delimiter — i.e. the remainder, delimiters included.
+   * Replaces the former `afterLast`, whose two branches silently disagreed:
+   * pg `split_part(x,':',2)` took the segment after the FIRST colon but STOPPED at the
+   * next one, while MySQL `substring_index(x,':',-1)` took everything after the LAST
+   * colon. For `item_id = 'platform:problemId'` (problem ids may themselves contain
+   * ':', e.g. an AtCoder/GfG slug) BOTH were wrong — this matches splitItemId() in
+   * mentor.ts: split once on the first delimiter, keep the whole remainder.
+   * With no delimiter present both dialects return the column unchanged.
+   */
+  afterFirst(col: string, delim: string): string {
+    return dialect === 'pg'
+      ? `substring(${col} from position('${delim}' in ${col}) + 1)`
+      : `substring(${col}, instr(${col},'${delim}') + 1)`;
+  },
+  /** Whole days between two datetime columns/expressions (a - b), as an int. */
+  daysBetween(a: string, b: string): string {
+    return dialect === 'pg' ? `(extract(epoch from (${a} - ${b})) / 86400)::int` : `timestampdiff(day, ${b}, ${a})`;
   },
 };

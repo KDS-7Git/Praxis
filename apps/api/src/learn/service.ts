@@ -122,6 +122,50 @@ export async function submitQuiz(userId: number, quizId: number, answers: number
   return { score, correct, total: questions.length, review };
 }
 
+/**
+ * Grade an arbitrary selection of quiz questions, addressed as (quizId, index)
+ * pairs. `submitQuiz` can only score a whole quiz positionally, which makes it
+ * useless for a test composed by sampling across several quizzes — the unasked
+ * questions would count as wrong. This grades exactly what was asked and records
+ * one attempt per contributing quiz, scored against that quiz's own subset.
+ */
+export async function gradeQuizItems(
+  userId: number,
+  items: { quizId: number; i: number; answer: number }[],
+) {
+  const quizIds = [...new Set(items.map((x) => Number(x.quizId)).filter(Number.isFinite))];
+  if (!quizIds.length) return { score: 0, correct: 0, total: 0, review: [] };
+  const res = await query(
+    `select id, questions from quizzes where id in (${quizIds.map((_, k) => `$${k + 1}`).join(',')})`,
+    quizIds,
+  );
+  const banks = new Map<number, ContentQuestion[]>();
+  for (const row of res.rows) banks.set(Number(row.id), row.questions as ContentQuestion[]);
+
+  let correct = 0;
+  const perQuiz = new Map<number, { correct: number; total: number; answers: Record<number, number> }>();
+  const review = items.map((it) => {
+    const q = banks.get(Number(it.quizId))?.[it.i];
+    if (!q) return { quizId: it.quizId, i: it.i, correct: false, answer: -1, chosen: it.answer, explain: null };
+    const ok = it.answer === q.answer;
+    if (ok) correct++;
+    const agg = perQuiz.get(it.quizId) ?? { correct: 0, total: 0, answers: {} };
+    agg.total++; if (ok) agg.correct++; agg.answers[it.i] = it.answer;
+    perQuiz.set(it.quizId, agg);
+    return { quizId: it.quizId, i: it.i, correct: ok, answer: q.answer, chosen: it.answer, explain: q.explain ?? null };
+  });
+
+  for (const [quizId, agg] of perQuiz) {
+    const score = agg.total ? Math.round((agg.correct / agg.total) * 1000) / 10 : 0;
+    await query(
+      `insert into quiz_attempts (user_id, quiz_id, score, total, answers) values ($1,$2,$3,$4,$5)`,
+      [userId, quizId, score, agg.total, JSON.stringify(agg.answers)],
+    );
+  }
+  const total = review.length;
+  return { score: total ? Math.round((correct / total) * 1000) / 10 : 0, correct, total, review };
+}
+
 export async function markLessonComplete(userId: number, lessonId: number) {
   await query(
     `insert into lesson_progress (user_id, lesson_id, completed, completed_at)
@@ -158,6 +202,31 @@ export async function getLessonExercise(lessonId: number) {
     if (score > bestScore) { bestScore = score; best = e; }
   }
   return { language, exercise: bestScore > 0 ? best : null, lessonTitle: row.title };
+}
+
+/**
+ * Per-track progress in one query. The domain-level rollup below cannot drive a
+ * course catalogue — every card needs its own completion — and fetching each
+ * track's detail to derive it was 31 round-trips for one page.
+ */
+export async function getTrackProgress(userId: number) {
+  const res = await query<{ slug: string; total: string; done: string; last_at: string | null }>(
+    `select t.slug,
+            count(l.id) as total,
+            sum(case when lp.completed then 1 else 0 end) as done,
+            max(lp.completed_at) as last_at
+       from tracks t
+       join lessons l on l.track_id=t.id
+       left join lesson_progress lp on lp.lesson_id=l.id and lp.user_id=$1
+      group by t.slug`,
+    [userId],
+  );
+  return res.rows.map((r) => ({
+    slug: r.slug,
+    total: Number(r.total),
+    done: Number(r.done),
+    lastAt: r.last_at ?? null,
+  }));
 }
 
 export async function getProgress(userId: number) {

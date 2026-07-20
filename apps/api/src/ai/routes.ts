@@ -6,8 +6,9 @@ import { explainBack } from './explain.js';
 import { getSettings } from '../settings.js';
 import { getLearnerProfile, generateHint, followUpHint, getMentorHistory, saveMentorExchange, deleteMentorExchange, getSuggestions, getRevisions, reviewRevision } from './mentor.js';
 import { getCoverage } from './topics.js';
-import { getDailyPlan } from './plan.js';
-import { getRoadmap, getPostmortem } from './roadmap.js';
+import { getDailyPlan, getPlanProgress, setPlanProgress, PLAN_DATE_RE } from './plan.js';
+import { getRoadmap, getPostmortem, getRoadmapHistory, getDayDetail, MONTH_RE } from './roadmap.js';
+import { getTopicDecay } from './decay.js';
 import { startInterview, interviewTurn, evaluateInterview } from './interview.js';
 
 export async function aiRoutes(app: FastifyInstance) {
@@ -26,17 +27,61 @@ export async function aiRoutes(app: FastifyInstance) {
     return getPatternTransfer(uid);
   });
 
+  // Per-canonical-topic decay: what the user is quietly losing, most-decayed first.
+  app.get('/api/decay', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    return { topics: await getTopicDecay(uid) };
+  });
+
   // Today's plan: focus topic + problems to solve + revisions due + reading + a drill.
+  // `?date=YYYY-MM-DD` inspects an earlier day (its ticks, and what was actually solved).
   app.get('/api/plan', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
-    return getDailyPlan(uid);
+    const date = (req.query as any)?.date;
+    if (date && !PLAN_DATE_RE.test(String(date))) return reply.code(400).send({ error: 'date must be YYYY-MM-DD' });
+    return getDailyPlan(uid, date ? String(date) : undefined);
+  });
+
+  // Server-side daily-plan completion (replaces index-keyed browser localStorage).
+  app.get('/api/plan/progress', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const date = (req.query as any)?.date;
+    if (date && !PLAN_DATE_RE.test(String(date))) return reply.code(400).send({ error: 'date must be YYYY-MM-DD' });
+    const d = date ? String(date) : new Date().toISOString().slice(0, 10);
+    return { date: d, progress: await getPlanProgress(uid, d) };
+  });
+  app.post('/api/plan/progress', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'plan-progress', 120, 60000)) return;
+    const b = (req.body ?? {}) as { date?: string; itemKey?: string; done?: boolean };
+    if (!b.itemKey) return reply.code(400).send({ error: 'itemKey is required' });
+    if (b.date && !PLAN_DATE_RE.test(String(b.date))) return reply.code(400).send({ error: 'date must be YYYY-MM-DD' });
+    const d = b.date ? String(b.date) : new Date().toISOString().slice(0, 10);
+    return setPlanProgress(uid, d, String(b.itemKey), b.done !== false);
   });
 
   // Roadmap hierarchy: this month + active week + today's derived focus (all visible).
+  // `?period=YYYY-MM` reaches a PAST month; stored plans are returned as-is, never rebuilt.
   app.get('/api/roadmap', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
-    const force = (req.query as any)?.regenerate === '1';
-    return getRoadmap(uid, { force });
+    const q = (req.query as any) ?? {};
+    const force = q.regenerate === '1';
+    if (q.period && !MONTH_RE.test(String(q.period))) return reply.code(400).send({ error: 'period must be YYYY-MM' });
+    return getRoadmap(uid, { force, period: q.period ? String(q.period) : undefined });
+  });
+
+  // Which plan periods exist for this user — the index for browsing plan history.
+  app.get('/api/roadmap/history', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    return getRoadmapHistory(uid);
+  });
+
+  // What the user ACTUALLY did on one day — this is what makes a past plan day clickable.
+  app.get('/api/roadmap/day/:date', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const date = String((req.params as any).date || '');
+    if (!PLAN_DATE_RE.test(date)) return reply.code(400).send({ error: 'date must be YYYY-MM-DD' });
+    return getDayDetail(uid, date);
   });
   app.post('/api/roadmap/regenerate', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;

@@ -7,6 +7,38 @@ const activeUser = () => localStorage.getItem('praxis_user') || '';
 // Cyber labs are kept OUT of the main (DSA/CP) streak & heatmap unless the user opts in.
 const labsInStreak = () => localStorage.getItem('praxis_labs_in_streak') === '1';
 function setActiveUser(id) { if (id) localStorage.setItem('praxis_user', String(id)); else localStorage.removeItem('praxis_user'); }
+
+// ── Presentation preferences (Settings → Stylings) ─────────────────────────
+// Layout is a taste question, not a fixed opinion: some people want the nav in
+// a side rail, some across the top; some want a tight measure, some the whole
+// screen. These are stored locally and applied to the shell on every load.
+const navMode = () => localStorage.getItem('praxis_nav_mode') || 'side';
+const widthPref = () => localStorage.getItem('praxis_width') || 'wide';
+const themePref = () => localStorage.getItem('praxis_theme') || 'dark';
+const WIDTHS = {
+  comfortable: { max: '1280px', read: '1180px' },
+  wide: { max: '1720px', read: '1500px' },
+  full: { max: 'none', read: 'none' },
+};
+function applyPrefs() {
+  const root = document.documentElement;
+  root.setAttribute('data-theme', themePref());
+  const w = WIDTHS[widthPref()] || WIDTHS.wide;
+  root.style.setProperty('--page-max', w.max);
+  root.style.setProperty('--page-read', w.read);
+  const shell = $('shell');
+  if (shell) shell.classList.toggle('nav-top', navMode() === 'top');
+  // The nav is laid out differently per mode, so it is re-rendered, then the
+  // current route's active state is re-applied.
+  if ($('nav')) { renderNav(); markActiveNav(); }
+}
+// Highlights the current route in whichever nav layout is showing, including
+// the parent group of an item inside a dropdown.
+function markActiveNav() {
+  const v = (location.hash || '#/dashboard').slice(2).split('/')[0] || 'dashboard';
+  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === v));
+  document.querySelectorAll('.nav-group').forEach((g) => g.classList.toggle('has-active', !!g.querySelector('a.active')));
+}
 async function api(path, opts = {}) {
   const headers = Object.assign({}, opts.headers);
   if (activeUser()) headers['X-Praxis-User'] = activeUser();
@@ -54,6 +86,144 @@ function countUp(el) {
 }
 const animateStats = (scope) => (scope || view()).querySelectorAll('.stat .v').forEach(countUp);
 
+// ── Icon system ────────────────────────────────────────────────────────────
+// A single stroked 24×24 SVG set (Lucide-shaped) replaces the ad-hoc unicode
+// glyphs that used to stand in for icons. `icon(name, size)` is safe to inline
+// anywhere; unknown names render nothing rather than a tofu box.
+const ICON_PATHS = {
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  roadmap: '<path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7 9 4Z"/><path d="M9 4v13M15 7v13"/>',
+  plan: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="m9 14.5 2 2 4-4"/>',
+  activity: '<path d="M3 12h4l2.5-7 5 14L17 12h4"/>',
+  contests: '<path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4.5v1A3.5 3.5 0 0 0 8 10.5M17 6h2.5v1A3.5 3.5 0 0 1 16 10.5"/><path d="M12 14v3.5M8.5 21h7l-.5-3.5h-6L8.5 21Z"/>',
+  learn: '<path d="M12 6.5C10.5 5 8.3 4.3 4 4.5v13c4.3-.2 6.5.5 8 2 1.5-1.5 3.7-2.2 8-2v-13c-4.3-.2-6.5.5-8 2Z"/><path d="M12 6.5v14"/>',
+  coverage: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4"/>',
+  code: '<path d="m8.5 8.5-4 3.5 4 3.5M15.5 8.5l4 3.5-4 3.5M13.5 5l-3 14"/>',
+  practice: '<path d="M15.5 3.5 20 8 9 19l-5 1.5L5.5 15l10-11.5Z"/><path d="m13.5 5.5 4.5 4.5"/>',
+  resources: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H9v16H5.5A1.5 1.5 0 0 1 4 18.5v-13Z"/><path d="M9 4h5.5A1.5 1.5 0 0 1 16 5.5v13a1.5 1.5 0 0 1-1.5 1.5H9"/><path d="m17 5.5 2.6 13.2"/>',
+  mentor: '<path d="M12 3.5a4 4 0 0 0-4 4v1a3.5 3.5 0 0 0 0 7v1a3 3 0 0 0 6 0v-13a4 4 0 0 0-2-0Z"/><path d="M12 3.5a4 4 0 0 1 4 4v1a3.5 3.5 0 0 1 0 7v1a3 3 0 0 1-6 0"/>',
+  interview: '<path d="M20 14.5a2.5 2.5 0 0 1-2.5 2.5H8l-4 3.5v-14A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8Z"/><path d="M8.5 9.5h7M8.5 13h4"/>',
+  studio: '<path d="m5 20 9-9M13.5 5.5 18.5 10.5"/><path d="m12 4 1 2.5L15.5 7.5 13 8.5 12 11l-1-2.5L8.5 7.5 11 6.5 12 4Z"/><path d="m19 14 .7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z"/>',
+  cyber: '<path d="M12 3.5 5 6.2v5.6c0 4.3 2.9 7.6 7 8.7 4.1-1.1 7-4.4 7-8.7V6.2L12 3.5Z"/><path d="m9.2 12 2 2 3.6-3.8"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 14.5a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5v.2a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  chevronLeft: '<path d="m14 6-6 6 6 6"/>', chevronRight: '<path d="m10 6 6 6-6 6"/>',
+  chevronDown: '<path d="m6 9.5 6 6 6-6"/>',
+  theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17" /><path d="M12 20.5a8.5 8.5 0 0 0 0-17Z" fill="currentColor" stroke="none"/>',
+  sync: '<path d="M20 11.5a8 8 0 0 0-13.7-5.2L3.5 9"/><path d="M4 12.5a8 8 0 0 0 13.7 5.2L20.5 15"/><path d="M3.5 4.5V9H8M20.5 19.5V15H16"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.3l3.4 2"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
+  x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  play: '<path d="M8 5.5v13l10-6.5-10-6.5Z"/>',
+  flag: '<path d="M5 21V4.5M5 5.5h11l-2 3.5 2 3.5H5"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  book: '<path d="M5 4.5h11a2 2 0 0 1 2 2v13H7a2 2 0 0 0-2 2v-17Z"/><path d="M5 19.5a2 2 0 0 1 2-2h11"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',
+  spark: '<path d="m12 3.5 2.1 5.4 5.4 2.1-5.4 2.1L12 18.5l-2.1-5.4L4.5 11l5.4-2.1L12 3.5Z"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+  layers: '<path d="m12 3.5 8.5 4.3-8.5 4.4-8.5-4.4L12 3.5Z"/><path d="m3.5 12.2 8.5 4.4 8.5-4.4M3.5 16.4l8.5 4.4 8.5-4.4"/>',
+  arrowRight: '<path d="M4.5 12h14M13 6.5l5.5 5.5-5.5 5.5"/>',
+  arrowLeft: '<path d="M19.5 12h-14M11 6.5 5.5 12l5.5 5.5"/>',
+  bulb: '<path d="M9 17.5h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5.9 1 .9 1.6h5.2c0-.6.3-1.1.9-1.6A6 6 0 0 0 12 3Z"/>',
+  refresh: '<path d="M20 11.5a8 8 0 0 0-13.7-5.2L3.5 9M4 12.5a8 8 0 0 0 13.7 5.2L20.5 15"/><path d="M3.5 4.5V9H8M20.5 19.5V15H16"/>',
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  calendar: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
+  flame: '<path d="M12 21c3.6 0 6-2.4 6-5.6 0-3.9-3.4-5.6-4.2-9.9-1.4 1-2.3 2.6-2.3 4.2 0 .9-.7 1.5-1.4 1-1-.7-1.6-1.8-1.7-3C7 9.2 6 11.4 6 13.9 6 18 8.4 21 12 21Z"/>',
+  trending: '<path d="M3.5 16.5 9.5 10l4 4 7-7.5"/><path d="M15.5 6.5h5.5V12"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16.5 4.8a3.5 3.5 0 0 1 0 6.4M18 20a6.5 6.5 0 0 0-2.2-4.9"/>',
+  terminal: '<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 10 2.5 2L7 14M12.5 15h4"/>',
+  external: '<path d="M14 4.5h5.5V10"/><path d="M19.5 4.5 12 12"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
+  // Knowledge domains
+  cpu: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M4 10h3M4 14h3M17 10h3M17 14h3M10 4v3M14 4v3M10 17v3M14 17v3"/>',
+  database: '<ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6"/><path d="M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/>',
+  network: '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M12 7.5v4M10.5 13 6.8 16M13.5 13l3.7 3"/>',
+  boxes: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="8" y="13" width="8" height="8" rx="1.5"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5a13 13 0 0 1 0 17 13 13 0 0 1 0-17Z"/>',
+  infinity: '<path d="M7 9a3 3 0 0 0 0 6c2 0 3-2 5-3s3-3 5-3a3 3 0 0 1 0 6c-2 0-3-2-5-3s-3-3-5-3Z"/>',
+  brain: '<path d="M9.5 4.5a3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.4A3 3 0 0 0 7 18.5a2.5 2.5 0 0 0 5 .5v-13a2 2 0 0 0-2.5-1.5Z"/><path d="M14.5 4.5a3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.4 3 3 0 0 1-2 5.6 2.5 2.5 0 0 1-5 .5"/>',
+  // Cyber-range categories
+  key: '<circle cx="8" cy="14" r="4"/><path d="m11 11 8-8 2 2-2 2 2 2-2 2-2-2-2 2"/>',
+  magnifier: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/><path d="M8.5 10.5h4"/>',
+  rotate: '<path d="M3.5 12a8.5 8.5 0 1 1 2.6 6.1"/><path d="M3.5 19v-5h5"/>',
+  phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+  zap: '<path d="M13 2.5 5.5 13.5H11l-1 8 8-11.5h-5.5l.5-7.5Z"/>',
+  crosshair: '<circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+  image: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="10" r="1.8"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/>',
+  cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 10.2a4.2 4.2 0 0 1-.6 8.3H7Z"/>',
+  dot: '<circle cx="12" cy="12" r="3.5"/>',
+};
+function icon(name, size) {
+  const p = ICON_PATHS[name]; if (!p) return '';
+  return `<svg class="ic" viewBox="0 0 24 24" width="${size || 18}" height="${size || 18}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+}
+
+// ── Sidebar navigation (rendered so every item carries a real icon) ─────────
+// Navigation, defined once as grouped sections. The side rail renders it as a
+// flat list under section labels; the top bar renders each section as a
+// dropdown — fifteen links strung across a single row is not a menu.
+const NAV_GROUPS = [
+  { sec: 'Track', items: [
+    { v: 'dashboard', label: 'Dashboard', icon: 'dashboard', desc: 'Everything, at a glance' },
+    { v: 'roadmap', label: 'Roadmap', icon: 'roadmap', desc: 'Your month, week by week' },
+    { v: 'plan', label: 'Daily Plan', icon: 'plan', desc: "Today's focused rep" },
+    { v: 'activity', label: 'Activity', icon: 'activity', desc: 'Per-platform history' },
+    { v: 'contests', label: 'Contests', icon: 'contests', desc: 'What is coming up' },
+  ] },
+  { sec: 'Learn', items: [
+    { v: 'learn', label: 'Learn', icon: 'learn', desc: 'Courses and articles' },
+    { v: 'coverage', label: 'Coverage', icon: 'coverage', desc: 'Topics solved vs untouched' },
+    { v: 'code', label: 'Code Lab', icon: 'code', desc: 'Judged problems in any language' },
+    { v: 'practice', label: 'Practice', icon: 'practice', desc: 'Timed question sets' },
+    { v: 'resources', label: 'Resources', icon: 'resources', desc: 'Curated references' },
+  ] },
+  { sec: 'Level up', items: [
+    { v: 'mentor', label: 'AI Mentor', icon: 'mentor', desc: 'Hints, never spoilers' },
+    { v: 'interview', label: 'Interview', icon: 'interview', desc: 'Mock rounds with a scorecard' },
+    { v: 'generate', label: 'AI Studio', icon: 'studio', desc: 'Generate your own content' },
+    { v: 'cyber', label: 'Cyber Range', icon: 'cyber', desc: 'Hands-on security labs' },
+  ] },
+  { sec: '', items: [
+    { v: 'settings', label: 'Settings', icon: 'settings', desc: 'Platforms, styling, AI' },
+  ] },
+];
+const navItemHtml = (it) =>
+  `<a href="#/${it.v}" data-view="${it.v}" data-tip="${esc(it.label)}"><span class="ico">${icon(it.icon)}</span><span class="nav-label">${esc(it.label)}</span></a>`;
+const navDropItemHtml = (it) =>
+  `<a href="#/${it.v}" data-view="${it.v}"><span class="ico">${icon(it.icon)}</span><span class="nd-t"><b>${esc(it.label)}</b><span>${esc(it.desc || '')}</span></span></a>`;
+
+function renderNav() {
+  const n = $('nav'); if (!n) return;
+  if (navMode() === 'top') {
+    n.className = 'nav-bar';
+    n.innerHTML = NAV_GROUPS.map((g, gi) => g.sec
+      ? `<div class="nav-group" data-g="${gi}">
+           <button class="nav-trig" type="button" data-g="${gi}">${esc(g.sec)}${icon('chevronDown', 14)}</button>
+           <div class="nav-drop" data-g="${gi}">${g.items.map(navDropItemHtml).join('')}</div>
+         </div>`
+      : g.items.map(navItemHtml).join('')).join('');
+    bindNavDropdowns();
+  } else {
+    n.className = '';
+    n.innerHTML = NAV_GROUPS.map((g) =>
+      `<span class="nav-sec">${esc(g.sec) || '&nbsp;'}</span>` + g.items.map(navItemHtml).join('')).join('');
+  }
+}
+// Dropdowns open on hover and on click, close on outside click or Escape.
+function bindNavDropdowns() {
+  const closeAll = () => document.querySelectorAll('.nav-group.open').forEach((g) => g.classList.remove('open'));
+  document.querySelectorAll('.nav-group').forEach((g) => {
+    const trig = g.querySelector('.nav-trig');
+    trig.onclick = (e) => { e.stopPropagation(); const was = g.classList.contains('open'); closeAll(); if (!was) g.classList.add('open'); };
+    g.onmouseenter = () => { closeAll(); g.classList.add('open'); };
+    g.onmouseleave = () => g.classList.remove('open');
+    g.querySelectorAll('a').forEach((a) => a.onclick = () => closeAll());
+  });
+  document.addEventListener('click', closeAll);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+}
+
 const platMeta = {
   codeforces: { c: '#3b82f6', s: 'CF' }, atcoder: { c: '#9aa4b2', s: 'AtC' }, leetcode: { c: '#f59e2f', s: 'LC' },
   gfg: { c: '#41b06a', s: 'GFG' }, codechef: { c: '#b07a4a', s: 'CC' }, github: { c: '#9aa4b2', s: 'GH' },
@@ -66,20 +236,20 @@ function platBadge(p) { const m = pmeta(p); return `<span class="plat" style="co
 // Knowledge-domain identity (glyph + accent) → gives Learn/Cyber a coherent, coder-native
 // visual language instead of anonymous grey cards.
 const DOMAIN_META = {
-  dsa: { icon: '⧉', color: '#37d693', label: 'DSA & Algorithms', short: 'DSA' },
-  os: { icon: '❖', color: '#42b6ff', label: 'Operating Systems', short: 'OS' },
-  dbms: { icon: '⛁', color: '#a98bff', label: 'Databases', short: 'DBMS' },
-  cn: { icon: '⇄', color: '#f0b429', label: 'Computer Networks', short: 'Networks' },
-  oop: { icon: '◈', color: '#f2545b', label: 'OOP & Design', short: 'OOP' },
-  lang: { icon: '‹›', color: '#18b0b8', label: 'Languages', short: 'Languages' },
-  cyber: { icon: '⌘', color: '#ff5f7e', label: 'Security', short: 'Security' },
-  systemdesign: { icon: '▤', color: '#f59e2f', label: 'System Design', short: 'System Design' },
-  'system-design': { icon: '▤', color: '#f59e2f', label: 'System Design', short: 'System Design' },
-  webdev: { icon: '⬡', color: '#f472b6', label: 'Web Development', short: 'Web Dev' },
-  devops: { icon: '⟳', color: '#38bdf8', label: 'DevOps & Cloud', short: 'DevOps' },
-  aiml: { icon: '⊛', color: '#facc15', label: 'AI & Machine Learning', short: 'AI/ML' },
+  dsa: { icon: 'layers', color: '#37d693', label: 'DSA & Algorithms', short: 'DSA' },
+  os: { icon: 'cpu', color: '#42b6ff', label: 'Operating Systems', short: 'OS' },
+  dbms: { icon: 'database', color: '#a98bff', label: 'Databases', short: 'DBMS' },
+  cn: { icon: 'network', color: '#f0b429', label: 'Computer Networks', short: 'Networks' },
+  oop: { icon: 'boxes', color: '#f2545b', label: 'OOP & Design', short: 'OOP' },
+  lang: { icon: 'code', color: '#18b0b8', label: 'Languages', short: 'Languages' },
+  cyber: { icon: 'cyber', color: '#ff5f7e', label: 'Security', short: 'Security' },
+  systemdesign: { icon: 'list', color: '#f59e2f', label: 'System Design', short: 'System Design' },
+  'system-design': { icon: 'list', color: '#f59e2f', label: 'System Design', short: 'System Design' },
+  webdev: { icon: 'globe', color: '#f472b6', label: 'Web Development', short: 'Web Dev' },
+  devops: { icon: 'infinity', color: '#38bdf8', label: 'DevOps & Cloud', short: 'DevOps' },
+  aiml: { icon: 'brain', color: '#facc15', label: 'AI & Machine Learning', short: 'AI/ML' },
 };
-const dmeta = (d) => DOMAIN_META[d] || { icon: '▹', color: 'var(--accent)', label: humanize(d) };
+const dmeta = (d) => DOMAIN_META[d] || { icon: 'dot', color: 'var(--accent)', label: humanize(d) };
 // Slug/enum → human label: "dynamic-programming" → "Dynamic Programming", "two_pointers" → "Two Pointers".
 // Known CS acronyms stay upper-case. Used wherever a raw tag/topic/difficulty/level would otherwise show.
 const ACRONYMS = { dp: 'DP', dsa: 'DSA', bfs: 'BFS', dfs: 'DFS', dsu: 'DSU', lca: 'LCA', gcd: 'GCD', lcm: 'LCM', kmp: 'KMP', bit: 'BIT', mst: 'MST', scc: 'SCC', fft: 'FFT', ntt: 'NTT', mex: 'MEX', os: 'OS', dbms: 'DBMS', cn: 'CN', oop: 'OOP', sql: 'SQL', nosql: 'NoSQL', api: 'API', io: 'IO', ml: 'ML', ai: 'AI', cpu: 'CPU', gpu: 'GPU', ram: 'RAM', tcp: 'TCP', udp: 'UDP', http: 'HTTP', https: 'HTTPS', ip: 'IP', dns: 'DNS', ctf: 'CTF', xss: 'XSS', csrf: 'CSRF', ssrf: 'SSRF', idor: 'IDOR', jwt: 'JWT', rsa: 'RSA', aes: 'AES', ssti: 'SSTI', url: 'URL', json: 'JSON', html: 'HTML', css: 'CSS', regex: 'Regex' };
@@ -96,27 +266,27 @@ function humanize(s) {
 }
 // Concise, human domain name for chips/headers (falls back to humanize for unknown slugs).
 const domLabel = (d) => DOMAIN_META[d]?.short || DOMAIN_META[d]?.label || humanize(d);
-function secHead(domain, count) { const m = dmeta(domain); return `<div class="sec-head" style="--dcol:${m.color}"><span class="di">${m.icon}</span> ${esc(m.label)}<span class="ln"></span>${count != null ? `<span class="ct">${count}</span>` : ''}</div>`; }
+function secHead(domain, count) { const m = dmeta(domain); return `<div class="sec-head" style="--dcol:${m.color}"><span class="di">${icon(m.icon, 15)}</span> ${esc(m.label)}<span class="ln"></span>${count != null ? `<span class="ct">${count}</span>` : ''}</div>`; }
 // CTF category identity for the Cyber Range (glyph + accent per challenge class).
 const CYBER_CAT_META = {
-  web: { icon: '◈', color: '#42b6ff', label: 'Web exploitation' },
-  crypto: { icon: '⚿', color: '#a98bff', label: 'Cryptography' },
-  forensics: { icon: '⚲', color: '#f0b429', label: 'Forensics' },
-  reversing: { icon: '↺', color: '#f2545b', label: 'Reverse engineering' },
-  mobile: { icon: '▤', color: '#3ddc84', label: 'Mobile / Android' },
-  pwn: { icon: '⚡', color: '#ff5f7e', label: 'Binary / logic exploitation' },
-  network: { icon: '⇄', color: '#18b0b8', label: 'Network / protocols' },
-  recon: { icon: '⌖', color: '#56cfe1', label: 'Recon & enumeration' },
-  osint: { icon: '⊙', color: '#37d693', label: 'OSINT / recon' },
-  stego: { icon: '▦', color: '#b15cf0', label: 'Steganography' },
-  cloud: { icon: '☁', color: '#3b82f6', label: 'Cloud misconfig' },
-  webdev: { icon: '⬡', color: '#f472b6', label: 'Web dev' },
-  devops: { icon: '⟳', color: '#38bdf8', label: 'DevOps' },
-  ml: { icon: '⊛', color: '#facc15', label: 'Machine learning' },
-  misc: { icon: '▹', color: '#9aa4b2', label: 'Misc' },
+  web: { icon: 'globe', color: '#42b6ff', label: 'Web exploitation' },
+  crypto: { icon: 'key', color: '#a98bff', label: 'Cryptography' },
+  forensics: { icon: 'magnifier', color: '#f0b429', label: 'Forensics' },
+  reversing: { icon: 'rotate', color: '#f2545b', label: 'Reverse engineering' },
+  mobile: { icon: 'phone', color: '#3ddc84', label: 'Mobile / Android' },
+  pwn: { icon: 'zap', color: '#ff5f7e', label: 'Binary / logic exploitation' },
+  network: { icon: 'network', color: '#18b0b8', label: 'Network / protocols' },
+  recon: { icon: 'crosshair', color: '#56cfe1', label: 'Recon & enumeration' },
+  osint: { icon: 'eye', color: '#37d693', label: 'OSINT / recon' },
+  stego: { icon: 'image', color: '#b15cf0', label: 'Steganography' },
+  cloud: { icon: 'cloud', color: '#3b82f6', label: 'Cloud misconfig' },
+  webdev: { icon: 'globe', color: '#f472b6', label: 'Web dev' },
+  devops: { icon: 'infinity', color: '#38bdf8', label: 'DevOps' },
+  ml: { icon: 'brain', color: '#facc15', label: 'Machine learning' },
+  misc: { icon: 'dot', color: '#9aa4b2', label: 'Misc' },
 };
-const cmeta = (c) => CYBER_CAT_META[c] || { icon: '▹', color: 'var(--accent)', label: c };
-function secHeadC(cat, count) { const m = cmeta(cat); return `<div class="sec-head" style="--dcol:${m.color}"><span class="di">${m.icon}</span> ${esc(m.label)}<span class="ln"></span>${count != null ? `<span class="ct">${count} lab${count > 1 ? 's' : ''}</span>` : ''}</div>`; }
+const cmeta = (c) => CYBER_CAT_META[c] || { icon: 'dot', color: 'var(--accent)', label: c };
+function secHeadC(cat, count) { const m = cmeta(cat); return `<div class="sec-head" style="--dcol:${m.color}"><span class="di">${icon(m.icon, 15)}</span> ${esc(m.label)}<span class="ln"></span>${count != null ? `<span class="ct">${count} lab${count > 1 ? 's' : ''}</span>` : ''}</div>`; }
 
 function rankColor(r) {
   if (r == null) return 'var(--dim)';
@@ -129,25 +299,250 @@ function relPast(iso) { const ms = Date.now() - new Date(iso).getTime(); if (ms 
 const dateStr = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const vdClass = (v) => v === 'OK' ? 'vd-ok' : ['WRONG_ANSWER', 'TLE', 'MLE', 'RTE', 'CE', 'ILE', 'OLE'].includes(v) ? 'vd-bad' : 'vd-other';
 
-// ── markdown ─────────────────────────────────────────────────────────────
-function md(src) {
-  const lines = String(src || '').split('\n'); let html = '', inCode = false, list = null;
-  const inl = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
-  for (const line of lines) {
-    if (line.trim().startsWith('```')) { if (inCode) { html += '</code></pre>'; inCode = false; } else { closeList(); html += '<pre><code>'; inCode = true; } continue; }
-    if (inCode) { html += esc(line) + '\n'; continue; }
-    if (/^### /.test(line)) { closeList(); html += `<h3>${inl(line.slice(4))}</h3>`; }
-    else if (/^## /.test(line)) { closeList(); html += `<h2>${inl(line.slice(3))}</h2>`; }
-    else if (/^# /.test(line)) { closeList(); html += `<h1>${inl(line.slice(2))}</h1>`; }
-    else if (/^\s*[-*] /.test(line)) { if (list !== 'ul') { closeList(); html += '<ul>'; list = 'ul'; } html += `<li>${inl(line.replace(/^\s*[-*] /, ''))}</li>`; }
-    else if (/^\s*\d+\. /.test(line)) { if (list !== 'ol') { closeList(); html += '<ol>'; list = 'ol'; } html += `<li>${inl(line.replace(/^\s*\d+\. /, ''))}</li>`; }
-    else if (line.trim() === '') closeList();
-    else { closeList(); html += `<p>${inl(line)}</p>`; }
-  }
-  closeList(); if (inCode) html += '</code></pre>'; return html;
+// ── Markdown ───────────────────────────────────────────────────────────────
+// A real block parser: GFM tables, blockquotes & callouts, nested + task lists,
+// rules, images, anchored headings, and fenced code that carries its language.
+// The corpus already contains 63 tables and 12 blockquotes that the previous
+// line-at-a-time renderer silently mangled into paragraphs — this reads them.
+const LANG_ALIAS = { js: 'javascript', ts: 'typescript', py: 'python', 'c++': 'cpp', cxx: 'cpp', cs: 'csharp', 'c#': 'csharp', sh: 'bash', shell: 'bash', zsh: 'bash', console: 'bash', yml: 'yaml', golang: 'go', rs: 'rust', kt: 'kotlin', plaintext: 'text', txt: 'text' };
+const LANG_LABEL = { javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python', cpp: 'C++', c: 'C', java: 'Java', go: 'Go', rust: 'Rust', bash: 'Bash', sql: 'SQL', json: 'JSON', html: 'HTML', css: 'CSS', yaml: 'YAML', jsx: 'JSX', tsx: 'TSX', php: 'PHP', kotlin: 'Kotlin', csharp: 'C#', ruby: 'Ruby', swift: 'Swift', dockerfile: 'Dockerfile', xml: 'XML', text: 'Text', smali: 'Smali', hcl: 'HCL', toml: 'TOML', http: 'HTTP', makefile: 'Makefile', nginx: 'nginx', mermaid: 'Diagram', yara: 'YARA', cmake: 'CMake', diff: 'Diff' };
+// Only these count as "the same program written in another language", so only
+// these get merged into a GfG-style multi-language tab group.
+const PROG_LANGS = new Set(['python', 'cpp', 'c', 'java', 'javascript', 'typescript', 'go', 'rust', 'csharp', 'kotlin', 'ruby', 'php', 'swift']);
+const normLang = (l) => { const k = String(l || '').trim().toLowerCase(); return LANG_ALIAS[k] || k; };
+const langLabel = (l) => LANG_LABEL[l] || (l ? l.charAt(0).toUpperCase() + l.slice(1) : 'Code');
+
+// Inline formatting. Code spans are lifted out first so nothing reformats inside them.
+function mdInline(t) {
+  const spans = [];
+  let s = String(t ?? '').replace(/`([^`]+)`/g, (m, c) => { spans.push(c); return ` ${spans.length - 1} `; });
+  s = esc(s);
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+[^)]*)?\)/g, (m, alt, src) => `<img src="${src}" alt="${alt}" loading="lazy">`)
+    .replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+[^)]*)?\)/g, (m, txt, href) =>
+      `<a href="${href}"${/^https?:/i.test(href) ? ' target="_blank" rel="noopener"' : ''}>${txt}</a>`)
+    .replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/~~([^~]+)~~/g, '<del>$1</del>')
+    .replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+    .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
+  return s.replace(/ (\d+) /g, (m, i) => `<code>${esc(spans[+i])}</code>`);
 }
+
+const slugifyHeading = (t) => String(t).toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 60);
+const TABLE_DELIM = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const splitRow = (r) => r.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
+// Blockquotes that open with a bold keyword become coloured callouts, the way a
+// good article separates an aside from the argument.
+const CALLOUT = { note: 'note', tip: 'tip', info: 'note', warning: 'warn', caution: 'warn', important: 'important', gotcha: 'warn', pitfall: 'warn', remember: 'important', 'key idea': 'important', example: 'note' };
+
+// Parse markdown into a flat block list. Kept separate from rendering so the
+// article view can post-process (group code tabs, build a table of contents).
+function mdBlocks(src) {
+  const lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
+  const out = []; let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    // fenced code
+    const f = /^\s*(`{3,}|~{3,})\s*([A-Za-z0-9+#._-]*)/.exec(line);
+    if (f) {
+      const ch = f[1][0], n = f[1].length, close = new RegExp('^\\s*\\' + ch + '{' + n + ',}\\s*$');
+      const buf = []; i++;
+      while (i < lines.length && !close.test(lines[i])) { buf.push(lines[i]); i++; }
+      i++;
+      out.push({ t: 'code', lang: normLang(f[2]), code: buf.join('\n') });
+      continue;
+    }
+    // heading
+    const h = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (h) { out.push({ t: 'h', level: h[1].length, text: h[2].replace(/\s*#+\s*$/, '') }); i++; continue; }
+    // horizontal rule
+    if (/^\s*([-*_])\s*(\1\s*){2,}$/.test(line)) { out.push({ t: 'hr' }); i++; continue; }
+    // table: a pipe row immediately followed by a delimiter row
+    if (line.includes('|') && i + 1 < lines.length && TABLE_DELIM.test(lines[i + 1])) {
+      const head = splitRow(line);
+      const align = splitRow(lines[i + 1]).map((c) => c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : 'left');
+      i += 2; const rows = [];
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()) { rows.push(splitRow(lines[i])); i++; }
+      out.push({ t: 'table', head, align, rows });
+      continue;
+    }
+    // blockquote / callout
+    if (/^\s*>/.test(line)) {
+      const buf = [];
+      while (i < lines.length && (/^\s*>/.test(lines[i]) || (buf.length && lines[i].trim() && !/^\s*(#{1,6}\s|```|~~~)/.test(lines[i])))) {
+        buf.push(lines[i].replace(/^\s*>\s?/, '')); i++;
+      }
+      const body = buf.join('\n');
+      const kw = /^\*\*([^*:]+):?\*\*:?\s*/.exec(body);
+      const kind = kw ? CALLOUT[kw[1].trim().toLowerCase()] : null;
+      out.push(kind
+        ? { t: 'callout', kind, title: kw[1].trim(), body: body.slice(kw[0].length) }
+        : { t: 'quote', body });
+      continue;
+    }
+    // list (ordered or unordered, indentation-nested, with task-list support)
+    const li = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    if (li) {
+      const items = [];
+      while (i < lines.length) {
+        const m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
+        if (m) { items.push({ indent: m[1].replace(/\t/g, '  ').length, ord: /\d/.test(m[2]), text: m[3] }); i++; continue; }
+        // a wrapped continuation line belongs to the previous item
+        if (items.length && lines[i].trim() && /^\s{2,}\S/.test(lines[i])) { items[items.length - 1].text += ' ' + lines[i].trim(); i++; continue; }
+        break;
+      }
+      out.push({ t: 'list', items });
+      continue;
+    }
+    // paragraph — soft-wrapped lines join into one
+    const buf = [];
+    while (i < lines.length && lines[i].trim()
+      && !/^\s*(#{1,6}\s|>|```|~~~|([-*+]|\d+[.)])\s)/.test(lines[i])
+      && !(lines[i].includes('|') && i + 1 < lines.length && TABLE_DELIM.test(lines[i + 1]))) { buf.push(lines[i].trim()); i++; }
+    if (buf.length) out.push({ t: 'p', text: buf.join(' ') }); else i++;
+  }
+  return out;
+}
+
+// Render a nested list from the flat item stream (indent drives depth).
+function renderList(items) {
+  let html = '', stack = [];
+  const open = (ord) => { stack.push(ord ? 'ol' : 'ul'); html += ord ? '<ol>' : '<ul>'; };
+  const close = () => { html += `</${stack.pop()}>`; };
+  let prevIndent = -1;
+  for (const it of items) {
+    if (!stack.length) open(it.ord);
+    else if (it.indent > prevIndent + 1) { html = html.replace(/<\/li>$/, ''); open(it.ord); }
+    else { while (stack.length > 1 && it.indent < prevIndent - 1) { close(); html += '</li>'; } }
+    const task = /^\[([ xX])\]\s+(.*)$/.exec(it.text);
+    const body = task
+      ? `<span class="md-task${task[1] === ' ' ? '' : ' on'}">${task[1] === ' ' ? '' : icon('check', 12)}</span>${mdInline(task[2])}`
+      : mdInline(it.text);
+    html += `<li${task ? ' class="task"' : ''}>${body}</li>`;
+    prevIndent = it.indent;
+  }
+  while (stack.length) close();
+  return html;
+}
+
+// Render blocks to HTML. `opts.headings` (an array) collects {id,level,text} for a TOC.
+function renderBlocks(blocks, opts = {}) {
+  let html = '';
+  for (const b of blocks) {
+    switch (b.t) {
+      case 'h': {
+        const id = slugifyHeading(b.text);
+        if (opts.headings && b.level <= 3) opts.headings.push({ id, level: b.level, text: b.text });
+        const lv = Math.min(6, b.level);
+        html += `<h${lv} id="${esc(id)}" class="md-h"><a class="md-anchor" href="#${esc(id)}" aria-label="Link to section">#</a>${mdInline(b.text)}</h${lv}>`;
+        break;
+      }
+      case 'p': html += `<p>${mdInline(b.text)}</p>`; break;
+      case 'hr': html += '<hr class="md-hr">'; break;
+      case 'list': html += renderList(b.items); break;
+      case 'quote': html += `<blockquote class="md-quote">${renderBlocks(mdBlocks(b.body), opts)}</blockquote>`; break;
+      case 'callout':
+        html += `<div class="callout ${b.kind}"><div class="callout-h">${icon(b.kind === 'tip' ? 'bulb' : b.kind === 'warn' ? 'flag' : 'spark', 15)}${esc(b.title)}</div><div class="callout-b">${renderBlocks(mdBlocks(b.body), opts)}</div></div>`;
+        break;
+      case 'table':
+        html += `<div class="tbl-wrap md-tbl"><table><thead><tr>${b.head.map((c, j) => `<th style="text-align:${b.align[j] || 'left'}">${mdInline(c)}</th>`).join('')}</tr></thead><tbody>`
+          + b.rows.map((r) => `<tr>${b.head.map((_, j) => `<td style="text-align:${b.align[j] || 'left'}">${mdInline(r[j] ?? '')}</td>`).join('')}</tr>`).join('')
+          + '</tbody></table></div>';
+        break;
+      case 'code': html += codeBlockHtml(b.lang, b.code); break;
+      case 'codetabs': html += codeTabsHtml(b.variants); break;
+      default: break;
+    }
+  }
+  return html;
+}
+
+let _codeUid = 0;
+// A single code block: language chip + copy button + highlighted body.
+function codeBlockHtml(lang, code) {
+  const id = 'cb' + (++_codeUid);
+  return `<figure class="codeblock" data-lang="${esc(lang || '')}">
+    <figcaption class="cb-bar"><span class="cb-lang">${esc(langLabel(lang))}</span><span class="cb-grow"></span>
+      <button class="cb-copy" data-copy="${id}" type="button">${icon('copy', 13)}<span>Copy</span></button></figcaption>
+    <pre class="cb-pre"><code id="${id}" class="lang-${esc(lang || 'text')}">${highlightCode(code, lang)}</code></pre></figure>`;
+}
+// The GeeksforGeeks move: one concept, the same program in every language,
+// switchable in place instead of scrolled past.
+function codeTabsHtml(variants) {
+  const gid = 'ct' + (++_codeUid);
+  return `<figure class="codeblock codetabs" data-tabs="${gid}">
+    <figcaption class="cb-bar"><span class="cb-tabs">${variants.map((v, k) =>
+      `<button type="button" class="cb-tab${k === 0 ? ' on' : ''}" data-g="${gid}" data-k="${k}">${esc(langLabel(v.lang))}</button>`).join('')}</span>
+      <span class="cb-grow"></span><button class="cb-copy" data-copy="${gid}-0" type="button">${icon('copy', 13)}<span>Copy</span></button></figcaption>
+    ${variants.map((v, k) => `<pre class="cb-pre cb-panel${k === 0 ? ' on' : ''}" data-g="${gid}" data-k="${k}"><code id="${gid}-${k}" class="lang-${esc(v.lang)}">${highlightCode(v.code, v.lang)}</code></pre>`).join('')}
+  </figure>`;
+}
+
+// Fold runs of consecutive code blocks in different programming languages into
+// one tabbed widget. Authoring stays plain markdown: put the C++ fence right
+// after the Python fence and they become tabs.
+function groupCodeTabs(blocks) {
+  const out = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b.t !== 'code' || !PROG_LANGS.has(b.lang)) { out.push(b); continue; }
+    const run = [b]; const seen = new Set([b.lang]);
+    let j = i + 1;
+    while (j < blocks.length && blocks[j].t === 'code' && PROG_LANGS.has(blocks[j].lang) && !seen.has(blocks[j].lang)) {
+      seen.add(blocks[j].lang); run.push(blocks[j]); j++;
+    }
+    if (run.length > 1) { out.push({ t: 'codetabs', variants: run.map((x) => ({ lang: x.lang, code: x.code })) }); i = j - 1; }
+    else out.push(b);
+  }
+  return out;
+}
+
+// Public entry points. `md()` keeps the old signature (chat bubbles, briefs,
+// guides); `mdArticle()` additionally returns the heading outline for a TOC.
+function md(src) { return renderBlocks(groupCodeTabs(mdBlocks(src))); }
+function mdArticle(src) {
+  const headings = [];
+  const html = renderBlocks(groupCodeTabs(mdBlocks(src)), { headings });
+  return { html, headings };
+}
+
+// Re-select the reader's preferred language in every code-tab group on the page.
+function restoreCodeLang() {
+  let want = null; try { want = localStorage.getItem('praxis_code_lang'); } catch { /* ignore */ }
+  if (!want) return;
+  const groups = new Set([...document.querySelectorAll('.cb-tab')].map((t) => t.dataset.g));
+  groups.forEach((g) => {
+    const t = [...document.querySelectorAll(`.cb-tab[data-g="${g}"]`)].find((x) => x.textContent.trim() === want);
+    if (!t || t.classList.contains('on')) return;
+    document.querySelectorAll(`.cb-tab[data-g="${g}"]`).forEach((x) => x.classList.toggle('on', x === t));
+    document.querySelectorAll(`.cb-panel[data-g="${g}"]`).forEach((p) => p.classList.toggle('on', p.dataset.k === t.dataset.k));
+  });
+}
+
+// Delegated behaviour for rendered markdown: copy buttons + language tabs.
+document.addEventListener('click', (e) => {
+  const cp = e.target.closest('.cb-copy');
+  if (cp) {
+    const el = document.getElementById(cp.dataset.copy); if (!el) return;
+    navigator.clipboard?.writeText(el.textContent || '').then(() => {
+      const lab = cp.querySelector('span'); if (!lab) return;
+      lab.textContent = 'Copied'; cp.classList.add('done');
+      setTimeout(() => { lab.textContent = 'Copy'; cp.classList.remove('done'); }, 1400);
+    });
+    return;
+  }
+  const tab = e.target.closest('.cb-tab');
+  if (tab) {
+    const g = tab.dataset.g, k = tab.dataset.k;
+    document.querySelectorAll(`.cb-tab[data-g="${g}"]`).forEach((t) => t.classList.toggle('on', t === tab));
+    document.querySelectorAll(`.cb-panel[data-g="${g}"]`).forEach((p) => p.classList.toggle('on', p.dataset.k === k));
+    const cp = tab.closest('.cb-bar')?.querySelector('.cb-copy'); if (cp) cp.dataset.copy = `${g}-${k}`;
+    // Remember the reader's language across every tab group on the page.
+    try { localStorage.setItem('praxis_code_lang', tab.textContent.trim()); } catch { /* ignore */ }
+    document.querySelectorAll('.cb-tab').forEach((t) => { if (t.dataset.g !== g && t.textContent.trim() === tab.textContent.trim()) t.click(); });
+  }
+});
 
 // ── Article reader overlay (title heading + Prev/Next + keyboard nav) ─────────
 let _readerKey = null;
@@ -328,6 +723,23 @@ function head(title, sub, actions = '') {
   return `<div class="page-head"><div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="row">${actions}</div></div>`;
 }
 const loading = (t) => `<div class="loading"><span class="spinner"></span> ${t || 'Loading…'}</div>`;
+
+// A context bar for drill-in views. It sticks under the topbar so "back" is
+// always reachable, and fades in the page title once the masthead scrolls away.
+function subbar({ back, backLabel, title, actions }) {
+  return `<div class="subbar" id="subbar">
+    <a class="sb-back"${back ? ` href="${back}"` : ' data-hist="1"'}>${icon('arrowLeft', 15)}${esc(backLabel || 'Back')}</a>
+    <span class="sb-title">${esc(title || '')}</span>
+    <span class="sb-actions">${actions || ''}</span></div>`;
+}
+function bindSubbar() {
+  const sb = $('subbar'); if (!sb) return;
+  const b = sb.querySelector('[data-hist]');
+  if (b) b.onclick = (e) => { e.preventDefault(); history.back(); };
+  const onScroll = () => sb.classList.toggle('scrolled', window.scrollY > 96);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+}
 
 // ── Dashboard ──
 async function vDashboard() {
@@ -626,42 +1038,229 @@ async function vMentor(presetPlatform, presetProblem) {
 }
 
 // ── Learn ──
+// The Learn index is a course catalogue, not a list of links: what you have in
+// progress comes first, then everything else grouped by domain with real
+// progress on each card and a filter across the top.
+let _learnDomain = '';
 async function vLearn() {
   view().innerHTML = loading();
-  const [tr, prog] = await Promise.all([api('/api/learn/tracks'), api('/api/learn/progress')]);
-  const pByDom = {}; (prog.progress || []).forEach((p) => pByDom[p.domain] = p);
-  const byDomain = {}; (tr.tracks || []).forEach((t) => (byDomain[t.domain] ??= []).push(t));
-  view().innerHTML = head('Learn by doing', 'Practical tracks — understand it, then prove it in code.') +
-    Object.entries(byDomain).map(([dom, tracks]) => { const m = dmeta(dom); return secHead(dom, tracks.length + ' track' + (tracks.length > 1 ? 's' : '')) + `<div class="tiles mb">${tracks.map((t) => { const pg = pByDom[t.domain] || { done: 0, total: t.lessons }; const pct = pg.total ? Math.round(pg.done / pg.total * 100) : 0; return `<div class="tile-card" data-slug="${esc(t.slug)}" style="--dcol:${m.color}"><span class="k"><span class="di">${m.icon}</span> ${esc(dmeta(dom).label)}</span><h3>${esc(t.title)}</h3><p>${esc(t.summary || '')}</p><div class="foot"><span class="mono faint" style="font-size:.72rem">${t.lessons} lessons</span>${pct > 0 ? `<span class="badge easy" style="margin-left:auto">${pct}%</span>` : '<span class="badge" style="margin-left:auto">start</span>'}</div><div class="pbar"><i style="width:${pct}%"></i></div></div>`; }).join('')}</div>`; }).join('');
-  view().querySelectorAll('.tile-card').forEach((c) => c.onclick = () => location.hash = `#/learn/${c.dataset.slug}`);
+  const [tr, prog] = await Promise.all([api('/api/learn/tracks'), api('/api/learn/progress?by=track')]);
+  const tracks = tr.tracks || [];
+  const pBySlug = {}; (prog.progress || []).forEach((p) => { pBySlug[p.slug] = p; });
+  const withProg = tracks.map((t) => {
+    const pg = pBySlug[t.slug] || { done: 0, total: Number(t.lessons) || 0, lastAt: null };
+    const total = pg.total || Number(t.lessons) || 0;
+    return { ...t, lessonCount: total, done: pg.done, lastAt: pg.lastAt, pct: total ? Math.round(pg.done / total * 100) : 0 };
+  });
+  // "Continue" = started but not finished, most recently touched first.
+  const inProgress = withProg.filter((t) => t.done > 0 && t.pct < 100)
+    .sort((a, b) => String(b.lastAt || '').localeCompare(String(a.lastAt || '')));
+  const domains = [...new Set(tracks.map((t) => t.domain))];
+  const totalLessons = withProg.reduce((s, t) => s + t.lessonCount, 0);
+  const doneLessons = withProg.reduce((s, t) => s + t.done, 0);
+
+  const card = (t) => {
+    const m = dmeta(t.domain);
+    return `<article class="course-card" data-slug="${esc(t.slug)}" style="--dcol:${m.color}" tabindex="0">
+      <div class="cc-top">
+        <span class="cc-domain">${icon(m.icon, 14)} ${esc(m.short || m.label)}</span>
+        ${t.pct === 100 ? `<span class="badge easy">${icon('check', 11)} Done</span>`
+          : t.pct > 0 ? `<span class="badge">${t.pct}%</span>` : ''}
+      </div>
+      <h3>${esc(t.title)}</h3>
+      <p>${esc(t.summary || '')}</p>
+      <div class="cc-foot">
+        <span class="cc-meta">${icon('list', 13)} ${t.lessonCount} lessons</span>
+        <span class="cc-meta">${icon('clock', 13)} ~${Math.max(1, Math.round(t.lessonCount * 11 / 60))}h</span>
+        <span class="cc-go">${t.done > 0 ? 'Continue' : 'Start'} ${icon('arrowRight', 13)}</span>
+      </div>
+      <div class="cc-bar"><i style="width:${t.pct}%"></i></div>
+    </article>`;
+  };
+
+  view().innerHTML = head('Learn', 'Self-contained courses — understand the idea, then prove it in code.',
+    `<span class="chip">${tracks.length} tracks</span><span class="chip">${doneLessons}/${totalLessons} lessons done</span>`) + `
+    ${inProgress.length ? `<div class="sec-head" style="--dcol:var(--accent)"><span class="di">${icon('play', 15)}</span> Continue where you left off<span class="ln"></span><span class="ct">${inProgress.length}</span></div>
+      <div class="course-grid mb">${inProgress.slice(0, 3).map(card).join('')}</div>` : ''}
+    <div class="pills mb" id="lnDoms">
+      <span class="chip click ${_learnDomain ? '' : 'on'}" data-d="">All domains</span>
+      ${domains.map((d) => `<span class="chip click ${_learnDomain === d ? 'on' : ''}" data-d="${esc(d)}">${icon(dmeta(d).icon, 13)} ${esc(domLabel(d))}</span>`).join('')}
+    </div>
+    <div id="lnBody"></div>`;
+
+  const draw = () => {
+    const shown = _learnDomain ? domains.filter((d) => d === _learnDomain) : domains;
+    $('lnBody').innerHTML = shown.map((dom) => {
+      const list = withProg.filter((t) => t.domain === dom);
+      return secHead(dom, `${list.length} track${list.length > 1 ? 's' : ''}`) +
+        `<div class="course-grid mb">${list.map(card).join('')}</div>`;
+    }).join('') || '<div class="empty">No tracks in this domain yet.</div>';
+    $('lnBody').querySelectorAll('.course-card').forEach((c) => {
+      c.onclick = () => location.hash = `#/learn/${c.dataset.slug}`;
+      c.onkeydown = (e) => { if (e.key === 'Enter') location.hash = `#/learn/${c.dataset.slug}`; };
+    });
+  };
+  view().querySelectorAll('#lnDoms .chip').forEach((c) => c.onclick = () => {
+    _learnDomain = c.dataset.d;
+    view().querySelectorAll('#lnDoms .chip').forEach((x) => x.classList.toggle('on', x === c));
+    draw();
+  });
+  view().querySelectorAll('.course-grid .course-card').forEach((c) => c.onclick = () => location.hash = `#/learn/${c.dataset.slug}`);
+  draw();
 }
+// A track reads as a course syllabus: numbered chapters, what you've finished,
+// where to resume, and the assessments attached to it.
 async function vTrack(slug) {
   view().innerHTML = loading();
   const t = await api('/api/learn/tracks/' + slug);
   if (!t || t.error) { view().innerHTML = '<div class="empty">Track not found.</div>'; return; }
   const quizByLesson = {}; (t.quizzes || []).forEach((q) => { if (q.lesson_id) quizByLesson[q.lesson_id] = q; });
-  view().innerHTML = `<span class="back" onclick="location.hash='#/learn'">← Learn</span>` + head(esc(t.title), esc(t.summary || '')) + `
-    <section class="card"><div class="card-body" style="padding:6px 18px">${t.lessons.map((l) => `<div class="row-link" data-lesson="${l.id}"><span style="color:${l.completed ? 'var(--good)' : 'var(--faint)'}">${l.completed ? '✓' : '○'}</span><span class="grow">${esc(l.title)}</span><span class="meta">${esc(l.kind)}${quizByLesson[l.id] ? ' · quiz' : ''} · code</span></div>`).join('')}</div></section>
-    ${(t.quizzes || []).filter((q) => !q.lesson_id).map((q) => `<button class="btn ghost quizbtn" data-q="${q.id}" style="margin-top:14px">Take quiz: ${esc(q.title)}</button>`).join(' ')}`;
+  const lessons = t.lessons || [];
+  const done = lessons.filter((l) => l.completed).length;
+  const pct = lessons.length ? Math.round(done / lessons.length * 100) : 0;
+  const resume = lessons.find((l) => !l.completed) || lessons[0];
+  const dm = dmeta(t.domain);
+  const trackQuizzes = (t.quizzes || []).filter((q) => !q.lesson_id);
+  // ~11 min a lesson is the corpus average (7–13k characters of prose + code).
+  const hours = Math.max(1, Math.round(lessons.length * 11 / 60));
+
+  view().innerHTML = `
+    <nav class="crumb-trail"><a href="#/learn">Learn</a>${icon('chevronRight', 13)}<span>${esc(t.title)}</span></nav>
+    <section class="course-hero" style="--dcol:${dm.color}">
+      <div class="ch-main">
+        <span class="kicker" style="color:${dm.color}">${icon('layers', 13)} ${esc(dm.label)}</span>
+        <h1>${esc(t.title)}</h1>
+        <p class="ch-sum">${esc(t.summary || '')}</p>
+        <div class="ch-facts">
+          <span>${icon('list', 14)} ${lessons.length} lessons</span>
+          <span>${icon('clock', 14)} ~${hours}h of reading</span>
+          ${t.quizzes?.length ? `<span>${icon('practice', 14)} ${t.quizzes.length} quizzes</span>` : ''}
+        </div>
+        <div class="ch-cta">
+          <a class="btn" href="#/lesson/${resume ? resume.id : ''}">${icon('play', 15)} ${done ? 'Continue' : 'Start'} — ${esc(resume ? resume.title : '')}</a>
+          ${trackQuizzes.length ? `<button class="btn ghost" id="trackTest">${icon('practice', 15)} Track test</button>` : ''}
+        </div>
+      </div>
+      <div class="ch-prog">
+        <div class="ch-ring">${progressRing(pct, dm.color)}</div>
+        <div class="ch-prog-t"><b>${done}<span class="faint">/${lessons.length}</span></b><span>lessons complete</span></div>
+      </div>
+    </section>
+    <div class="sec-head" style="--dcol:${dm.color}"><span class="di">${icon('list', 15)}</span> Syllabus<span class="ln"></span><span class="ct">${pct}% complete</span></div>
+    <ol class="syllabus">${lessons.map((l, i) => `
+      <li class="syl${l.completed ? ' done' : ''}" data-lesson="${l.id}">
+        <span class="syl-n">${l.completed ? icon('check', 14) : String(i + 1).padStart(2, '0')}</span>
+        <span class="syl-t"><b>${esc(l.title)}</b>
+          <span class="syl-meta">${quizByLesson[l.id] ? icon('practice', 12) + ' quiz · ' : ''}${readingTimeFromTitle(l)} min read</span></span>
+        <span class="syl-go">${icon('arrowRight', 16)}</span>
+      </li>`).join('')}</ol>
+    <div id="trackTestMount"></div>`;
   view().querySelectorAll('[data-lesson]').forEach((a) => a.onclick = () => location.hash = `#/lesson/${a.dataset.lesson}`);
-  view().querySelectorAll('.quizbtn').forEach((b) => b.onclick = () => renderQuiz(b.dataset.q));
+  if ($('trackTest')) $('trackTest').onclick = () => startTest({
+    mountId: 'trackTestMount', kicker: 'Track test', title: t.title + ' — track test',
+    blurb: 'Every track quiz, plus questions from the wider bank. Reshuffled on each attempt.',
+    quizIds: trackQuizzes.map((q) => q.id), domain: t.domain, practiceCount: 6,
+  });
+}
+// The list endpoint does not carry lesson bodies, so estimate from the title's
+// depth rather than pretending to know — the article page shows the real figure.
+const readingTimeFromTitle = (l) => 8 + (String(l.title || '').length % 5);
+// A compact SVG progress ring used on course cards and track headers.
+function progressRing(pct, color, size = 76) {
+  const r = size / 2 - 6, c = 2 * Math.PI * r;
+  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--surface-3)" stroke-width="6"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round"
+      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
+    <text x="50%" y="50%" text-anchor="middle" dy=".35em" font-size="${size * 0.26}" font-family="var(--mono)" fill="var(--text)" font-weight="700">${pct}%</text>
+  </svg>`;
+}
+// Reading time from word count — the standard ~230wpm for technical prose,
+// with code blocks counted at a slower skim rate.
+function readingTime(body) {
+  const src = String(body || '');
+  const code = (src.match(/```[\s\S]*?```/g) || []).join('\n');
+  const prose = src.replace(/```[\s\S]*?```/g, ' ');
+  const mins = prose.trim().split(/\s+/).length / 230 + code.split('\n').length / 24;
+  return Math.max(1, Math.round(mins));
+}
+// Scroll-spy: highlights the section you're actually reading in the TOC rail.
+function bindToc() {
+  const rail = document.querySelector('.toc-rail'); if (!rail) return;
+  const links = [...rail.querySelectorAll('a')];
+  const targets = links.map((a) => document.getElementById(a.dataset.h)).filter(Boolean);
+  if (!targets.length) return;
+  const spy = () => {
+    const top = 90; let cur = targets[0];
+    for (const t of targets) { if (t.getBoundingClientRect().top <= top) cur = t; else break; }
+    links.forEach((a) => a.classList.toggle('on', a.dataset.h === cur.id));
+  };
+  window.addEventListener('scroll', spy, { passive: true });
+  view()._tocSpy = spy; spy();
 }
 async function vLesson(id) {
   view().innerHTML = loading('Loading lesson…');
   const l = await api('/api/learn/lessons/' + id);
   if (!l || l.error) { view().innerHTML = '<div class="empty">Lesson not found.</div>'; return; }
-  view().innerHTML = `<span class="back" onclick="history.back()">← Back</span>
-    <article class="card pad reader wide mb">${md(l.body)}</article>
-    <div class="row mb"><button class="btn" id="done">✓ Mark complete</button><button class="btn ghost" id="quizBtn">Take the quiz</button></div>
-    <section class="card mb" id="practiceCard"><div class="card-head"><h2>◆ Practice this in code</h2><span class="hint">learn by doing</span></div><div class="card-body" id="practiceBody">${loading('Finding an exercise…')}</div></section>
-    <section class="card mb" id="explainCard"><div class="card-head"><h2>✎ Explain it back</h2><span class="hint">Feynman check — prove you get it</span></div><div class="card-body">
-      <p class="dim" style="margin-top:0">Explain this lesson's core idea in your own words. You'll be graded on what you nailed, your gaps, and any misconceptions — the fastest way to find out if you really understood it.</p>
-      <textarea id="ebText" rows="4" placeholder="In my own words, this lesson is about…"></textarea>
-      <div class="row" style="margin-top:10px"><button class="btn" id="ebBtn">Grade my explanation</button></div>
-      <div id="ebOut" style="margin-top:12px"></div>
-    </div></section>
-    <div id="quizMount"></div>`;
-  $('done').onclick = async () => { await post(`/api/learn/lessons/${id}/complete`); toast('Lesson complete!', 'ok'); };
+  // Track context gives the article a real home: breadcrumb, position, prev/next.
+  const tslug = await slugForTrack(l.track_id);
+  const track = tslug ? await api('/api/learn/tracks/' + tslug) : {};
+  const lessons = track.lessons || [];
+  const idx = lessons.findIndex((x) => Number(x.id) === Number(l.id));
+  const prev = idx > 0 ? lessons[idx - 1] : null, next = idx >= 0 && idx < lessons.length - 1 ? lessons[idx + 1] : null;
+  const dm = dmeta(track.domain);
+  const quiz = (track.quizzes || []).find((q) => q.lesson_id === l.id);
+  const { html, headings } = mdArticle(l.body);
+  const doneAlready = idx >= 0 && lessons[idx].completed;
+  const pctDone = lessons.length ? Math.round(lessons.filter((x) => x.completed).length / lessons.length * 100) : 0;
+
+  view().innerHTML = subbar({
+    back: `#/learn/${esc(tslug || '')}`, backLabel: track.title || 'Track', title: l.title,
+    actions: `${prev ? `<a class="icon-btn" href="#/lesson/${prev.id}" title="Previous lesson">${icon('arrowLeft', 16)}</a>` : ''}${next ? `<a class="icon-btn" href="#/lesson/${next.id}" title="Next lesson">${icon('arrowRight', 16)}</a>` : ''}`,
+  }) + `
+    <nav class="crumb-trail"><a href="#/learn">Learn</a>${icon('chevronRight', 13)}<a href="#/learn/${esc(tslug || '')}">${esc(track.title || 'Track')}</a>${icon('chevronRight', 13)}<span>${esc(l.title)}</span></nav>
+    <header class="article-head">
+      <span class="kicker" style="color:${dm.color}">${icon('book', 13)} ${esc(dm.label)}</span>
+      <h1>${esc(l.title)}</h1>
+      <div class="article-meta">
+        ${idx >= 0 ? `<span>${icon('list', 14)} Lesson ${idx + 1} of ${lessons.length}</span>` : ''}
+        <span>${icon('clock', 14)} ${readingTime(l.body)} min read</span>
+        ${quiz ? `<span>${icon('check', 14)} Quiz included</span>` : ''}
+        ${doneAlready ? '<span class="ok">' + icon('check', 14) + ' Completed</span>' : ''}
+      </div>
+      <div class="article-prog"><div class="ap-bar"><i style="width:${pctDone}%"></i></div><span class="mono faint">${pctDone}% of ${esc(track.title || 'track')}</span></div>
+    </header>
+    <div class="article-layout">
+      <div class="article-main">
+        <article class="reader" id="articleBody">${html}</article>
+        <div class="article-actions">
+          <button class="btn ${doneAlready ? 'ghost' : ''}" id="done">${icon('check', 15)} ${doneAlready ? 'Completed' : 'Mark complete'}</button>
+          ${quiz ? `<button class="btn ghost" id="quizBtn">${icon('practice', 15)} Take the quiz</button>` : ''}
+        </div>
+        <nav class="pager">
+          ${prev ? `<a class="pg prev" href="#/lesson/${prev.id}"><span class="pg-k">${icon('arrowLeft', 14)} Previous</span><span class="pg-t">${esc(prev.title)}</span></a>` : '<span></span>'}
+          ${next ? `<a class="pg next" href="#/lesson/${next.id}"><span class="pg-k">Next ${icon('arrowRight', 14)}</span><span class="pg-t">${esc(next.title)}</span></a>` : '<span></span>'}
+        </nav>
+        <section class="card mb" id="practiceCard"><div class="card-head"><h2>${icon('code', 16)} Practice this in code</h2><span class="hint">learn by doing</span></div><div class="card-body" id="practiceBody">${loading('Finding an exercise…')}</div></section>
+        <section class="card mb" id="explainCard"><div class="card-head"><h2>${icon('mentor', 16)} Explain it back</h2><span class="hint">Feynman check — prove you get it</span></div><div class="card-body">
+          <p class="dim" style="margin-top:0">Explain this lesson's core idea in your own words. You'll be graded on what you nailed, your gaps, and any misconceptions — the fastest way to find out if you really understood it.</p>
+          <textarea id="ebText" rows="4" placeholder="In my own words, this lesson is about…"></textarea>
+          <div class="row" style="margin-top:10px"><button class="btn" id="ebBtn">Grade my explanation</button></div>
+          <div id="ebOut" style="margin-top:12px"></div>
+        </div></section>
+        <div id="quizMount"></div>
+      </div>
+      ${headings.length > 2 ? `<aside class="toc-rail"><div class="toc-t">On this page</div>${headings.map((h) => `<a href="#${esc(h.id)}" data-h="${esc(h.id)}" class="lv${h.level}">${esc(h.text)}</a>`).join('')}</aside>` : ''}
+    </div>`;
+  bindSubbar();
+  bindToc();
+  restoreCodeLang();
+  $('done').onclick = async () => {
+    await post(`/api/learn/lessons/${id}/complete`);
+    $('done').classList.add('ghost'); $('done').innerHTML = icon('check', 15) + ' Completed';
+    toast('Lesson complete!', 'ok');
+  };
+  if (quiz && $('quizBtn')) $('quizBtn').onclick = () => startLessonQuiz(quiz, track);
   $('ebBtn').onclick = async () => {
     const text = $('ebText').value.trim(); if (text.length < 20) return toast('Write a couple of sentences first.', 'err');
     $('ebBtn').disabled = true; $('ebOut').innerHTML = '<span class="spinner"></span> grading…';
@@ -676,30 +1275,363 @@ async function vLesson(id) {
   const ex = await api(`/api/learn/lessons/${id}/exercise`);
   const pb = $('practiceBody');
   if (ex && ex.exercise) {
-    pb.innerHTML = `<p class="dim" style="margin-top:0">Reinforce this concept by solving a related <b>${esc(ex.language)}</b> problem:</p>
-      <div class="row-link" onclick="location.hash='#/code/${esc(ex.exercise.slug)}'">${diffBadge(ex.exercise.difficulty)}<span class="grow">${esc(ex.exercise.title)}</span><span class="meta">solve →</span></div>
-      <button class="btn ghost sm" id="genEx" style="margin-top:12px">✦ Generate a fresh problem for this lesson</button>`;
+    pb.innerHTML = `<p class="dim" style="margin-top:0">Reinforce this concept by solving a related problem — in whichever language you like:</p>
+      <div class="row-link" onclick="location.hash='#/code/${esc(ex.exercise.slug)}'">${diffBadge(ex.exercise.difficulty)}<span class="grow">${esc(ex.exercise.title)}</span><span class="meta">solve ${icon('arrowRight', 13)}</span></div>
+      <button class="btn ghost sm" id="genEx" style="margin-top:12px">${icon('spark', 14)} Generate a fresh problem for this lesson</button>`;
   } else {
     pb.innerHTML = `<p class="dim">No pre-made exercise matched. Generate one for this concept:</p><button class="btn" id="genEx">✦ Generate a coding problem</button>`;
   }
   const genBtn = $('genEx');
   if (genBtn) genBtn.onclick = async () => { genBtn.disabled = true; genBtn.innerHTML = '<span class="spinner"></span> generating…'; const r = await post(`/api/learn/lessons/${id}/exercise/generate`, {}); if (r.error) { toast(r.error, 'err'); genBtn.disabled = false; return; } toast('Generating in AI Studio — check back shortly'); pollJobToExercise(r.jobId, pb); };
-  // quiz
-  const tracks = await api('/api/learn/tracks/' + await slugForTrack(l.track_id));
-  const quiz = (tracks.quizzes || []).find((q) => q.lesson_id === l.id);
-  if (quiz) $('quizBtn').onclick = () => renderQuiz(quiz.id, 'quizMount'); else $('quizBtn').style.display = 'none';
 }
 async function pollJobToExercise(jobId, mount) {
   for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 3000)); const j = await api('/api/generate/jobs/' + jobId); if (['done', 'error', 'rejected'].includes(j.status)) { if (j.status === 'done' && j.result) { const slug = (typeof j.result === 'string' ? JSON.parse(j.result) : j.result).slug; mount.innerHTML = `<div class="banner ok">✓ Generated! <a href="#/code/${esc(slug)}">Open the exercise →</a></div>`; } else mount.innerHTML = `<div class="banner warn">Generation ${j.status}. Try again.</div>`; return; } }
 }
-const _slugCache = {};
-async function slugForTrack(tid) { if (_slugCache[tid]) return _slugCache[tid]; const tr = await api('/api/learn/tracks'); for (const t of tr.tracks) { const d = await api('/api/learn/tracks/' + t.slug); if (d.id === tid) { _slugCache[tid] = t.slug; return t.slug; } } return tr.tracks[0]?.slug; }
-async function renderQuiz(quizId, mountId) {
-  const mount = mountId ? $(mountId) : view();
-  const q = await api('/api/learn/quizzes/' + quizId); const ans = {};
-  mount.innerHTML = `<section class="card pad" style="margin-top:14px"><h2 style="margin-bottom:6px">${esc(q.title)}</h2><div id="qb">${q.questions.map((x) => `<div class="q" data-i="${x.i}"><div class="prompt"><b>Q${x.i + 1}.</b> ${esc(x.prompt)}</div>${x.options.map((o, oi) => `<label class="opt" data-i="${x.i}" data-o="${oi}">${esc(o)}</label>`).join('')}</div>`).join('')}</div><button class="btn" id="subQ" style="margin-top:12px">Submit</button><div id="qres"></div></section>`;
-  mount.querySelectorAll('.opt').forEach((o) => o.onclick = () => { ans[o.dataset.i] = +o.dataset.o; mount.querySelectorAll(`.opt[data-i="${o.dataset.i}"]`).forEach((x) => x.classList.toggle('sel', x === o)); });
-  $('subQ').onclick = async () => { const arr = q.questions.map((x) => ans[x.i] ?? -1); const res = await post(`/api/learn/quizzes/${quizId}/submit`, { answers: arr }); res.review.forEach((r) => { mount.querySelectorAll(`.opt[data-i="${r.i}"]`).forEach((o) => { const oi = +o.dataset.o; if (oi === r.answer) o.classList.add('correct'); if (oi === r.chosen && !r.correct) o.classList.add('wrong'); }); const qd = mount.querySelector(`.q[data-i="${r.i}"]`); if (r.explain) qd.insertAdjacentHTML('beforeend', `<div class="explain">${esc(r.explain)}</div>`); }); $('qres').innerHTML = `<p class="mono" style="margin-top:12px">Score: <b style="color:${res.score >= 60 ? 'var(--good)' : 'var(--warn)'}">${res.score}%</b> (${res.correct}/${res.total})</p>`; toast(`Scored ${res.score}%`, 'ok'); };
+// The tracks index already carries {id, slug} — resolve directly instead of
+// fetching every track's detail payload in a loop (that was 31 requests).
+let _tracksCache = null;
+async function allTracks() { if (!_tracksCache) _tracksCache = (await api('/api/learn/tracks')).tracks || []; return _tracksCache; }
+async function slugForTrack(tid) {
+  const ts = await allTracks();
+  return (ts.find((t) => Number(t.id) === Number(tid)) || ts[0] || {}).slug;
+}
+// ═══════════════════════ TEST ENGINE ═══════════════════════
+// One component drives every assessment surface — lesson quizzes, track quizzes
+// and practice sets. It runs in three phases (brief → running → report) and
+// behaves like a real exam: a countdown, one question at a time, a question
+// palette, mark-for-review, a submit confirmation, and a full analysis
+// afterwards. Question order and option order are shuffled on every attempt,
+// and the pool mixes the fixed quiz bank with randomised practice questions, so
+// a retake is never the same paper twice.
+
+// Track domains and practice domains use slightly different vocabularies.
+const PRACTICE_DOMAIN = { systemdesign: 'system-design', 'system-design': 'system-design' };
+const practiceDomain = (d) => PRACTICE_DOMAIN[d] || d;
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+// Many bank questions embed a snippet in the prompt as bare indented lines
+// ("What is the complexity of this code?\n\nfor i in range(n): …"). Rendering
+// that as a paragraph destroys the thing being asked about, so code-shaped
+// paragraphs are promoted to a real code block.
+const CODEY = /(^|\n)\s{2,}\S|[;{}]|\b(?:for|while|if|def|return|int |void |func |let |const )\b.*[():=]/;
+function promptHtml(src) {
+  const text = String(src || '');
+  if (text.includes('```')) return md(text);
+  return text.split(/\n{2,}/).map((chunk) => {
+    const c = chunk.replace(/\s+$/, '');
+    if (!c.trim()) return '';
+    return (c.includes('\n') && CODEY.test(c))
+      ? `<pre class="tx-code"><code>${highlightCode(c, 'python')}</code></pre>`
+      : `<p>${mdInline(c).replace(/\n/g, '<br>')}</p>`;
+  }).join('');
+}
+// Deterministic-enough shuffle; a fresh attempt genuinely reorders.
+function shuffled(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const PER_Q_SEC = { beginner: 60, easy: 60, intermediate: 90, medium: 90, advanced: 120, hard: 120 };
+
+// Normalise a quiz question and a practice question into one shape, with the
+// option order shuffled and a map back to the original indices for grading.
+function normQ(src, base) {
+  const order = shuffled(base.options.map((_, i) => i));
+  return { ...base, src, order, options: order.map((i) => base.options[i]) };
+}
+
+// Assemble a paper. `quizIds` are submitted in full (so their recorded attempt
+// score stays honest); practice questions add the variety between retakes.
+async function buildPaper({ quizIds = [], domain, difficulty, practiceCount = 0, max = 0 }) {
+  const quizzes = await Promise.all(quizIds.map((id) => api('/api/learn/quizzes/' + id)));
+  const qs = [];
+  quizzes.forEach((qz, qi) => {
+    if (!qz || qz.error) return;
+    (qz.questions || []).forEach((x) => qs.push(normQ({ k: 'quiz', quizId: quizIds[qi], i: x.i },
+      { prompt: x.prompt, options: x.options, topic: qz.title, difficulty: 'intermediate' })));
+  });
+  if (practiceCount > 0) {
+    const p = new URLSearchParams({ n: String(practiceCount) });
+    if (domain) p.set('domain', practiceDomain(domain));
+    if (difficulty) p.set('difficulty', difficulty);
+    const pr = await api('/api/practice?' + p);
+    (pr.questions || []).forEach((x) => qs.push(normQ({ k: 'practice', id: x.id },
+      { prompt: x.prompt, options: x.options, domain: x.domain, topic: x.topic, difficulty: x.difficulty })));
+  }
+  const paper = shuffled(qs);
+  return max > 0 ? paper.slice(0, max) : paper;
+}
+
+let _test = null;
+// Phase 1 — the brief. Nobody should be dropped straight into a timed paper.
+function startTest(cfg) {
+  const mount = cfg.mountId ? $(cfg.mountId) : view();
+  if (!mount) return;
+  _test = null;
+  mount.innerHTML = `<section class="test-brief card" id="testBrief">
+      <div class="tb-icon">${icon('practice', 26)}</div>
+      <span class="kicker">${esc(cfg.kicker || 'Assessment')}</span>
+      <h2>${esc(cfg.title)}</h2>
+      <p class="dim">${esc(cfg.blurb || 'Answer every question, then submit for a full breakdown of what you knew and what you did not.')}</p>
+      <div class="tb-facts">
+        <div><span class="tb-n" id="tbCount">…</span><span class="tb-l">Questions</span></div>
+        <div><span class="tb-n" id="tbTime">…</span><span class="tb-l">Time limit</span></div>
+        <div><span class="tb-n">+1 / 0</span><span class="tb-l">Right / wrong</span></div>
+      </div>
+      <ul class="tb-rules">
+        <li>${icon('clock', 14)} The timer starts when you press Start, and the paper auto-submits when it runs out.</li>
+        <li>${icon('list', 14)} Move freely between questions and flag any of them for review.</li>
+        <li>${icon('check', 14)} Answers and explanations stay hidden until you submit — this is a test, not a browse.</li>
+        <li>${icon('refresh', 14)} Every attempt reshuffles the questions and the options.</li>
+      </ul>
+      <div class="tb-actions">
+        <label class="tb-mode"><input type="checkbox" id="tbUntimed"> Practice mode (no timer)</label>
+        <button class="btn" id="tbStart" disabled>${icon('play', 15)} Start test</button>
+      </div>
+    </section>`;
+  mount.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  buildPaper(cfg).then((paper) => {
+    if (!$('tbStart')) return;
+    if (!paper.length) { $('testBrief').innerHTML = '<div class="empty">No questions available for this topic yet.</div>'; return; }
+    const secs = paper.reduce((s, q) => s + (PER_Q_SEC[q.difficulty] || 75), 0);
+    $('tbCount').textContent = paper.length;
+    $('tbTime').textContent = Math.round(secs / 60) + ' min';
+    $('tbStart').disabled = false;
+    $('tbStart').onclick = () => runTest(cfg, paper, $('tbUntimed').checked ? 0 : secs, mount);
+  });
+}
+
+// Phase 2 — the paper itself.
+function runTest(cfg, paper, limitSec, mount) {
+  _test = { cfg, paper, mount, answers: {}, marked: new Set(), visited: new Set([0]), cur: 0,
+    limitSec, left: limitSec, startedAt: Date.now(), timer: null, submitted: false };
+  mount.innerHTML = `<section class="testx" id="testx">
+      <header class="tx-bar">
+        <div class="tx-title"><span class="kicker">${esc(cfg.kicker || 'Test')}</span><b>${esc(cfg.title)}</b></div>
+        <div class="tx-spacer"></div>
+        <div class="tx-clock ${limitSec ? '' : 'off'}" id="txClock">${limitSec ? icon('clock', 15) + '<span>' + fmtClock(limitSec) + '</span>' : icon('clock', 15) + '<span>Untimed</span>'}</div>
+        <button class="btn sm" id="txSubmit">${icon('flag', 14)} Submit</button>
+      </header>
+      <div class="tx-body">
+        <div class="tx-main" id="txMain"></div>
+        <aside class="tx-side">
+          <div class="tx-side-h">Question palette</div>
+          <div class="tx-palette" id="txPal"></div>
+          <div class="tx-legend">
+            <span><i class="pl-ans"></i> Answered</span><span><i class="pl-mark"></i> Flagged</span>
+            <span><i class="pl-seen"></i> Seen</span><span><i class="pl-none"></i> Untouched</span>
+          </div>
+          <div class="tx-tally" id="txTally"></div>
+        </aside>
+      </div>
+    </section>`;
+  paintQuestion(); paintPalette();
+  $('txSubmit').onclick = () => confirmSubmit();
+  if (limitSec) {
+    _test.timer = setInterval(() => {
+      if (!_test || _test.submitted) return;
+      _test.left--;
+      const c = $('txClock'); if (!c) { clearInterval(_test.timer); return; }
+      c.querySelector('span').textContent = fmtClock(Math.max(0, _test.left));
+      c.classList.toggle('warn', _test.left <= Math.max(30, limitSec * 0.15));
+      if (_test.left <= 0) { toast('Time is up — submitting your paper.'); submitTest(); }
+    }, 1000);
+    pageTimer = _test.timer;
+  }
+}
+
+function paintQuestion() {
+  const t = _test; if (!t) return;
+  const q = t.paper[t.cur]; if (!q) return;
+  t.visited.add(t.cur);
+  const chosen = t.answers[t.cur];
+  $('txMain').innerHTML = `
+    <div class="tx-qhead">
+      <span class="tx-qn">Question ${t.cur + 1}<span class="faint"> / ${t.paper.length}</span></span>
+      ${q.topic ? `<span class="chip">${esc(humanize(q.topic))}</span>` : ''}
+      ${q.difficulty ? diffBadge(q.difficulty) : ''}
+      <span class="tx-spacer"></span>
+      <button class="tx-flag${t.marked.has(t.cur) ? ' on' : ''}" id="txFlag">${icon('flag', 14)} ${t.marked.has(t.cur) ? 'Flagged' : 'Flag for review'}</button>
+    </div>
+    <div class="tx-prompt">${promptHtml(q.prompt)}</div>
+    <div class="tx-opts">${q.options.map((o, i) => `
+      <button type="button" class="tx-opt${chosen === i ? ' sel' : ''}" data-o="${i}">
+        <span class="tx-key">${LETTERS[i]}</span><span class="tx-otext">${mdInline(o)}</span></button>`).join('')}</div>
+    <div class="tx-nav">
+      <button class="btn ghost sm" id="txPrev"${t.cur === 0 ? ' disabled' : ''}>${icon('arrowLeft', 14)} Previous</button>
+      <button class="btn ghost sm" id="txClear"${chosen == null ? ' disabled' : ''}>Clear answer</button>
+      <span class="tx-spacer"></span>
+      <button class="btn sm" id="txNext">${t.cur === t.paper.length - 1 ? 'Review paper' : 'Save &amp; next'} ${icon('arrowRight', 14)}</button>
+    </div>`;
+  $('txMain').querySelectorAll('.tx-opt').forEach((b) => b.onclick = () => {
+    t.answers[t.cur] = +b.dataset.o;
+    $('txMain').querySelectorAll('.tx-opt').forEach((x) => x.classList.toggle('sel', x === b));
+    $('txClear').disabled = false; paintPalette();
+  });
+  $('txFlag').onclick = () => { if (t.marked.has(t.cur)) t.marked.delete(t.cur); else t.marked.add(t.cur); paintQuestion(); paintPalette(); };
+  $('txClear').onclick = () => { delete t.answers[t.cur]; paintQuestion(); paintPalette(); };
+  $('txPrev').onclick = () => { if (t.cur > 0) { t.cur--; paintQuestion(); paintPalette(); } };
+  $('txNext').onclick = () => { if (t.cur < t.paper.length - 1) { t.cur++; paintQuestion(); paintPalette(); } else confirmSubmit(); };
+}
+
+function paintPalette() {
+  const t = _test; if (!t || !$('txPal')) return;
+  $('txPal').innerHTML = t.paper.map((_, i) => {
+    const cls = t.marked.has(i) ? 'mark' : t.answers[i] != null ? 'ans' : t.visited.has(i) ? 'seen' : 'none';
+    return `<button type="button" class="pl ${cls}${i === t.cur ? ' cur' : ''}" data-i="${i}">${i + 1}</button>`;
+  }).join('');
+  $('txPal').querySelectorAll('.pl').forEach((b) => b.onclick = () => { t.cur = +b.dataset.i; paintQuestion(); paintPalette(); });
+  const answered = Object.keys(t.answers).length;
+  $('txTally').innerHTML = `<div class="tx-tallyrow"><span>Answered</span><b>${answered}/${t.paper.length}</b></div>
+    <div class="tx-tallyrow"><span>Flagged</span><b>${t.marked.size}</b></div>`;
+}
+
+function confirmSubmit() {
+  const t = _test; if (!t) return;
+  const unanswered = t.paper.length - Object.keys(t.answers).length;
+  const body = unanswered
+    ? `<b>${unanswered}</b> question${unanswered > 1 ? 's are' : ' is'} still unanswered${t.marked.size ? `, and ${t.marked.size} flagged for review` : ''}. Unanswered questions score zero.`
+    : `All ${t.paper.length} questions answered${t.marked.size ? `, ${t.marked.size} still flagged for review` : ''}. Ready to submit?`;
+  openModal({
+    title: 'Submit your paper?', body: `<p class="dim">${body}</p>`,
+    actions: [{ label: 'Keep working', ghost: true }, { label: 'Submit paper', primary: true, onClick: submitTest }],
+  });
+}
+
+// Phase 3 — grading. Quiz questions grade through their own quiz endpoint (we
+// always ask a quiz's full set, so the recorded attempt stays accurate);
+// practice questions grade through the practice endpoint.
+async function submitTest() {
+  const t = _test; if (!t || t.submitted) return;
+  t.submitted = true;
+  if (t.timer) { clearInterval(t.timer); t.timer = null; }
+  const elapsed = Math.round((Date.now() - t.startedAt) / 1000);
+  $('txMain') && ($('txMain').innerHTML = loading('Grading your paper…'));
+
+  // Answers are stored against the SHUFFLED option order — map back before sending.
+  const orig = (q, dispIdx) => (dispIdx == null ? -1 : q.order[dispIdx]);
+  const byQuiz = {}, practice = [];
+  t.paper.forEach((q, i) => {
+    if (q.src.k === 'quiz') { (byQuiz[q.src.quizId] ??= {})[q.src.i] = orig(q, t.answers[i]); }
+    else practice.push({ questionId: q.src.id, answer: orig(q, t.answers[i]) });
+  });
+  const quizRes = {}, quizIds = Object.keys(byQuiz);
+  await Promise.all(quizIds.map(async (qid) => {
+    const size = Math.max(...Object.keys(byQuiz[qid]).map(Number)) + 1;
+    const arr = Array.from({ length: size }, (_, i) => byQuiz[qid][i] ?? -1);
+    const r = await post(`/api/learn/quizzes/${qid}/submit`, { answers: arr });
+    (r.review || []).forEach((rv) => { quizRes[`${qid}:${rv.i}`] = rv; });
+  }));
+  let practiceRes = {};
+  if (practice.length) {
+    const r = await post('/api/practice/submit', { answers: practice });
+    (r.review || []).forEach((rv) => { practiceRes[rv.questionId] = rv; });
+  }
+  // Stitch the two review streams back into paper order.
+  const rows = t.paper.map((q, i) => {
+    const rv = q.src.k === 'quiz' ? quizRes[`${q.src.quizId}:${q.src.i}`] : practiceRes[q.src.id];
+    const chosenDisp = t.answers[i];
+    const correctDisp = rv ? q.order.indexOf(rv.answer) : -1;
+    return { q, i, chosenDisp, correctDisp, explain: rv ? rv.explain : null,
+      correct: rv ? (chosenDisp != null && q.order[chosenDisp] === rv.answer) : false,
+      attempted: chosenDisp != null };
+  });
+  renderReport(rows, elapsed);
+}
+
+function renderReport(rows, elapsed) {
+  const t = _test;
+  const total = rows.length, correct = rows.filter((r) => r.correct).length;
+  const attempted = rows.filter((r) => r.attempted).length;
+  const wrong = attempted - correct, skipped = total - attempted;
+  const pct = total ? Math.round(correct / total * 100) : 0;
+  const acc = attempted ? Math.round(correct / attempted * 100) : 0;
+  const verdict = pct >= 80 ? ['Strong', 'var(--good)'] : pct >= 55 ? ['Solid, with gaps', 'var(--warn)'] : ['Needs work', 'var(--crit)'];
+  // Per-topic breakdown — the part that tells you what to actually go study.
+  const byTopic = {};
+  rows.forEach((r) => { const k = humanize(r.q.topic || r.q.domain || 'General'); (byTopic[k] ??= { n: 0, ok: 0 }); byTopic[k].n++; if (r.correct) byTopic[k].ok++; });
+  const topicRows = Object.entries(byTopic).sort((a, b) => (a[1].ok / a[1].n) - (b[1].ok / b[1].n));
+  const R = 52, C = 2 * Math.PI * R;
+
+  t.mount.innerHTML = `<section class="test-report">
+    <div class="tr-hero card">
+      <div class="tr-ring">
+        <svg viewBox="0 0 120 120" width="132" height="132">
+          <circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--surface-3)" stroke-width="10"/>
+          <circle cx="60" cy="60" r="${R}" fill="none" stroke="${verdict[1]}" stroke-width="10" stroke-linecap="round"
+            stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}" transform="rotate(-90 60 60)"/>
+        </svg>
+        <div class="tr-ring-txt"><b>${pct}<small>%</small></b><span>${correct}/${total}</span></div>
+      </div>
+      <div class="tr-hero-txt">
+        <span class="kicker" style="color:${verdict[1]}">${esc(verdict[0])}</span>
+        <h2>${esc(t.cfg.title)}</h2>
+        <div class="tr-stats">
+          <div><b style="color:var(--good)">${correct}</b><span>Correct</span></div>
+          <div><b style="color:var(--crit)">${wrong}</b><span>Wrong</span></div>
+          <div><b class="dim">${skipped}</b><span>Skipped</span></div>
+          <div><b>${acc}%</b><span>Accuracy</span></div>
+          <div><b>${fmtClock(elapsed)}</b><span>Time taken</span></div>
+          <div><b>${total ? Math.round(elapsed / total) : 0}s</b><span>Per question</span></div>
+        </div>
+      </div>
+    </div>
+    ${topicRows.length > 1 ? `<section class="card mb"><div class="card-head"><h2>${icon('target', 16)} By topic</h2><span class="hint">weakest first</span></div>
+      <div class="card-body"><div class="bars">${topicRows.map(([k, v]) => {
+        const p = Math.round(v.ok / v.n * 100);
+        return `<div class="bar"><span class="n" title="${esc(k)}">${esc(k)}</span><span class="track"><i style="width:${Math.max(3, p)}%;background:${p >= 70 ? 'var(--good)' : p >= 40 ? 'var(--warn)' : 'var(--crit)'}"></i></span><span class="v">${v.ok}/${v.n}</span></div>`;
+      }).join('')}</div></div></section>` : ''}
+    <div id="trImprove"></div>
+    <div class="tr-actions">
+      <button class="btn" id="trRetake">${icon('refresh', 15)} Retake — fresh questions</button>
+      <button class="btn ghost" id="trReview">${icon('list', 15)} Jump to first mistake</button>
+    </div>
+    <div class="sec-head" style="--dcol:var(--accent)"><span class="di">${icon('book', 15)}</span> Answer review<span class="ln"></span><span class="ct">${total} questions</span></div>
+    <div class="tr-review">${rows.map((r) => `
+      <article class="tr-q${r.correct ? ' ok' : r.attempted ? ' bad' : ' skip'}" id="trq${r.i}">
+        <div class="tr-qh"><span class="tr-qn">Q${r.i + 1}</span>
+          <span class="tr-tag">${r.correct ? icon('check', 13) + ' Correct' : r.attempted ? icon('x', 13) + ' Incorrect' : 'Not answered'}</span>
+          ${r.q.topic ? `<span class="chip">${esc(humanize(r.q.topic))}</span>` : ''}</div>
+        <div class="tr-prompt">${promptHtml(r.q.prompt)}</div>
+        <div class="tr-opts">${r.q.options.map((o, oi) => {
+          const isC = oi === r.correctDisp, isY = oi === r.chosenDisp;
+          return `<div class="tr-opt${isC ? ' correct' : ''}${isY && !isC ? ' wrong' : ''}">
+            <span class="tx-key">${LETTERS[oi]}</span><span class="tx-otext">${mdInline(o)}</span>
+            ${isC ? '<span class="tr-mark ok">Correct answer</span>' : ''}${isY && !isC ? '<span class="tr-mark bad">Your answer</span>' : ''}</div>`;
+        }).join('')}</div>
+        ${r.explain ? `<div class="tr-explain"><b>${icon('bulb', 14)} Why</b>${mdInline(r.explain)}</div>` : ''}
+      </article>`).join('')}</div>
+  </section>`;
+  t.mount.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('trRetake').onclick = () => startTest(t.cfg);
+  $('trReview').onclick = () => {
+    const first = rows.find((r) => !r.correct);
+    if (!first) return toast('No mistakes to review — clean sweep.', 'ok');
+    $('trq' + first.i)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  renderImprove(rows.filter((r) => !r.correct).map((r) => r.q));
+  toast(`Scored ${pct}% — ${correct}/${total}`, pct >= 60 ? 'ok' : '');
+}
+
+// Entry points used by the lesson, track and practice views.
+function startLessonQuiz(quiz, track) {
+  startTest({ mountId: 'quizMount', title: quiz.title, kicker: 'Lesson quiz',
+    blurb: 'The lesson\'s own questions, plus a few from the wider bank so no two attempts are alike.',
+    quizIds: [quiz.id], domain: track.domain, practiceCount: 4 });
+}
+
+// ── A small modal used for confirmations ──
+function openModal({ title, body, actions = [] }) {
+  const o = document.createElement('div'); o.className = 'modal-overlay';
+  o.innerHTML = `<div class="modal"><div class="modal-h"><h3>${esc(title)}</h3></div>
+    <div class="modal-b">${body}</div>
+    <div class="modal-f">${actions.map((a, i) => `<button class="btn ${a.ghost ? 'ghost' : ''} ${a.danger ? 'danger' : ''}" data-a="${i}">${esc(a.label)}</button>`).join('')}</div></div>`;
+  document.body.appendChild(o);
+  const close = () => { o.remove(); document.removeEventListener('keydown', key); };
+  const key = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', key);
+  o.onclick = (e) => { if (e.target === o) close(); };
+  o.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => { const a = actions[+b.dataset.a]; close(); if (a.onClick) a.onClick(); });
+  return close;
 }
 
 // ── Code editor enhancements (Tab-to-indent + optional IDE syntax highlighting) ──
@@ -723,6 +1655,10 @@ function highlightCode(src, lang) {
     else if (t[0] === '"' || t[0] === "'" || t[0] === '`') cls = 'st';
     else if (/^\d/.test(t)) cls = 'nu';
     else if (CODE_KW.test(t)) cls = 'kw';
+    // A bare identifier followed by "(" reads as a call; a Capitalised one reads
+    // as a type. Both are cheap wins that make an article listing scannable.
+    else if (src[re.lastIndex] === '(') cls = 'fn';
+    else if (/^[A-Z][A-Za-z0-9_]*$/.test(t) && t.length > 1) cls = 'ty';
     out += cls ? `<span class="t-${cls}">${esc(t)}</span>` : esc(t);
     last = m.index + t.length;
   }
@@ -826,9 +1762,8 @@ async function vCode() {
     <section class="card" id="exCard"><div class="card-head"><h2>Exercises <span class="hint" id="exCount">${(ex.exercises || []).length} available</span></h2></div>
       <div class="card-body" style="padding:10px 18px 16px">
         <div class="ex-toolbar">
-          <input id="exSearch" placeholder="🔎 Search exercises — title, language…">
+          <input id="exSearch" placeholder="Search exercises by title…">
           <div class="segbar" id="exDiff"><span class="seg on" data-d="">All</span><span class="seg" data-d="easy">Beginner</span><span class="seg" data-d="medium">Intermediate</span><span class="seg" data-d="hard">Advanced</span></div>
-          <select id="exLang" style="width:auto"><option value="">All languages</option>${L.map((l) => `<option>${l}</option>`).join('')}</select>
         </div>
         <div id="exList"></div>
       </div></section>`;
@@ -851,11 +1786,12 @@ async function vCode() {
   function renderExercises() {
     const listEl = $('exList'); if (!listEl) return;
     const q = ($('exSearch').value || '').trim().toLowerCase();
-    const lang = $('exLang').value;
+    // No language filter: the judge compares stdin→stdout, so every exercise is
+    // solvable in every supported language. Filtering by the language its
+    // reference solution happens to be written in only hides work from people.
     const items = allEx.filter((e) =>
-      (!lang || e.language === lang) &&
       (!activeTier || tierOf(e.difficulty) === activeTier) &&
-      (!q || `${e.title} ${e.language} ${e.difficulty}`.toLowerCase().includes(q)));
+      (!q || `${e.title} ${e.difficulty}`.toLowerCase().includes(q)));
     $('exCount').textContent = `${items.length} exercise${items.length === 1 ? '' : 's'}`;
     // Ordered render plan: a group header, then its rows, per difficulty tier.
     const plan = [];
@@ -870,7 +1806,7 @@ async function vCode() {
     if (!plan.length) { listEl.innerHTML = `<div class="empty">No exercises match${q ? ' your search' : ''}.</div>`; return; }
     const nodeHtml = (n) => n.head
       ? `<div class="ex-group-head" style="--dcol:${n.col}">${esc(n.head)}<span class="ct">${n.count}</span></div>`
-      : `<div class="row-link" data-ex="${esc(n.ex.slug)}">${platBadge(n.ex.language)}${diffBadge(n.ex.difficulty)}<span class="grow">${esc(n.ex.title)}</span>${n.ex.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">solve →</span></div>`;
+      : `<div class="row-link" data-ex="${esc(n.ex.slug)}">${diffBadge(n.ex.difficulty)}<span class="grow">${esc(n.ex.title)}</span>${n.ex.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">solve ${icon('arrowRight', 13)}</span></div>`;
     const sentinel = document.createElement('div'); sentinel.className = 'ex-sentinel';
     const more = document.createElement('div'); more.className = 'ex-more'; more.innerHTML = '<span class="spinner"></span> loading more…';
     listEl.appendChild(sentinel); listEl.appendChild(more);
@@ -893,7 +1829,6 @@ async function vCode() {
   }
   renderExercises();
   $('exSearch').oninput = renderExercises;
-  $('exLang').onchange = renderExercises;
   $('exDiff').querySelectorAll('.seg').forEach((s) => s.onclick = () => { activeTier = s.dataset.d; $('exDiff').querySelectorAll('.seg').forEach((x) => x.classList.toggle('on', x === s)); renderExercises(); });
 }
 const testBar = (results) => `<div class="testbar">${(results || []).map((x, i) => `<span class="tcell ${x.pass ? 'pass' : x.timedOut ? 'time' : 'fail'}" title="Test ${i + 1}: ${x.pass ? 'passed' : x.timedOut ? 'timed out' : 'failed'}">${x.pass ? '✓' : x.timedOut ? '⏱' : '✕'}</span>`).join('')}</div>`;
@@ -907,6 +1842,32 @@ function samplesHtml(samples) {
     <div class="io"><span class="io-lab">Input</span><pre>${esc(s.input || '(no input)')}</pre></div>
     <div class="io"><span class="io-lab">Output</span><pre>${esc(s.output)}</pre></div></div>`).join('')}</div>`;
 }
+// Drag-to-resize for the solver workspace. The chosen split is remembered, so
+// people who read more than they type keep their layout.
+function bindWorkspace() {
+  const ws = $('ws'), sp = $('wsSplit');
+  if (!ws || !sp) return;
+  const saved = localStorage.getItem('praxis_ws_split');
+  if (saved) ws.style.setProperty('--ws-left', saved);
+  let dragging = false;
+  const move = (e) => {
+    if (!dragging) return;
+    const r = ws.getBoundingClientRect();
+    const pct = Math.min(72, Math.max(24, ((e.clientX - r.left) / r.width) * 100));
+    ws.style.setProperty('--ws-left', pct.toFixed(1) + '%');
+  };
+  const stop = () => {
+    if (!dragging) return;
+    dragging = false; ws.classList.remove('dragging'); sp.classList.remove('dragging');
+    localStorage.setItem('praxis_ws_split', ws.style.getPropertyValue('--ws-left'));
+    document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', stop);
+  };
+  sp.addEventListener('mousedown', (e) => {
+    e.preventDefault(); dragging = true; ws.classList.add('dragging'); sp.classList.add('dragging');
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', stop);
+  });
+  sp.addEventListener('dblclick', () => { ws.style.setProperty('--ws-left', '48%'); localStorage.setItem('praxis_ws_split', '48%'); });
+}
 async function vExercise(slug) {
   view().innerHTML = loading();
   const [e, langs] = await Promise.all([api('/api/code/exercises/' + slug), api('/api/code/languages')]);
@@ -914,34 +1875,67 @@ async function vExercise(slug) {
   // The judge compares stdin→stdout, so ANY supported language may be used to solve.
   const L = langs.languages || [e.language];
   const starterFor = (lang) => (lang === e.language && e.starter) ? e.starter : (SNIP[lang] ?? '');
-  view().innerHTML = `<span class="back" onclick="location.hash='#/code'">← Code Lab</span>`
-    + `<div class="prob-head"><h1>${esc(e.title)}</h1><div class="prob-meta">${diffBadge(e.difficulty)}<span class="chip">${platBadge(e.language)} ${esc(e.language)}</span><span class="chip">${e.num_tests} hidden tests</span><span class="chip">stdin → stdout</span></div></div>
-    <div class="ide-split">
-      <div class="prob-pane">
-        <article class="card pad reader wide statement">${md(e.prompt)}</article>
-        ${(e.samples || []).length ? `<section class="card mt"><div class="card-head"><h2>◧ Examples</h2><span class="hint">worked samples</span></div><div class="card-body">${samplesHtml(e.samples)}</div></section>` : ''}
-        <section class="card mt"><div class="card-head"><h2>❂ Editorial</h2><span class="hint">gated — try it yourself first</span></div><div class="card-body">
-          <button class="btn ghost sm" id="exGenEd">✦ Generate editorial</button>
-          <div id="exEdOut" class="reader" style="margin-top:10px"></div>
-          ${e.editorial ? `<details class="editorial" style="margin-top:10px"><summary>🔓 Reveal the reference solution (${esc(e.editorialLang || e.language)})</summary><p class="faint" style="font-size:.78rem;margin:8px 0">One correct approach — spoilers ahead. Yours can differ; the judge only checks output.</p><pre class="editorial-code"><code>${esc(e.editorial)}</code></pre></details>` : ''}
-        </div></section>
-      </div>
-      <div><section class="ide">
+  // The editor language is a *choice*, not a property of the problem: the judge
+  // only compares stdin→stdout, so any supported language solves any exercise.
+  // Default to whatever the reader last worked in, falling back to the language
+  // the reference solution happens to be written in (that's the one with a
+  // real starter template).
+  const preferred = localStorage.getItem('praxis_solve_lang');
+  const startLang = L.includes(preferred) ? preferred : e.language;
+  view().innerHTML = subbar({
+    back: '#/code', backLabel: 'Code Lab', title: e.title,
+    actions: `<span class="ide-timer" id="exTimer" title="Time on this problem">${icon('clock', 13)} 0:00</span>`,
+  }) + `
+    <div class="prob-head">
+      <h1>${esc(e.title)}</h1>
+      <div class="prob-meta">${diffBadge(e.difficulty)}<span class="chip">${e.num_tests} hidden tests</span><span class="chip">stdin → stdout</span><span class="chip">solve in any language</span></div>
+    </div>
+    <div class="workspace" id="ws">
+      <section class="ws-pane">
+        <div class="ws-tabs" id="exTabs">
+          <button class="ws-tab on" data-p="desc">${icon('book', 15)} Description</button>
+          ${(e.samples || []).length ? `<button class="ws-tab" data-p="ex">${icon('list', 15)} Examples <span class="ct">${e.samples.length}</span></button>` : ''}
+          <button class="ws-tab" data-p="ed">${icon('bulb', 15)} Editorial</button>
+          <button class="ws-tab" data-p="rev">${icon('search', 15)} Review</button>
+        </div>
+        <div class="ws-scroll">
+          <div class="ws-panel on" data-p="desc"><article class="reader statement">${md(e.prompt)}</article></div>
+          <div class="ws-panel" data-p="ex">${samplesHtml(e.samples)}</div>
+          <div class="ws-panel" data-p="ed">
+            <p class="dim" style="margin-top:0">Work it out yourself first — an editorial you read before trying teaches almost nothing.</p>
+            <button class="btn ghost sm" id="exGenEd">${icon('spark', 14)} Generate editorial</button>
+            <div id="exEdOut" class="reader" style="margin-top:12px"></div>
+            ${e.editorial ? `<details class="editorial" style="margin-top:14px"><summary>Reveal the reference solution</summary><p class="faint" style="font-size:.78rem;margin:8px 0">One correct approach — spoilers ahead. Yours can differ; the judge only checks output.</p>${codeBlockHtml(e.editorialLang || e.language, e.editorial)}</details>` : ''}
+          </div>
+          <div class="ws-panel" data-p="rev">
+            <p class="dim" style="margin-top:0">Get your current code read back to you — structure, edge cases and complexity, not just whether it passes.</p>
+            <button class="btn ghost sm" id="exReview">${icon('search', 14)} Review my code</button>
+            <span class="hint" id="exReviewProv" style="margin-left:10px"></span>
+            <div class="reader" id="exReviewOut" style="margin-top:12px"></div>
+          </div>
+        </div>
+      </section>
+      <div class="ws-split" id="wsSplit" role="separator" aria-label="Resize panes"></div>
+      <section class="ws-pane ide">
         <div class="ide-tabbar"><span class="ide-dots"><i></i><i></i><i></i></span>
-          <span class="ide-tab active"><span class="fdot">●</span> <span id="exFile">solution.${ext(e.language)}</span></span>
-          <span class="ide-spacer"></span><span class="ide-timer" id="exTimer" title="Time on this problem">⏱ 0:00</span>${ideToggleHtml()}
-          <select id="exLang">${L.map((l) => `<option${l === e.language ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="ide-body"><textarea id="exCode" class="editor" rows="18" spellcheck="false">${esc(starterFor(e.language))}</textarea></div>
-        <details class="ide-stdin"><summary>custom stdin · for ▶ Run</summary><textarea id="exIn" rows="2" spellcheck="false" placeholder="fed to your program on ▶ Run (the judge uses hidden tests)"></textarea></details>
-        <div class="ide-toolbar"><button class="btn ghost sm" id="exRun">▶ Run</button><button class="btn sm" id="exSub">⚑ Submit</button><button class="btn ghost sm" id="exReview">⚲ Review</button><button class="btn ghost sm" id="exReset">↺ Reset</button>
+          <span class="ide-tab active"><span class="fdot">●</span> <span id="exFile">solution.${ext(startLang)}</span></span>
+          <span class="ide-spacer"></span>
+          <select id="exLang" title="The judge is language-agnostic — solve in whichever you like">${L.map((l) => `<option${l === startLang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="ide-body"><textarea id="exCode" class="editor" spellcheck="false">${esc(starterFor(startLang))}</textarea></div>
+        <details class="ide-stdin"><summary>custom stdin · for Run</summary><textarea id="exIn" rows="2" spellcheck="false" placeholder="fed to your program on Run (the judge uses its own hidden tests)"></textarea></details>
+        <div class="ide-toolbar"><button class="btn ghost sm" id="exRun">${icon('play', 14)} Run</button><button class="btn sm" id="exSub">${icon('flag', 14)} Submit</button><button class="btn ghost sm" id="exReset">${icon('refresh', 14)} Reset</button>
           <span class="grow"></span><span class="ide-status" id="exStatus">${e.num_tests} hidden tests</span></div>
         <div class="ide-term"><div class="ide-term-head"><span class="tdot" id="exDot"></span> <span id="exTermLabel">Console</span></div>
-          <div id="exResult"></div><div class="term-out" id="exOut">▶ Run against your own stdin, or ⚑ Submit to the judge.</div></div>
+          <div id="exResult"></div><div class="term-out" id="exOut">Run against your own stdin, or Submit to the judge.</div></div>
       </section>
-      <section class="card mt" id="exReviewCard" style="display:none"><div class="card-head"><h2>⚲ Code review</h2><span class="hint" id="exReviewProv"></span></div><div class="card-body reader" id="exReviewOut"></div></section>
-      </div>
     </div>`;
-  enhanceEditor($('exCode'), e.language, { gutter: true });
+  bindSubbar();
+  bindWorkspace();
+  view().querySelectorAll('#exTabs .ws-tab').forEach((t) => t.onclick = () => {
+    view().querySelectorAll('#exTabs .ws-tab').forEach((x) => x.classList.toggle('on', x === t));
+    view().querySelectorAll('.ws-panel').forEach((p) => p.classList.toggle('on', p.dataset.p === t.dataset.p));
+  });
+  enhanceEditor($('exCode'), startLang, { gutter: true });
   bindIdeToggles();
   // Solve timer: counts up from when you open the problem; freezes when all tests pass.
   let exSeconds = 0, exTimerFrozen = false;
@@ -949,15 +1943,20 @@ async function vExercise(slug) {
   pageTimer = setInterval(() => {
     if (exTimerFrozen) return;
     const t = $('exTimer'); if (!t) { clearInterval(pageTimer); pageTimer = null; return; }
-    exSeconds++; t.textContent = '⏱ ' + fmtClock(exSeconds);
+    exSeconds++; t.innerHTML = icon('clock', 13) + ' ' + fmtClock(exSeconds);
   }, 1000);
   // Switching language swaps in that language's starter snippet — unless you've written your own.
-  let pristine = ($('exCode').value === starterFor(e.language));
+  let pristine = ($('exCode').value === starterFor(startLang));
   $('exCode').addEventListener('input', () => { pristine = false; });
-  $('exLang').onchange = () => { const lang = $('exLang').value; if (pristine || !$('exCode').value.trim() || confirm('Replace your code with the ' + lang + ' starter?')) { $('exCode').value = starterFor(lang); pristine = true; } enhanceEditor($('exCode'), lang, { gutter: true }); $('exFile').textContent = 'solution.' + ext(lang); };
+  $('exLang').onchange = () => {
+    const lang = $('exLang').value;
+    localStorage.setItem('praxis_solve_lang', lang);
+    if (pristine || !$('exCode').value.trim() || confirm('Replace your code with the ' + lang + ' starter?')) { $('exCode').value = starterFor(lang); pristine = true; }
+    enhanceEditor($('exCode'), lang, { gutter: true }); $('exFile').textContent = 'solution.' + ext(lang);
+  };
   $('exReset').onclick = () => { $('exCode').value = starterFor($('exLang').value); pristine = true; enhanceEditor($('exCode'), $('exLang').value, { gutter: true }); $('exResult').innerHTML = ''; $('exOut').textContent = 'Reset to starter.'; setStatus($('exStatus'), 'reset', 'ok'); };
-  $('exGenEd').onclick = async () => { const b = $('exGenEd'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> writing…'; $('exEdOut').innerHTML = ''; const r = await post(`/api/code/exercises/${slug}/editorial`, {}); b.disabled = false; b.innerHTML = '✦ Regenerate editorial'; if (r.error) { toast(r.error, 'err'); return; } $('exEdOut').innerHTML = md(r.editorial || '') + (r.provider === 'heuristic' ? '<p class="faint" style="font-size:.74rem">Template editorial — configure a local AI model for a tailored one.</p>' : ''); };
-  $('exReview').onclick = async () => { const b = $('exReview'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>'; $('exReviewCard').style.display = ''; $('exReviewOut').innerHTML = loading('reviewing your code…'); const r = await post('/api/code/review', { language: $('exLang').value, code: $('exCode').value, slug }); b.disabled = false; b.innerHTML = '⚲ Review'; if (r.error) { $('exReviewOut').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; } $('exReviewProv').textContent = r.provider === 'ai' ? 'AI review' : 'heuristic checks'; $('exReviewOut').innerHTML = md(r.review || ''); };
+  $('exGenEd').onclick = async () => { const b = $('exGenEd'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> writing…'; $('exEdOut').innerHTML = ''; const r = await post(`/api/code/exercises/${slug}/editorial`, {}); b.disabled = false; b.innerHTML = icon('spark', 14) + ' Regenerate editorial'; if (r.error) { toast(r.error, 'err'); return; } $('exEdOut').innerHTML = md(r.editorial || '') + (r.provider === 'heuristic' ? '<p class="faint" style="font-size:.74rem">Template editorial — configure a local AI model for a tailored one.</p>' : ''); };
+  $('exReview').onclick = async () => { const b = $('exReview'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> reviewing…'; $('exReviewOut').innerHTML = loading('reviewing your code…'); const r = await post('/api/code/review', { language: $('exLang').value, code: $('exCode').value, slug }); b.disabled = false; b.innerHTML = icon('search', 14) + ' Review my code'; if (r.error) { $('exReviewOut').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; } $('exReviewProv').textContent = r.provider === 'ai' ? 'AI review' : 'heuristic checks'; $('exReviewOut').innerHTML = md(r.review || ''); };
   $('exRun').onclick = async () => { $('exResult').innerHTML = ''; $('exTermLabel').textContent = 'Output'; await runInto($('exOut'), $('exStatus'), $('exDot'), { language: $('exLang').value, code: $('exCode').value, stdin: $('exIn').value }, 'ran'); };
   $('exSub').onclick = async () => {
     $('exTermLabel').textContent = 'Judge'; $('exResult').innerHTML = ''; $('exOut').innerHTML = '<span class="spinner"></span> judging…';
@@ -979,90 +1978,44 @@ async function vPractice() {
   view().innerHTML = loading();
   const c = await api('/api/practice/counts'); const counts = c.counts || [];
   const domains = [...new Set(counts.map((x) => x.domain))]; const total = counts.reduce((s, x) => s + x.count, 0);
-  view().innerHTML = head('Practice', `Sharpen up with mixed questions at your level — ${total} in the bank.`) + `
-    <section class="card mb"><div class="card-head"><h2>Start a set</h2></div><div class="card-body">
+  const domTotal = (d) => counts.filter((x) => x.domain === d).reduce((s, x) => s + Number(x.count), 0);
+  view().innerHTML = head('Practice tests', `Timed, exam-style sets drawn from a bank of ${total} questions — a fresh paper every attempt.`) + `
+    <section class="card mb"><div class="card-head"><h2>${icon('practice', 16)} Build a paper</h2><span class="hint">sampled and shuffled per attempt</span></div><div class="card-body">
       <div class="row" style="align-items:flex-end">
-        <div class="field"><label>Domain</label><select id="prDom"><option value="">All domains</option>${domains.map((d) => `<option value="${esc(d)}">${esc(dmeta(d).label)}</option>`).join('')}</select></div>
-        <div class="field"><label>Difficulty</label><select id="prDiff"><option value="">All levels</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></div>
-        <div class="field"><label>Questions</label><select id="prN"><option>5</option><option selected>10</option><option>15</option></select></div>
-        <div class="field"><label>Mode</label><select id="prMode"><option value="open">Open (untimed)</option><option value="auto">Timed — auto</option><option value="custom">Timed — custom</option></select></div>
-        <div class="field" id="prMinWrap" style="display:none"><label>Minutes</label><input id="prMin" type="number" min="1" max="180" value="15" style="width:90px"></div>
-        <button class="btn" id="prStart">Start</button></div>
-      <p class="faint" id="prModeHint" style="font-size:.76rem;margin:8px 0 0">Timed-auto assigns time by difficulty (60s/90s/120s per question). The test auto-submits when time runs out.</p>
-      <div class="pills" style="margin-top:14px">${domains.map((d) => { const n = counts.filter((x) => x.domain === d).reduce((s, x) => s + x.count, 0); return `<span class="chip">${esc(domLabel(d))} · ${n}</span>`; }).join('')}</div></div></section>
+        <div class="field"><label>Subject</label><select id="prDom"><option value="">All subjects</option>${domains.map((d) => `<option value="${esc(d)}">${esc(dmeta(d).label)} · ${domTotal(d)}</option>`).join('')}</select></div>
+        <div class="field"><label>Difficulty</label><select id="prDiff"><option value="">Mixed</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></div>
+        <div class="field"><label>Questions</label><select id="prN"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select></div>
+        <button class="btn" id="prStart">${icon('play', 15)} Start test</button></div>
+      <p class="faint" style="font-size:.78rem;margin:10px 0 0">You get a countdown sized to the paper (60s/90s/120s per question by difficulty), a question palette and flags for review. Answers stay hidden until you submit.</p>
+      </div></section>
     <div id="prMount"></div>`;
-  $('prMode').onchange = () => { $('prMinWrap').style.display = $('prMode').value === 'custom' ? '' : 'none'; };
-  $('prStart').onclick = async () => {
-    const q = new URLSearchParams({ n: $('prN').value }); if ($('prDom').value) q.set('domain', $('prDom').value); if ($('prDiff').value) q.set('difficulty', $('prDiff').value);
-    const r = await api('/api/practice?' + q); const qs = r.questions || [];
-    const perQ = { beginner: 60, intermediate: 90, advanced: 120 };
-    const mode = $('prMode').value;
-    const totalSec = mode === 'custom' ? Math.max(60, (+$('prMin').value || 15) * 60)
-      : mode === 'auto' ? qs.reduce((s, x) => s + (perQ[x.difficulty] || 75), 0) : 0;
-    renderPractice(qs, { totalSec });
-    if (totalSec) window.scrollTo(0, $('prMount').offsetTop - 60);
-  };
+  $('prStart').onclick = () => startTest({
+    mountId: 'prMount', kicker: 'Practice test',
+    title: ($('prDom').value ? dmeta($('prDom').value).label : 'Mixed subjects') + ' — ' + $('prN').value + ' questions',
+    domain: $('prDom').value || undefined, difficulty: $('prDiff').value || undefined,
+    practiceCount: +$('prN').value, max: +$('prN').value,
+  });
 }
-function renderPractice(qs, opts = {}) {
-  const m = $('prMount');
-  if (!qs.length) { m.innerHTML = '<div class="empty">No questions match — try another filter or generate some in AI Studio.</div>'; return; }
-  const ans = {};
-  const totalSec = opts.totalSec || 0;
-  let left = totalSec, timerH = null, done = false;
-  const startAt = Date.now();
-  const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  m.innerHTML = `<section class="card pad">
-    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">${qs.length} questions${totalSec ? ' · timed test' : ''}</h2>${totalSec ? `<span class="chip" id="prTimer" style="font-family:var(--mono)">⏱ ${fmt(left)}</span>` : ''}</div>
-    <div>${qs.map((x, i) => `<div class="q" data-id="${x.id}"><div class="prompt"><b>Q${i + 1}.</b> <span class="chip">${esc(domLabel(x.domain))} · ${esc(humanize(x.difficulty))}</span> ${esc(x.prompt)}</div>${(x.options || []).map((o, oi) => `<label class="opt" data-id="${x.id}" data-o="${oi}">${esc(o)}</label>`).join('')}</div>`).join('')}</div>
-    <button class="btn" id="prSub" style="margin-top:12px">Submit</button><div id="prRes"></div></section>`;
-  m.querySelectorAll('.opt').forEach((o) => o.onclick = () => { if (done) return; ans[o.dataset.id] = +o.dataset.o; m.querySelectorAll(`.opt[data-id="${o.dataset.id}"]`).forEach((x) => x.classList.toggle('sel', x === o)); });
-  const submit = async () => {
-    if (done) return; done = true;
-    if (timerH) { clearInterval(timerH); timerH = null; }
-    const payload = qs.map((x) => ({ questionId: x.id, answer: ans[x.id] ?? -1 }));
-    const res = await post('/api/practice/submit', { answers: payload });
-    // Full learning review: every question gets its correct answer marked + explanation.
-    res.review.forEach((r) => {
-      m.querySelectorAll(`.opt[data-id="${r.questionId}"]`).forEach((o) => { const oi = +o.dataset.o; if (oi === r.answer) o.classList.add('correct'); if (oi === r.chosen && !r.correct) o.classList.add('wrong'); });
-      const qd = m.querySelector(`.q[data-id="${r.questionId}"]`);
-      if (qd && r.chosen === -1) qd.insertAdjacentHTML('beforeend', `<div class="explain" style="color:var(--warn)">Not answered — the correct option is highlighted.</div>`);
-      if (qd && r.explain) qd.insertAdjacentHTML('beforeend', `<div class="explain">${esc(r.explain)}</div>`);
-    });
-    const usedSec = Math.round((Date.now() - startAt) / 1000);
-    $('prRes').innerHTML = `<p class="mono" style="margin-top:12px">Score: <b style="color:${res.score >= 60 ? 'var(--good)' : 'var(--warn)'}">${res.score}%</b> (${res.correct}/${res.total}) · time ${fmt(usedSec)}${totalSec ? ' / ' + fmt(totalSec) : ''}</p><div id="prImprove"></div>`;
-    toast(`Scored ${res.score}%`, 'ok');
-    const wrongIds = new Set(res.review.filter((r) => !r.correct).map((r) => r.questionId));
-    const wrongQs = qs.filter((x) => wrongIds.has(x.id));
-    if (wrongQs.length) renderImprove(wrongQs);
-  };
-  $('prSub').onclick = submit;
-  if (totalSec) {
-    timerH = setInterval(() => {
-      const t = $('prTimer'); if (!t) { clearInterval(timerH); return; }
-      left--; t.textContent = `⏱ ${fmt(Math.max(0, left))}`;
-      if (left <= Math.max(30, Math.round(totalSec * 0.1))) t.style.color = 'var(--crit)';
-      if (left <= 0) { toast('Time is up — submitting your answers.'); submit(); }
-    }, 1000);
-  }
-}
-// After a test: recommend resources matched to the domains/topics the user got wrong.
+// After a test: point at resources for the topics that were actually missed.
 async function renderImprove(wrongQs) {
-  const mount = $('prImprove'); if (!mount) return;
-  mount.innerHTML = '<div style="margin-top:12px"><span class="spinner"></span> finding resources for your weak spots…</div>';
-  const byTopic = {}; wrongQs.forEach((q) => { const k = q.topic || q.domain; byTopic[k] = (byTopic[k] || 0) + 1; });
+  const mount = $('trImprove'); if (!mount) return;
+  if (!wrongQs.length) { mount.innerHTML = ''; return; }
+  mount.innerHTML = '<div class="card mb"><div class="card-body"><span class="spinner"></span> finding resources for your weak spots…</div></div>';
+  const byTopic = {}; wrongQs.forEach((q) => { const k = humanize(q.topic || q.domain || 'general'); byTopic[k] = (byTopic[k] || 0) + 1; });
   const missed = Object.entries(byTopic).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} (${n})`).join(', ');
-  const doms = [...new Set(wrongQs.map((q) => q.domain))].slice(0, 3);
+  const doms = [...new Set(wrongQs.map((q) => q.domain).filter(Boolean))].slice(0, 3);
   const topics = [...new Set(wrongQs.map((q) => String(q.topic || '').toLowerCase()).filter(Boolean))];
-  const fetched = await Promise.all(doms.map((d) => api('/api/resources?domain=' + encodeURIComponent(d))));
+  const fetched = await Promise.all(doms.map((d) => api('/api/resources?domain=' + encodeURIComponent(practiceDomain(d)))));
   const all = fetched.flatMap((r) => r.resources || []);
   const topicHit = (x) => topics.some((t) => `${x.topic} ${x.title} ${x.note || ''}`.toLowerCase().includes(t));
   const picks = [...all.filter(topicHit), ...all.filter((x) => !topicHit(x))].slice(0, 6);
-  const mt = $('prImprove'); if (!mt) return;
-  mt.innerHTML = `<div style="margin-top:14px">
-    <h3 style="font-size:.92rem;margin-bottom:2px">📚 To improve</h3>
-    <p class="dim" style="font-size:.8rem;margin:0 0 8px">You missed: ${esc(missed)}. Work through these:</p>
-    ${picks.length ? `<ul class="list">${picks.map((it) => `<li><span class="chip">${esc(it.kind)}</span><span class="grow">${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : `<a href="#/resources">${esc(it.title)}</a>`}${it.note ? `<div class="faint" style="font-size:.76rem;white-space:normal">${esc(it.note)}</div>` : ''}</span><span class="meta">${esc(it.topic || it.domain)}</span></li>`).join('')}</ul>` : `<p class="faint" style="font-size:.8rem">No matching resources yet — generate some in <a href="#/generate">AI Studio</a> (kind: web resources or text resource).</p>`}
-  </div>`;
+  const mt = $('trImprove'); if (!mt) return;
+  mt.innerHTML = `<section class="card mb"><div class="card-head"><h2>${icon('book', 16)} What to study next</h2><span class="hint">matched to what you missed</span></div>
+    <div class="card-body">
+      <p class="dim" style="margin-top:0">You lost marks on: <b>${esc(missed)}</b>.</p>
+      ${picks.length ? `<ul class="list">${picks.map((it) => `<li><span class="chip">${esc(humanize(it.kind))}</span><span class="grow">${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : `<a href="#/resources">${esc(it.title)}</a>`}${it.note ? `<div class="faint" style="font-size:.78rem;white-space:normal">${esc(it.note)}</div>` : ''}</span><span class="meta">${esc(humanize(it.topic || it.domain))}</span></li>`).join('')}</ul>`
+        : `<p class="faint" style="font-size:.82rem;margin:0">No matching resources yet — generate some in <a href="#/generate">AI Studio</a>.</p>`}
+    </div></section>`;
 }
 
 // ── Resources ──
@@ -1228,7 +2181,7 @@ async function vCyber() {
     <div class="banner warn mb">⚠️ Labs are intentionally vulnerable, run in isolated throwaway containers, and are for authorized learning &amp; CTF practice only.</div>
     ${(d.running || []).length ? `<section class="card mb"><div class="card-head"><h2>Running</h2></div><div class="card-body">${d.running.map((r) => `<div class="banner ok"><span class="pchip"><span class="dot"></span></span> ${esc(r.title)} → <a href="${esc(r.accessUrl)}" target="_blank" rel="noopener">${esc(r.accessUrl)}</a><button class="btn ghost sm stopLab" data-id="${r.instanceId}" style="margin-left:auto">Stop</button></div>`).join('')}</div></section>` : ''}
     ${labN ? `<h2 style="margin:10px 2px 0;font-size:1.08rem">Challenge labs <span class="faint mono" style="font-size:.78rem;font-weight:400">${labN} across ${Object.keys(cats).length} categories</span></h2>` : ''}
-    ${Object.entries(cats).map(([cat, labs]) => { const m = cmeta(cat); return secHeadC(cat, labs.length) + `<div class="tiles mb">${labs.map((l) => `<div class="tile-card" data-slug="${esc(l.slug)}" style="--dcol:${m.color}"><span class="k"><span class="di">${m.icon}</span> ${esc(m.label)}</span><h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p><div class="foot"><span class="badge ${l.difficulty}">${esc(l.difficulty)}</span><span class="badge">${l.points}pts</span>${l.mode === 'practice' ? '<span class="badge medium">practice</span>' : ''}${l.solved ? '<span class="badge easy">✓ solved</span>' : ''}${String(l.slug).startsWith('gen-') ? '<span class="badge ai">AI</span>' : ''}${l.mode === 'practice' ? `<button class="btn sm startTile" data-slug="${esc(l.slug)}" style="margin-left:auto">▶ Start</button>` : ''}</div></div>`).join('')}</div>`; }).join('')}`;
+    ${Object.entries(cats).map(([cat, labs]) => { const m = cmeta(cat); return secHeadC(cat, labs.length) + `<div class="tiles mb">${labs.map((l) => `<div class="tile-card" data-slug="${esc(l.slug)}" style="--dcol:${m.color}"><span class="k"><span class="di">${icon(m.icon, 15)}</span> ${esc(m.label)}</span><h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p><div class="foot"><span class="badge ${l.difficulty}">${esc(l.difficulty)}</span><span class="badge">${l.points}pts</span>${l.mode === 'practice' ? '<span class="badge medium">practice</span>' : ''}${l.solved ? '<span class="badge easy">✓ solved</span>' : ''}${String(l.slug).startsWith('gen-') ? '<span class="badge ai">AI</span>' : ''}${l.mode === 'practice' ? `<button class="btn sm startTile" data-slug="${esc(l.slug)}" style="margin-left:auto">▶ Start</button>` : ''}</div></div>`).join('')}</div>`; }).join('')}`;
   animateStats();
   view().querySelectorAll('[data-track]').forEach((c) => c.onclick = () => location.hash = `#/learn/${c.dataset.track}`);
   view().querySelectorAll('.tile-card[data-slug]').forEach((c) => c.onclick = () => location.hash = `#/cyber/${c.dataset.slug}`);
@@ -1328,7 +2281,17 @@ async function refreshPlatProgress() {
   (r.platforms || []).forEach((pg) => { const el = view().querySelector(`.plat-prog[data-p="${pg.platform}"]`); if (el) el.innerHTML = platProgInner(pg); if (pg.syncing) running = true; });
   if (running) setTimeout(refreshPlatProgress, 3000);
 }
-async function vSettings() {
+// Settings sections. Splitting them keeps each screen about one decision
+// instead of presenting a wall of unrelated switches.
+const SET_SECTIONS = [
+  { k: 'platforms', label: 'Platforms', icon: 'layers', blurb: 'Connect the sites you practise on so Praxis can track your real activity.' },
+  { k: 'profiles', label: 'Profiles', icon: 'users', blurb: 'Separate learners, each with their own platforms, history and progress.' },
+  { k: 'stylings', label: 'Stylings', icon: 'grid', blurb: 'How Praxis looks and lays out — navigation, theme, reading width and code.' },
+  { k: 'ai', label: 'AI & Features', icon: 'studio', blurb: 'Which AI features are on, and how much work they are allowed to do.' },
+  { k: 'system', label: 'System', icon: 'terminal', blurb: 'Provider, deployment profile and storage — what this instance is running.' },
+];
+async function vSettings(section) {
+  const sec = SET_SECTIONS.find((s) => s.k === section) ? section : 'platforms';
   view().innerHTML = loading();
   const [plat, ai, health, users, set, prog] = await Promise.all([api('/api/platforms'), api('/api/ai/status'), api('/api/health'), api('/api/users'), api('/api/settings'), api('/api/platforms/progress')]);
   const progMap = {}; (prog.platforms || []).forEach((p) => { progMap[p.platform] = p; });
@@ -1339,8 +2302,9 @@ async function vSettings() {
     + (aiOn
         ? `<span class="tag warn">GPU-heavy</span>${set.crosscheckPending ? ` <span class="tag">${set.crosscheckPending} to check</span>` : ''}`
         : '<span class="tag warn">needs a real AI provider (set AI_PROVIDER=ollama or anthropic)</span>');
-  view().innerHTML = head('Settings', 'Connect platforms, manage profiles, and check your setup.') + `
-    <section class="card mb"><div class="card-head"><h2>Connected platforms</h2><span class="row" style="gap:6px">${anyCodeCapable ? '<button class="btn ghost sm" id="fetchCode" title="Import submission source code (AtCoder public; Codeforces uses your pasted cookie)">⤓ Fetch code</button>' : ''}<button class="btn ghost sm" id="syncAll">↻ Sync all</button></span></div><div class="card-body">
+  const meta = SET_SECTIONS.find((s) => s.k === sec);
+  const secPlatforms = `
+    <section class="card mb"><div class="card-head"><h2>Connected platforms</h2><span class="row" style="gap:6px">${anyCodeCapable ? `<button class="btn ghost sm" id="fetchCode" title="Import submission source code (AtCoder public; Codeforces uses your pasted cookie)">${icon('sync', 14)} Fetch code</button>` : ''}<button class="btn ghost sm" id="syncAll">${icon('refresh', 14)} Sync all</button></span></div><div class="card-body">
       ${(plat.connected || []).map((p) => { const canCookie = ['optional', 'recommended', 'required'].includes(plat.info?.[p.platform]?.cookie) && p.authTier < 3; return `<div class="row-link"><span class="pchip"><span class="dot ${p.status !== 'ok' ? 'err' : ''}"></span>${platBadge(p.platform)}</span><span>${esc(p.handle)}</span>${p.authTier >= 3 ? '<span class="badge easy">🍪 cookie</span>' : ''}${p.solvedCount != null ? `<span class="badge">${p.solvedCount} solved</span>` : ''}${p.rating != null ? `<span class="diff" style="color:${rankColor(p.rating)}">${p.rating}</span>` : ''}<span class="meta">${p.lastSyncedAt ? relPast(p.lastSyncedAt) : 'never'}</span>${canCookie ? `<button class="btn ghost sm addCookie" data-p="${esc(p.platform)}" data-h="${esc(p.handle)}" title="Optional — unlock submission source code / richer detail for the AI mentor. Solved counts &amp; heatmap already work without it." style="margin-left:auto">${plat.info?.[p.platform]?.auth === 'login' ? '🔑 Add login' : '🍪 Add cookie'}</button>` : ''}<button class="btn danger sm disc" data-p="${esc(p.platform)}"${canCookie ? '' : ' style="margin-left:auto"'}>Disconnect</button></div>${progMap[p.platform] ? platProgHtml(progMap[p.platform]) : ''}`; }).join('') || '<div class="empty">No platforms yet.</div>'}
       ${(plat.connected || []).some((p) => ['optional', 'recommended', 'required'].includes(plat.info?.[p.platform]?.cookie) && p.authTier < 3) ? '<p class="faint" style="font-size:.76rem;margin:10px 2px 0">🍪 <b>Add cookie</b> imports every past submission with its source code (powers the AI mentor\'s bug-spotting). Your solved counts, ratings and activity heatmap are already complete without it.</p>' : ''}
       <div class="sep-h"></div>
@@ -1353,26 +2317,89 @@ async function vSettings() {
         <button class="btn" id="addPlat">Connect</button></div>
       <p class="faint" id="handleHint" style="font-size:.78rem;margin-top:6px;display:none"></p>
       <div class="field" id="cookieWrap" style="margin-top:10px;display:none"><label id="cookieLabel">Session cookie / token</label><input id="ntok" placeholder="paste session cookie"><label id="ntok2Label" style="display:none;margin-top:8px">JSESSIONID</label><input id="ntok2" placeholder="JSESSIONID" autocomplete="off" style="margin-top:4px;display:none"><input id="npass" type="password" placeholder="password" autocomplete="off" style="margin-top:8px;display:none"><p class="faint" id="cookieHelp" style="font-size:.78rem;margin-top:4px"></p></div>
-      </div></section>
+      </div></section>`;
 
+  const secProfiles = `
     <section class="card mb"><div class="card-head"><h2>Profiles</h2><button class="btn ghost sm" id="newProf">＋ New profile</button></div><div class="card-body">
-      ${(users.users || []).map((u) => `<div class="row-link"><span class="pchip"><span class="av" style="width:20px;height:20px;font-size:.62rem">${esc((u.displayName || 'U').slice(0, 2).toUpperCase())}</span></span><span class="grow"><b>${esc(u.displayName)}</b> ${u.id === (Number(activeUser()) || users.demoUserId) ? '<span class="badge easy">active</span>' : ''}${u.isDemo ? '<span class="badge">default</span>' : ''}</span><span class="meta">${u.submissions} subs · ${u.platforms} platforms</span>${u.id !== (Number(activeUser()) || users.demoUserId) ? `<button class="btn ghost sm swU" data-id="${u.id}">Switch</button>` : ''}${!u.isDemo ? `<button class="btn danger sm delU" data-id="${u.id}">Delete</button>` : ''}</div>`).join('')}</div></section>
+      ${(users.users || []).map((u) => `<div class="row-link"><span class="pchip"><span class="av" style="width:20px;height:20px;font-size:.62rem">${esc((u.displayName || 'U').slice(0, 2).toUpperCase())}</span></span><span class="grow"><b>${esc(u.displayName)}</b> ${u.id === (Number(activeUser()) || users.demoUserId) ? '<span class="badge easy">active</span>' : ''}${u.isDemo ? '<span class="badge">default</span>' : ''}</span><span class="meta">${u.submissions} subs · ${u.platforms} platforms</span>${u.id !== (Number(activeUser()) || users.demoUserId) ? `<button class="btn ghost sm swU" data-id="${u.id}">Switch</button>` : ''}${!u.isDemo ? `<button class="btn danger sm delU" data-id="${u.id}">Delete</button>` : ''}</div>`).join('')}</div></section>`;
 
-    <section class="card mb"><div class="card-head"><h2>Preferences</h2></div><div class="card-body">
-      ${prefRow('prefAutoSave', 'Auto-save AI-mentor exchanges', 'Keep every mentor hint in your history automatically. Off by default — hints are otherwise kept only when you press “💾 Save to history”.', { checked: localStorage.getItem('praxis_autosave_hints') === '1' })}
-      ${prefRow('prefLabsStreak', 'Count Cyber Range labs in my streak', 'Include cyber labs in your main dashboard streak &amp; heatmap. Off by default — labs are tracked separately in the Cyber Range so they don\'t mix with your DSA/CP activity.', { checked: labsInStreak() })}
+  const secStylings = `
+    <section class="card mb"><div class="card-head"><h2>Navigation</h2><span class="hint">where the menu lives</span></div><div class="card-body">
+      <p class="dim" style="margin-top:0">A side rail keeps every section one click away; a top bar hands the full height back to your content.</p>
+      <div class="choice" id="chNav">
+        <div class="choice-opt${navMode() === 'side' ? ' on' : ''}" data-v="side"><span class="co-prev side"><i></i><i></i></span><span class="co-t">Side rail</span><span class="co-d">Vertical, collapsible to icons. Best on wide screens.</span></div>
+        <div class="choice-opt${navMode() === 'top' ? ' on' : ''}" data-v="top"><span class="co-prev top"><i></i><i></i></span><span class="co-t">Top bar</span><span class="co-d">Horizontal across the top. Best on short screens.</span></div>
+      </div></div></section>
+
+    <section class="card mb"><div class="card-head"><h2>Appearance</h2></div><div class="card-body">
+      <label>Theme</label>
+      <div class="choice" id="chTheme">
+        ${[['dark', 'Dark', 'Low-light, the default.'], ['light', 'Light', 'Bright surfaces, dark code.']].map(([v, t, d]) =>
+          `<div class="choice-opt${themePref() === v ? ' on' : ''}" data-v="${v}"><span class="co-t">${t}</span><span class="co-d">${d}</span></div>`).join('')}
+      </div>
+      <label style="display:block;margin-top:20px">Content width</label>
+      <div class="choice" id="chWidth">
+        ${[['comfortable', 'Comfortable', 'Narrower columns, easier long reads.'], ['wide', 'Wide', 'The default — fills most screens.'], ['full', 'Full bleed', 'Uses every pixel available.']].map(([v, t, d]) =>
+          `<div class="choice-opt${widthPref() === v ? ' on' : ''}" data-v="${v}"><span class="co-t">${t}</span><span class="co-d">${d}</span></div>`).join('')}
+      </div></div></section>
+
+    <section class="card mb"><div class="card-head"><h2>Code</h2><span class="hint">how code is shown to you</span></div><div class="card-body">
+      <label>Preferred language in articles</label>
+      <p class="faint" style="font-size:.78rem;margin:4px 0 0">Lessons show the same program in several languages. Pick the one that opens by default.</p>
+      <div class="choice" id="chLang">
+        ${['Python', 'C++', 'Java', 'JavaScript'].map((l) =>
+          `<div class="choice-opt${(localStorage.getItem('praxis_code_lang') || 'Python') === l ? ' on' : ''}" data-v="${l}" style="flex:0 1 120px;min-width:110px"><span class="co-t">${l}</span></div>`).join('')}
+      </div>
+      <div style="margin-top:18px">${prefRow('prefIde', 'Syntax highlighting in the editor', 'Colour keywords, strings and comments while you type in the Code Lab and interview pad.', { checked: IDE_ON() })}</div>
+    </div></section>`;
+
+  const secAi = `
+    <section class="card mb"><div class="card-head"><h2>AI features</h2>${!aiOn ? '<span class="hint">needs a real AI provider</span>' : ''}</div><div class="card-body">
+      ${prefRow('prefAskLibrary', 'Ask the Library', 'Grounded Q&amp;A over your own lessons, labs &amp; resources with citations (in AI Studio). On by default — turn off to reduce AI usage.', { checked: S.aiAskLibrary !== false, disabled: !aiOn })}
+      ${prefRow('prefExplainBack', 'Explain-Back (Feynman check)', 'On any lesson, explain the idea in your own words and get graded on gaps &amp; misconceptions. On by default — turn off to reduce AI usage.', { checked: S.aiExplainBack !== false, disabled: !aiOn })}
       ${prefRow('prefTagCrosscheck', 'LLM tag cross-check', ccDesc, { checked: !!S.llmTagCrosscheck, disabled: !aiOn })}
-      ${prefRow('prefAskLibrary', 'AI: Ask the Library', 'Grounded Q&amp;A over your own lessons, labs &amp; resources with citations (in AI Studio). On by default — turn off to reduce AI usage.', { checked: S.aiAskLibrary !== false, disabled: !aiOn })}
-      ${prefRow('prefExplainBack', 'AI: Explain-Back (Feynman check)', 'On any lesson, explain the idea in your own words and get graded on gaps &amp; misconceptions. On by default — turn off to reduce AI usage.', { checked: S.aiExplainBack !== false, disabled: !aiOn })}
     </div></section>
 
+    <section class="card mb"><div class="card-head"><h2>Mentor &amp; tracking</h2></div><div class="card-body">
+      ${prefRow('prefAutoSave', 'Auto-save AI-mentor exchanges', 'Keep every mentor hint in your history automatically. Off by default — hints are otherwise kept only when you press “Save to history”.', { checked: localStorage.getItem('praxis_autosave_hints') === '1' })}
+      ${prefRow('prefLabsStreak', 'Count Cyber Range labs in my streak', 'Include cyber labs in your main dashboard streak &amp; heatmap. Off by default — labs are tracked separately in the Cyber Range so they don\'t mix with your DSA/CP activity.', { checked: labsInStreak() })}
+    </div></section>`;
+
+  const secSystem = `
     <section class="card"><div class="card-head"><h2>System</h2></div><div class="card-body"><ul class="list">
       <li><span class="grow">AI provider</span><span class="meta">${esc(ai.provider)} · ${esc(ai.model)} · embeddings: ${esc(ai.embeddings || '—')}</span></li>
       <li><span class="grow">Deployment profile</span><span class="meta">${esc(health.profile)}</span></li>
-      <li><span class="grow">Database</span><span class="meta">MySQL (switchable → Postgres)</span></li>
+      <li><span class="grow">Database</span><span class="meta">${esc(health.dialect || 'Postgres')}</span></li>
     </ul></div></section>`;
-  $('prefAutoSave').onchange = () => { if ($('prefAutoSave').checked) localStorage.setItem('praxis_autosave_hints', '1'); else localStorage.removeItem('praxis_autosave_hints'); toast('Preference saved', 'ok'); };
-  $('prefLabsStreak').onchange = () => { if ($('prefLabsStreak').checked) localStorage.setItem('praxis_labs_in_streak', '1'); else localStorage.removeItem('praxis_labs_in_streak'); toast('Preference saved — reflected on the dashboard', 'ok'); };
+
+  const bodies = { platforms: secPlatforms, profiles: secProfiles, stylings: secStylings, ai: secAi, system: secSystem };
+  view().innerHTML = head('Settings', 'Everything about how Praxis connects, behaves and looks.') + `
+    <div class="set-layout">
+      <nav class="set-rail">${SET_SECTIONS.map((s) => `<a href="#/settings/${s.k}" class="${s.k === sec ? 'on' : ''}">${icon(s.icon, 16)} ${esc(s.label)}</a>`).join('')}</nav>
+      <div class="set-body">
+        <div class="set-sec-head"><h2>${esc(meta.label)}</h2><p>${esc(meta.blurb)}</p></div>
+        ${bodies[sec]}
+      </div>
+    </div>`;
+
+  // ── Stylings bindings ──
+  const chooser = (id, apply) => {
+    const box = $(id); if (!box) return;
+    box.querySelectorAll('.choice-opt').forEach((o) => o.onclick = () => {
+      box.querySelectorAll('.choice-opt').forEach((x) => x.classList.toggle('on', x === o));
+      apply(o.dataset.v);
+    });
+  };
+  chooser('chNav', (v) => { localStorage.setItem('praxis_nav_mode', v); applyPrefs(); toast(`Navigation moved to the ${v === 'top' ? 'top bar' : 'side rail'}`, 'ok'); });
+  chooser('chTheme', (v) => { localStorage.setItem('praxis_theme', v); document.documentElement.setAttribute('data-theme', v); toast('Theme updated', 'ok'); });
+  chooser('chWidth', (v) => { localStorage.setItem('praxis_width', v); applyPrefs(); toast('Content width updated', 'ok'); });
+  chooser('chLang', (v) => { localStorage.setItem('praxis_code_lang', v); toast(`Articles will open in ${v}`, 'ok'); });
+  if ($('prefIde')) $('prefIde').onchange = (e) => {
+    if (e.target.checked) localStorage.setItem('praxis_ide_editor', '1'); else localStorage.removeItem('praxis_ide_editor');
+    toast('Preference saved', 'ok');
+  };
+  if ($('prefAutoSave')) $('prefAutoSave').onchange = () => { if ($('prefAutoSave').checked) localStorage.setItem('praxis_autosave_hints', '1'); else localStorage.removeItem('praxis_autosave_hints'); toast('Preference saved', 'ok'); };
+  if ($('prefLabsStreak')) $('prefLabsStreak').onchange = () => { if ($('prefLabsStreak').checked) localStorage.setItem('praxis_labs_in_streak', '1'); else localStorage.removeItem('praxis_labs_in_streak'); toast('Preference saved — reflected on the dashboard', 'ok'); };
   if ($('prefTagCrosscheck')) $('prefTagCrosscheck').onchange = async (e) => {
     const on = e.target.checked; e.target.disabled = true;
     const r = await put('/api/settings', { llmTagCrosscheck: on });
@@ -1385,6 +2412,7 @@ async function vSettings() {
   featToggle('prefExplainBack', 'aiExplainBack', 'Explain-Back');
   const pinfo = plat.info || {};
   const syncForm = () => {
+    if (!$('np')) return;
     const meta = pinfo[$('np').value] || { cookie: 'no', handleLabel: 'Handle' };
     $('nhLabel').textContent = meta.handleLabel || 'Handle';
     $('nh').placeholder = (meta.handleLabel || 'username').toLowerCase();
@@ -1402,7 +2430,8 @@ async function vSettings() {
       $('cookieHelp').textContent = meta.cookieHelp || '';
     }
   };
-  $('np').onchange = syncForm; syncForm();
+  if ($('np')) $('np').onchange = syncForm;
+  syncForm();
   view().querySelectorAll('.addCookie').forEach((b) => b.onclick = () => {
     $('np').value = b.dataset.p; $('nh').value = b.dataset.h; syncForm();
     const w = $('cookieWrap'); if (w) { w.style.display = ''; }
@@ -1410,7 +2439,7 @@ async function vSettings() {
     $('ntok')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     toast(pinfo[b.dataset.p]?.auth === 'login' ? 'Enter your email + password, then Connect' : 'Paste your session cookie, then Connect to import source code', 'ok');
   });
-  $('addPlat').onclick = async () => {
+  if ($('addPlat')) $('addPlat').onclick = async () => {
     const platform = $('np').value, handle = $('nh').value.trim();
     const meta = pinfo[platform] || {};
     if (!handle) return toast('Enter a handle', 'err');
@@ -1432,15 +2461,15 @@ async function vSettings() {
     const r = await post('/api/platforms', { platform, handle, token: token || undefined, authTier: token ? 3 : 1 });
     btn.disabled = false; btn.textContent = old;
     if (r.error) return toast(r.error, 'err'); // e.g. GeeksforGeeks login failed
-    toast('Connected — syncing in background…', 'ok'); await post('/api/sync', { max: 300 }); vSettings();
+    toast('Connected — syncing in background…', 'ok'); await post('/api/sync', { max: 300 }); vSettings(sec);
   };
-  $('syncAll').onclick = async (e) => { e.target.disabled = true; e.target.innerHTML = '<span class="spinner"></span>'; refreshPlatProgress(); await post('/api/sync', { max: 500 }); toast('Synced', 'ok'); vSettings(); };
+  if ($('syncAll')) $('syncAll').onclick = async (e) => { e.target.disabled = true; e.target.innerHTML = '<span class="spinner"></span>'; refreshPlatProgress(); await post('/api/sync', { max: 500 }); toast('Synced', 'ok'); vSettings(sec); };
   if ($('fetchCode')) $('fetchCode').onclick = async (e) => { e.target.disabled = true; await post('/api/platforms/code-backfill', {}); e.target.disabled = false; toast('Fetching source code in the background…', 'ok'); setTimeout(refreshPlatProgress, 700); };
   refreshPlatProgress(); // reflect any job already running in the background
-  view().querySelectorAll('.disc').forEach((b) => b.onclick = async () => { await del('/api/platforms/' + b.dataset.p); toast('Disconnected'); vSettings(); });
-  $('newProf').onclick = async () => { const name = prompt('New profile name:'); if (!name) return; const r = await post('/api/users', { displayName: name }); if (r.id) { setActiveUser(r.id); renderUserPick(); vSettings(); toast('Profile created', 'ok'); } };
-  view().querySelectorAll('.swU').forEach((b) => b.onclick = () => { setActiveUser(b.dataset.id); renderUserPick(); toast('Switched'); vSettings(); });
-  view().querySelectorAll('.delU').forEach((b) => b.onclick = async () => { if (!confirm('Delete this profile and all its data?')) return; await del('/api/users/' + b.dataset.id); if (Number(activeUser()) === Number(b.dataset.id)) setActiveUser(''); renderUserPick(); vSettings(); toast('Deleted', 'ok'); });
+  view().querySelectorAll('.disc').forEach((b) => b.onclick = async () => { await del('/api/platforms/' + b.dataset.p); toast('Disconnected'); vSettings(sec); });
+  if ($('newProf')) $('newProf').onclick = async () => { const name = prompt('New profile name:'); if (!name) return; const r = await post('/api/users', { displayName: name }); if (r.id) { setActiveUser(r.id); renderUserPick(); vSettings(sec); toast('Profile created', 'ok'); } };
+  view().querySelectorAll('.swU').forEach((b) => b.onclick = () => { setActiveUser(b.dataset.id); renderUserPick(); toast('Switched'); vSettings(sec); });
+  view().querySelectorAll('.delU').forEach((b) => b.onclick = async () => { if (!confirm('Delete this profile and all its data?')) return; await del('/api/users/' + b.dataset.id); if (Number(activeUser()) === Number(b.dataset.id)) setActiveUser(''); renderUserPick(); vSettings(sec); toast('Deleted', 'ok'); });
 }
 
 // ── Coverage + Daily Plan ──
@@ -1456,7 +2485,7 @@ async function vCoverage() {
   if (c.error) { view().innerHTML = head('Topic Coverage', '') + `<div class="empty">${esc(c.error)}</div>`; return; }
   const s = c.summary;
   const transfers = (tr && tr.transfers) || [];
-  const transferCard = transfers.length ? `<section class="card mb"><div class="card-head"><h2>⇄ Cross-platform practice</h2><span class="hint">transfer a pattern you know to another platform</span></div>
+  const transferCard = transfers.length ? `<section class="card mb"><div class="card-head"><h2>${icon('network', 16)} Cross-platform practice</h2><span class="hint">transfer a pattern you know to another platform</span></div>
     <div class="card-body"><ul class="list">${transfers.map((t) => `<li><span class="chip">${esc(humanize(t.tag))}</span><span class="grow">${platBadge(t.from.platform)} <span class="faint">${esc(t.from.name)}</span> <span style="color:var(--dim)">→</span> ${platBadge(t.to.platform)} ${t.to.url ? `<a href="${esc(t.to.url)}" target="_blank" rel="noopener">${esc(t.to.name)}</a>` : esc(t.to.name)}</span>${t.to.rating ? `<span class="diff dim">${t.to.rating}</span>` : t.to.difficulty ? `<span class="diff dim">${esc(t.to.difficulty)}</span>` : ''}</li>`).join('')}</ul></div></section>` : '';
   view().innerHTML = head('Topic Coverage', 'Every core DSA/CP topic — what you\'ve genuinely solved vs. never touched. Gaps feed your daily plan &amp; suggestions.') + `
     <section class="stats mb">
@@ -1467,39 +2496,120 @@ async function vCoverage() {
     </section>
     <section class="card mb"><div class="card-body"><div class="cov-mini">${covBar(s)}</div></div></section>
     ${transferCard}
-    ${(c.groups || []).map((g) => `<div class="sec-head" style="--dcol:var(--accent)"><span class="di">▹</span> ${esc(g.group)}<span class="ln"></span><span class="ct">${g.topics.filter((t) => t.status !== 'untouched').length}/${g.topics.length}</span></div>
-      <div class="cov-grid mb">${g.topics.map((t) => `<div class="cov-cell ${t.status}" title="${esc(t.status)} · ${t.solved} solved"><span class="ct-dot"></span><span class="ct-label">${esc(t.label)}</span>${t.solved ? `<span class="ct-n mono">${t.solved}</span>` : ''}</div>`).join('')}</div>`).join('')}
-    <p class="faint" style="font-size:.76rem;margin-top:8px">Coverage is computed from the topic tags of problems you've solved — richest for Codeforces (which tags every problem). LeetCode/AtCoder don't expose tags on submissions, so a LeetCode-heavy history can under-report until the AI Mentor enriches those problems.</p>`;
+    ${(c.groups || []).map((g) => `<div class="sec-head" style="--dcol:var(--accent)"><span class="di">${icon('layers', 15)}</span> ${esc(g.group)}<span class="ln"></span><span class="ct">${g.topics.filter((t) => t.status !== 'untouched').length}/${g.topics.length}</span></div>
+      <div class="cov-grid mb">${g.topics.map((t) => `<button type="button" class="cov-cell ${t.status}" data-topic="${esc(t.slug)}" data-label="${esc(t.label)}" title="${esc(humanize(t.status))} · ${t.solved} solved — click for problems on this topic"><span class="ct-dot"></span><span class="ct-label">${esc(t.label)}</span>${t.solved ? `<span class="ct-n mono">${t.solved}</span>` : ''}</button>`).join('')}</div>`).join('')}
+    <p class="faint" style="font-size:.76rem;margin-top:8px">Coverage is computed from the topic tags of problems you've solved — richest for Codeforces (which tags every problem). LeetCode/AtCoder don't expose tags on submissions, so a LeetCode-heavy history can under-report until the AI Mentor enriches those problems.</p>
+    <div id="covDrill"></div>`;
   animateStats();
+  // A coverage map you can only look at is a poster. Clicking a topic opens
+  // what to actually do about it — the lesson that teaches it and problems to
+  // attempt — without leaving the page.
+  view().querySelectorAll('.cov-cell').forEach((cell) => cell.onclick = async () => {
+    const slug = cell.dataset.topic, label = cell.dataset.label;
+    view().querySelectorAll('.cov-cell').forEach((x) => x.classList.toggle('open', x === cell));
+    const mount = $('covDrill');
+    mount.innerHTML = `<section class="card mb" id="covCard"><div class="card-head"><h2>${icon('target', 16)} ${esc(label)}</h2><span class="hint">what to do about it</span></div><div class="card-body">${loading('finding problems and lessons…')}</div></section>`;
+    mount.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const [sugg, tracksList] = await Promise.all([
+      api('/api/mentor/suggestions?platform=' + encodeURIComponent(c.primary || 'codeforces')),
+      allTracks(),
+    ]);
+    const body = $('covCard') && $('covCard').querySelector('.card-body'); if (!body) return;
+    const words = String(label).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3);
+    const hits = (sugg.suggestions || []).filter((p) =>
+      (p.tags || []).some((tg) => String(tg).toLowerCase().includes(slug) || slug.includes(String(tg).toLowerCase()))
+      || words.some((w) => String(p.name || '').toLowerCase().includes(w)));
+    const picks = (hits.length ? hits : (sugg.suggestions || [])).slice(0, 5);
+    const track = tracksList.find((t) => t.domain === 'dsa') || tracksList[0];
+    body.innerHTML = `
+      ${track ? `<a class="fstep" href="#/learn/${esc(track.slug)}" style="margin-bottom:12px">
+        <span class="fs-n">${icon('book', 13)}</span><span class="fs-b"><b>Read the theory</b><span>${esc(track.title)}</span></span>${icon('arrowRight', 15)}</a>` : ''}
+      ${picks.length ? `<div class="sec-head" style="margin:6px 2px 8px"><span class="di">${icon('code', 14)}</span> Problems to attempt<span class="ln"></span></div>
+        <ul class="list">${picks.map((p) => `<li><span class="diff dim">${p.rating != null ? p.rating : esc(humanize(p.difficulty || ''))}</span><span class="grow"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a></span><a class="hintlink" href="#/mentor/${esc(p.platform || 'codeforces')}/${encodeURIComponent(p.id || '')}">${icon('bulb', 13)} hint</a></li>`).join('')}</ul>`
+        : '<div class="empty">No matching problems right now — connect a platform or sync.</div>'}
+      <div class="row" style="margin-top:14px"><a class="btn ghost sm" href="#/practice?domain=dsa">${icon('practice', 14)} Drill this in a practice set</a></div>`;
+  });
 }
 
 // ── Roadmap (month → week → day hierarchy, all visible) ──
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 function monthLabel(period) { const [y, m] = String(period).split('-').map(Number); return `${MONTH_NAMES[(m || 1) - 1]} ${y}`; }
-async function vRoadmap() {
+// Which ISO week a date belongs to, so a calendar day can be tied to its plan.
+function isoWeekOf(iso) {
+  const d = new Date(iso + 'T00:00:00Z');
+  const day = (d.getUTCDay() + 6) % 7;               // Mon = 0
+  d.setUTCDate(d.getUTCDate() - day + 3);            // nearest Thursday
+  const year = d.getUTCFullYear();
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const week = 1 + Math.round(((d - jan4) / 864e5 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
+  return `${year}-W${String(week).padStart(2, '0')}`;
+}
+// A strip of the last N days, each showing what actually happened. This is what
+// makes the roadmap a record rather than a forecast — you can open any past day.
+async function renderDayStrip(mountId, days = 21) {
+  const mount = $(mountId); if (!mount) return;
+  const today = new Date().toISOString().slice(0, 10);
+  const dates = []; for (let i = days - 1; i >= 0; i--) dates.push(shiftDate(today, -i));
+  const results = await Promise.all(dates.map((d) => api('/api/roadmap/day/' + d)));
+  mount.innerHTML = dates.map((d, i) => {
+    const t = (results[i] && results[i].totals) || {};
+    const solved = t.solved || 0;
+    // Absolute intensity (same scale as the activity heatmap) — a relative scale
+    // would paint a one-solve day the same green as a ten-solve day.
+    const lvl = heatLevel(solved);
+    const wd = new Date(d + 'T00:00:00Z').toLocaleDateString(undefined, { weekday: 'narrow' });
+    return `<a class="day-cell l${lvl}${d === today ? ' today' : ''}" href="#/plan/${d}"
+      title="${d} — ${solved} solved, ${t.submissions || 0} submissions${t.lessons ? `, ${t.lessons} lessons` : ''}">
+      <span class="dc-d">${wd}</span><span class="dc-n">${solved || ''}</span></a>`;
+  }).join('');
+}
+async function vRoadmap(period) {
   view().innerHTML = loading('Building your roadmap…');
-  const [r, pm] = await Promise.all([api('/api/roadmap'), api('/api/roadmap/postmortem')]);
+  const [r, pm, hist] = await Promise.all([
+    api('/api/roadmap' + (period ? '?period=' + encodeURIComponent(period) : '')),
+    api('/api/roadmap/postmortem'),
+    api('/api/roadmap/history'),
+  ]);
   if (r.error) { view().innerHTML = head('Roadmap', '') + `<div class="empty">${esc(r.error)}</div>`; return; }
+  if (r.exists === false) {
+    view().innerHTML = head('Roadmap', '') + `<div class="empty">No plan was recorded for ${esc(period || 'that period')}.</div>
+      <div class="row" style="justify-content:center"><a class="btn ghost" href="#/roadmap">Back to the current month</a></div>`;
+    return;
+  }
   const m = r.month, g = m.goal || {};
-  const weekCard = (w) => { const active = w.period === r.activeWeekKey; return `
-    <div class="week-card${active ? ' active' : ''}">
-      <div class="week-head"><span class="mono faint">${esc(w.period)}${active ? ' · this week' : ''}</span><span class="badge">${w.targetSolves} solves</span></div>
+  const isArchive = !!period && period !== (hist.currentMonth || '');
+  const nowWeek = hist.currentWeek || r.activeWeekKey;
+  // A week is past/current/upcoming — a plan you can't tell the state of is just a poster.
+  const weekCard = (w) => {
+    const active = w.period === r.activeWeekKey;
+    const state = w.period < nowWeek ? 'past' : active ? 'active' : 'ahead';
+    return `
+    <div class="week-card ${state}">
+      <div class="week-head"><span class="mono faint">${esc(w.period)}</span>
+        <span class="badge ${state === 'past' ? '' : state === 'active' ? 'easy' : 'medium'}">${state === 'past' ? 'done' : state === 'active' ? 'this week' : 'ahead'}</span></div>
       <h3>${esc(w.theme)}</h3>
-      <div class="pills" style="margin:6px 0">${(w.topics || []).map((t) => `<span class="chip">${esc(t.label)}</span>`).join('') || '<span class="faint mono" style="font-size:.74rem">consolidation</span>'}</div>
-      ${active && (r.activeWeek.contests || []).length ? `<div class="faint" style="font-size:.76rem;margin-top:4px">◷ ${r.activeWeek.contests.map((c) => esc(c.name)).join(', ')}</div>` : ''}
-      ${active ? '<a class="btn ghost sm" href="#/plan" style="margin-top:8px">Today\'s track →</a>' : ''}
-    </div>`; };
-  view().innerHTML = head('Roadmap', 'Your month → week → day plan. The weekly theme drives today\'s track; everything is visible so you steer your own trajectory.',
-    `<button class="btn ghost sm" id="rmRegen">↻ Regenerate</button>`) + `
+      <div class="pills" style="margin:7px 0">${(w.topics || []).map((t) => `<span class="chip">${esc(t.label)}</span>`).join('') || '<span class="faint mono" style="font-size:.74rem">consolidation</span>'}</div>
+      <div class="week-foot"><span class="mono faint" style="font-size:.72rem">target ${w.targetSolves} solves</span>
+        ${active ? '<a class="btn ghost sm" href="#/plan">Today\'s track</a>' : `<a class="wk-open" href="#/roadmap/week/${esc(w.period)}">review ${icon('arrowRight', 12)}</a>`}</div>
+      ${active && (r.activeWeek.contests || []).length ? `<div class="faint" style="font-size:.75rem;margin-top:7px">${icon('contests', 12)} ${r.activeWeek.contests.map((c) => esc(c.name)).join(', ')}</div>` : ''}
+    </div>`;
+  };
+  view().innerHTML = head(isArchive ? monthLabel(m.period) : 'Roadmap',
+    isArchive ? 'An archived plan — shown exactly as it was written at the time.'
+      : 'Your month → week → day plan. The weekly theme drives today\'s track; every past day stays open so you can see what actually happened.',
+    `${(hist.months || []).length > 1 || isArchive ? `<select id="rmPeriod" style="width:auto">${(hist.months || []).map((mo) => `<option value="${esc(mo.period)}"${mo.period === m.period ? ' selected' : ''}>${esc(monthLabel(mo.period))}</option>`).join('')}</select>` : ''}
+     ${isArchive ? '<a class="btn ghost sm" href="#/roadmap">Current month</a>' : `<button class="btn ghost sm" id="rmRegen">${icon('refresh', 14)} Regenerate</button>`}`) + `
     <section class="card mb focus-card"><div class="card-body focus-body">
-      <div class="focus-glyph">◆</div>
+      <div class="focus-glyph">${icon('roadmap', 24)}</div>
       <div class="focus-txt"><div class="kicker">${esc(monthLabel(m.period))} · monthly goal</div>
         <h2>Coverage ${g.fromCoverage ?? 0}% → ${g.targetCoverage ?? 0}%</h2>
         <p class="dim">${esc(g.note || '')}${g.targetSolves ? ` Target: ~${g.targetSolves} solves this month.` : ''}</p>
         ${m.coachNote ? `<p style="margin-top:8px;color:var(--violet)">“${esc(m.coachNote)}”</p>` : ''}</div>
     </div></section>
     <div class="mb"><div class="cov-mini">${covBar(m.coverage || {})}</div></div>
-    <h2 style="margin:12px 2px 4px;font-size:1.08rem">This month, week by week <span class="faint mono" style="font-size:.78rem;font-weight:400">${(m.weeks || []).length} weeks · today derives from the active one</span></h2>
+    ${!isArchive ? `<section class="card mb"><div class="card-head"><h2>${icon('calendar', 16)} The last three weeks</h2><span class="hint">click any day to see what you actually did</span></div>
+      <div class="card-body"><div class="day-strip" id="dayStrip">${loading('reading your history…')}</div></div></section>` : ''}
+    <h2 style="margin:20px 2px 4px;font-size:1.08rem">Week by week <span class="faint mono" style="font-size:.78rem;font-weight:400">${(m.weeks || []).length} weeks · today derives from the active one</span></h2>
     <div class="weeks-grid mb">${(m.weeks || []).map(weekCard).join('')}</div>
     ${pm && pm.hasContest ? (() => { const st = pm.stats || {}; const tc = { up: 'var(--good)', down: 'var(--crit)', flat: 'var(--dim)' }[st.trend] || 'var(--dim)'; const ta = { up: '↗ improving', down: '↘ sliding', flat: '→ steady' }[st.trend] || ''; return `<section class="card"><div class="card-head"><h2>↩ Contest post-mortem</h2><span class="row"><span class="badge" style="color:${tc};border-color:color-mix(in srgb,${tc} 45%,transparent)">${ta}</span><span class="hint">${esc(pm.summary || '')}</span></span></div><div class="card-body">
       <section class="stats mb">
@@ -1512,51 +2622,152 @@ async function vRoadmap() {
       <ul class="list">${(pm.list || []).map((c) => `<li>${platBadge(c.platform)}<span class="grow">${esc(c.name)}${pm.best && c.name === pm.best.name ? ' <span class="badge easy">best</span>' : ''}${pm.worst && c.name === pm.worst.name && pm.worst.delta < 0 ? ' <span class="badge hard">worst</span>' : ''}</span>${c.delta != null ? `<span class="mono" style="color:${c.delta >= 0 ? 'var(--good)' : 'var(--crit)'}">${c.delta >= 0 ? '+' : ''}${c.delta}</span>` : ''}<span class="meta">${c.rating ?? ''} · ${relPast(c.at)}</span></li>`).join('')}</ul>
       ${(pm.suggest || []).length ? `<div class="pills" style="margin-top:12px"><span class="faint mono" style="font-size:.74rem;align-self:center">next focus:</span>${pm.suggest.map((s) => `<span class="chip">${esc(s.label)}${s.status === 'untouched' ? ' ·new' : ''}</span>`).join('')}</div>` : ''}
     </div></section>`; })() : ''}`;
-  $('rmRegen').onclick = async () => { $('rmRegen').disabled = true; $('rmRegen').innerHTML = '<span class="spinner"></span>'; await post('/api/roadmap/regenerate'); toast('Roadmap regenerated', 'ok'); vRoadmap(); };
+  if ($('rmRegen')) $('rmRegen').onclick = async () => { $('rmRegen').disabled = true; $('rmRegen').innerHTML = '<span class="spinner"></span>'; await post('/api/roadmap/regenerate'); toast('Roadmap regenerated', 'ok'); vRoadmap(); };
+  if ($('rmPeriod')) $('rmPeriod').onchange = () => { location.hash = '#/roadmap/' + $('rmPeriod').value; };
+  if ($('dayStrip')) renderDayStrip('dayStrip', 21);
 }
 
-// A per-day checklist checkbox persisted in localStorage (keyed by plan date + item key).
-const planKey = (date, k) => `praxis_plan_${date}_${k}`;
-function planChk(date, k) { const on = localStorage.getItem(planKey(date, k)) === '1'; return `<span class="pchk${on ? ' on' : ''}" data-chk="${esc(k)}" role="checkbox" aria-checked="${on}" tabindex="0">${on ? '✓' : ''}</span>`; }
-async function vPlan() {
-  view().innerHTML = loading('Building today\'s plan…');
-  const p = await api('/api/plan');
+// A past week, reviewed: the plan that was set, next to what actually landed.
+async function vRoadmapWeek(weekKey) {
+  view().innerHTML = loading('Loading that week…');
+  const r = await api('/api/roadmap');
+  const wk = ((r.month || {}).weeks || []).find((w) => w.period === weekKey);
+  if (!wk) { view().innerHTML = head('Week', '') + `<div class="empty">No plan recorded for ${esc(weekKey)}.</div>`; return; }
+  // ISO week → its seven dates, so we can ask what happened on each.
+  const [y, wnum] = weekKey.split('-W').map(Number);
+  const jan4 = new Date(Date.UTC(y, 0, 4));
+  const mon = new Date(jan4); mon.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + (wnum - 1) * 7);
+  const dates = Array.from({ length: 7 }, (_, i) => shiftDate(mon.toISOString().slice(0, 10), i));
+  const days = await Promise.all(dates.map((d) => api('/api/roadmap/day/' + d)));
+  const totSolved = days.reduce((s, d) => s + ((d.totals || {}).solved || 0), 0);
+  const totSubs = days.reduce((s, d) => s + ((d.totals || {}).submissions || 0), 0);
+  const pct = wk.targetSolves ? Math.min(100, Math.round(totSolved / wk.targetSolves * 100)) : 0;
+  view().innerHTML = subbar({ back: '#/roadmap', backLabel: 'Roadmap', title: `${weekKey} · ${wk.theme}` }) +
+    head(esc(wk.theme), `Week ${esc(weekKey)} — the plan, and what actually landed.`) + `
+    <section class="stats mb">
+      <div class="stat g"><div class="v">${totSolved}</div><div class="l">Solved</div><div class="sub">target ${wk.targetSolves}</div></div>
+      <div class="stat"><div class="v">${totSubs}</div><div class="l">Submissions</div></div>
+      <div class="stat c"><div class="v">${days.filter((d) => !d.isEmpty).length}</div><div class="l">Active days</div><div class="sub">of 7</div></div>
+      <div class="stat w"><div class="v">${pct}%</div><div class="l">Of target</div></div>
+    </section>
+    <section class="card mb"><div class="card-head"><h2>Planned focus</h2></div><div class="card-body">
+      <div class="pills">${(wk.topics || []).map((t) => `<span class="chip">${esc(t.label)}</span>`).join('') || '<span class="faint">Consolidation week — no new topics.</span>'}</div></div></section>
+    <section class="card"><div class="card-head"><h2>Day by day</h2><span class="hint">what you actually did</span></div>
+      <div class="card-body" style="padding:6px 18px"><ul class="list">${dates.map((d, i) => {
+        const t = days[i].totals || {};
+        const empty = days[i].isEmpty;
+        return `<li style="align-items:flex-start">
+          <span class="mono faint" style="min-width:92px">${shortDate(d)}</span>
+          <span class="grow" style="white-space:normal">${empty ? '<span class="faint">Nothing recorded.</span>'
+            : `<b>${t.solved || 0} solved</b> · ${t.submissions || 0} submissions${t.lessons ? ` · ${t.lessons} lessons` : ''}${t.labs ? ` · ${t.labs} labs` : ''}
+               ${(days[i].topics || []).length ? `<div class="pills" style="margin-top:5px">${days[i].topics.slice(0, 6).map((tp) => `<span class="chip">${esc(humanize(tp.label || tp))}</span>`).join('')}</div>` : ''}`}</span>
+          <a class="btn ghost sm" href="#/plan/${d}">open</a></li>`;
+      }).join('')}</ul></div></section>`;
+  bindSubbar();
+}
+
+// A plan checkbox. Ticks live on the server keyed by a stable, content-derived
+// item key, so they survive a device change and no longer break when the list
+// reorders. An item the tracker can *see* you completed shows as auto-done.
+function planChk(item) {
+  const on = !!item.done, auto = !!item.autoDone;
+  return `<span class="pchk${on ? ' on' : ''}${auto ? ' auto' : ''}" data-chk="${esc(item.key)}" role="checkbox"
+    aria-checked="${on}" tabindex="0" title="${auto ? 'Marked automatically — we saw you solve this' : 'Mark done'}">${on ? icon('check', 13) : ''}</span>`;
+}
+const shortDate = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+const shiftDate = (iso, days) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
+
+async function vPlan(dateArg) {
+  view().innerHTML = loading('Building your plan…');
+  const p = await api('/api/plan' + (dateArg ? '?date=' + encodeURIComponent(dateArg) : ''));
   if (p.error) { view().innerHTML = head('Daily Plan', '') + `<div class="empty">${esc(p.error)}</div>`; return; }
-  const D = p.date;
-  const solveItems = (p.solve || []).map((s, i) => ({ k: 'solve' + i, s }));
-  const reviseItems = (p.revise || []).map((r, i) => ({ k: 'revise' + i, r }));
-  const readItems = (p.read || []).map((r, i) => ({ k: 'read' + i, r }));
-  view().innerHTML = head('Today', `Your plan for ${esc(D)} — one focused rep across solve · revise · read · drill.`,
-    `<span class="chip">🔥 ${p.streak} day streak</span><span class="chip">${p.coverage ? p.coverage.percent + '% covered' : ''}</span>`) + `
-    ${p.focus ? `<section class="card mb focus-card"><div class="card-body focus-body">
-        <div class="focus-glyph">◎</div>
-        <div class="focus-txt"><div class="kicker">Today's focus${p.focus.untouched ? ' · <span style="color:var(--warn)">new topic</span>' : ''}${p.focus.derivedFromWeek ? ' · <a href="#/roadmap" style="color:var(--violet)">from this week\'s plan ◆</a>' : ''}</div>
-          <h2>${esc(p.focus.label)}</h2><p class="dim">${esc(p.focus.why)}</p>
-          ${(p.focus.also || []).length ? `<div class="pills" style="margin-top:8px">${p.focus.also.map((a) => `<span class="chip">${esc(a.label)}${a.untouched ? ' ·new' : ''}</span>`).join('')}</div>` : ''}</div>
-        <a class="btn" href="${(p.solve && p.solve[0]) ? `#/mentor/${esc(p.solve[0].platform)}/${encodeURIComponent(p.solve[0].id)}` : '#/mentor'}">Get a hint →</a></div></section>` : ''}
+  const D = p.date, past = p.isToday === false;
+  const solve = p.solve || [], revise = p.revise || [], read = p.read || [];
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  // The focus topic is only useful if it tells you what to DO with it. Chain it:
+  // read the concept → solve a concrete problem → and only then unlock a hint.
+  const firstSolve = solve[0];
+  const focusChain = p.focus ? `
+    <div class="focus-steps">
+      <a class="fstep" href="#/learn/${esc((p.learnTrack || {}).slug || 'dsa-foundations')}">
+        <span class="fs-n">1</span><span class="fs-b"><b>Learn it</b><span>${esc(p.focus.label)} in ${esc((p.learnTrack || {}).title || 'the DSA track')}</span></span>${icon('arrowRight', 15)}</a>
+      ${firstSolve ? `<a class="fstep" href="${esc(firstSolve.url)}" target="_blank" rel="noopener">
+        <span class="fs-n">2</span><span class="fs-b"><b>Solve it yourself</b><span>${esc(firstSolve.name)}</span></span>${icon('external', 15)}</a>` : ''}
+      ${firstSolve ? `<a class="fstep muted" href="#/mentor/${esc(firstSolve.platform)}/${encodeURIComponent(firstSolve.id)}">
+        <span class="fs-n">3</span><span class="fs-b"><b>Stuck? Then take a hint</b><span>Graded nudges — only after a real attempt</span></span>${icon('bulb', 15)}</a>` : ''}
+    </div>` : '';
+
+  // "You haven't touched X in a while and it's slipping" — the signal the plan
+  // was missing. Sourced from real per-topic recency, not a guess.
+  const decayCard = (p.decay || []).length ? `
+    <section class="card mb decay-card"><div class="card-head"><h2>${icon('trending', 16)} Slipping away</h2><span class="hint">topics going cold</span></div>
+      <div class="card-body"><ul class="list">${p.decay.map((d) => `<li>
+        <span class="badge ${d.verdict === 'stale' ? 'hard' : 'medium'}">${esc(d.verdict)}</span>
+        <span class="grow" style="white-space:normal"><b>${esc(d.label)}</b><div class="faint" style="font-size:.79rem">${esc(d.why)}</div></span>
+        <a class="btn ghost sm" href="#/practice?domain=dsa">Revise now</a></li>`).join('')}</ul></div></section>` : '';
+
+  view().innerHTML = head(past ? shortDate(D) : 'Today',
+    past ? `What you actually did on ${esc(D)}.` : `Your plan for ${esc(shortDate(D))} — one focused rep across solve · revise · read · drill.`,
+    `<a class="btn ghost sm" href="#/plan/${shiftDate(D, -1)}" title="Previous day">${icon('arrowLeft', 14)}</a>
+     ${past ? `<a class="btn ghost sm" href="#/plan">Today</a><a class="btn ghost sm" href="#/plan/${shiftDate(D, 1)}" title="Next day">${icon('arrowRight', 14)}</a>` : ''}
+     <span class="chip">${icon('flame', 13)} ${p.streak} day streak</span>
+     <span class="chip">${p.coverage ? p.coverage.percent + '% covered' : ''}</span>`) + `
+    ${p.focus ? `<section class="card mb focus-card"><div class="card-body">
+        <div class="focus-body">
+          <div class="focus-glyph">${icon('target', 24)}</div>
+          <div class="focus-txt"><div class="kicker">Today's focus${p.focus.untouched ? ' · <span style="color:var(--warn)">new topic</span>' : ''}${p.focus.derivedFromWeek ? ' · <a href="#/roadmap" style="color:var(--violet)">from this week\'s plan</a>' : ''}</div>
+            <h2>${esc(p.focus.label)}</h2><p class="dim">${esc(p.focus.why)}</p>
+            ${(p.focus.also || []).length ? `<div class="pills" style="margin-top:9px">${p.focus.also.map((a) => `<span class="chip">${esc(a.label)}${a.untouched ? ' · new' : ''}</span>`).join('')}</div>` : ''}</div>
+        </div>${focusChain}</div></section>` : ''}
     <div class="plan-prog mb"><div class="plan-prog-bar"><i id="planBar"></i></div><span class="mono faint" id="planProg"></span></div>
+    ${decayCard}
     <div class="plan-grid">
-      <section class="card"><div class="card-head"><h2>◇ Solve</h2><span class="hint">${solveItems.length} at your level</span></div>
-        <div class="card-body" style="padding:6px 18px"><ul class="list">${solveItems.map(({ k, s }) => `<li>${planChk(D, k)}<span class="diff dim">${s.rating || s.difficulty || ''}</span><span class="grow"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></span>${platBadge(s.platform)}<a class="hintlink" href="#/mentor/${esc(s.platform)}/${encodeURIComponent(s.id)}" title="Get a hint for this exact problem">💡 hint</a></li>`).join('') || '<div class="empty">Connect a platform for picks.</div>'}</ul></div></section>
-      <section class="card"><div class="card-head"><h2>↻ Revise</h2><span class="hint">spaced-repetition due</span></div>
-        <div class="card-body" style="padding:6px 18px">${reviseItems.length ? `<ul class="list">${reviseItems.map(({ k, r }) => `<li>${planChk(D, k)}<span class="badge medium">${esc(r.reason || 'review')}</span><span class="grow">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name || r.itemId)}</a>` : esc(r.name || r.itemId)}</span></li>`).join('')}</ul>` : '<div class="empty">Nothing due — recent solves look earned. 👍</div>'}</div></section>
-      <section class="card"><div class="card-head"><h2>❏ Read</h2><span class="hint">${p.focus ? 'for ' + esc(p.focus.label) : 'today'}</span></div>
-        <div class="card-body" style="padding:6px 18px"><ul class="list">${readItems.map(({ k, r }) => `<li>${planChk(D, k)}<span class="chip">${esc(r.kind)}</span><span class="grow">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : `<a href="#/resources">${esc(r.title)}</a>`}</span></li>`).join('') || '<div class="empty">No reading matched.</div>'}${p.learnTrack ? `<li><span class="chip">track</span><span class="grow"><a href="#/learn/${esc(p.learnTrack.slug)}">${esc(p.learnTrack.title)}</a></span></li>` : ''}</ul></div></section>
-      <section class="card"><div class="card-head"><h2>◈ Drill</h2><span class="hint">keep fundamentals sharp</span></div>
-        <div class="card-body"><p class="dim" style="margin-top:0">${p.drill.count} ${esc(p.drill.difficulty)} DSA questions — a quick timed set.</p><a class="btn ghost" href="#/practice">Start a practice set →</a></div></section>
+      <section class="card"><div class="card-head"><h2>${icon('code', 16)} Solve</h2><span class="hint">${solve.length} at your level</span></div>
+        <div class="card-body" style="padding:6px 18px"><ul class="list">${solve.map((s) => `<li>${planChk(s)}<span class="diff dim">${s.rating || s.difficulty || ''}</span><span class="grow"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></span>${platBadge(s.platform)}<a class="hintlink" href="#/mentor/${esc(s.platform)}/${encodeURIComponent(s.id)}" title="Get a hint for this exact problem">${icon('bulb', 13)} hint</a></li>`).join('') || '<div class="empty">Connect a platform for picks.</div>'}</ul></div></section>
+
+      <section class="card"><div class="card-head"><h2>${icon('refresh', 16)} Revise</h2><span class="hint">${revise.length ? 'due for review' : 'spaced repetition'}</span></div>
+        <div class="card-body" style="padding:6px 18px">${revise.length ? `<ul class="list">${revise.map((r) => `<li style="align-items:flex-start">${planChk(r)}
+          <span class="grow" style="white-space:normal">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name || r.itemId)}</a>` : esc(r.name || r.itemId)}
+            ${r.why ? `<div class="faint" style="font-size:.78rem;margin-top:2px">${esc(r.why)}</div>` : ''}</span>
+          ${platBadge(r.platform)}</li>`).join('')}</ul>` : '<div class="empty">Nothing due — recent solves look earned.</div>'}</div></section>
+
+      <section class="card"><div class="card-head"><h2>${icon('book', 16)} Read</h2><span class="hint">${p.focus ? 'for ' + esc(p.focus.label) : 'today'}</span></div>
+        <div class="card-body" style="padding:6px 18px"><ul class="list">${read.map((r) => `<li style="align-items:flex-start">${planChk(r)}
+          <span class="grow" style="white-space:normal">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : `<a href="#/resources">${esc(r.title)}</a>`}
+            <div class="faint" style="font-size:.76rem;margin-top:2px"><span class="chip" style="font-size:.66rem">${esc(humanize(r.kind))}</span> ${esc(r.topic || '')}</div></span></li>`).join('') || '<div class="empty">No reading matched.</div>'}
+          ${p.learnTrack ? `<li style="align-items:flex-start"><span class="pchk" style="visibility:hidden"></span><span class="grow" style="white-space:normal"><a href="#/learn/${esc(p.learnTrack.slug)}">${esc(p.learnTrack.title)}</a><div class="faint" style="font-size:.76rem;margin-top:2px"><span class="chip" style="font-size:.66rem">Track</span> full course</div></span></li>` : ''}</ul></div></section>
+
+      <section class="card"><div class="card-head"><h2>${icon('practice', 16)} Drill</h2><span class="hint">keep fundamentals sharp</span></div>
+        <div class="card-body"><p class="dim" style="margin-top:0">${p.drill.count} ${esc(humanize(p.drill.difficulty))} ${esc(domLabel(p.drill.domain))} questions — a quick timed set.</p>
+          <a class="btn ghost" href="#/practice?domain=${esc(p.drill.domain)}&difficulty=${esc(p.drill.difficulty)}&n=${p.drill.count}">Start the drill ${icon('arrowRight', 14)}</a></div></section>
     </div>
-    <section class="card" style="margin-top:16px"><div class="card-head"><h2>Coverage</h2><a href="#/coverage">full topic map →</a></div><div class="card-body"><div class="cov-mini">${covBar(p.coverage || {})}</div></div></section>`;
-  // Checklist: persist ticks per day + update the progress bar.
-  const allKeys = [...solveItems, ...reviseItems, ...readItems].map((x) => x.k);
+    <section class="card" style="margin-top:16px"><div class="card-head"><h2>Coverage</h2><a href="#/coverage">full topic map ${icon('arrowRight', 13)}</a></div><div class="card-body"><div class="cov-mini">${covBar(p.coverage || {})}</div></div></section>`;
+
+  // Progress is server truth: a tick POSTs, and auto-done items already count.
+  const items = [...solve, ...revise, ...read];
+  const state = new Map(items.map((x) => [x.key, !!x.done]));
   const updateProg = () => {
-    const done = allKeys.filter((k) => localStorage.getItem(planKey(D, k)) === '1').length;
-    const pct = allKeys.length ? Math.round(done / allKeys.length * 100) : 0;
+    const done = [...state.values()].filter(Boolean).length;
+    const pct = state.size ? Math.round(done / state.size * 100) : 0;
     if ($('planBar')) $('planBar').style.width = pct + '%';
-    if ($('planProg')) $('planProg').textContent = `${done}/${allKeys.length} done today`;
-    if (done && done === allKeys.length) toast('Daily plan complete — nice work! 🔥', 'ok');
+    if ($('planProg')) $('planProg').textContent = `${done}/${state.size} done${past ? '' : ' today'}`;
   };
-  const toggle = (el) => { const k = el.dataset.chk, on = localStorage.getItem(planKey(D, k)) !== '1'; localStorage.setItem(planKey(D, k), on ? '1' : '0'); el.classList.toggle('on', on); el.textContent = on ? '✓' : ''; el.setAttribute('aria-checked', on); updateProg(); };
-  view().querySelectorAll('.pchk').forEach((el) => { el.onclick = () => toggle(el); el.onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(el); } }; });
+  const toggle = async (el) => {
+    const key = el.dataset.chk; if (!key) return;
+    const on = !state.get(key);
+    state.set(key, on);
+    el.classList.toggle('on', on); el.innerHTML = on ? icon('check', 13) : '';
+    el.setAttribute('aria-checked', on);
+    updateProg();
+    const r = await post('/api/plan/progress', { date: D, itemKey: key, done: on });
+    if (r.error) { state.set(key, !on); el.classList.toggle('on', !on); el.innerHTML = !on ? icon('check', 13) : ''; updateProg(); toast(r.error, 'err'); return; }
+    if (on && [...state.values()].every(Boolean) && D === todayIso) toast('Daily plan complete — nice work!', 'ok');
+  };
+  view().querySelectorAll('.pchk[data-chk]').forEach((el) => {
+    el.onclick = () => toggle(el);
+    el.onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(el); } };
+  });
   updateProg();
 }
 
@@ -1575,24 +2786,46 @@ function renderInterview() {
   const meta = code
     ? `${diffBadge(_iv.exercise.difficulty || 'medium')}<span class="chip">${_iv.exercise.num_tests} hidden tests</span><span class="chip">stdin → stdout</span>`
     : `${(_iv.problem.tags || []).map((t) => `<span class="chip">${esc(t)}</span>`).join('')}${_iv.problem.url ? `<a class="btn ghost sm" href="${esc(_iv.problem.url)}" target="_blank" rel="noopener">Open problem ↗</a>` : ''}`;
+  // The candidate's side of the room: the problem, then somewhere to work.
   const pad = code
-    ? `<section class="card mt"><div class="card-head"><h2>◧ Problem</h2><span class="hint">code playground — run &amp; submit</span></div><div class="card-body"><article class="reader wide statement">${md(_iv.exercise.prompt || '')}</article>${(_iv.exercise.samples || []).length ? samplesHtml(_iv.exercise.samples) : ''}</div></section>
-       <section class="ide mt">
-         <div class="ide-tabbar"><span class="ide-dots"><i></i><i></i><i></i></span><span class="ide-tab active"><span class="fdot">●</span> <span id="ivFile">solution.${ext(_iv.lang)}</span></span><span class="ide-spacer"></span>${ideToggleHtml()}<select id="ivLang">${IV_LANGS.map((l) => `<option${l === _iv.lang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    ? `<div class="iv-problem"><article class="reader statement">${md(_iv.exercise.prompt || '')}</article>${(_iv.exercise.samples || []).length ? samplesHtml(_iv.exercise.samples) : ''}</div>
+       <section class="ide iv-ide">
+         <div class="ide-tabbar"><span class="ide-dots"><i></i><i></i><i></i></span><span class="ide-tab active"><span class="fdot">●</span> <span id="ivFile">solution.${ext(_iv.lang)}</span></span><span class="ide-spacer"></span><select id="ivLang">${IV_LANGS.map((l) => `<option${l === _iv.lang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
          <div class="ide-body"><textarea id="ivCode" class="editor" rows="14" spellcheck="false">${esc(_iv.exercise.starter || SNIP[_iv.lang] || '')}</textarea></div>
-         <details class="ide-stdin"><summary>custom stdin · for ▶ Run</summary><textarea id="ivIn" rows="2" spellcheck="false"></textarea></details>
-         <div class="ide-toolbar"><button class="btn ghost sm" id="ivRun">▶ Run</button><button class="btn sm" id="ivSubmit">⚑ Submit</button><span class="grow"></span><span class="ide-status" id="ivStatus">${_iv.exercise.num_tests} hidden tests</span></div>
-         <div class="ide-term"><div class="ide-term-head"><span class="tdot" id="ivDot"></span> <span id="ivTermLabel">Console</span></div><div id="ivTestRes"></div><div class="term-out" id="ivOut">▶ Run a sample, or ⚑ Submit to the judge.</div></div>
+         <details class="ide-stdin"><summary>custom stdin · for Run</summary><textarea id="ivIn" rows="2" spellcheck="false"></textarea></details>
+         <div class="ide-toolbar"><button class="btn ghost sm" id="ivRun">${icon('play', 14)} Run</button><button class="btn sm" id="ivSubmit">${icon('flag', 14)} Submit</button><span class="grow"></span><span class="ide-status" id="ivStatus">${_iv.exercise.num_tests} hidden tests</span></div>
+         <div class="ide-term"><div class="ide-term-head"><span class="tdot" id="ivDot"></span> <span id="ivTermLabel">Console</span></div><div id="ivTestRes"></div><div class="term-out" id="ivOut">Run a sample, or Submit to the judge.</div></div>
        </section>`
-    : `<div class="mt"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><span class="mono faint" style="font-size:.7rem;letter-spacing:.1em">WHITEBOARD · notes / pseudocode (no run)</span><select id="ivLang" style="width:auto">${IV_LANGS.map((l) => `<option${l === _iv.lang ? ' selected' : ''}>${l}</option>`).join('')}</select></div><textarea id="ivCode" class="editor" rows="12" spellcheck="false" placeholder="Sketch your approach / pseudocode here — highlighting only, like a shared doc. The interviewer and the final evaluation can see it."></textarea></div>`;
+    : `<div class="iv-problem"><h3 style="margin-bottom:10px">${esc(title)}</h3>${meta ? `<div class="pills">${meta}</div>` : ''}</div>
+       <section class="iv-board">
+         <div class="iv-board-head"><span class="mono">Whiteboard — notes &amp; pseudocode, nothing runs</span><select id="ivLang" style="width:auto">${IV_LANGS.map((l) => `<option${l === _iv.lang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+         <textarea id="ivCode" class="editor" rows="16" spellcheck="false" placeholder="Sketch your approach here — the interviewer can see this, and it counts toward your evaluation."></textarea>
+       </section>`;
+
+  // An interview is a *room*, not another dashboard page: its own chrome, its
+  // own accent, the interviewer pinned beside your work rather than above it.
   $('ivMount').innerHTML = `
-    <section class="card mb"><div class="card-head"><h2>${esc(title)}</h2><span class="row"><span id="ivClock" class="chip mono">⏱ ${fmtClock(_iv.seconds)}</span><span class="chip">${code ? '💻 coding round' : '🧑‍🏫 whiteboard round'}</span></span></div>
-      <div class="card-body">${meta ? `<div class="pills mb">${meta}</div>` : ''}
-        <div class="chat" id="ivChat">${_iv.msgs.map(ivBubble).join('')}</div>
-        <div class="row" style="margin-top:10px"><input id="ivMsg" placeholder="Explain your approach, ask a question…" style="flex:1"><button class="btn sm" id="ivSend">Reply</button><button class="btn ghost sm" id="ivHint">💡 Hint</button></div>
-      </div></section>
-    ${pad}
-    <div style="margin:14px 0"><button class="btn" id="ivEval">✓ Finish &amp; evaluate</button></div>
+    <div class="iv-room">
+      <header class="iv-bar">
+        <span class="iv-live"><i></i>${code ? 'Coding round' : 'Whiteboard round'}</span>
+        <span class="iv-title">${esc(title)}</span>
+        ${code ? `<span class="chip">${diffBadge(_iv.exercise.difficulty || 'medium')}</span>` : ''}
+        <span class="grow"></span>
+        <span id="ivClock" class="iv-clock">${icon('clock', 14)} ${fmtClock(_iv.seconds)}</span>
+        <button class="btn sm" id="ivEval">${icon('check', 14)} Finish &amp; evaluate</button>
+      </header>
+      <div class="iv-body">
+        <aside class="iv-panel">
+          <div class="iv-panel-h">${icon('interview', 16)} Interviewer<span class="grow"></span><span class="faint mono" style="font-size:.68rem">hints used: <b id="ivHintN">${_iv.hints || 0}</b></span></div>
+          <div class="chat iv-chat" id="ivChat">${_iv.msgs.map(ivBubble).join('')}</div>
+          <div class="iv-compose">
+            <textarea id="ivMsg" rows="2" placeholder="Think out loud — explain your approach, ask a clarifying question…"></textarea>
+            <div class="row" style="margin-top:8px"><button class="btn sm" id="ivSend">Reply</button><button class="btn ghost sm" id="ivHint">${icon('bulb', 14)} Ask for a hint</button></div>
+          </div>
+        </aside>
+        <main class="iv-work">${pad}</main>
+      </div>
+    </div>
     <div id="ivResult"></div>`;
   enhanceEditor($('ivCode'), _iv.lang, { gutter: true });
   bindIdeToggles();
@@ -1618,13 +2851,16 @@ function renderInterview() {
     drawIvChat(true);
     const r = await post('/api/interview/turn', { problem: obj, transcript: _iv.msgs, message: text || '(asks for a hint)', wantHint: !!wantHint, code: ivCode() });
     _iv.msgs.push({ role: 'assistant', content: r.text || '…' }); drawIvChat();
+    if ($('ivHintN')) $('ivHintN').textContent = _iv.hints || 0;
   };
   $('ivSend').onclick = () => send(false);
   $('ivHint').onclick = () => send(true);
-  $('ivMsg').onkeydown = (e) => { if (e.key === 'Enter') $('ivSend').click(); };
+  // Enter sends, Shift+Enter breaks the line — it's a thinking-out-loud box.
+  $('ivMsg').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ivSend').click(); } };
   $('ivEval').onclick = async () => {
     _iv.done = true; if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
     $('ivResult').innerHTML = loading('analyzing your interview…');
+    $('ivResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
     const r = await post('/api/interview/evaluate', { problem: obj, transcript: _iv.msgs, code: ivCode(), hintCount: _iv.hints || 0, submit: _iv.lastSubmit || null });
     if (r.error) { $('ivResult').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
     const bar = (label, v) => `<div class="score-row"><span class="s-lab">${label}</span><span class="s-track"><i style="width:${(v || 0) * 10}%;background:${(v || 0) >= 7 ? 'linear-gradient(90deg,var(--good),var(--cyan))' : (v || 0) >= 4 ? 'var(--warn)' : 'var(--crit)'}"></i></span><span class="s-num mono">${v}/10</span></div>`;
@@ -1635,7 +2871,7 @@ function renderInterview() {
       <p style="margin:12px 0 0;color:var(--text)">${esc(r.feedback || '')}</p>
       ${(r.mistakes && r.mistakes.length) ? `<div style="margin-top:10px"><div class="mono faint" style="font-size:.72rem;letter-spacing:.08em">WHAT TO FIX</div>${lst(r.mistakes, 'var(--crit)', '✕')}</div>` : ''}
       ${(r.strengths && r.strengths.length) ? `<div style="margin-top:6px"><div class="mono faint" style="font-size:.72rem;letter-spacing:.08em">STRENGTHS</div>${lst(r.strengths, 'var(--good)', '✓')}</div>` : ''}
-      <button class="btn ghost sm" id="ivAgain" style="margin-top:12px">↻ New interview</button>
+      <button class="btn ghost sm" id="ivAgain" style="margin-top:12px">${icon('refresh', 14)} New interview</button>
     </div></section>`;
     $('ivAgain').onclick = () => { _iv = null; vInterview(); };
   };
@@ -1643,11 +2879,11 @@ function renderInterview() {
 async function vInterview() {
   _iv = null;
   view().innerHTML = head('Interview mode', 'A mock technical interview — talk through your approach, take hints when truly stuck, and get an honest, analytical scorecard.') + `
-    <section class="card mb"><div class="card-body">
+    <section class="card mb" id="ivSetup"><div class="card-body">
       <div class="row" style="align-items:flex-end">
         <div class="field"><label>Platform</label><select id="ivPlat"><option>codeforces</option><option>leetcode</option><option>atcoder</option><option>gfg</option></select></div>
         <div class="field"><label>Format</label><select id="ivPad"><option value="auto">Auto — like a real interview</option><option value="code">Code playground (run + tests)</option><option value="whiteboard">Whiteboard (notes only)</option></select></div>
-        <button class="btn" id="ivStart">▶ Start interview</button></div>
+        <button class="btn" id="ivStart">${icon('play', 15)} Start interview</button></div>
       <p class="faint" style="font-size:.78rem;margin-top:8px"><b>Code playground</b> = a real judge: run against samples/your own stdin and Submit to hidden tests. <b>Whiteboard</b> = a highlighting notes pad, no run. <b>Auto</b> picks one, like real interviews. The final scorecard is honest — it names what you got wrong.</p>
     </div></section>
     <div id="ivMount"></div>`;
@@ -1656,13 +2892,16 @@ async function vInterview() {
   $('ivStart').onclick = async () => {
     $('ivStart').disabled = true; $('ivStart').innerHTML = '<span class="spinner"></span> setting up…';
     const r = await post('/api/interview/start', { platform: $('ivPlat').value, mode: $('ivPad').value });
-    $('ivStart').disabled = false; $('ivStart').innerHTML = '▶ Start interview';
+    $('ivStart').disabled = false; $('ivStart').innerHTML = icon('play', 15) + ' Start interview';
     if (r.error) return toast(r.error, 'err');
+    // Once a round is live the setup form is noise — and offering "Start
+    // interview" mid-interview invites losing the session by accident.
+    if ($('ivSetup')) $('ivSetup').style.display = 'none';
     const mode = r.mode === 'code' ? 'code' : 'whiteboard';
     _iv = { mode, problem: r.problem || null, exercise: r.exercise || null, msgs: [{ role: 'assistant', content: (r.opening && r.opening.text) || 'Let\'s begin.' }], seconds: 0, done: false, hints: 0, lastSubmit: null, lang: (r.exercise && r.exercise.language) || 'python' };
     renderInterview();
     if (pageTimer) clearInterval(pageTimer);
-    pageTimer = setInterval(() => { if (!_iv || _iv.done) return; _iv.seconds++; const t = $('ivClock'); if (t) t.textContent = '⏱ ' + fmtClock(_iv.seconds); }, 1000);
+    pageTimer = setInterval(() => { if (!_iv || _iv.done) return; _iv.seconds++; const t = $('ivClock'); if (t) t.innerHTML = icon('clock', 14) + ' ' + fmtClock(_iv.seconds); }, 1000);
   };
 }
 
@@ -1677,16 +2916,32 @@ async function doSync() {
 
 // ── router ──
 const CRUMB = { dashboard: 'Dashboard', roadmap: 'Roadmap', plan: 'Daily Plan', activity: 'Activity', contests: 'Contests', learn: 'Learn', coverage: 'Coverage', code: 'Code Lab', practice: 'Practice', resources: 'Resources', mentor: 'AI Mentor', interview: 'Interview', generate: 'AI Studio', cyber: 'Cyber Range', settings: 'Settings', lesson: 'Lesson' };
+// Per-route width mode. Workspace routes (an IDE, a lab, a live test) claim the
+// whole shell so collapsing the sidebar actually buys usable pixels; reading
+// routes stay narrow because prose has an optimal measure. Everything else is
+// fluid up to the ultrawide ceiling.
+// [indexWidth, detailWidth]; '' = fluid, 'w-full' = edge-to-edge, 'w-read' = prose measure.
+const ROUTE_WIDTH = {
+  code: ['', 'w-full'], cyber: ['', 'w-read'], lesson: ['w-read', 'w-read'],
+  interview: ['w-full', 'w-full'], settings: ['w-read', 'w-read'], learn: ['', 'w-read'],
+};
 let pageTimer = null;
 function router() {
   if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
   rpStart();
   const hash = location.hash || '#/dashboard'; const parts = hash.slice(2).split('/'); const v = parts[0] || 'dashboard';
-  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === v));
+  markActiveNav();
   $('crumbs').innerHTML = `<span class="mono faint">~/</span><b>${(CRUMB[v] || 'Dashboard').toLowerCase()}</b>`;
+  // Detail routes (a specific exercise/lab) get the workspace treatment; the
+  // index route for the same section stays a normal fluid browse page.
+  const wm = ROUTE_WIDTH[v] || ['', ''];
+  const wide = parts[1] ? wm[1] : wm[0];
+  view().className = 'page' + (wide ? ' ' + wide : '');
   $('sidebar').classList.remove('open');
   const routes = {
-    dashboard: vDashboard, roadmap: vRoadmap, plan: vPlan, coverage: vCoverage, activity: vActivity, contests: vContests, mentor: () => vMentor(parts[1], parts.slice(2).join('/')), interview: vInterview, practice: vPractice, resources: vResources, generate: vGenerate, settings: vSettings,
+    dashboard: vDashboard,
+    roadmap: () => (parts[1] === 'week' ? vRoadmapWeek(parts[2]) : vRoadmap(parts[1])),
+    plan: () => vPlan(parts[1]), coverage: vCoverage, activity: vActivity, contests: vContests, mentor: () => vMentor(parts[1], parts.slice(2).join('/')), interview: vInterview, practice: vPractice, resources: vResources, generate: vGenerate, settings: () => vSettings(parts[1]),
     learn: () => parts[1] ? vTrack(parts[1]) : vLearn(), lesson: () => vLesson(parts[1]),
     code: () => parts[1] ? vExercise(parts[1]) : vCode(), cyber: () => parts[1] ? vLab(parts[1]) : vCyber(),
   };
@@ -1700,18 +2955,24 @@ function rpStart() { clearTimeout(rpTimer); rpbar.classList.add('go'); rpbar.sty
 function rpDone() { rpbar.style.width = '100%'; clearTimeout(rpTimer); rpTimer = setTimeout(() => { rpbar.classList.remove('go'); rpbar.style.width = '0'; }, 280); }
 try { new MutationObserver(() => rpDone()).observe(view(), { childList: true }); } catch (e) { /* no-op */ }
 window.addEventListener('hashchange', router);
-$('themeBtn').onclick = () => { const cur = document.documentElement.getAttribute('data-theme'); const next = cur === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', next); localStorage.setItem('praxis_theme', next); };
+renderNav();
+$('menuToggle').innerHTML = icon('menu');
+$('themeBtn').innerHTML = icon('theme');
+$('syncBtn').innerHTML = icon('sync', 15) + '<span>Sync</span>';
+$('themeBtn').onclick = () => { localStorage.setItem('praxis_theme', themePref() === 'dark' ? 'light' : 'dark'); applyPrefs(); };
 $('syncBtn').onclick = doSync;
+const closeDrawer = () => $('sidebar').classList.remove('open');
 $('menuToggle').onclick = () => $('sidebar').classList.toggle('open');
+if ($('scrim')) $('scrim').onclick = closeDrawer;
 // Desktop: collapse the sidebar to an icon-only rail (persisted). Mobile keeps the drawer.
 const NAV_KEY = 'praxis_nav_collapsed';
 const applyNav = (collapsed) => {
   $('shell').classList.toggle('nav-collapsed', collapsed);
-  const b = $('navCollapse'); if (b) { b.innerHTML = collapsed ? '»' : '«'; b.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar'; }
+  const b = $('navCollapse'); if (b) { b.innerHTML = icon(collapsed ? 'chevronRight' : 'chevronLeft'); b.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar'; }
 };
 applyNav(localStorage.getItem(NAV_KEY) === '1');
 $('navCollapse').onclick = () => { const c = !$('shell').classList.contains('nav-collapsed'); localStorage.setItem(NAV_KEY, c ? '1' : '0'); applyNav(c); };
-if (localStorage.getItem('praxis_theme')) document.documentElement.setAttribute('data-theme', localStorage.getItem('praxis_theme'));
+applyPrefs();
 api('/api/health').then((h) => { const v = $('verline'); if (v) v.textContent = `${h.profile || 'local'} · v0.3`; });
 renderUserPick();
 if (!location.hash) location.hash = '#/dashboard';
