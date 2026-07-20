@@ -27,9 +27,9 @@ back to the default shown.
 
 | Variable | Default | What to set |
 |---|---|---|
-| `DATABASE_URL` | *(empty)* | REQUIRED. There is deliberately no fallback: Praxis refuses to start rather than guess, because a wrong guess starts cleanly against the wrong data, which is far harder to notice than a crash. The URL scheme selects the driver: postgres:// uses pg, mysql:// uses mysql2. Migrations exist for both (apps/api/migrations/{pg,mysql}) and run on start. |
-| `DB_PROVIDER` | *(empty)* | Optional cross-check. If set it must agree with the URL scheme, otherwise the process refuses to start rather than silently picking a winner. postgres \| mysql |
-| `DB_SETUP` | *(empty)* | Where that database lives. Affects diagnostics only: it tailors the error you get when connection setup fails so the message names the right next step. docker = the bundled container (docker compose --profile all-in-one up -d db) local  = a server you run and manage yourself |
+| `DATABASE_URL` | `postgres://praxis:praxis@localhost:5432/praxis` | REQUIRED. There is deliberately no fallback: Praxis refuses to start rather than guess, because a wrong guess starts cleanly against the wrong data, which is far harder to notice than a crash. The URL scheme selects the driver: postgres:// uses pg, mysql:// uses mysql2. Migrations exist for both (apps/api/migrations/{pg,mysql}) and run on start. |
+| `DB_PROVIDER` | `postgres` | Optional cross-check. If set it must agree with the URL scheme, otherwise the process refuses to start rather than silently picking a winner. postgres \| mysql |
+| `DB_SETUP` | `docker` | Where that database lives. Affects diagnostics only: it tailors the error you get when connection setup fails so the message names the right next step. docker = the bundled container (docker compose --profile all-in-one up -d db) local  = a server you run and manage yourself |
 
 ## Auth
 
@@ -80,14 +80,14 @@ back to the default shown.
 |---|---|---|
 | `AI_PROVIDER` | `heuristic` | anthropic         → Claude API (needs ANTHROPIC_API_KEY; ignores AI_ENDPOINT) ollama            → local Ollama at AI_ENDPOINT (native /api/chat) openai-compatible → any OpenAI-style server at AI_ENDPOINT/v1 (vLLM, LM Studio,                     llama.cpp, OpenRouter…; uses AI_API_KEY as Bearer token) heuristic         → offline rule-based fallback, no key; chat works, generation disabled |
 | `AI_MODEL` | `claude-fable-5` | Chat/mentor model id — provider-specific:   anthropic: claude-fable-5 \| claude-opus-4-8 \| claude-sonnet-5 \| claude-haiku-4-5-20251001   ollama:    a pulled model, e.g. qwen2.5-coder:7b |
-| `AI_GEN_MODEL` | `(falls back to AI_MODEL ?? 'claude-fable-5)` | Model for heavy content/lab generation (defaults to AI_MODEL — set a bigger one if you have it) |
-| `AI_FAST_MODEL` | `(falls back to AI_MODEL ?? 'claude-fable-5)` | Cheap/fast model for tiny tasks (classification, one-line notes). Defaults to AI_MODEL. Per-role model ids mean upgrading later is an env-only change. |
+| `AI_GEN_MODEL` | `(falls back to AI_MODEL → claude-fable-5)` | Model for heavy content/lab generation (defaults to AI_MODEL — set a bigger one if you have it) |
+| `AI_FAST_MODEL` | `(falls back to AI_MODEL → claude-fable-5)` | Cheap/fast model for tiny tasks (classification, one-line notes). Defaults to AI_MODEL. Per-role model ids mean upgrading later is an env-only change. |
 | `ANTHROPIC_API_KEY` | *(empty)* | sk-ant-… from console.anthropic.com (anthropic provider only) |
 | `AI_ENDPOINT` | `http://localhost:11434` | base URL for ollama / openai-compatible servers |
 | `AI_API_KEY` | *(empty)* | bearer token for openai-compatible servers (empty if none) |
 | `AI_GEN_TIMEOUT_MS` | `300000` | generation timeout; raise for slow local models |
 | `AI_EMBED_ENABLED` | `true` | Local embeddings (semantic search / mentor recall) — always an Ollama-style /api/embeddings endpoint, independent of the chat provider. |
-| `AI_EMBED_ENDPOINT` | `(falls back to AI_ENDPOINT ?? 'http://localhost:11434)` | defaults to AI_ENDPOINT if unset |
+| `AI_EMBED_ENDPOINT` | `(falls back to AI_ENDPOINT → http://localhost:11434)` | defaults to AI_ENDPOINT if unset |
 | `AI_EMBED_MODEL` | `nomic-embed-text` | ollama pull nomic-embed-text |
 | `AI_EMBED_DIM` | `768` | must match the model's output dim; re-embed after changing model |
 | `AI_PRIVACY` | `off` | off \| local-only — declared privacy policy (never send private code to the cloud); reported by the AI status endpoint. |
@@ -122,8 +122,8 @@ back to the default shown.
 |---|---|---|
 | `FIGURES_DIR` | *(empty)* | Renders ```tikz fences and display math in lessons into cached vector SVG, via latex → dvisvgm. Needs a TeX install (texlive-latex-recommended + texlive-pictures for tikz.sty and standalone.cls). Without it the API starts fine and articles fall back to showing the source; GET /api/health reports figures.available=false. SVG cache dir; default <repo>/data/figures (gitignored) |
 | `FIGURES_TIMEOUT_MS` | `10000` | hard kill per compile — a runaway macro cannot hang the box |
-| `FIGURES_MAX_SOURCE` | `20 * 1024` | reject sources larger than this many bytes |
-| `FIGURES_MAX_SVG` | `4 * 1024 * 1024` | reject rendered SVGs larger than this many bytes |
+| `FIGURES_MAX_SOURCE` | `20480` | reject sources larger than this many bytes |
+| `FIGURES_MAX_SVG` | `4194304` | reject rendered SVGs larger than this many bytes |
 | `FIGURES_CONCURRENCY` | `2` | simultaneous LaTeX processes |
 | `FIGURES_MAX_QUEUE` | `16` | shed load beyond this many waiting compiles |
 | `FIGURES_PREWARM` | `false` | Pre-render every ```tikz fence in content/tracks at boot. Off by default because it noticeably slows startup; turn on for a warm production image. |

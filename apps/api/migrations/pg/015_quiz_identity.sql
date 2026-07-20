@@ -20,10 +20,14 @@ update quiz_attempts a
     on k.track_id = q.track_id and k.title = q.title
  where a.quiz_id = q.id and q.id <> k.keep_id;
 
+-- Keep the LOWEST id — the same row step 1a just repointed every attempt at.
+-- This read `o.id > q.id`, which keeps max(id) and deletes min(id): the repair
+-- would re-orphan the very attempts it had just rescued, and step 3 would then
+-- archive and delete them. Harmless only where no real duplicates exist.
 delete from quizzes q
  using quizzes o
  where q.track_id is not null
-   and o.track_id = q.track_id and o.title = q.title and o.id > q.id;
+   and o.track_id = q.track_id and o.title = q.title and o.id < q.id;
 
 -- 2. The natural key. `quizzes.title` is unique within a track in every authored content file,
 --    which is exactly what makes it a usable upsert target.

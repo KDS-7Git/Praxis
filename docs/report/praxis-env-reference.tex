@@ -33,11 +33,11 @@ Copy \texttt{.env.example} to \texttt{apps/api/.env} and fill it in; \texttt{.en
 \section*{Database}
 \begin{longtable}{@{}p{0.28\textwidth}p{0.20\textwidth}p{0.46\textwidth}@{}}
 \toprule \textbf{Variable} & \textbf{Default} & \textbf{What to set} \\ \midrule \endhead
-\texttt{\small DATABASE\_URL} & \texttt{\scriptsize (empty)} & \RaggedRight\small REQUIRED. There is deliberately no fallback: Praxis refuses to start rather than guess, because a wrong guess starts cleanly against the wrong data, which is far harder to notice than a crash. The URL scheme selects the driver: postgres:// uses pg, mysql:// uses mysql2. Migrations exist for both (apps/api/migrations/\{pg,mysql\}) and run on start. \\
+\texttt{\small DATABASE\_URL} & \texttt{\scriptsize postgres://praxis:praxis@localhost:5432/praxis} & \RaggedRight\small REQUIRED. There is deliberately no fallback: Praxis refuses to start rather than guess, because a wrong guess starts cleanly against the wrong data, which is far harder to notice than a crash. The URL scheme selects the driver: postgres:// uses pg, mysql:// uses mysql2. Migrations exist for both (apps/api/migrations/\{pg,mysql\}) and run on start. \\
 \addlinespace[2pt]
-\texttt{\small DB\_PROVIDER} & \texttt{\scriptsize (empty)} & \RaggedRight\small Optional cross-check. If set it must agree with the URL scheme, otherwise the process refuses to start rather than silently picking a winner. postgres | mysql \\
+\texttt{\small DB\_PROVIDER} & \texttt{\scriptsize postgres} & \RaggedRight\small Optional cross-check. If set it must agree with the URL scheme, otherwise the process refuses to start rather than silently picking a winner. postgres | mysql \\
 \addlinespace[2pt]
-\texttt{\small DB\_SETUP} & \texttt{\scriptsize (empty)} & \RaggedRight\small Where that database lives. Affects diagnostics only: it tailors the error you get when connection setup fails so the message names the right next step. docker = the bundled container (docker compose --profile all-in-one up -d db) local  = a server you run and manage yourself \\
+\texttt{\small DB\_SETUP} & \texttt{\scriptsize docker} & \RaggedRight\small Where that database lives. Affects diagnostics only: it tailors the error you get when connection setup fails so the message names the right next step. docker = the bundled container (docker compose --profile all-in-one up -d db) local  = a server you run and manage yourself \\
 \addlinespace[2pt]
 \bottomrule\end{longtable}
 \section*{Auth}
@@ -103,9 +103,9 @@ Copy \texttt{.env.example} to \texttt{apps/api/.env} and fill it in; \texttt{.en
 \addlinespace[2pt]
 \texttt{\small AI\_MODEL} & \texttt{\scriptsize claude-fable-5} & \RaggedRight\small Chat/mentor model id — provider-specific:   anthropic: claude-fable-5 | claude-opus-4-8 | claude-sonnet-5 | claude-haiku-4-5-20251001   ollama:    a pulled model, e.g. qwen2.5-coder:7b \\
 \addlinespace[2pt]
-\texttt{\small AI\_GEN\_MODEL} & \texttt{\scriptsize (falls back to AI\_MODEL ?? 'claude-fable-5)} & \RaggedRight\small Model for heavy content/lab generation (defaults to AI\_MODEL — set a bigger one if you have it) \\
+\texttt{\small AI\_GEN\_MODEL} & \texttt{\scriptsize (falls back to AI\_MODEL → claude-fable-5)} & \RaggedRight\small Model for heavy content/lab generation (defaults to AI\_MODEL — set a bigger one if you have it) \\
 \addlinespace[2pt]
-\texttt{\small AI\_FAST\_MODEL} & \texttt{\scriptsize (falls back to AI\_MODEL ?? 'claude-fable-5)} & \RaggedRight\small Cheap/fast model for tiny tasks (classification, one-line notes). Defaults to AI\_MODEL. Per-role model ids mean upgrading later is an env-only change. \\
+\texttt{\small AI\_FAST\_MODEL} & \texttt{\scriptsize (falls back to AI\_MODEL → claude-fable-5)} & \RaggedRight\small Cheap/fast model for tiny tasks (classification, one-line notes). Defaults to AI\_MODEL. Per-role model ids mean upgrading later is an env-only change. \\
 \addlinespace[2pt]
 \texttt{\small ANTHROPIC\_API\_KEY} & \texttt{\scriptsize (empty)} & \RaggedRight\small sk-ant-… from console.anthropic.com (anthropic provider only) \\
 \addlinespace[2pt]
@@ -117,7 +117,7 @@ Copy \texttt{.env.example} to \texttt{apps/api/.env} and fill it in; \texttt{.en
 \addlinespace[2pt]
 \texttt{\small AI\_EMBED\_ENABLED} & \texttt{\scriptsize true} & \RaggedRight\small Local embeddings (semantic search / mentor recall) — always an Ollama-style /api/embeddings endpoint, independent of the chat provider. \\
 \addlinespace[2pt]
-\texttt{\small AI\_EMBED\_ENDPOINT} & \texttt{\scriptsize (falls back to AI\_ENDPOINT ?? 'http://localhost:11434)} & \RaggedRight\small defaults to AI\_ENDPOINT if unset \\
+\texttt{\small AI\_EMBED\_ENDPOINT} & \texttt{\scriptsize (falls back to AI\_ENDPOINT → http://localhost:11434)} & \RaggedRight\small defaults to AI\_ENDPOINT if unset \\
 \addlinespace[2pt]
 \texttt{\small AI\_EMBED\_MODEL} & \texttt{\scriptsize nomic-embed-text} & \RaggedRight\small ollama pull nomic-embed-text \\
 \addlinespace[2pt]
@@ -163,9 +163,9 @@ Copy \texttt{.env.example} to \texttt{apps/api/.env} and fill it in; \texttt{.en
 \addlinespace[2pt]
 \texttt{\small FIGURES\_TIMEOUT\_MS} & \texttt{\scriptsize 10000} & \RaggedRight\small hard kill per compile — a runaway macro cannot hang the box \\
 \addlinespace[2pt]
-\texttt{\small FIGURES\_MAX\_SOURCE} & \texttt{\scriptsize 20 * 1024} & \RaggedRight\small reject sources larger than this many bytes \\
+\texttt{\small FIGURES\_MAX\_SOURCE} & \texttt{\scriptsize 20480} & \RaggedRight\small reject sources larger than this many bytes \\
 \addlinespace[2pt]
-\texttt{\small FIGURES\_MAX\_SVG} & \texttt{\scriptsize 4 * 1024 * 1024} & \RaggedRight\small reject rendered SVGs larger than this many bytes \\
+\texttt{\small FIGURES\_MAX\_SVG} & \texttt{\scriptsize 4194304} & \RaggedRight\small reject rendered SVGs larger than this many bytes \\
 \addlinespace[2pt]
 \texttt{\small FIGURES\_CONCURRENCY} & \texttt{\scriptsize 2} & \RaggedRight\small simultaneous LaTeX processes \\
 \addlinespace[2pt]

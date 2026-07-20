@@ -65,8 +65,10 @@ only pass/fail is returned to the client (expected outputs are never leaked).
 ## Semantic search
 
 `GET /api/search?q=...&type=lesson|lab|resource|problem` embeds the query with `nomic-embed-text`
-and returns nearest neighbours by cosine distance (pgvector `<=>`, HNSW index). The index is
-warmed at boot and topped up by the scheduler.
+and returns nearest neighbours by cosine similarity. MySQL 8 has no vector type, so embeddings are
+stored as JSON arrays in `embeddings.embedding` and cosine is computed **in-process** — identical
+behaviour on Postgres and MySQL, at the cost of a linear scan. The corpus is warmed at boot and
+topped up by the scheduler.
 
 ## Authoring content by hand (no AI)
 
@@ -77,3 +79,86 @@ Drop JSON files into `content/` and restart — seeders are idempotent:
 - `content/practice/*.json` — `{domain,topic,difficulty,questions:[...]}`
 - `content/resources/*.json` — `{domain,topic,level,items:[...]}`
 - `labs/templates/<slug>/` — `manifest.json` + `Dockerfile` + `app.py`
+
+## Authoring lesson bodies
+
+A lesson `body` is markdown. Two fence conventions do more than syntax highlighting.
+
+### Figures — ```tikz and ```math
+
+A fenced block tagged `tikz` or `math` is compiled to SVG on the server and rendered as a figure.
+Write a **fragment**, not a document — the preamble is supplied for you:
+
+````
+```tikz
+\begin{tikzpicture}[>=Stealth]
+  \draw[->,thick] (0,0) -- (4,0) node[below=2pt,font=\footnotesize] {input size $n$};
+  \draw[thick,domain=0:4,samples=80,smooth] plot (\x,{0.62*ln(1+\x)});
+\end{tikzpicture}
+```
+````
+
+The `tikz` wrapper is `\documentclass{standalone}` + `\usepackage{tikz}` with these libraries
+preloaded: `arrows.meta`, `positioning`, `calc`, `shapes.geometric`, `patterns`,
+`decorations.pathreplacing`. You can `\usetikzlibrary{...}` inside the fence for anything else, but
+**`\usepackage` will not work** — the fence body lands after `\begin{document}`.
+
+The `math` wrapper adds `amsmath` and `amssymb` and wraps your source in `\[ ... \]` automatically
+*unless* it already opens an environment (`align`, `gather`, `cases`, `bmatrix`, … , starred
+variants included) or a literal `\[`. Note that `amsmath` is **not** loaded in the `tikz` wrapper.
+
+Things worth knowing before you write a lot of them:
+
+- **Figures are lesson-body only.** They render in the lesson reader; a `tikz` fence in a chat
+  reply, lab brief or guide will not resolve.
+- **A server without LaTeX is a supported setup.** Rendering is probed at boot and reported by
+  `GET /api/health` as `figures.available`; without it the reader sees an explanatory line instead
+  of the diagram. Do not put information in a figure that the surrounding prose needs.
+- **Figures are public.** The SVG route is deliberately unauthenticated and cached
+  `immutable` for a year. Never put user-specific or private content in one.
+- **The cache key is the exact source.** Any edit — including whitespace — is a new figure and a
+  fresh compile. Old SVGs are never garbage-collected.
+- **Limits:** 20 KB per fence (`FIGURES_MAX_SOURCE`), a 10 s hard kill per compile
+  (`FIGURES_TIMEOUT_MS`), 4 MB output (`FIGURES_MAX_SVG`), and 30 compiles per user per minute. If
+  you hit the timeout, simplify — large `\foreach` loops and unbounded macros will not finish.
+- **The sandbox rejects some legal LaTeX.** Shell escape (`\write18`, `\ShellEscape`, `\directlua`),
+  file IO (`\openout`, `\newread`, `\input`/`\includegraphics` with an absolute, `~` or `..` path),
+  the `minted`/`pythontex`/`shellesc` packages, and the macro primitives `\csname`, `\immediate`,
+  `\catcode` are all refused *before* compiling. This rules out a few otherwise-innocent idioms.
+
+Set `FIGURES_PREWARM=true` to compile every figure in `content/tracks/` at boot rather than on
+first view. Prewarming only scans ```` ```tikz ```` and ```` ```math ```` fences.
+
+### Multi-language code tabs
+
+**Consecutive code fences in different languages are automatically grouped into tabs.** Write the
+same example in Python and C++ back to back and the reader gets one block with two tabs, not two
+blocks:
+
+````
+```python
+def bsearch(a, x): ...
+```
+
+```cpp
+int bsearch(vector<int>& a, int x) { ... }
+```
+````
+
+The grouping rule, precisely:
+
+- **A blank line between fences does not break the group** — blank lines produce no block. Anything
+  else does: a sentence of prose, a heading, a list, a table, a callout, or a horizontal rule. This
+  is the lever you use to *stop* two adjacent examples from merging.
+- **Only real programming languages group:** `python`, `cpp`, `c`, `java`, `javascript`,
+  `typescript`, `go`, `rust`, `csharp`, `kotlin`, `ruby`, `php`, `swift`. Common aliases normalise
+  first (`py`, `js`, `ts`, `c++`, `cxx`, `cs`, `c#`, `rs`, `kt`). A `bash`, `sql`, `json` or
+  untagged fence never joins a group **and breaks one**.
+- **The languages must differ.** Two adjacent Python fences stay two separate blocks — the run stops
+  at the first repeat. A `python, cpp, python` sequence yields a two-tab group followed by a
+  standalone Python block; nothing is dropped.
+- **Two is the minimum.** A lone fence renders as an ordinary code block.
+- **Tab labels are derived, not authored.** The label comes from the language (`py` → "Python",
+  `c++` → "C++", `cs` → "C#"); extra words in the info string are ignored. Tabs appear in source
+  order and the first one opens — though a reader who has previously picked a language gets that tab
+  opened instead, per group.

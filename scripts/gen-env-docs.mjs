@@ -102,14 +102,30 @@ async function readDefaults() {
   const src = await readFile(join(ROOT, 'apps/api/src/config.ts'), 'utf8');
   const out = new Map();
   for (const m of src.matchAll(/process\.env\.([A-Z0-9_]+)\s*(?:\?\?|\|\|)\s*([^,\n)]+)/g)) {
-    let d = m[2].trim().replace(/^['"`]|['"`]$/g, '');
-    if (d.startsWith('process.env.')) { out.set(m[1], `(falls back to ${d.replace('process.env.', '')})`); continue; }
+    let d = m[2].trim();
+    // A chained fallback (`A ?? B ?? 'lit'`) — report the chain, and strip the
+    // quotes off the final literal so it does not render with a stray quote.
+    if (d.startsWith('process.env.')) {
+      const chain = d.replace(/process\.env\./g, '').replace(/\s*\?\?\s*/g, ' → ').replace(/['"`]/g, '');
+      out.set(m[1], `(falls back to ${chain})`);
+      continue;
+    }
+    d = d.replace(/^['"`]|['"`]$/g, '');
+    // Evaluate a pure-arithmetic default (`20 * 1024`) rather than printing the
+    // expression — the reader wants the number they would type.
+    if (/^[\d\s*+\-/().]+$/.test(d)) {
+      try { const v = Function(`"use strict";return (${d})`)(); if (Number.isFinite(v)) d = String(v); } catch { /* leave as written */ }
+    }
     // A default that is a computed expression (e.g. `join(repoRoot, 'data')`)
     // gets truncated by this regex at the first comma, which would publish a
     // nonsense default like "join(repoRoot". Skip those and let the value in
     // .env.example stand instead — it is written for humans anyway.
     const balanced = (d.match(/\(/g) || []).length === (d.match(/\)/g) || []).length;
     if (!balanced || /^[A-Za-z_$][\w$]*\s*\(/.test(d)) continue;
+    // An empty `??` default usually means the real one arrives via a trailing
+    // `|| 'x'` (e.g. `(process.env.DB_SETUP ?? '').trim() || 'docker'`).
+    // Publishing "" would claim there is no default when there is.
+    if (d === '') continue;
     out.set(m[1], d);
   }
   for (const m of src.matchAll(/bool\(process\.env\.([A-Z0-9_]+),\s*(true|false)\)/g)) out.set(m[1], m[2]);

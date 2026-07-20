@@ -1362,6 +1362,73 @@ tbody tr:last-child td{border-bottom:0} tbody tr:hover{background:var(--surface-
 }
 .menu-toggle{display:none}
 
+/* ── Phones ─────────────────────────────────────────────────────────────────
+   Two rules the desktop layout breaks on a 390px screen: the topbar carries
+   more than fits on one row, and list rows assume a wide row with metadata
+   pinned right. Both produce horizontal page scroll, which is the one thing a
+   mobile layout must never do — it makes vertical scrolling feel broken. */
+@media (max-width:560px){
+  /* The topbar sheds what it can: the sync label goes, the crumb truncates,
+     gaps tighten. The controls themselves stay full size — they are targets. */
+  .topbar{gap:8px;padding:8px 12px}
+  .topbar .crumbs{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #syncBtn span{display:none}
+  #syncBtn{padding:8px 10px}
+  .userpick-btn{max-width:112px}
+  .userpick-btn>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* List rows stack: the title takes the width it needs and metadata sits
+     under it rather than being pushed off the right edge. */
+  .list li{flex-wrap:wrap;gap:8px;padding:12px 2px}
+  .list li>.grow{flex:1 1 100%;order:2;white-space:normal}
+  .list li>.meta{margin-left:0;order:3;text-align:left;white-space:normal}
+  .list li>.diff{min-width:0}
+  .page-head{gap:12px}
+  .page-head .row{width:100%}
+
+  /* Touch targets: 40px is the smallest that is reliably hittable with a
+     thumb. Applies to the small buttons and inline links that pass on a
+     mouse but not a finger. */
+  .btn,.btn.sm,.icon-btn,.chip.click,.pill,.seg,.ws-tab,.cb-tab,.set-rail a,
+  .tx-palette .pl,.wt-row,.nav-trig{min-height:40px}
+  .btn.sm{padding:9px 12px}
+  .chip.click,.pill{padding:9px 12px}
+  .hintlink{padding:9px 10px}
+  /* In a list row the link IS the action, but an inline link is only
+     text-height — a thumb aimed at the row can land between lines and hit
+     nothing. Give it the row's full height without changing how it reads.
+     Deliberately NOT applied to links inside prose, where a 40px inline
+     target would wreck the line rhythm. */
+  .list li>.grow>a,.list li>.grow>b>a{display:inline-block;padding:6px 0;min-height:28px}
+  .tx-palette{grid-template-columns:repeat(auto-fill,minmax(42px,1fr))}
+
+  /* Content that must not force the page sideways. */
+  .stats{grid-template-columns:1fr 1fr;gap:10px}
+  .grid.g2,.grid.g3,.plan-grid,.coach-grid,.course-grid{grid-template-columns:1fr}
+  .card-head{padding:13px 14px}
+  .card-body{padding:14px}
+  .page{padding:16px 14px 56px}
+  /* The sub-header bleeds to the page edges with a negative margin, which must
+     match the page's actual padding — at this width the padding is 14px while
+     --gutter is 16px, and the 2px difference pushed the page sideways. */
+  .subbar{margin:-16px -14px 18px;padding:9px 14px}
+  .cov-cell{min-height:44px}
+  /* Real controls that were still finger-hostile. Inline links inside prose are
+     deliberately left at text height — a 40px inline target destroys the line
+     rhythm of an article, and the surrounding text is not a tap target. */
+  .cb-copy{min-height:36px;padding:8px 12px}
+  .subbar .sb-back{min-height:40px}
+  .cb-tab{padding:12px 13px}
+  .article-head h1{font-size:1.5rem}
+  .reader{font-size:.97rem}
+  /* Wide, inherently-unwrappable content scrolls inside its own box. */
+  .heatmap-wrap,.chart-wrap,.tbl-wrap,.cb-pre,.term-out{max-width:100%}
+}
+@media (max-width:400px){
+  .stats{grid-template-columns:1fr}
+  .topbar .crumbs{display:none}
+}
+
 /* ── Segmented control (a real iOS-style segmented toggle for filters) ── */
 .segbar{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
 .segbar .seg{padding:5px 12px;border-radius:7px;font-size:.8rem;color:var(--dim);cursor:pointer;font-weight:500;

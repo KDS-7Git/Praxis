@@ -540,8 +540,18 @@ function bindFigures(root) {
     const why = r && r.unavailable
       ? 'Diagram rendering is not available on this server.'
       : (r && r.error) ? r.error : 'Could not render this figure.';
+    // Render the source as a PLAIN code block. Passing 'tikz'/'latex' to
+    // codeBlockHtml would re-enter FIGURE_LANGS and emit another .figblock —
+    // created after bindFigures already ran, so it would never bind and the
+    // reader would get a stuck "rendering…" placeholder instead of the source
+    // we promised them.
+    const id = 'fb' + (++_codeUid);
     slot.innerHTML = `<div class="fig-why">${icon('warn', 13)} ${esc(why)}</div>`
-      + codeBlockHtml(el.dataset.kind === 'math' ? 'latex' : 'tikz', source);
+      + `<figure class="codeblock untagged"><figcaption class="cb-bar">`
+      + `<span class="cb-lang">${el.dataset.kind === 'math' ? 'Math source' : 'Diagram source'}</span>`
+      + `<span class="cb-grow"></span>`
+      + `<button class="cb-copy" data-copy="${id}" type="button">${icon('copy', 13)}<span>Copy</span></button>`
+      + `</figcaption><pre class="cb-pre"><code id="${id}">${esc(source)}</code></pre></figure>`;
   };
   if (!('IntersectionObserver' in window)) { blocks.forEach(render); return; }
   const io = new IntersectionObserver((entries) => {
@@ -1159,13 +1169,25 @@ async function refreshMentorHistory() {
   _histCache = h.history || [];
   m.innerHTML = mentorHistoryRows(_histCache); bindMentorHistory(m);
 }
+// Renders either shape: a single-platform response from
+// /api/mentor/suggestions, or the interleaved multi-platform result from
+// suggestionsAcrossPlatforms(). The platform badge is shown when the list spans
+// more than one site, so a mixed list is readable.
 function suggBodyHtml(sugg) {
+  const items = sugg.suggestions || sugg.picks || [];
+  const multi = new Set(items.map((s) => s.platform).filter(Boolean)).size > 1;
   const chips = (sugg.weaknesses || []).slice(0, 5).map((w) => `<span class="chip" title="${esc(w.why)}" style="color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)">${esc(humanize(w.label))}</span>`).join('');
-  const rows = (sugg.suggestions || []).map((s) => `<li><span class="diff dim">${s.rating != null ? s.rating : esc(humanize(s.difficulty || ''))}</span><span class="grow"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></span><span class="meta">${esc((s.tags || []).slice(0, 2).map(humanize).join(', '))}</span></li>`).join('');
-  return `<p class="dim" style="font-size:.83rem;margin:0 0 6px">${esc(sugg.reason || '')}</p>
+  const rows = items.map((s) => `<li><span class="diff dim">${s.rating != null ? s.rating : esc(humanize(s.difficulty || ''))}</span>${multi && s.platform ? platBadge(s.platform) : ''}<span class="grow">${probLink(s)}</span><span class="meta">${esc((s.tags || []).slice(0, 2).map(humanize).join(', '))}</span></li>`).join('');
+  // A source that could not be reached is named rather than silently omitted —
+  // an unreachable platform and a platform with nothing for you look identical
+  // otherwise, which is what made every list look Codeforces-only.
+  const failed = (sugg.failed || []).length
+    ? `<div class="prog-note">${icon('warn', 12)} Could not reach ${esc(sugg.failed.join(', '))} just now.</div>` : '';
+  return `${sugg.reason ? `<p class="dim" style="font-size:.83rem;margin:0 0 6px">${esc(sugg.reason)}</p>` : ''}
     ${chips ? `<div class="pills" style="margin:0 0 8px">${chips}</div>` : ''}
     <ul class="list">${rows || `<div class="empty">${esc(sugg.note || 'No suggestions right now.')}</div>`}</ul>
-    ${sugg.methodology ? `<p class="faint" style="font-size:.72rem;margin:8px 0 0">ⓘ ${esc(sugg.methodology)}</p>` : ''}`;
+    ${failed}
+    ${sugg.methodology ? `<p class="faint" style="font-size:.72rem;margin:8px 0 0">${esc(sugg.methodology)}</p>` : ''}`;
 }
 async function loadSuggestions(p) {
   const el = $('suggBody'); if (!el) return;
@@ -1176,7 +1198,7 @@ async function loadSuggestions(p) {
 }
 async function vMentor(presetPlatform, presetProblem) {
   view().innerHTML = loading('Loading mentor…');
-  const [profile, sugg, revs, ai, hist] = await Promise.all([api('/api/mentor/profile'), api('/api/mentor/suggestions?platform=codeforces'), api('/api/mentor/revisions'), api('/api/ai/status'), api('/api/mentor/history?limit=30')]);
+  const [profile, sugg, revs, ai, hist] = await Promise.all([api('/api/mentor/profile'), suggestionsAcrossPlatforms(10), api('/api/mentor/revisions'), api('/api/ai/status'), api('/api/mentor/history?limit=30')]);
   view().innerHTML = head('AI Mentor', `Personalized to how you think — hints, not spoilers.`, `<span class="chip">${esc(ai.provider)}${ai.provider === 'heuristic' ? ' · offline' : ' · ' + esc(ai.model || '')}</span>`) + `
     <section class="card mb"><div class="card-head"><h2>Learner profile</h2><span class="hint">${profile.dueRevisions || 0} revisions due</span></div>
       <div class="card-body"><p class="dim" style="color:var(--text)">${esc(profile.summary || 'Sync your platforms to build your profile.')}</p>
@@ -1195,7 +1217,7 @@ async function vMentor(presetPlatform, presetProblem) {
         <div style="margin-top:6px"><button class="btn ghost sm" id="saveHint">${icon('save', 14)} Save to history</button><span class="faint" style="font-size:.74rem;margin-left:8px" id="saveNote"></span></div>
       </div></div></section>
     <div class="grid g2 mb">
-      <section class="card"><div class="card-head"><h2>Suggested problems</h2><span class="chip" id="suggPlat">${platBadge('codeforces')}</span></div><div class="card-body" id="suggBody">${suggBodyHtml(sugg)}</div></section>
+      <section class="card"><div class="card-head"><h2>Suggested problems</h2><span class="chip" id="suggPlat">all platforms</span></div><div class="card-body" id="suggBody">${suggBodyHtml(sugg)}</div></section>
       <section class="card"><div class="card-head"><h2>Revisions</h2><span class="hint">due for review</span></div><div class="card-body" id="revBody">${(revs.revisions || []).length ? (revs.revisions).map((r) => `<div class="row-link" style="align-items:flex-start">${r.platform ? platBadge(r.platform) : ''}<span class="badge ${REV_REASON_CLS[r.reason] || 'medium'}">${esc(REV_REASON_LABEL[r.reason] || humanize(r.reason))}</span><span class="grow" style="white-space:normal">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name || r.itemId)}</a>` : esc(r.name || r.itemId)}${r.why ? `<div class="faint" style="font-size:.78rem;margin-top:2px">${esc(r.why)}</div>` : ''}</span>${r.rating ? `<span class="diff dim">${r.rating}</span>` : ''}<span class="row" style="margin-left:auto"><button class="btn ghost sm rev" data-id="${esc(r.itemId)}" data-q="2">Again</button><button class="btn sm rev" data-id="${esc(r.itemId)}" data-q="5">Got it</button></span></div>`).join('') : '<div class="empty">Nothing due — your recent solves look genuinely earned.</div>'}</div></section>
     </div>
     <section class="card"><div class="card-head"><h2>Chat history</h2><span class="hint">only chats you saved — reread, continue or delete</span></div><div class="card-body" style="padding:6px 18px" id="mhist">${mentorHistoryRows(_histCache = hist.history || [])}</div></section>`;

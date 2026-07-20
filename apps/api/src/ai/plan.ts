@@ -139,8 +139,10 @@ async function pinnedSlate(
   /** True when a pinned item was already solved BEFORE this date — i.e. stale, not real work. */
   isStale: (item: any) => boolean,
   build: () => Promise<Slate>,
-  /** How the slots are currently shared out; a change invalidates the pin. */
+  /** How the slots are currently shared out; a change re-balances the pin. */
   mixKey: string,
+  /** Most items the CURRENT mix entitles each platform to. Absent platform → 0, i.e. excluded. */
+  entitlement: Map<string, number>,
 ) {
   const sel = await query<{ payload: any }>(
     `select payload from plans where user_id=$1 and kind='day' and period=$2`, [userId, date],
@@ -152,26 +154,38 @@ async function pinnedSlate(
         const read = Array.isArray(p.read) ? p.read : [];
         const kept = p.solve.filter((it: any) => !isStale(it));
         const stale = kept.length !== p.solve.length;
+        // The mix changed under this pin (a new weighting, a platform connected or zeroed).
+        // Re-balance rather than rebuild: drop only what the NEW mix cannot justify — items
+        // from an excluded platform, and any overflow beyond a platform's fresh entitlement —
+        // and let the top-up below refill from the new distribution.
+        //
+        // A wholesale rebuild would satisfy the new weighting but silently delete problems the
+        // user may already have started or ticked this morning, which is the same disrespect in
+        // the other direction. A missing fingerprint counts as changed: that slate predates the
+        // mix logic, so nothing certifies it reflects the current weighting.
+        let rebalanced = false;
+        if (p.mixKey !== mixKey) {
+          const perPlatform = new Map<string, number>();
+          const within: any[] = [];
+          // Forward pass: the EARLIEST items of each platform are the ones the user has
+          // actually looked at today, so they are the ones worth keeping.
+          for (const it of kept) {
+            const plat = String(it?.platform ?? '');
+            const n = (perPlatform.get(plat) ?? 0) + 1;
+            perPlatform.set(plat, n);
+            if (n <= (entitlement.get(plat) ?? 0)) within.push(it); else rebalanced = true;
+          }
+          kept.length = 0; kept.push(...within);
+        }
         // A SHORT slate is the fingerprint of a degraded build: a healthy day fills all
         // SLATE_SOLVE slots, so anything less means sources were down when this slate was
         // pinned. Left alone, one bad minute at 6am froze a single-platform list for the whole
         // day — exactly the "why is everything Codeforces" experience — because the pin was
         // never revisited once the other sources came back. Re-check and top up.
         const short = kept.length < SLATE_SOLVE;
-        // The mix changed under this pin — rebuild from scratch. Topping up would
-        // leave the old skew in place and the new setting would look ignored.
-        //
-        // A MISSING fingerprint counts as a mismatch: that slate was pinned by an
-        // older build, so nothing certifies it reflects the current weighting.
-        // Treating absent as "fine" is how a stale skew survives the very fix
-        // meant to clear it.
-        if (p.mixKey !== mixKey) {
-          const rebuilt = await build();
-          const fixed = { solve: rebuilt.solve.filter((it: any) => !isStale(it)), read: rebuilt.read, mixKey };
-          await persistSlate(userId, date, fixed);
-          return { ...fixed, pinned: false, healed: true, sources: rebuilt.sources ?? [] };
+        if (!stale && !short && !rebalanced && p.mixKey === mixKey) {
+          return { solve: kept, read, pinned: true, healed: false, sources: [] as SourceStatus[] };
         }
-        if (!stale && !short) return { solve: kept, read, pinned: true, healed: false, sources: [] as SourceStatus[] };
 
         // SELF-HEALING. A pin is meant to keep the day's slate STABLE, not to freeze a stale
         // or degraded recommendation forever. Everything the user has not solved stays put (so
@@ -273,6 +287,11 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
   // Solve + Read are PINNED for the date, so their keys (and therefore the user's ticks and
   // auto-completion) stay attached to the same items all day.
   const mixKey = mixFingerprint(shares, suggestMode);
+  // Most slots each platform may hold under the CURRENT mix. Rounded up, so an even 3-way split
+  // of 6 slots entitles each platform to 2 and nobody is trimmed for a rounding artefact; a
+  // platform absent from `shares` gets 0, i.e. the user excluded it and its pinned items go.
+  const totalW = shares.reduce((a, s) => a + s.weight, 0) || 1;
+  const entitlement = new Map(shares.map((s) => [s.platform, Math.ceil((s.weight / totalW) * SLATE_SOLVE)]));
   const slate = await pinnedSlate(userId, date, staleSolve, async () => {
     // Solve: weakness-driven suggestions from EVERY eligible platform (cf+LC, LC+GFG, …),
     // interleaved so the list reflects the user's actual platform mix, not just one.
@@ -301,7 +320,7 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
       read: await pickReading(focus?.label ?? null),
       sources: perPlat.flatMap((r) => r.sources),
     };
-  }, mixKey);
+  }, mixKey, entitlement);
 
   /** Attach the stable key plus its done-state (explicit tick OR observed evidence). */
   const withState = <T extends object>(item: T, key: string, auto = false) => ({
