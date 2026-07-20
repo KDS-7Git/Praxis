@@ -1,0 +1,365 @@
+% Praxis — Presentation Overhaul & Correctness Audit (2026-07-20 cycle)
+% The UI rework, the repo-wide correctness audit, and the reasoning behind both.
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{fontspec}       % compile with XeLaTeX/LuaLaTeX
+\usepackage{titlesec}
+\usepackage{titling}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{bg}{HTML}{0A0E14}
+\definecolor{accent}{HTML}{1F9D63}
+\definecolor{accent2}{HTML}{0B8352}
+\definecolor{violet}{HTML}{7C5CFF}
+\definecolor{cyan}{HTML}{1A8FE0}
+\definecolor{ink}{HTML}{12203A}
+\definecolor{dim}{HTML}{51607A}
+\definecolor{line}{HTML}{D3DBE6}
+\definecolor{codebg}{HTML}{F4F6FA}
+\definecolor{crit}{HTML}{C0392B}
+\definecolor{warn}{HTML}{B7791F}
+\hypersetup{colorlinks=true, linkcolor=accent2, urlcolor=cyan, citecolor=violet}
+\IfFontExistsTF{Inter}{\setmainfont{Inter}}{}
+\IfFontExistsTF{JetBrains Mono}{\setmonofont{JetBrains Mono}[Scale=0.92]}{}
+\titleformat{\section}{\Large\bfseries\color{ink}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{accent2}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{ink}}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.4em}{0.6em}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small\color{dim}Praxis — Presentation Overhaul \& Correctness Audit}
+\rhead{\small\color{dim}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\newtcolorbox{infobox}[1][]{colback=codebg,colframe=accent,boxrule=0.6pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt,#1}
+\newtcolorbox{critbox}[1][]{colback=codebg,colframe=crit,boxrule=0.8pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt,#1}
+\newtcolorbox{warnbox}[1][]{colback=codebg,colframe=warn,boxrule=0.7pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt,#1}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\setlist[itemize]{leftmargin=1.3em, topsep=2pt, itemsep=1pt}
+\setlist[enumerate]{leftmargin=1.5em, topsep=2pt, itemsep=2pt}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\Huge\bfseries\color{ink} Praxis}\\[0.4cm]
+{\LARGE\color{accent2} Presentation Overhaul \& Correctness Audit}\\[1.2cm]
+{\Large\bfseries The UI Rework $\cdot$ 23 Verified Defects $\cdot$ Why They Recur}\\[0.5cm]
+{\large\color{dim} 20 July 2026}\\[2cm]
+\begin{infobox}[width=0.88\textwidth]
+\small
+The platform's content was strong and its presentation was not: fixed-width columns that ignored a
+collapsed sidebar, articles rendered by a line-at-a-time markdown renderer that silently mangled
+tables, quizzes that graded like a casual browse, and unicode glyphs standing in for icons.
+
+Fixing the surface exposed something worse underneath. A repo-wide audit found that several
+\emph{features the UI advertised had never worked at all} --- the deep backfill had never executed
+once, the revisions queue could not be populated by ordinary practice, and the notification
+subsystem had no way to be configured. None of these announced themselves; each looked like an
+empty state.
+
+This report documents both halves, and --- more usefully --- the \textbf{recurring shapes} these
+bugs took, so the next one is recognised faster.
+\end{infobox}
+\vfill
+{\color{dim}\small Generated from the codebase and live verification. Version 0.3 line.\par}
+\end{titlepage}
+\tableofcontents
+\newpage
+
+\section{Overview}
+
+Two bodies of work, undertaken in one cycle because the first uncovered the second.
+
+\textbf{Presentation.} Every major surface was reworked: the shell layout, the article renderer, the
+assessment engine, the Code Lab workspace, interview mode, the course catalogue, the roadmap and the
+daily plan. Three features were added --- server-rendered LaTeX figures, a notifications channel with
+mobile push, and per-contest performance analysis.
+
+\textbf{Correctness.} A read-only audit swept the API, the migrations and the data-consuming half of
+the SPA, looking specifically for \emph{silently wrong} behaviour rather than crashes. It produced 23
+verified findings. The severe ones share a family resemblance documented in \S\ref{sec:classes}.
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Measure} & \textbf{Count} \\
+\midrule
+Audit findings, verified against live data & 23 \\
+Rated critical (user sees wrong data) & 10 \\
+Rated major (feature silently dead) & 13 \\
+Features found to have never worked & 3 \\
+Multi-language code tab groups added to the corpus & 269 \\
+Untagged content blocks reclassified & 854 \\
+Environment variables documented (was 39) & 54 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Presentation rework}
+
+\subsection{The shell: fluid, not boxed}
+Content was capped at \code{max-width:1180px}. Collapsing the sidebar therefore widened the
+\emph{margin}, not the content --- the first thing reported, and correctly so. Layout is now fluid;
+readability is protected where it actually matters, by capping the \emph{prose measure} in \code{ch},
+not by boxing every view. Dashboards and the IDE use the full width they are given.
+
+Navigation is defined once and rendered two ways --- a collapsible side rail, or a top bar with
+category dropdowns. A flat row of fifteen links was tried and rejected as unreadable, which is the
+correct verdict: a top bar is a menu, not an index.
+
+\subsection{Articles}
+The markdown renderer supported headings, lists, bold, inline code and fenced blocks. The corpus
+contains \textbf{63 GFM tables and 12 blockquotes}, all of which it flattened into paragraphs. A real
+block parser replaced it, adding tables, blockquotes, callouts, nested and task lists, rules, images
+and anchored headings, plus a table of contents with scroll-spy.
+
+\subsubsection{Multi-language code}
+Algorithm articles showed Python only. Consecutive fences in different languages now group into one
+tabbed widget, so a concept can carry C++, Java and JavaScript beside the original. 57 lessons across
+DSA Foundations, Advanced DSA, OOP and Design Patterns were translated --- \textbf{269 tab groups}.
+
+Translations were \emph{executed against the originals}, not eyeballed, which caught real traps:
+Python's \code{int(a/b)} truncating toward zero where \code{//} floors; a binary-search midpoint that
+would infinite-loop on negative bounds; \code{long} widening so Java does not overflow where C++ did
+not; rolling hashes folded through \code{Math.multiplyHigh} where C++ used \code{unsigned \_\_int128}.
+
+\subsubsection{Demonstration blocks}
+854 fenced blocks carry no language tag, and every one was labelled ``Code'' and syntax-highlighted.
+They are not code: 116 are terminal sessions, 84 formulas, 62 ASCII diagrams, 40 HTTP wire dumps.
+Highlighting a TCP handshake diagram as if it were source is precisely why those cells looked broken.
+They are now classified and styled to match.
+
+\subsubsection{Figures}
+A server-side pipeline compiles \code{tikz} fences and display math to content-addressed vector SVG
+via \code{latex}~$\rightarrow$~\code{dvisvgm}. LaTeX runs with shell-escape disabled and
+\code{openin}/\code{openout} restricted; a denylist rejects obvious escapes before compiling; there is
+a hard per-compile timeout and bounded concurrency. Rendering is lazy, and a missing toolchain
+degrades to showing the source rather than breaking the page.
+
+\subsection{Assessment}
+One engine now drives lesson quizzes, track tests and practice sets: a brief, a countdown, one
+question at a time, a question palette with answered/flagged/seen state, a submit confirmation, and a
+report with per-topic breakdown and matched study resources. Questions and options reshuffle every
+attempt, and the pool mixes the fixed quiz bank with the practice bank, so a retake is never the same
+paper. Interview mode was given its own room chrome so it is no longer visually identical to a test.
+
+\subsection{Code Lab}
+The statement was squeezed into a 420\,px rail beside a large editor. It is now a full-height,
+draggable two-pane workspace with a tabbed problem panel. The per-problem \emph{language} tag and
+filter were removed: the judge compares stdin to stdout, so every exercise is solvable in every
+supported language. Language is an editor choice, remembered across problems.
+
+\section{The correctness audit}
+\label{sec:audit}
+
+Findings are ordered by severity. Each was verified against the live database before being fixed.
+
+\subsection{Critical --- the user sees wrong data}
+
+\subsubsection{Difficulty labels stored as topic tags}
+\code{integrations/gfg.ts} wrote \code{tags:\,[difficulty]}. Since \code{updateMastery} unnests
+\code{problems.tags} as topics, the user's three strongest ``skills'' were literally
+\textbf{medium (224), easy (115), hard (37)} --- with near-perfect scores, because GfG reports only
+solved problems, so \code{solved == attempts} by construction. That string was injected into
+\emph{every} mentor prompt. Simultaneously $\sim$400 real GfG solves contributed zero topic signal.
+
+\begin{critbox}
+\small\textbf{Before} --- \emph{``Strongest areas: medium, easy, implementation, math, Array, greedy.
+Areas to grow: combinatorics, probabilities, String Matching\ldots''} (every ``weak'' topic had
+exactly one solve).\\[2pt]
+\textbf{After} --- \emph{``Strongest areas: array, math, simulation, string, greedy, brute-force.
+Areas to grow: games (4/6), advanced-data-structures (7/11), geometry (5/5)\ldots''}
+\end{critbox}
+
+\subsubsection{Enriched tags wiped on every sync, permanently}
+The upsert coalesced \code{rating} but not \code{tags} on the same line. LeetCode submissions always
+carry \code{tags:\,[]}, so each sync stomped AI-enriched tags back to empty --- while
+\code{tags\_enriched} stayed set, and the enrichment pass requires it to be null. \textbf{62 problems}
+were in a permanently unenrichable state.
+
+\subsubsection{The contest radar deleted real contests}
+Deduplication keyed on \code{platform + start-minute}. Codeforces Div.\,1 and Div.\,2 \emph{always}
+start in the same minute, and CTFs cluster at 00:00\,UTC, so one of each pair vanished --- and with no
+ordering tiebreak, \emph{which} one survived varied between requests.
+
+\subsubsection{Aggregates over the wrong denominator}
+\code{acceptanceRate} was computed over stored rows while displayed beside a total that included
+calendar-only days --- a 697-submission gap. Practice scoring silently scored you out of however many
+questions still existed; quiz grading counted a \emph{missing} question as wrong.
+
+\subsubsection{Machine enum shown where prose was intended}
+The revisions card printed \code{decay} / \code{revealed\_solution} while the human sentence
+(``solved 94 days ago $\cdot$ you have not touched Dynamic Programming in 6 weeks'') was rendered
+nowhere. A deliberate API split had not been mirrored in the client.
+
+\subsubsection{UTC boundaries for a UTC+5:30 user}
+``Today'', heatmap buckets and streak boundaries are computed in UTC. Anything done between 00:00 and
+05:30 IST files under the previous day; a session done entirely in that window would produce no cell
+and reset the streak on a day the user definitely practised. \textbf{Identified, not yet fixed.}
+
+\subsection{Major --- a feature is silently dead}
+
+\subsubsection{The deep backfill had never run}
+\code{where (backfill\_done=0 or submissions\_fetch\_done=0)} compares a boolean column to an integer,
+which Postgres rejects outright. The error was swallowed at all three call sites --- including the
+scheduler that fires every fifteen minutes. Every platform had been frozen at the quick-sync budget
+for the lifetime of the feature. On its first successful run it imported \textbf{1630 AtCoder, 479
+Codeforces and 396 GfG submissions}.
+
+\begin{warnbox}
+\small\textbf{A second bug was hiding behind the first.} Non-paged adapters reported
+\code{complete:\,false} unconditionally, and the backfill queue selects on exactly that flag. While
+the backfill was dead this was invisible; the moment it worked, it would have re-pulled the full
+history of every non-paged platform \emph{every fifteen minutes, indefinitely}. Fixing one bug
+activated another --- worth remembering when reviving any long-dormant code path.
+\end{warnbox}
+
+\subsubsection{The revisions queue could not be populated by practice}
+\code{srs\_state} received rows from exactly two paths: an explicit L5 hint reveal, and a
+``suspected peek'' heuristic requiring \code{problems.rating}, which is null on LeetCode, AtCoder and
+GfG. Ordinary honest solving never scheduled a review, so the queue was empty for a user with 467
+solved problems. The feed now unions due rows with decay candidates computed from real solve history.
+
+\subsubsection{Notifications had no way in}
+Telegram and email sending, reminder scheduling and hourly dispatch were all implemented and wired.
+Nothing could set the per-user chat id --- no route, no UI --- so reminders were created, marked sent,
+and delivered nowhere.
+
+\subsubsection{Roadmap history was write-only}
+Month and week plans were persisted, but the getter hardcoded the current period, so archived plans
+were unreachable. Likewise \code{plan\_versions}: written on every regenerate, with its only reader
+in a branch that never executes.
+
+\subsubsection{Already-solved problems recommended again}
+Two causes. The pinned day slate was returned verbatim, and its completion check asked a strictly
+narrower question (accepted \emph{on or after} the plan date), so a problem solved \emph{before}
+pinning was invisible to the check and immune to the pin. Separately, every solved-set comparison was
+byte-exact, with no normalisation of \code{1847B} vs \code{1847/B} vs a contest URL.
+
+\subsubsection{Three numbers that could not be reconciled}
+The platform panel showed \emph{393 solved, 300 submissions, 183} with no labels. They measure three
+different things: distinct problems solved (correct), an \textbf{artificial ceiling} where \code{max}
+was a hard stop rather than a budget --- the fetch halted at exactly 300 while the API still reported
+more, and every later sync re-walked the same rows --- and accepted submissions carrying source code.
+Two further latent bugs sat alongside: \code{solved\_count} was written unconditionally, so a single
+Cloudflare 403 would have nulled the real count, and backfill marked itself complete regardless.
+
+\section{Recurring bug classes}
+\label{sec:classes}
+
+The individual fixes matter less than the shapes. Five recur, and all five are invisible in normal
+operation.
+
+\begin{enumerate}
+\item \textbf{Swallowed errors on user-facing paths.} \code{catch \{\}} and
+\code{.catch(() => [])} turn a failed fetch into a short result. This is why suggestions appeared
+Codeforces-only: when the LeetCode, AtCoder and GfG problemset fetches failed, Codeforces --- the most
+reliable endpoint --- was the sole survivor, with nothing indicating anything had broken. \emph{A
+degraded result must be distinguishable from a genuine one.}
+
+\item \textbf{Data computed but unreachable.} Persisted rows no endpoint can read; a
+\code{sample} that is a count rather than the items; an archive whose reader sits in a dead branch.
+\emph{Write and read are added at different times; verify the round trip.}
+
+\item \textbf{Denominators that mean ``how many survived''} rather than ``how many asked'',
+presented as absolute percentages.
+
+\item \textbf{Monotonic metrics presented as current state.} \code{mastery.score} has no time term
+at all, so a topic ground out two years ago scored identically to one solved yesterday. This is why a
+decay model was needed rather than a threshold tweak.
+
+\item \textbf{Identity and format drift.} Byte-exact comparison of ids that legitimately vary in
+spelling. The codebase already \emph{knew} this --- an upper-case fallback existed elsewhere for the
+same reason --- which is the tell: a defensive workaround in one place implies a missing invariant.
+\end{enumerate}
+
+\begin{infobox}
+\small\textbf{Cache invalidation earned its own entry.} The daily plan pins its slate so ticks stay
+stable within a day. A slate pinned before the platform-mixing fix kept serving five-of-six
+Codeforces, making the new setting look ignored. The fix --- a mix fingerprint stored in the payload
+--- \emph{also} failed, because pre-existing pins have no fingerprint and the guard read
+\code{if (p.mixKey \&\& p.mixKey !== mixKey)}. \textbf{A missing fingerprint must count as a
+mismatch.} When adding a cache key, decide explicitly what \emph{absent} means, and default to
+invalidating.
+\end{infobox}
+
+\section{Verification method}
+
+Findings were only accepted with evidence, and fixes only accepted with proof.
+
+\begin{itemize}
+\item \textbf{Negative controls.} Proving no recommended problem was already solved used an
+intersection query deliberately \emph{looser} than the application's own matching, plus a control
+with known-solved ids injected --- which returned rows. Without it, an empty result proves nothing
+about the query.
+\item \textbf{Executed, not inspected.} Code translations were compiled and run against the
+originals on randomised and degenerate inputs. Rendered figures were rasterised and looked at.
+\item \textbf{Distribution over assertion.} Equal-share suggestion mixing was measured across 30
+simulated days: 60/60/60 slots at six per day, 70/70/70 at the awkward seven-per-day case, and the
+first (most visible) slot landing 10/10/10.
+\item \textbf{Sandbox tested with its own defences disabled.} The LaTeX denylist was bypassed
+deliberately to confirm TeX itself refuses --- establishing that the denylist is defence in depth and
+the sandbox is the real boundary.
+\end{itemize}
+
+\section{Known limitations and open questions}
+
+Stated plainly, because a report that only lists successes is not useful.
+
+\begin{itemize}
+\item \textbf{Two live databases.} \code{apps/api/.env} points at MySQL; the container runs
+Postgres; \emph{both hold real data} (3630 vs 3577 submissions, 7 vs 6 platform accounts). Every data
+repair in this cycle ran against Postgres. \code{DATABASE\_URL} is now required with no fallback, so
+the ambiguity cannot recur silently --- but which instance is authoritative is a decision for the
+operator, and the MySQL copy has not had the repairs applied.
+\item \textbf{Topic tags are sparse outside Codeforces.} 58\% of LeetCode and 77\% of AtCoder
+problems have no stored tags. The ``what beat you'' analysis and the decay signal are therefore
+Codeforces-heavy until enrichment completes. The gap is surfaced rather than hidden.
+\item \textbf{LeetCode contest correlation is heuristic.} That platform does not link problems to
+contests, so submissions are matched by time window. Verified accurate on the present data, but a
+problem practised \emph{during} a contest would be misattributed and is undetectable. Flagged in the
+UI as inferred.
+\item \textbf{Firebase push is unverified end to end.} The JWT assertion is proven correct by
+signature verification and the transport by stubbed fetch, but no message has been sent through a
+real Firebase project. Expo push \emph{is} verified live.
+\item \textbf{Timezone handling is unfixed.} See \S\ref{sec:audit}; the work is threading a user
+timezone through date bucketing, streaks and the plan's notion of ``today''.
+\item \textbf{A first full LeetCode backfill takes several passes.} Sustained paging trips
+Cloudflare; this is now handled honestly --- back off, park on the cursor, report --- rather than
+silently returning short.
+\end{itemize}
+
+\section{Where to look}
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Subject} & \textbf{Location} \\
+\midrule
+Every environment variable, generated & \code{docs/ENV\_REFERENCE.md}, \code{praxis-env-reference.pdf} \\
+Config resolution and precedence & \code{apps/api/src/config.ts} \\
+Figure rendering & \code{apps/api/src/figures/} \\
+Notifications and push & \code{apps/api/src/notify/} \\
+Contest analysis & \code{apps/api/src/contests/analysis.ts} \\
+Topic decay model & \code{apps/api/src/ai/decay.ts} \\
+Id normalisation & \code{apps/api/src/ai/problemsets.ts} \\
+Dialect helpers (pg/MySQL) & \code{apps/api/src/dialect.ts} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{1em}
+\begin{infobox}
+\small The commit history carries the line-level picture --- what changed, where, and the root-cause
+note for each. This report carries the shape: what was wrong, why it survived, and what to check
+first next time. The two are complementary and neither replaces the other.
+\end{infobox}
+
+\end{document}

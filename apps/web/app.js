@@ -2,6 +2,10 @@
 // ── helpers ────────────────────────────────────────────────────────────────
 const $ = (id) => document.getElementById(id);
 const view = () => $('view');
+// Inverse of esc(). Needed wherever escaped text is read back out of the DOM
+// as raw characters rather than rendered as HTML.
+const unesc = (s) => String(s ?? '').replace(/&(amp|lt|gt|quot|#39);/g,
+  (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[e]));
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const activeUser = () => localStorage.getItem('praxis_user') || '';
 // Cyber labs are kept OUT of the main (DSA/CP) streak & heatmap unless the user opts in.
@@ -509,6 +513,10 @@ function figureHtml(kind, source) {
     <div class="fig-slot"><span class="fig-pending">${icon('image', 16)} rendering…</span></div>
     <script type="text/x-praxis-figure">${esc(source)}</script>
   </figure>`;
+  // NOTE: the source is HTML-escaped going in and MUST be unescaped coming out.
+  // Script content is raw text, so the parser does not decode entities for us —
+  // `[>=Stealth]` reaches LaTeX as `[&gt;=Stealth]` and pgfkeys rejects it.
+
 }
 // Render every figure on the page as it comes into view.
 function bindFigures(root) {
@@ -519,7 +527,7 @@ function bindFigures(root) {
     if (el.dataset.done) return;
     el.dataset.done = '1';
     const src = el.querySelector('script[type="text/x-praxis-figure"]');
-    const source = src ? src.textContent : '';
+    const source = src ? unesc(src.textContent) : '';
     const slot = el.querySelector('.fig-slot');
     const r = await post('/api/figures', { kind: el.dataset.kind, source });
     if (r && r.url) {
@@ -951,7 +959,8 @@ async function vContests() {
         </div>
         ${(rec.list || []).length ? `<details style="margin-top:12px"><summary class="dim" style="cursor:pointer;font-size:.8rem">Recent participation (${rec.list.length})</summary><ul class="list" style="margin-top:6px">${rec.list.map((r) => `<li>${platBadge(r.platform)}<span class="grow">${esc(r.name)}</span>${r.delta != null ? `<span class="mono" style="color:${r.delta >= 0 ? 'var(--good)' : 'var(--crit)'}">${r.delta >= 0 ? '+' : ''}${r.delta}</span>` : ''}<span class="meta">${relPast(r.at)}</span></li>`).join('')}</ul></details>` : ''}
       </div></section>`;
-  view().innerHTML = head('Contests', 'Every upcoming contest across platforms, soonest first — plus a coach that keeps your timed practice going.') + coachCard + `
+  view().innerHTML = head('Contests', 'Every upcoming contest across platforms, soonest first — plus a coach that keeps your timed practice going.',
+    `<a class="btn ghost sm" href="#/contests/analysis">${icon('activity', 14)} Analyse past contests</a>`) + coachCard + `
     <div class="pills mb" id="cfilter"><span class="chip click on" data-p="">All</span>${Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([p, n]) => `<span class="chip click" data-p="${p}">${platBadge(p)} ${n}</span>`).join('')}</div>
     <section class="card"><div class="card-body"><ul class="list" id="clist"></ul></div></section>`;
   function draw() {
@@ -967,6 +976,120 @@ async function vContests() {
     draw();
   });
   draw();
+}
+
+// ── Contest analysis ───────────────────────────────────────────────────────
+// A rating delta on its own tells you nothing you can act on. This answers the
+// questions that follow it: which problems did I get, how fast, and what did I
+// fail to solve? The last one is the actionable half — it names what to study.
+const deltaCls = (d) => d == null ? '' : d > 0 ? 'up' : d < 0 ? 'down' : '';
+const deltaTxt = (d) => d == null ? '—' : (d > 0 ? '+' : '') + d;
+
+async function vContestAnalysis() {
+  view().innerHTML = loading('Reading your contest history…');
+  const [d, set] = await Promise.all([api('/api/contests/analysis'), api('/api/settings')]);
+  if (d.error) { view().innerHTML = head('Contest analysis', '') + `<div class="empty">${esc(d.error)}</div>`; return; }
+  const list = d.contests || [];
+  const count = (set && set.settings && set.settings.analysisContestCount) || d.limit || 8;
+  if (!list.length) {
+    view().innerHTML = head('Contest analysis', 'How each rated contest actually went.')
+      + '<div class="empty">No rated contests yet — connect a platform and sync.</div>';
+    return;
+  }
+  const deltas = list.map((c) => c.delta).filter((x) => x != null);
+  const up = deltas.filter((x) => x > 0).length, down = deltas.filter((x) => x < 0).length;
+  const net = deltas.reduce((a, b) => a + b, 0);
+
+  view().innerHTML = head('Contest analysis', `Your last ${list.length} rated contests — what you solved, how fast, and what beat you.`,
+    `<span class="row"><label class="faint" style="font-size:.76rem">Analyse</label>
+      <select id="caCount" style="width:auto">${[5, 8, 10, 15, 20, 30, 50].map((n) => `<option value="${n}"${n === count ? ' selected' : ''}>${n} contests</option>`).join('')}</select></span>`) + `
+    <section class="stats mb">
+      <div class="stat ${net >= 0 ? 'g' : 'w'}"><div class="v">${net >= 0 ? '+' : ''}${net}</div><div class="l">Net rating</div><div class="sub">over ${deltas.length} rated</div></div>
+      <div class="stat g"><div class="v">${up}</div><div class="l">Rounds up</div></div>
+      <div class="stat w"><div class="v">${down}</div><div class="l">Rounds down</div></div>
+      <div class="stat c"><div class="v">${list.reduce((a, c) => a + (c.solved || 0), 0)}</div><div class="l">Problems solved</div></div>
+    </section>
+    <section class="card"><div class="card-head"><h2>${icon('contests', 16)} Rated contests</h2><span class="hint">newest first · click to analyse</span></div>
+      <div class="card-body" style="padding:6px 18px"><div class="ca-list">${list.map((c) => `
+        <div class="ca-row" data-p="${esc(c.platform)}" data-c="${esc(c.contestId)}" tabindex="0">
+          <span class="ca-delta ${deltaCls(c.delta)}">${deltaTxt(c.delta)}</span>
+          ${platBadge(c.platform)}
+          <span class="ca-name">${esc(c.name || c.contestId)}
+            <span class="ca-sub">${esc(shortDate(String(c.occurredAt).slice(0, 10)))}${c.place ? ` · rank ${c.place.toLocaleString()}` : ''}${c.rating != null ? ` · rating ${c.rating}` : ''}</span></span>
+          <span class="ca-solved">${c.solved || 0}<span class="faint">/${c.attempted || 0}</span><span class="ca-lab">solved</span></span>
+          ${c.matchMethod === 'time-window' ? `<span class="chip" title="Matched by time window — this platform does not link problems to contests, so the list is inferred and may be imprecise.">${icon('clock', 11)} inferred</span>` : ''}
+          <span class="ca-go">${icon('arrowRight', 15)}</span>
+        </div>`).join('')}</div></div></section>`;
+
+  const open = (el) => { location.hash = `#/contests/${el.dataset.p}/${encodeURIComponent(el.dataset.c)}`; };
+  view().querySelectorAll('.ca-row').forEach((r) => {
+    r.onclick = () => open(r);
+    r.onkeydown = (e) => { if (e.key === 'Enter') open(r); };
+  });
+  $('caCount').onchange = async () => {
+    const n = Number($('caCount').value);
+    const r = await put('/api/settings', { analysisContestCount: n });
+    if (r && r.error) return toast(r.error, 'err');
+    toast(`Analysing your last ${n} contests`, 'ok');
+    vContestAnalysis();
+  };
+}
+
+async function vContestDetail(platform, contestId) {
+  view().innerHTML = loading('Analysing that contest…');
+  const a = await api(`/api/contests/analysis/${encodeURIComponent(platform)}/${encodeURIComponent(contestId)}`);
+  if (a.error) { view().innerHTML = head('Contest', '') + `<div class="empty">${esc(a.error)}</div>`; return; }
+  const c = a.contest || {}, r = a.rating || {}, t = a.totals || {}, ctx = a.context || {};
+  const probs = a.problems || [];
+  const maxMin = Math.max(60, ...(a.pacing || []).map((p) => p.minutes));
+
+  view().innerHTML = subbar({ back: '#/contests/analysis', backLabel: 'Contest analysis', title: c.name || contestId })
+    + head(esc(c.name || contestId),
+        `${esc(shortDate(String(c.occurredAt).slice(0, 10)))}${r.place ? ` · rank ${r.place.toLocaleString()}` : ''}`,
+        c.url ? `<a class="btn ghost sm" href="${esc(c.url)}" target="_blank" rel="noopener">${icon('external', 14)} Open contest</a>` : '') + `
+    <section class="stats mb">
+      <div class="stat ${(r.delta ?? 0) >= 0 ? 'g' : 'w'}"><div class="v">${deltaTxt(r.delta)}</div><div class="l">Rating change</div>
+        <div class="sub">${r.before ?? '—'} → ${r.after ?? '—'}</div></div>
+      <div class="stat"><div class="v">${t.solved ?? 0}<span class="dim" style="font-size:1rem">/${t.attempted ?? 0}</span></div><div class="l">Solved</div>
+        ${t.solvedInContest != null && t.solvedInContest !== t.solved ? `<div class="sub">${t.solvedInContest} during the round</div>` : ''}</div>
+      <div class="stat c"><div class="v">${Math.round((t.accuracy ?? 0) * 100)}%</div><div class="l">Accuracy</div><div class="sub">${t.submissions ?? 0} submissions</div></div>
+      <div class="stat v2"><div class="v">${deltaTxt(ctx.avgDelta)}</div><div class="l">Your average</div>
+        <div class="sub">${ctx.isBest ? 'this was your best' : ctx.isWorst ? 'this was your worst' : `over ${ctx.ratedContests ?? 0} rated`}</div></div>
+    </section>
+
+    ${a.note ? `<div class="banner warn mb" style="align-items:flex-start">${icon('warn', 15)}<span style="white-space:normal">${esc(a.note)}</span></div>` : ''}
+    ${a.matchMethod === 'time-window' ? `<div class="banner warn mb" style="align-items:flex-start">${icon('clock', 15)}<span style="white-space:normal">This platform does not link problems to contests, so the list below was matched by <b>when</b> you submitted, within the contest window. It is usually right but cannot be guaranteed — a problem you happened to practise during the round would look like part of it.</span></div>` : ''}
+
+    ${probs.length ? `<section class="card mb"><div class="card-head"><h2>${icon('code', 16)} Problems</h2>
+      <span class="hint">${a.window && a.window.startSource === 'first-submission' ? 'times are from your first submission, not the official start' : 'times are from the contest start'}</span></div>
+      <div class="card-body" style="padding:6px 18px"><div class="ca-probs">${probs.map((p) => `
+        <div class="ca-prob ${p.solved ? 'ok' : 'bad'}">
+          <span class="cp-mark">${p.solved ? icon('check', 14) : icon('x', 14)}</span>
+          <span class="cp-name">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name || p.id)}</a>` : esc(p.name || p.id)}
+            ${(p.tags || []).length ? `<span class="cp-tags">${p.tags.slice(0, 4).map((x) => `<span class="chip">${esc(humanize(x))}</span>`).join('')}</span>` : ''}</span>
+          ${p.rating ? `<span class="diff dim">${p.rating}</span>` : ''}
+          <span class="cp-att" title="${p.attempts} submission${p.attempts === 1 ? '' : 's'}">${p.attempts}×</span>
+          <span class="cp-time">${p.solved && p.firstAcMinutes != null ? `${p.firstAcMinutes}m` : '—'}</span>
+          ${p.inContest === false ? '<span class="chip" title="Solved after the round ended">upsolve</span>' : ''}
+        </div>`).join('')}</div></div></section>` : ''}
+
+    ${(a.pacing || []).length > 1 ? `<section class="card mb"><div class="card-head"><h2>${icon('activity', 16)} Pacing</h2><span class="hint">when each solve landed</span></div>
+      <div class="card-body"><div class="ca-pace">${a.pacing.map((p) => `
+        <div class="cp-row"><span class="cp-n">#${p.solved}</span>
+          <span class="cp-track"><i style="width:${Math.max(2, (p.minutes / maxMin) * 100)}%"></i></span>
+          <span class="cp-min">${p.minutes}m</span></div>`).join('')}</div></div></section>` : ''}
+
+    <div class="grid g2">
+      ${(a.topics?.missed || []).length ? `<section class="card"><div class="card-head"><h2>${icon('target', 16)} What beat you</h2><span class="hint">topics you attempted but did not solve</span></div>
+        <div class="card-body"><p class="dim" style="margin-top:0">These are the tags on problems you tried and could not finish — the most direct answer to "what should I study next".</p>
+          <div class="pills">${a.topics.missed.map((x) => `<span class="chip" style="color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)">${esc(humanize(x))}</span>`).join('')}</div>
+          <div class="row" style="margin-top:14px"><a class="btn ghost sm" href="#/coverage">${icon('coverage', 14)} See these on your coverage map</a></div></div></section>`
+        : `<section class="card"><div class="card-head"><h2>${icon('target', 16)} What beat you</h2></div><div class="card-body">
+            <p class="dim" style="margin-top:0">${t.untagged ? `Nothing to show — ${t.untagged} of these problems have no topic tags stored, which is common outside Codeforces.` : 'You solved everything you attempted here.'}</p></div></section>`}
+      ${(a.topics?.solved || []).length ? `<section class="card"><div class="card-head"><h2>${icon('check', 16)} What you handled</h2></div>
+        <div class="card-body"><div class="pills">${a.topics.solved.map((x) => `<span class="chip" style="color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)">${esc(humanize(x))}</span>`).join('')}</div></div></section>` : ''}
+    </div>`;
+  bindSubbar();
 }
 
 // ── Mentor ──
@@ -3445,7 +3568,9 @@ function router() {
   const routes = {
     dashboard: vDashboard,
     roadmap: () => (parts[1] === 'week' ? vRoadmapWeek(parts[2]) : vRoadmap(parts[1])),
-    plan: () => vPlan(parts[1]), coverage: vCoverage, activity: vActivity, contests: vContests, mentor: () => vMentor(parts[1], parts.slice(2).join('/')), interview: vInterview, practice: vPractice, resources: vResources, generate: vGenerate, settings: () => vSettings(parts[1]),
+    plan: () => vPlan(parts[1]), coverage: vCoverage, activity: vActivity, contests: () => (!parts[1] ? vContests()
+      : parts[1] === 'analysis' ? vContestAnalysis()
+      : vContestDetail(parts[1], decodeURIComponent(parts.slice(2).join('/')))), mentor: () => vMentor(parts[1], parts.slice(2).join('/')), interview: vInterview, practice: vPractice, resources: vResources, generate: vGenerate, settings: () => vSettings(parts[1]),
     learn: () => parts[1] ? vTrack(parts[1]) : vLearn(), lesson: () => vLesson(parts[1]),
     code: () => parts[1] ? vExercise(parts[1]) : vCode(), cyber: () => parts[1] ? vLab(parts[1]) : vCyber(),
   };
