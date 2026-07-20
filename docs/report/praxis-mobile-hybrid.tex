@@ -1,0 +1,309 @@
+% Praxis — Hybrid Mobile App: Build & Verification (2026-07-21 cycle)
+% The mobile client rebuilt as a hybrid shell: decisions, findings, and the
+% verification logs that back each claim.
+% Compiles with pdflatex (no fontspec).
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{titling}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{bg}{HTML}{0A0E14}
+\definecolor{accent}{HTML}{1F9D63}
+\definecolor{accent2}{HTML}{0B8352}
+\definecolor{violet}{HTML}{7C5CFF}
+\definecolor{cyan}{HTML}{1A8FE0}
+\definecolor{ink}{HTML}{12203A}
+\definecolor{dim}{HTML}{51607A}
+\definecolor{line}{HTML}{D3DBE6}
+\definecolor{codebg}{HTML}{F4F6FA}
+\definecolor{termbg}{HTML}{0D1320}
+\definecolor{termfg}{HTML}{D7E0EC}
+\definecolor{crit}{HTML}{C0392B}
+\definecolor{warn}{HTML}{B7791F}
+\hypersetup{colorlinks=true, linkcolor=accent2, urlcolor=cyan, citecolor=violet}
+
+\titleformat{\section}{\Large\bfseries\color{ink}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{accent2}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{ink}}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.4em}{0.6em}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small\color{dim}Praxis --- Hybrid Mobile App: Build \& Verification}
+\rhead{\small\color{dim}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtcolorbox{infobox}[1][]{colback=codebg,colframe=accent,boxrule=0.6pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt,#1}
+\newtcolorbox{critbox}[1][]{colback=codebg,colframe=crit,boxrule=0.8pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt,#1}
+\newtcolorbox{warnbox}[1][]{colback=codebg,colframe=warn,boxrule=0.7pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt,#1}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\setlist[itemize]{leftmargin=1.3em, topsep=2pt, itemsep=1pt}
+\setlist[enumerate]{leftmargin=1.5em, topsep=2pt, itemsep=2pt}
+
+\lstdefinestyle{term}{
+  backgroundcolor=\color{termbg}, basicstyle=\ttfamily\scriptsize\color{termfg},
+  breaklines=true, breakatwhitespace=false, columns=fullflexible,
+  frame=single, framerule=0pt, rulecolor=\color{termbg},
+  xleftmargin=6pt, xrightmargin=6pt, aboveskip=6pt, belowskip=6pt,
+  showstringspaces=false, keepspaces=true, literate={>}{{\textgreater}}1 {<}{{\textless}}1
+}
+\lstset{style=term}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\Huge\bfseries\color{ink} Praxis}\\[0.4cm]
+{\LARGE\color{accent2} Hybrid Mobile App --- Build \& Verification}\\[1.2cm]
+{\Large\bfseries Native where it earns it $\cdot$ WebView where it does not}\\[0.5cm]
+{\large\color{dim} 21 July 2026}\\[2cm]
+\begin{infobox}[width=0.9\textwidth]
+\small
+The mobile client was a 386-line proof of concept: one screen, two API calls, no navigation, no
+auth, no offline. This cycle rebuilt it as a \textbf{hybrid shell} --- four native tabs where native
+genuinely wins (offline, glanceable, push) and an embedded WebView of the existing web app for the
+content-heavy screens, so the article renderer, code lab and test engine are never reimplemented and
+cannot drift.
+
+The brief left one decision open on purpose: whether the daily-plan ``Today'' screen should be native
+or a WebView. It is native, and Section~\ref{sec:decision} records \emph{why} --- the answer turned on
+a single technical fact about the web app, not a preference.
+
+This report captures the decisions, the defects found along the way (one of them a live data-integrity
+bug in the backend), and the verification logs that back every claim.
+\end{infobox}
+\vfill
+{\color{dim}\small Generated from the codebase and live verification against the dev backend (demo mode, user~3). Version 0.3 line.\par}
+\end{titlepage}
+\tableofcontents
+\newpage
+
+\section{What was built}
+The proof of concept became a four-tab shell (React Navigation v6, Expo~51 / React Native~0.74):
+
+\begin{center}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\textbf{Tab} & \textbf{Kind} & \textbf{Why} \\
+\midrule
+Today    & Native          & Offline reads, offline ticks, glanceable --- opened on a commute \\
+Learn    & Native hub $\rightarrow$ WebView & Articles, Code Lab, Practice, Interview, Contest analysis, Cyber Range \\
+Contests & Native          & Glanceable, and where a push reminder lands \\
+Profile  & Native          & Device registration, notification channels, profile switch \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The split is the whole point: reimplement only what genuinely benefits from being native.
+Everything content-heavy and already correct on the web (the markdown renderer, server-rendered TikZ
+figures, language tabs, the editor and judge, the test engine) stays a WebView, reached through the
+Learn hub. Total: 17 mobile files plus a small additive change to \code{apps/web}.
+
+\section{The open decision: Today, native or WebView?}\label{sec:decision}
+Today is the most frequently opened screen and the strongest case for native --- but also the one whose
+logic is most entangled with the plan's server state. The brief asked explicitly: if a WebView with
+embed mode gives 90\% of the value for 20\% of the work, say so rather than building native by default.
+
+\begin{critbox}
+\textbf{It could not.} \code{apps/web} fetches over the network on \emph{every} view and has \textbf{no
+service worker}. Inside a WebView with no signal it renders nothing at all --- a blank screen, which is
+precisely the failure mode the brief named as the one to avoid. Offline was a stated requirement, so a
+WebView Today was disqualified on capability, not cost.
+\end{critbox}
+
+\noindent What made the native version cheap was the plan API's design. \code{POST /api/plan/progress}
+is an idempotent upsert on \code{(user\_id, date, item\_key)} with stable, content-derived keys
+(e.g.\ \code{solve:codeforces:1968D}). So a tick made offline is safe to replay: the sync path is a
+dedupe plus a retry loop, not a merge problem. The analytical depth of the plan (platform mix, decay
+rationale, the drill) is \emph{not} duplicated natively --- ``Open the full plan'' hands off to the web
+app. Native carries the checklist and the offline guarantee; the web app carries the analysis.
+
+\section{Architecture}
+\subsection{Embed mode --- one additive flag, not a fork}
+A WebView showing the SPA's own sidebar and topbar under a native tab bar looks broken. \code{?embed=1}
+(read from \code{location.search}, which must precede the \code{\#} hash) adds a class on \code{\#shell};
+CSS hides the sidebar, topbar and scrim. Nodes are \emph{hidden, not removed}, because the boot sequence
+dereferences \code{\#menuToggle}, \code{\#navCollapse} and \code{\#crumbs} without null checks.
+
+\begin{infobox}
+\textbf{The non-obvious part.} Zeroing \code{-{}-sidebar-w} is not enough; embed mode also zeroes
+\code{-{}-topbar-h}. The sticky article sub-header, the TOC rail, the settings rail and a workspace
+height calc all offset themselves by the topbar height. With the bar hidden but the variable left at
+56px, the sub-header floated with content scrolling visibly \emph{above} it. One variable corrects all
+five sites at once.
+\end{infobox}
+
+\subsection{One identity, two consumers}
+The native side owns the profile id and injects it into the WebView with
+\code{injectedJavaScriptBeforeContentLoaded} --- before the SPA boots and reads
+\code{localStorage.praxis\_user}. \code{injectedJavaScript} (which runs after load) would be too late and
+the first render would use the wrong profile. Switching profiles in the Profile tab remounts the WebView
+with the new id, so native and embedded screens never disagree about who is signed in.
+
+\subsection{Offline: a read cache and a write outbox}
+\code{src/storage.js} is a per-user read-through cache plus a de-duplicated outbox, both in AsyncStorage.
+Reads (\code{getCached}) fall back to the last stored copy with an ``offline'' marker; writes made offline
+queue and flush on reconnect (NetInfo). De-duplication is on the same \code{(user, date, itemKey)} key, so
+toggling a checkbox five times offline sends one request with the final value. Replay safety comes free
+from the upsert.
+
+\subsection{Push: register only}
+\code{src/push.js} obtains an Expo push token and registers the device via \code{POST /api/notify/devices}.
+It schedules \emph{nothing} --- the backend already dispatches contest reminders hourly, and a local
+schedule would double them. The provider (\code{expo} vs \code{fcm}) is inferred server-side from the token
+shape. Permission denial is a rendered first-class state, distinguished from ``this is a simulator'' and
+``no EAS project id''.
+
+\section{Findings}
+Five things surfaced while building. One is a live backend bug; the rest are corrections to the client and
+the web app.
+
+\subsection{Backend data-integrity bug: user 3 is an orphan}
+\begin{critbox}
+\code{user\_id 3} owns the bulk of the Postgres dev data --- 1{,}895 submissions, plus plans and
+platform accounts --- but has \textbf{no row in the \code{users} table}. Only id~1 (``Me'') exists there.
+\end{critbox}
+\noindent Consequence: routes that read the tracker data work for user~3 (\code{/api/overview},
+\code{/api/plan}, \code{/api/notify/devices}), but routes that \code{select \dots from users where id=\$1}
+return \code{404 user not found} --- namely \code{/api/notify/settings} and \code{/api/notify/test}. The
+Profile screen degrades gracefully (it shows the gap and explains it) rather than crashing. This was left
+\emph{unfixed}: inserting a \code{users} row is a data decision, and it is entangled with the still-open
+question of which database (MySQL vs Postgres) is authoritative. It is the concrete cost of that ambiguity.
+
+\subsection{The client sent no identity}
+The old \code{src/api.js} sent only an optional \code{Authorization} header and never \code{x-praxis-user},
+so in demo mode every request silently resolved to whatever profile the server bootstrapped --- not the
+chosen one. The client now sends \code{x-praxis-user}, and the WebView receives the same id by injection.
+
+\subsection{The palette had drifted}
+\code{App.js} mirrored a superseded web theme (\code{\#0D1117} / \code{\#5BC5FF}). The current
+\code{apps/web/styles.css} is \code{\#0a0e14} / \code{\#37d693}. Re-transcribed so native and embedded
+screens do not show a seam.
+
+\subsection{Sticky sub-header floated in embed mode}
+See the \code{-{}-topbar-h} note in the Architecture section --- caught in a screenshot during verification,
+fixed by zeroing the variable rather than patching five rules.
+
+\subsection{React Navigation pinned to v6}
+v7 requires \code{react-native-screens >= 4}; Expo~51 pins \code{3.31.1}. Installing the v7 line fails peer
+resolution. Pinned the \code{@react-navigation/*} packages to the v6 line.
+
+\section{Verification}
+No Android emulator or physical device is present on this machine, so the native screens were driven through
+the Expo \emph{web} build (identical React components) in headless Chrome, and the server side with
+\code{curl}. Every result below is real, against the dev backend in demo mode.
+
+\subsection{Today renders live user-3 data}
+The screen matches \code{GET /api/plan} for user~3: 30-day streak, ``Segment Tree'' focus, the six solve
+items in order.
+
+\subsection{Online tick persists to the server}
+\begin{lstlisting}
+=== 2. Tick an item online, assert the server recorded it ===
+server ticks before: {}
+tick attempt: clicked
+server ticks after:  {"solve:leetcode:flatten-nested-list-iterator":true}
+>>> ONLINE TICK PERSISTED: true
+\end{lstlisting}
+
+\subsection{Offline: cold start from cache, tick queued, sync on reconnect}
+The API host is blocked (the app binary is already loaded, as on a real phone), the plan renders from cache,
+a tick is queued, and reconnecting flushes it to the server.
+\begin{lstlisting}
+=== A2. Cold start with the API unreachable ===
+offline banner:   Offline - showing data from just now
+plan from cache:  true
+
+=== B. Tick while offline ===
+tick: clicked
+outbox on disk: [{"path":"/api/plan/progress","body":{"date":"2026-07-20",
+  "itemKey":"solve:codeforces:1968D","done":true},"dedupe":"3:2026-07-20:solve:codeforces:1968D"}]
+banner now: Offline - showing data from just now  1 change waiting to sync
+server has it yet: false (expected false)
+
+=== C. Reconnect ===
+outbox after reconnect: []
+server ticks: {"solve:leetcode:flatten-nested-list-iterator":true,"solve:codeforces:1968D":true}
+>>> QUEUED TICK SYNCED TO SERVER: true
+\end{lstlisting}
+
+\subsection{Embed article: figures and language tabs, no web chrome}
+Lesson 2468 (Graphs) rendered inside embed mode: shell class \code{shell embed}, sidebar and topbar hidden,
+no horizontal overflow (\code{docScrollW == innerW == 390}), all three server-compiled TikZ figures loaded
+(natural sizes 396$\times$148, 373$\times$189, 473$\times$170), and the Python / C++ / Java / JavaScript tabs
+present and switchable.
+
+\subsection{Push registration, end to end}
+Registered a device, confirmed the row, and sent a real test push. The provider was inferred as \code{expo};
+the test reached Expo's API, which rejected the synthetic token exactly as it should. Test artefacts were
+cleaned up afterwards (device deleted, ticks reset, channels restored).
+\begin{lstlisting}
+POST /api/notify/devices  ->  {"ok":true,"device":{"id":4,"provider":"expo",
+  "platform":"android","label":"Pixel verify (android)","disabled":false}}
+GET  /api/notify/devices  ->  {"devices":[{...id:4...}],"transports":["expo"]}
+POST /api/notify/test {"channels":["push"]}
+  -> {"results":[{"channel":"push","ok":false,
+       "error":"Expo push: \"ExponentPushToken[...]\" is not a registered push
+        notification recipient or it is associated with a project that does not exist."},
+      {"channel":"console","ok":true}]}
+\end{lstlisting}
+
+\subsection{Build and static checks}
+\begin{lstlisting}
+$ npx expo export --platform android
+Android Bundled node_modules/expo/AppEntry.js (893 modules)
+AppEntry-*.hbc  2.17 MB                      # compiles and bundles cleanly
+
+$ npm run docs:env:check
+config docs: 54 variables, in sync with the code
+
+$ npx tsx --test test/unit.test.ts
+# tests 27   # pass 27   # fail 0             # includes notify device-transport tests
+\end{lstlisting}
+\noindent (The full \code{test:unit} also pulls in \code{mentor.test.ts}, which hangs on network fixtures ---
+pre-existing and unrelated to this cycle, which changed no API code.)
+
+\subsection{What could not be verified}
+\begin{warnbox}
+Device-only paths were out of reach without hardware: real APNs/FCM delivery to a handset; iOS entirely;
+and a notification-tap deep-link firing from a genuine push (the routing is wired, but a synthetic token
+cannot deliver). These require a physical device and \code{eas init} to mint a real
+\code{EXPO\_PUBLIC\_EAS\_PROJECT\_ID}.
+\end{warnbox}
+
+\section{Configuration, running, building}
+All configuration is environment-driven --- no source edit relocates the app. \code{EXPO\_PUBLIC\_API\_BASE}
+is the single origin for both the API and the embedded web app (they must be same-origin because
+\code{apps/web} fetches with relative paths). \code{EXPO\_PUBLIC\_EAS\_PROJECT\_ID} is the push escape hatch
+for a non-EAS-linked checkout. For a physical device the API must bind \code{0.0.0.0}, not \code{127.0.0.1}.
+Full instructions live in \code{apps/mobile/README.md} (developer guide) and \code{apps/mobile/USER\_GUIDE.md}
+(end-user manual).
+
+\section{Follow-ups}
+\begin{enumerate}
+\item \textbf{Resolve the authoritative database} (MySQL vs Postgres) and point \code{apps/api/.env}
+at it. The user-3 orphan is downstream of this being unsettled.
+\item \textbf{Give user 3 a \code{users} row} (or migrate identity), which restores notification settings
+for the account with the real data.
+\item \textbf{Device verification pass} on real hardware once an EAS project exists: push delivery, iOS,
+and the notification deep-link.
+\end{enumerate}
+
+\vfill
+{\color{dim}\small Branch \code{main} (local), unpushed. Backend: Fastify + Postgres in Docker, demo mode.
+Verified 21 July 2026.\par}
+\end{document}
