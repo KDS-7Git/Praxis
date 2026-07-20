@@ -1255,6 +1255,33 @@ tbody tr:last-child td{border-bottom:0} tbody tr:hover{background:var(--surface-
 .wt-range{width:100%;accent-color:var(--accent);background:transparent;padding:0;border:0;height:20px;cursor:pointer}
 .wt-range:focus-visible{outline:2px solid var(--accent-line);outline-offset:3px;border-radius:4px}
 
+/* ── Settings → Notifications ───────────────────────────────────────────────
+   Each channel explains what it is and what it is good for, because "Telegram /
+   Email / Push / Console" as bare switches tells you nothing about which to
+   pick, and an unavailable one says why rather than sitting there dead. */
+.nf-intro{display:flex;gap:16px;align-items:flex-start}
+.nf-intro-ic{width:46px;height:46px;flex:none;border-radius:13px;display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent)}
+.nf-intro p{margin:5px 0 0;font-size:.88rem;line-height:1.6;max-width:76ch}
+.nf-chs{display:flex;flex-direction:column;gap:10px}
+.nf-ch{display:flex;align-items:flex-start;gap:14px;padding:14px 16px;border-radius:12px;
+  border:1px solid var(--line);background:var(--surface-2);transition:border-color .13s,background .13s}
+.nf-ch.on{border-color:var(--accent-line);background:color-mix(in srgb,var(--accent) 6%,var(--surface-2))}
+.nf-ch.off{opacity:.62}
+.nf-ic{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;
+  background:var(--surface);border:1px solid var(--line);color:var(--dim)}
+.nf-ch.on .nf-ic{color:var(--accent);border-color:var(--accent-line)}
+.nf-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.nf-txt b{font-size:.92rem;color:var(--text)}
+.nf-txt>span{font-size:.82rem;color:var(--dim);line-height:1.5}
+.nf-txt .nf-good{font-size:.77rem;color:var(--faint)}
+.nf-txt .nf-why{display:flex;align-items:flex-start;gap:6px;font-size:.77rem;color:var(--warn);margin-top:2px}
+.nf-steps{margin:0;padding-left:22px;font-size:.87rem;line-height:1.75;color:var(--dim)}
+.nf-steps li{margin:6px 0}
+.nf-steps b{color:var(--text)}
+.nf-steps code{font-family:var(--mono);background:var(--surface-3);padding:1px 6px;border-radius:5px;
+  font-size:.86em;color:var(--accent)}
+
 /* Miniature layout previews so the nav choice is obvious at a glance. */
 .co-prev{display:flex;height:38px;border:1px solid var(--line-2);border-radius:6px;margin-bottom:10px;overflow:hidden;background:var(--bg)}
 .co-prev i{display:block;background:var(--line-2)}

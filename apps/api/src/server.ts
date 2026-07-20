@@ -19,6 +19,7 @@ import { cyberRoutes } from './cyber/routes.js';
 import { codeRoutes } from './code/routes.js';
 import { practiceRoutes } from './practice/routes.js';
 import { figureRoutes } from './figures/routes.js';
+import { notifyRoutes } from './notify/routes.js';
 import { probeToolchain, toolchainSync } from './figures/render.js';
 import { settingsRoutes } from './settings.js';
 import { seedContent } from './learn/service.js';
@@ -65,6 +66,7 @@ await app.register(cyberRoutes);
 await app.register(codeRoutes);
 await app.register(practiceRoutes);
 await app.register(figureRoutes);
+await app.register(notifyRoutes);
 await app.register(settingsRoutes);
 
 async function main() {

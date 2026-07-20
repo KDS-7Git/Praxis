@@ -97,9 +97,17 @@ back to the default shown.
 
 | Variable | Default | What to set |
 |---|---|---|
-| `TELEGRAM_BOT_TOKEN` | *(empty)* | from @BotFather; users link their chat id in Settings |
+| `TELEGRAM_BOT_TOKEN` | *(empty)* | Identifies the BOT (one per server, shared by every profile). The per-user chat id is NOT set here — it lives in the database and is picked in Settings, which can discover it for you via POST /api/notify/telegram/discover after you send the bot /start. from @BotFather; users link their chat id in Settings |
 | `SMTP_URL` | *(empty)* | nodemailer URL: smtp://user:pass@host:587 or smtps://user:pass@host:465 |
 | `NOTIFY_FROM` | `praxis@localhost` | From: address on outgoing email |
+
+## Mobile push (apps/mobile, Expo/React Native)
+
+| Variable | Default | What to set |
+|---|---|---|
+| `FCM_PROJECT_ID` | *(empty)* | Two transports. Firebase is tried first when configured; Expo is the fallback and needs no credentials, which is what makes push work for an Expo-managed build that has no standalone Firebase app yet. Device tokens are registered by the app via POST /api/notify/devices and stored per user in push_devices. Firebase project id; enables FCM HTTP v1 when set with the key below |
+| `FCM_SERVICE_ACCOUNT` | *(empty)* | Service-account key for that project: either a path to the downloaded JSON, or the JSON itself. Used only to mint short-lived OAuth2 access tokens (signed locally with node:crypto — no firebase-admin dependency). |
+| `EXPO_PUSH_ENABLED` | `true` | allow the credential-free Expo push fallback (exp.host) |
 
 ## Labs (Cyber Range)
 

@@ -4,6 +4,12 @@ import { hashPassword, verifyPassword, encryptSecret, decryptSecret } from '../s
 import { parseJSON } from '../src/ai/generation.js';
 import { LANGS, supportedLanguages } from '../src/code/runner.js';
 import { fetchAuthedSubmissionsPaged, leetcodeAdapter } from '../src/integrations/leetcode.js';
+import { generateKeyPairSync, createVerify } from 'node:crypto';
+import { config } from '../src/config.js';
+import { validateNotifyPatch } from '../src/notify/routes.js';
+import {
+  buildJwtAssertion, inferProvider, maskToken, resetPushAuthCache, sendToDevice, shouldDisable,
+} from '../src/notify/push.js';
 
 test('password hashing round-trips and rejects wrong password', () => {
   const h = hashPassword('correct horse battery staple');
@@ -111,4 +117,261 @@ test('leetcode explains its cookie-free cap and drops it once a cookie is presen
   const uncapped = leetcodeAdapter.submissionFetchLimit!(3, 393);
   assert.equal(uncapped.fetchable, null, 'a session cookie exposes the full history');
   assert.equal(uncapped.capReason, null, 'nothing to explain when nothing is capped');
+});
+
+// ── Notifications: settings validation ───────────────────────────────────────
+
+test('notify settings validation accepts a good patch and normalises it', () => {
+  const v = validateNotifyPatch({ channels: ['telegram', 'telegram', 'push'], leadMinutes: [120, 15, 15], email: ' me@example.com ', telegramChatId: '-1001234567890' });
+  assert.ok('patch' in v);
+  assert.deepEqual(v.patch.channels, ['telegram', 'push'], 'duplicates collapse');
+  assert.deepEqual(v.patch.leadMinutes, [15, 120], 'deduped and sorted');
+  assert.equal(v.patch.email, 'me@example.com', 'trimmed');
+  assert.equal(v.patch.telegramChatId, '-1001234567890', 'negative group ids are valid');
+});
+
+test('notify settings validation rejects nonsense with a reason', () => {
+  const bad = (body: Record<string, unknown>) => {
+    const v = validateNotifyPatch(body);
+    assert.ok('error' in v, `expected a rejection for ${JSON.stringify(body)}`);
+    return (v as { error: string }).error;
+  };
+  assert.match(bad({ channels: ['carrier-pigeon'] }), /Unknown channel/);
+  assert.match(bad({ leadMinutes: [-5] }), /positive whole minutes/);
+  assert.match(bad({ leadMinutes: [0] }), /positive whole minutes/);
+  assert.match(bad({ leadMinutes: [99999] }), /at most 10080/);
+  assert.match(bad({ leadMinutes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }), /at most 10 entries/);
+  assert.match(bad({ email: 'not-an-email' }), /does not look like an email/);
+  assert.match(bad({ telegramChatId: 'kartik' }), /numeric id/);
+  assert.match(bad({ telegramChatid: '1' }), /Unknown field/, 'a typo is caught, not silently ignored');
+});
+
+test('notify settings validation allows clearing a field with an empty string', () => {
+  const v = validateNotifyPatch({ email: '', telegramChatId: '' });
+  assert.ok('patch' in v);
+  assert.equal(v.patch.email, '');
+  assert.equal(v.patch.telegramChatId, '');
+});
+
+// ── Push: provider inference + FCM auth ──────────────────────────────────────
+
+test('push provider is inferred from the token shape, not the client', () => {
+  assert.equal(inferProvider('ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'), 'expo');
+  assert.equal(inferProvider('ExpoPushToken[yyyyyyyyyyyyyyyyyyyyyy]'), 'expo');
+  assert.equal(inferProvider('  ExponentPushToken[abc]  '), 'expo', 'whitespace tolerated');
+  assert.equal(inferProvider('dHhZ0nQ3S:APA91bH-long-fcm-registration-token'), 'fcm');
+  assert.equal(inferProvider(''), 'fcm');
+  assert.equal(inferProvider('ExponentPushToken-no-brackets'), 'fcm', 'the brand alone is not the shape');
+});
+
+test('push tokens are masked to their last 6 characters', () => {
+  assert.equal(maskToken('ExponentPushToken[abcdef123456]'), '…23456]');
+  assert.equal(maskToken('abc'), '…abc', 'a short token is not padded into something longer');
+});
+
+test('FCM JWT assertion is a verifiable RS256 bearer with the right claims', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  const now = 1_700_000_000;
+  const jwt = buildJwtAssertion(
+    { client_email: 'praxis@proj.iam.gserviceaccount.com', private_key: privateKey }, now,
+  );
+  const [h, c, s] = jwt.split('.');
+  assert.equal(jwt.split('.').length, 3);
+  const dec = (p: string) => JSON.parse(Buffer.from(p.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+  assert.deepEqual(dec(h), { alg: 'RS256', typ: 'JWT' });
+  const claims = dec(c);
+  assert.equal(claims.iss, 'praxis@proj.iam.gserviceaccount.com');
+  assert.equal(claims.scope, 'https://www.googleapis.com/auth/firebase.messaging');
+  assert.equal(claims.aud, 'https://oauth2.googleapis.com/token');
+  assert.equal(claims.iat, now);
+  assert.equal(claims.exp, now + 3600, 'one hour, Google\'s maximum');
+  assert.ok(!/[+/=]/.test(jwt), 'base64url, not base64 — a "+" in a JWT is a bug');
+
+  const verifier = createVerify('RSA-SHA256');
+  verifier.update(`${h}.${c}`);
+  verifier.end();
+  assert.ok(
+    verifier.verify(publicKey, Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64')),
+    'Google must be able to verify the signature we send',
+  );
+});
+
+test('FCM assertion repairs a PEM whose newlines arrived escaped from an env var', () => {
+  const { privateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  const escaped = privateKey.replace(/\n/g, '\\n'); // the classic .env mangling
+  assert.doesNotThrow(() => buildJwtAssertion({ client_email: 'a@b.com', private_key: escaped }));
+});
+
+test('FCM assertion refuses to sign with an incomplete service account', () => {
+  assert.throws(() => buildJwtAssertion({ client_email: '', private_key: 'x' } as any), /client_email/);
+  assert.throws(() => buildJwtAssertion({ client_email: 'a@b.com', private_key: '' } as any), /private_key/);
+});
+
+// ── Push: transport fallback ordering (stubbed fetch) ────────────────────────
+
+/** Drive sendToDevice with a scripted fetch; returns the URLs it hit, in order. */
+async function withStubbedPush(
+  handlers: Array<{ match: RegExp; status?: number; body: unknown }>,
+  fn: () => Promise<any>,
+): Promise<{ result: any; calls: string[] }> {
+  const realFetch = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = (async (url: any) => {
+    const u = String(url);
+    calls.push(u);
+    const h = handlers.find((x) => x.match.test(u));
+    if (!h) throw new Error(`unexpected fetch to ${u}`);
+    return { ok: (h.status ?? 200) < 400, status: h.status ?? 200, json: async () => h.body } as any;
+  }) as any;
+  try { return { result: await fn(), calls }; }
+  finally { globalThis.fetch = realFetch; resetPushAuthCache(); }
+}
+
+const OAUTH = { match: /oauth2\.googleapis\.com/, body: { access_token: 'stub-token', expires_in: 3600 } };
+const FCM = /fcm\.googleapis\.com/;
+const EXPO = /exp\.host/;
+
+function withFcmCreds(on: boolean) {
+  config.push.fcmProjectId = on ? 'praxis-test' : '';
+  config.push.fcmServiceAccount = on
+    ? JSON.stringify({ client_email: 'a@b.com', private_key: FCM_TEST_KEY })
+    : '';
+  resetPushAuthCache();
+}
+const FCM_TEST_KEY = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+}).privateKey;
+
+test('push prefers FCM when it is configured and succeeds — Expo is never called', async () => {
+  withFcmCreds(true);
+  const { result, calls } = await withStubbedPush(
+    [OAUTH, { match: FCM, body: { name: 'projects/praxis-test/messages/1' } }],
+    () => sendToDevice({ token: 'fcm-registration-token', provider: 'fcm' }, 'T', 'B'),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.provider, 'fcm');
+  assert.ok(!calls.some((c) => EXPO.test(c)), 'no fallback when the primary worked');
+  withFcmCreds(false);
+});
+
+test('push falls back to Expo when FCM rejects', async () => {
+  withFcmCreds(true);
+  const { result, calls } = await withStubbedPush(
+    [OAUTH,
+      { match: FCM, status: 500, body: { error: { status: 'INTERNAL', message: 'backend error' } } },
+      { match: EXPO, body: { data: [{ status: 'ok', id: 'x' }] } }],
+    () => sendToDevice({ token: 'fcm-registration-token', provider: 'fcm' }, 'T', 'B'),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.provider, 'expo', 'the fallback delivered');
+  assert.equal(result.attempts.length, 2);
+  assert.equal(result.attempts[0].provider, 'fcm');
+  assert.equal(result.attempts[0].ok, false);
+  assert.ok(calls.some((c) => FCM.test(c)) && calls.some((c) => EXPO.test(c)));
+  withFcmCreds(false);
+});
+
+test('push goes straight to Expo when FCM is not configured', async () => {
+  withFcmCreds(false);
+  const { result, calls } = await withStubbedPush(
+    [{ match: EXPO, body: { data: [{ status: 'ok', id: 'x' }] } }],
+    () => sendToDevice({ token: 'ExponentPushToken[abc]', provider: 'expo' }, 'T', 'B'),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.provider, 'expo');
+  assert.ok(!calls.some((c) => FCM.test(c)), 'no pointless FCM attempt without credentials');
+  assert.ok(!calls.some((c) => /oauth2/.test(c)), 'and no token mint either');
+});
+
+test('an Expo-shaped token skips FCM even when FCM is fully configured', async () => {
+  withFcmCreds(true);
+  const { calls } = await withStubbedPush(
+    [OAUTH, { match: EXPO, body: { data: [{ status: 'ok', id: 'x' }] } }],
+    () => sendToDevice({ token: 'ExponentPushToken[abc]', provider: 'fcm' }, 'T', 'B'),
+  );
+  assert.ok(!calls.some((c) => FCM.test(c)), 'an Expo token can only ever go to Expo');
+  withFcmCreds(false);
+});
+
+// ── Push: auto-disable only on a permanent rejection ─────────────────────────
+
+test('a DeviceNotRegistered rejection retires the token', async () => {
+  withFcmCreds(false);
+  const { result } = await withStubbedPush(
+    [{ match: EXPO, body: { data: [{ status: 'error', message: 'not a registered recipient', details: { error: 'DeviceNotRegistered' } }] } }],
+    () => sendToDevice({ token: 'ExponentPushToken[dead]', provider: 'expo' }, 'T', 'B'),
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.attempts[0].permanent, true);
+  assert.equal(shouldDisable(result), true);
+});
+
+test('FCM UNREGISTERED is permanent; a transient 500 is not', async () => {
+  withFcmCreds(true);
+  const gone = await withStubbedPush(
+    [OAUTH,
+      { match: FCM, status: 404, body: { error: { status: 'UNREGISTERED', message: 'Requested entity was not found.' } } },
+      { match: EXPO, body: { data: [{ status: 'error', message: 'not an Expo token' }] } }],
+    () => sendToDevice({ token: 'fcm-dead-token', provider: 'fcm' }, 'T', 'B'),
+  );
+  assert.equal(shouldDisable(gone.result), true, 'a permanent verdict survives a vaguer fallback failure');
+
+  const flaky = await withStubbedPush(
+    [OAUTH,
+      { match: FCM, status: 500, body: { error: { status: 'INTERNAL', message: 'backend error' } } },
+      { match: EXPO, status: 502, body: { errors: [{ message: 'bad gateway' }] } }],
+    () => sendToDevice({ token: 'fcm-live-token', provider: 'fcm' }, 'T', 'B'),
+  );
+  assert.equal(flaky.result.ok, false);
+  assert.equal(shouldDisable(flaky.result), false, 'a bad minute must not unsubscribe a working phone');
+  withFcmCreds(false);
+});
+
+test('a server-side FCM credential failure never blames the device', async () => {
+  withFcmCreds(true);
+  const { result } = await withStubbedPush(
+    [OAUTH,
+      { match: FCM, status: 401, body: { error: { status: 'UNAUTHENTICATED', message: 'invalid credentials' } } },
+      { match: EXPO, status: 400, body: { errors: [{ message: 'not an Expo token' }] } }],
+    () => sendToDevice({ token: 'fcm-live-token', provider: 'fcm' }, 'T', 'B'),
+  );
+  assert.equal(shouldDisable(result), false, 'the operator broke the credentials, not the user their phone');
+  assert.match(result.error, /UNAUTHENTICATED/, 'and the reason is reported, not swallowed');
+  withFcmCreds(false);
+});
+
+test('a failed send reports the reason per attempt instead of a bare false', async () => {
+  withFcmCreds(false);
+  const { result } = await withStubbedPush(
+    [{ match: EXPO, status: 500, body: { errors: [{ message: 'Expo is down' }] } }],
+    () => sendToDevice({ token: 'ExponentPushToken[abc]', provider: 'expo' }, 'T', 'B'),
+  );
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Expo is down/);
+  assert.equal(result.token, '…n[abc]', 'the token never comes back whole');
+});
+
+test('only the token\'s own transport may retire it', async () => {
+  // Caught against the live Expo API: with FCM unconfigured, an FCM token falls back to
+  // Expo, which rejects it as "not a valid Expo push token". That is Expo being the wrong
+  // address, not the device being gone — disabling on it would mean configuring FCM later
+  // fixed nothing, because the row was already dead.
+  withFcmCreds(false);
+  const { result } = await withStubbedPush(
+    [{ match: EXPO, body: { data: [{ status: 'error', message: 'not a valid Expo push token', details: { error: 'DeviceNotRegistered' } }] } }],
+    () => sendToDevice({ token: 'dHhZ0nQ3S:APA91bH-real-fcm-token', provider: 'fcm' }, 'T', 'B'),
+  );
+  assert.equal(result.ok, false);
+  assert.equal(shouldDisable(result), false, 'an FCM token survives an Expo rejection');
+  assert.match(result.error, /not a valid Expo push token/, 'but the reason is still reported');
 });

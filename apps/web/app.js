@@ -2534,6 +2534,7 @@ const SET_SECTIONS = [
   { k: 'platforms', label: 'Platforms', icon: 'layers', blurb: 'Connect the sites you practise on so Praxis can track your real activity.' },
   { k: 'profiles', label: 'Profiles', icon: 'users', blurb: 'Separate learners, each with their own platforms, history and progress.' },
   { k: 'stylings', label: 'Stylings', icon: 'grid', blurb: 'How Praxis looks and lays out — navigation, theme, reading width and code.' },
+  { k: 'notifications', label: 'Notifications', icon: 'interview', blurb: 'Get told about a contest before it starts, on whichever channel you actually read.' },
   { k: 'ai', label: 'AI & Features', icon: 'studio', blurb: 'Which AI features are on, and how much work they are allowed to do.' },
   { k: 'system', label: 'System', icon: 'terminal', blurb: 'Provider, deployment profile and storage — what this instance is running.' },
 ];
@@ -2646,7 +2647,11 @@ async function vSettings(section) {
       <li><span class="grow">Database</span><span class="meta">${esc(health.dialect || 'Postgres')}</span></li>
     </ul></div></section>`;
 
-  const bodies = { platforms: secPlatforms, profiles: secProfiles, stylings: secStylings, ai: secAi, system: secSystem };
+  // Notifications is rendered async (it needs its own endpoint), so the section
+  // starts as a mount point and fills in below.
+  const secNotifications = '<div id="notifyMount">' + loading('Loading notification settings…') + '</div>';
+
+  const bodies = { platforms: secPlatforms, profiles: secProfiles, stylings: secStylings, notifications: secNotifications, ai: secAi, system: secSystem };
   view().innerHTML = head('Settings', 'Everything about how Praxis connects, behaves and looks.') + `
     <div class="set-layout">
       <nav class="set-rail">${SET_SECTIONS.map((s) => `<a href="#/settings/${s.k}" class="${s.k === sec ? 'on' : ''}">${icon(s.icon, 16)} ${esc(s.label)}</a>`).join('')}</nav>
@@ -2655,6 +2660,8 @@ async function vSettings(section) {
         ${bodies[sec]}
       </div>
     </div>`;
+
+  if (sec === 'notifications') renderNotifications();
 
   // ── Stylings bindings ──
   const chooser = (id, apply) => {
@@ -2768,6 +2775,188 @@ async function vSettings(section) {
   if ($('newProf')) $('newProf').onclick = async () => { const name = prompt('New profile name:'); if (!name) return; const r = await post('/api/users', { displayName: name }); if (r.id) { setActiveUser(r.id); renderUserPick(); vSettings(sec); toast('Profile created', 'ok'); } };
   view().querySelectorAll('.swU').forEach((b) => b.onclick = () => { setActiveUser(b.dataset.id); renderUserPick(); toast('Switched'); vSettings(sec); });
   view().querySelectorAll('.delU').forEach((b) => b.onclick = async () => { if (!confirm('Delete this profile and all its data?')) return; await del('/api/users/' + b.dataset.id); if (Number(activeUser()) === Number(b.dataset.id)) setActiveUser(''); renderUserPick(); vSettings(sec); toast('Deleted', 'ok'); });
+}
+
+// ── Settings → Notifications ────────────────────────────────────────────────
+// Contest reminders were fully built server-side but had no way in: nothing
+// could set a chat id, so nothing was ever delivered. This is that way in —
+// and because "paste your Telegram chat id" is a genuinely obscure instruction,
+// the panel teaches the setup rather than assuming it.
+const CHANNEL_INFO = {
+  telegram: { icon: 'interview', label: 'Telegram',
+    what: 'A message from a bot, in the app you already have open.',
+    good: 'Fastest to notice. Best if you keep Telegram on your phone.' },
+  push: { icon: 'phone', label: 'Mobile push',
+    what: 'A push notification to the Praxis mobile app.',
+    good: 'Works without any chat app. Needs the mobile app installed and opened once.' },
+  email: { icon: 'resources', label: 'Email',
+    what: 'A plain email to the address you set here.',
+    good: 'Reliable and archivable, but easy to miss in a busy inbox.' },
+  console: { icon: 'terminal', label: 'Server log',
+    what: 'Written to the server log only — nothing reaches you.',
+    good: 'The always-available fallback so a reminder is never silently dropped.' },
+};
+const LEAD_CHOICES = [
+  [10, '10 min'], [30, '30 min'], [60, '1 hour'], [180, '3 hours'], [1440, '1 day'],
+];
+
+async function renderNotifications() {
+  const mount = $('notifyMount'); if (!mount) return;
+  const d = await api('/api/notify/settings');
+  if (d.error) { mount.innerHTML = `<div class="empty">${esc(d.error)}</div>`; return; }
+  const st = d.settings || {}, pv = d.providers || {};
+  const on = new Set(st.channels || []);
+  const leads = new Set(st.leadMinutes || []);
+
+  // Availability is per channel and each unavailable one says WHY, so a dead
+  // toggle is never offered without explanation.
+  const avail = (k) => k === 'console' ? { ok: true }
+    : k === 'telegram' ? (pv.telegram?.configured
+        ? (pv.telegram.error ? { ok: false, why: pv.telegram.error } : { ok: true })
+        : { ok: false, why: 'No bot token on this server — an admin sets TELEGRAM_BOT_TOKEN.' })
+    : k === 'email' ? (pv.email?.configured ? { ok: true } : { ok: false, why: 'No mail server configured — an admin sets SMTP_URL.' })
+    : (pv.push?.configured ? { ok: true } : { ok: false, why: 'No push transport enabled on this server.' });
+
+  const chRow = (k) => {
+    const i = CHANNEL_INFO[k], a = avail(k);
+    return `<div class="nf-ch${a.ok ? '' : ' off'}${on.has(k) ? ' on' : ''}" data-ch="${k}">
+      <span class="nf-ic">${icon(i.icon, 17)}</span>
+      <span class="nf-txt"><b>${esc(i.label)}</b><span>${esc(i.what)}</span>
+        <span class="nf-good">${esc(i.good)}</span>
+        ${a.ok ? '' : `<span class="nf-why">${icon('warn', 12)} ${esc(a.why)}</span>`}</span>
+      <label class="switch" title="${a.ok ? 'Toggle' : 'Unavailable'}">
+        <input type="checkbox" data-chk="${k}"${on.has(k) ? ' checked' : ''}${a.ok ? '' : ' disabled'}>
+        <span class="track"></span><span class="thumb"></span></label>
+    </div>`;
+  };
+
+  mount.innerHTML = `
+    <section class="card mb"><div class="card-body">
+      <div class="nf-intro">
+        <div class="nf-intro-ic">${icon('contests', 22)}</div>
+        <div><b>What this does</b>
+          <p class="dim">Praxis watches the contest calendars of every platform you have connected. When one you could enter is about to start, it tells you — so a round does not go by because you were heads-down in an editor. You choose the channel and how far ahead.</p></div>
+      </div>
+    </div></section>
+
+    <section class="card mb"><div class="card-head"><h2>Channels</h2><span class="hint">where a reminder reaches you</span></div>
+      <div class="card-body"><div class="nf-chs">${Object.keys(CHANNEL_INFO).map(chRow).join('')}</div></div></section>
+
+    <section class="card mb" id="nfTgCard"><div class="card-head"><h2>${icon('interview', 16)} Telegram setup</h2>
+      <span class="hint">${pv.telegram?.botUsername ? '@' + esc(pv.telegram.botUsername) : 'three steps'}</span></div>
+      <div class="card-body">
+        ${pv.telegram?.configured ? `
+          <ol class="nf-steps">
+            <li><b>Open Telegram</b> and search for ${pv.telegram.botUsername ? `<code>@${esc(pv.telegram.botUsername)}</code>` : 'your Praxis bot'}.</li>
+            <li><b>Send it <code>/start</code></b>. That one message is what lets it reply to you — a bot cannot message you first.</li>
+            <li><b>Press Find me</b> below and pick your name. That stores your chat id; you never have to look the number up.</li>
+          </ol>
+          <div class="row" style="margin-top:12px">
+            <button class="btn ghost sm" id="nfDiscover">${icon('search', 14)} Find me</button>
+            <input id="nfChat" placeholder="…or paste a chat id" value="${esc(st.telegramChatId || '')}" style="flex:1;min-width:170px;font-family:var(--mono)">
+          </div>
+          <div id="nfChats" style="margin-top:10px"></div>`
+        : `<div class="banner warn" style="align-items:flex-start">${icon('warn', 15)}
+            <span style="white-space:normal">This server has no Telegram bot configured, so Telegram reminders cannot be sent by anyone.
+            Whoever runs the server creates a bot with <b>@BotFather</b>, then sets <code>TELEGRAM_BOT_TOKEN</code> and restarts.
+            The token identifies the <em>bot</em> and is shared by everyone on this instance — it is not a per-person setting, which is why it lives in configuration rather than here.</span></div>`}
+      </div></section>
+
+    <section class="card mb"><div class="card-head"><h2>${icon('resources', 16)} Email</h2></div><div class="card-body">
+      <div class="field"><label>Send reminders to</label>
+        <input id="nfEmail" type="email" placeholder="you@example.com" value="${esc(st.email || '')}"></div>
+      ${pv.email?.configured
+        ? `<p class="faint" style="font-size:.78rem;margin-top:8px">Sent from <code>${esc(pv.email.from || '')}</code>.</p>`
+        : `<p class="faint" style="font-size:.78rem;margin-top:8px">${icon('warn', 12)} No mail server is configured on this instance (<code>SMTP_URL</code>), so email will not send even with an address here.</p>`}
+    </div></section>
+
+    <section class="card mb"><div class="card-head"><h2>${icon('phone', 16)} Mobile devices</h2>
+      <span class="hint">${pv.push?.devices || 0} registered</span></div><div class="card-body">
+      <p class="dim" style="margin-top:0">Install the Praxis mobile app and open it once while signed in — it registers itself here. ${(pv.push?.transports || []).includes('fcm') ? 'Delivered through Firebase.' : 'Delivered through Expo push (no Firebase key configured, which is fine — it still works).'}</p>
+      <div id="nfDevices">${loading('Checking devices…')}</div>
+    </div></section>
+
+    <section class="card mb"><div class="card-head"><h2>How far ahead</h2><span class="hint">you can pick several</span></div>
+      <div class="card-body">
+        <p class="dim" style="margin-top:0">A reminder is scheduled at each lead time you pick. Two is usually right: one the day before to clear your evening, one just before it starts.</p>
+        <div class="pills" id="nfLeads">${LEAD_CHOICES.map(([m, l]) =>
+          `<span class="chip click ${leads.has(m) ? 'on' : ''}" data-lead="${m}">${esc(l)} before</span>`).join('')}</div>
+      </div></section>
+
+    <section class="card"><div class="card-body">
+      <div class="row"><button class="btn" id="nfSave">${icon('check', 15)} Save</button>
+        <button class="btn ghost" id="nfTest">${icon('play', 14)} Send a test</button>
+        <span class="faint" style="font-size:.78rem">A test goes out on every channel you have switched on, and reports each one separately.</span></div>
+      <div id="nfTestOut" style="margin-top:12px"></div>
+    </div></section>`;
+
+  // ── behaviour ──
+  const chosen = () => [...mount.querySelectorAll('[data-chk]:checked')].map((c) => c.dataset.chk);
+  const chosenLeads = () => [...mount.querySelectorAll('#nfLeads .chip.on')].map((c) => Number(c.dataset.lead));
+  mount.querySelectorAll('[data-chk]').forEach((c) => c.onchange = () => {
+    c.closest('.nf-ch').classList.toggle('on', c.checked);
+  });
+  mount.querySelectorAll('#nfLeads .chip').forEach((c) => c.onclick = () => c.classList.toggle('on'));
+
+  if ($('nfDiscover')) $('nfDiscover').onclick = async () => {
+    const b = $('nfDiscover'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> looking…';
+    const r = await post('/api/notify/telegram/discover', {});
+    b.disabled = false; b.innerHTML = icon('search', 14) + ' Find me';
+    const out = $('nfChats');
+    if (r.error) { out.innerHTML = `<div class="banner warn">${icon('warn', 14)} ${esc(r.error)}</div>`; return; }
+    if (r.empty || !(r.chats || []).length) {
+      out.innerHTML = `<div class="banner warn" style="white-space:normal">${icon('warn', 14)} ${esc(r.message || 'No messages yet — send /start to the bot first, then try again.')}</div>`;
+      return;
+    }
+    out.innerHTML = `<ul class="list">${r.chats.map((c) => `<li><span class="chip">${esc(c.type || 'chat')}</span>
+      <span class="grow"><b>${esc(c.name || c.username || c.id)}</b>${c.lastText ? `<div class="faint" style="font-size:.76rem">“${esc(String(c.lastText).slice(0, 60))}”</div>` : ''}</span>
+      <button class="btn sm" data-pick="${esc(c.id)}">Use this</button></li>`).join('')}</ul>`;
+    out.querySelectorAll('[data-pick]').forEach((btn) => btn.onclick = () => {
+      $('nfChat').value = btn.dataset.pick;
+      out.innerHTML = `<div class="banner ok">${icon('check', 14)} Linked — press Save to keep it.</div>`;
+    });
+  };
+
+  const loadDevices = async () => {
+    const el = $('nfDevices'); if (!el) return;
+    const r = await api('/api/notify/devices');
+    const list = (r && r.devices) || [];
+    el.innerHTML = list.length
+      ? `<ul class="list">${list.map((v) => `<li><span class="chip">${esc(v.platform || '?')}</span>
+          <span class="grow"><b>${esc(v.label || 'Device')}</b><div class="faint mono" style="font-size:.72rem">${esc(v.token)}${v.disabled ? ' · disabled' : ''}</div>
+          ${v.lastError ? `<div class="faint" style="font-size:.74rem;color:var(--warn)">${esc(v.lastError)}</div>` : ''}</span>
+          <button class="btn danger sm" data-dev="${v.id}">Remove</button></li>`).join('')}</ul>`
+      : '<div class="empty">No devices yet — open the mobile app while signed in.</div>';
+    el.querySelectorAll('[data-dev]').forEach((b) => b.onclick = async () => {
+      await del('/api/notify/devices/' + b.dataset.dev); toast('Device removed', 'ok'); loadDevices();
+    });
+  };
+  loadDevices();
+
+  $('nfSave').onclick = async () => {
+    const b = $('nfSave'); b.disabled = true;
+    const body = { channels: chosen(), leadMinutes: chosenLeads() };
+    if ($('nfChat')) body.telegramChatId = $('nfChat').value.trim();
+    if ($('nfEmail')) body.email = $('nfEmail').value.trim();
+    const r = await put('/api/notify/settings', body);
+    b.disabled = false;
+    if (r.error) return toast(r.error, 'err');
+    toast('Notification settings saved', 'ok');
+  };
+
+  $('nfTest').onclick = async () => {
+    const b = $('nfTest'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> sending…';
+    const r = await post('/api/notify/test', { channels: chosen() });
+    b.disabled = false; b.innerHTML = icon('play', 14) + ' Send a test';
+    const out = $('nfTestOut');
+    if (r.error) { out.innerHTML = `<div class="banner warn">${esc(r.error)}</div>`; return; }
+    // Per-channel, with the reason — the whole point of a test is learning
+    // WHICH channel failed and why, not a single ambiguous "sent".
+    out.innerHTML = `<ul class="list">${(r.results || []).map((x) => `<li>
+      <span class="vd ${x.ok ? 'vd-ok' : 'vd-bad'}">${x.ok ? 'sent' : 'failed'}</span>
+      <span class="grow"><b>${esc(CHANNEL_INFO[x.channel]?.label || x.channel)}</b>
+        ${x.error ? `<div class="faint" style="font-size:.76rem;white-space:normal">${esc(x.error)}</div>` : ''}</span></li>`).join('')}</ul>`;
+  };
 }
 
 // ── Coverage + Daily Plan ──

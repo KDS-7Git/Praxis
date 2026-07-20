@@ -7,6 +7,7 @@ const USER_TABLES = [
   'platform_accounts', 'submissions', 'rating_history', 'activity_days', 'contest_reminders', 'mastery',
   'srs_state', 'mentor_events', 'quiz_attempts', 'lesson_progress', 'code_submissions',
   'practice_attempts', 'lab_instances', 'flag_submissions', 'lab_solves', 'lab_reveals', 'notifications', 'gen_jobs',
+  'push_devices',
 ];
 
 export async function userRoutes(app: FastifyInstance) {

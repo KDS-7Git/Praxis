@@ -37,15 +37,31 @@ export interface AppSettings {
    * preference must never be able to empty someone's plan.
    */
   suggestWeights: Record<string, number>;
+  /**
+   * How many recent rated contests the contest analysis and the roadmap post-mortem cover
+   * by default. Clamped 3..50 — below 3 there is no trend to read, above 50 the "recent"
+   * framing stops being true. `GET /api/contests/analysis?limit=` overrides it per call.
+   */
+  analysisContestCount: number;
 }
 
 const DEFAULTS: AppSettings = {
   llmTagCrosscheck: false, aiAskLibrary: true, aiExplainBack: true,
-  suggestMode: 'equal', suggestWeights: {},
+  suggestMode: 'equal', suggestWeights: {}, analysisContestCount: 8,
 };
+
+/** Bounds for analysisContestCount, shared with the write path and exposed to the UI. */
+export const ANALYSIS_COUNT_MIN = 3;
+export const ANALYSIS_COUNT_MAX = 50;
 
 /** Coerce an incoming settings value to the type its default declares. */
 function coerce<K extends keyof AppSettings>(k: K, raw: unknown): AppSettings[K] {
+  if (k === 'analysisContestCount') {
+    const n = Math.round(Number(raw));
+    // A junk value must not silently become 0 contests — fall back to the default instead.
+    if (!Number.isFinite(n)) return DEFAULTS.analysisContestCount as AppSettings[K];
+    return Math.min(ANALYSIS_COUNT_MAX, Math.max(ANALYSIS_COUNT_MIN, n)) as AppSettings[K];
+  }
   if (k === 'suggestMode') {
     return (String(raw ?? '').toLowerCase() === 'weighted' ? 'weighted' : 'equal') as AppSettings[K];
   }
@@ -127,8 +143,10 @@ export async function settingsRoutes(app: FastifyInstance) {
     return {
       settings, aiProvider, aiAvailable: aiProvider !== 'heuristic', crosscheckPending,
       jobs: { backfill },
-      // The legal values for suggestPlatforms, so the UI never has to hardcode the slug list.
+      // The platform slugs suggestWeights may key on, so the UI never hardcodes the list.
       suggestablePlatforms: [...SUGGESTABLE_PLATFORMS],
+      // Bounds for analysisContestCount, so the UI can render the right slider range.
+      analysisContestBounds: { min: ANALYSIS_COUNT_MIN, max: ANALYSIS_COUNT_MAX },
     };
   });
 

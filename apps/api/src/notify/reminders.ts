@@ -62,7 +62,8 @@ export async function dispatchDueReminders(): Promise<number> {
     const mins = Math.round((new Date(c.starts_at).getTime() - Date.now()) / 60000);
     await deliver(
       r.channels,
-      { telegramChatId: s.telegramChatId, email: s.email ?? user.rows[0]?.email ?? undefined },
+      // userId is what the `push` channel resolves registered devices against.
+      { userId: r.user_id, telegramChatId: s.telegramChatId, email: s.email ?? user.rows[0]?.email ?? undefined },
       `Contest starting soon: ${c.name}`,
       `${r.platform} — starts in ~${mins} min. ${c.url ?? ''}`,
     );

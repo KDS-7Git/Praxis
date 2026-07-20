@@ -10,6 +10,7 @@ import { getCoverage, MASTER_TOPICS } from './topics.js';
 import { generate } from './provider.js';
 import { getUpcomingContests } from '../contests/service.js';
 import { canonicalTag } from './problemsets.js';
+import { getSetting } from '../settings.js';
 
 // ── date helpers (server-time; normal runtime, not a workflow) ──
 function monthKey(d: Date): string { return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; }
@@ -392,9 +393,12 @@ export async function activeWeekTopicSlugs(userId: number): Promise<string[]> {
  * net delta, volatility, best/worst rounds, participation cadence, and a coverage-driven focus,
  * with an honest LLM coaching note. This feeds improvement back into the roadmap.
  */
-export async function getPostmortem(userId: number, limit = 8) {
+export async function getPostmortem(userId: number, limit?: number) {
+  // No explicit limit → the user's configured contest count (was hardcoded 8), so this and
+  // /api/contests/analysis cover the same window.
+  const n = limit ?? await getSetting('analysisContestCount').catch(() => 8);
   const r = await query<{ platform: string; contest_name: string; rating: number; delta: number; place: number; occurred_at: string }>(
-    'select platform, contest_name, rating, delta, place, occurred_at from rating_history where user_id=$1 order by occurred_at desc limit $2', [userId, limit]);
+    'select platform, contest_name, rating, delta, place, occurred_at from rating_history where user_id=$1 order by occurred_at desc limit $2', [userId, n]);
   if (!r.rows.length) return { hasContest: false as const };
   const list = r.rows.map((c) => ({ platform: c.platform, name: c.contest_name, rating: c.rating, delta: c.delta == null ? null : Number(c.delta), place: c.place, at: new Date(c.occurred_at).toISOString() }));
   const deltas = list.map((l) => l.delta).filter((d): d is number => d != null);

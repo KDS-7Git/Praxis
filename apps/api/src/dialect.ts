@@ -17,6 +17,29 @@ export function upsertNothing(pgTarget: string, noopCol: string): string {
     : `on duplicate key update ${noopCol}=${noopCol}`;
 }
 
+/**
+ * SQL expression that shallow-merges a JSON object patch into ONE key of a JSON column,
+ * leaving every sibling key untouched. `param` is the placeholder holding the patch as a
+ * JSON string (e.g. `$2`).
+ *
+ *   jsonMergeKey('settings', 'notify', '$2')
+ *     → settings with settings.notify merged (not replaced) by the patch
+ *
+ * Done in SQL rather than read-modify-write in JS because the read-modify-write version
+ * loses a concurrent update to a different key of the same blob — two settings panels
+ * saving at once, and one silently reverts the other. Both dialects here are shallow
+ * merges in which arrays REPLACE rather than concatenate, which is what a preference like
+ * `channels: []` must mean: "none", not "unchanged".
+ */
+export function jsonMergeKey(col: string, key: string, param: string): string {
+  if (dialect === 'pg') {
+    return `coalesce(${col}::jsonb, '{}'::jsonb) || jsonb_build_object('${key}', `
+      + `coalesce(${col}::jsonb -> '${key}', '{}'::jsonb) || ${param}::jsonb)`;
+  }
+  return `json_merge_patch(coalesce(${col}, json_object()), json_object('${key}', `
+    + `json_merge_patch(coalesce(json_extract(${col}, '$.${key}'), json_object()), cast(${param} as json))))`;
+}
+
 /** Dialect-specific SQL fragments used across the codebase. */
 export const D = {
   dialect,

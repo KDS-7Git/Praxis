@@ -10,7 +10,10 @@
  */
 import { query } from '../db.js';
 import { upsert } from '../dialect.js';
-import { getSuggestions, getRevisions, computeWeaknesses, splitItemId } from './mentor.js';
+import {
+  getSuggestions, getRevisions, computeWeaknesses, splitItemId,
+  eligiblePlatforms, rotateByDay, allocateByWeight, type SourceStatus,
+} from './mentor.js';
 import { getCoverage } from './topics.js';
 import { getResources, getPracticeSet } from '../practice/service.js';
 import { getTracks } from '../learn/service.js';
@@ -103,7 +106,7 @@ async function acceptedIndex(userId: number): Promise<Map<string, number>> {
  */
 const SLATE_SOLVE = 6; // how many solve items a day's slate carries
 
-async function persistSlate(userId: number, date: string, slate: { solve: any[]; read: any[] }) {
+async function persistSlate(userId: number, date: string, slate: { solve: any[]; read: any[]; mixKey?: string }) {
   // A past date is a historical record — never invent a slate for a day that has gone.
   if (date !== today()) return;
   await query(
@@ -113,12 +116,31 @@ async function persistSlate(userId: number, date: string, slate: { solve: any[];
   ).catch(() => { /* persistence is an optimization, never fail the plan on it */ });
 }
 
+type Slate = { solve: any[]; read: any[]; sources?: SourceStatus[] };
+
+/**
+ * Fingerprint of everything that decides HOW the slate is shared out: the mode,
+ * each eligible platform's weight, and which platforms are connected at all.
+ *
+ * The pin exists to keep a day's list stable, but "stable" must not mean "deaf".
+ * Changing the platform mix in Settings, or connecting a new site, has to take
+ * effect now — a user who sets equal weighting and still sees five Codeforces
+ * problems concludes the setting is broken, and they would be right to. A day
+ * pinned under the old mix is rebuilt rather than topped up, because the whole
+ * distribution is wrong, not just a slot or two.
+ */
+const mixFingerprint = (shares: { platform: string; weight: number }[], mode: string) =>
+  `${mode}|${[...shares].sort((a, b) => a.platform.localeCompare(b.platform))
+    .map((s) => `${s.platform}:${s.weight}`).join(',')}`;
+
 async function pinnedSlate(
   userId: number,
   date: string,
   /** True when a pinned item was already solved BEFORE this date — i.e. stale, not real work. */
   isStale: (item: any) => boolean,
-  build: () => Promise<{ solve: any[]; read: any[] }>,
+  build: () => Promise<Slate>,
+  /** How the slots are currently shared out; a change invalidates the pin. */
+  mixKey: string,
 ) {
   const sel = await query<{ payload: any }>(
     `select payload from plans where user_id=$1 and kind='day' and period=$2`, [userId, date],
@@ -129,33 +151,52 @@ async function pinnedSlate(
       if (p && Array.isArray(p.solve)) {
         const read = Array.isArray(p.read) ? p.read : [];
         const kept = p.solve.filter((it: any) => !isStale(it));
-        if (kept.length === p.solve.length) return { solve: kept, read, pinned: true, healed: false };
+        const stale = kept.length !== p.solve.length;
+        // A SHORT slate is the fingerprint of a degraded build: a healthy day fills all
+        // SLATE_SOLVE slots, so anything less means sources were down when this slate was
+        // pinned. Left alone, one bad minute at 6am froze a single-platform list for the whole
+        // day — exactly the "why is everything Codeforces" experience — because the pin was
+        // never revisited once the other sources came back. Re-check and top up.
+        const short = kept.length < SLATE_SOLVE;
+        // The mix changed under this pin — rebuild from scratch. Topping up would
+        // leave the old skew in place and the new setting would look ignored.
+        //
+        // A MISSING fingerprint counts as a mismatch: that slate was pinned by an
+        // older build, so nothing certifies it reflects the current weighting.
+        // Treating absent as "fine" is how a stale skew survives the very fix
+        // meant to clear it.
+        if (p.mixKey !== mixKey) {
+          const rebuilt = await build();
+          const fixed = { solve: rebuilt.solve.filter((it: any) => !isStale(it)), read: rebuilt.read, mixKey };
+          await persistSlate(userId, date, fixed);
+          return { ...fixed, pinned: false, healed: true, sources: rebuilt.sources ?? [] };
+        }
+        if (!stale && !short) return { solve: kept, read, pinned: true, healed: false, sources: [] as SourceStatus[] };
 
         // SELF-HEALING. A pin is meant to keep the day's slate STABLE, not to freeze a stale
-        // recommendation forever: the moment history shows an item was already solved before
-        // today, it stops being work and must go. Everything the user has not solved stays put
-        // (so their ticks and this morning's list still line up), and the gap is topped up from
+        // or degraded recommendation forever. Everything the user has not solved stays put (so
+        // their ticks and this morning's list still line up), and the gap is topped up from
         // live suggestions, which exclude solved problems by construction.
         const seen = new Set(kept.map((it: any) => problemKey(it.platform, it.id)));
-        const fresh = await build().catch(() => ({ solve: [] as any[], read: [] as any[] }));
+        const fresh = await build().catch(() => ({ solve: [] as any[], read: [] as any[], sources: [] as SourceStatus[] }));
         for (const c of fresh.solve) {
           if (kept.length >= SLATE_SOLVE) break;
           const k = problemKey(c.platform, c.id);
           if (seen.has(k) || isStale(c)) continue;
           seen.add(k); kept.push(c);
         }
-        const healed = { solve: kept, read: read.length ? read : fresh.read };
+        const healed = { solve: kept, read: read.length ? read : fresh.read, mixKey };
         await persistSlate(userId, date, healed);
-        return { ...healed, pinned: true, healed: true };
+        return { ...healed, pinned: true, healed: true, sources: fresh.sources ?? [] };
       }
     } catch { /* corrupt row → rebuild below */ }
   }
   const built = await build();
   // Defence in depth: the builder already excludes solved problems, but the slate about to be
   // pinned for a whole day is the last place to take that on trust.
-  const fresh = { solve: built.solve.filter((it: any) => !isStale(it)), read: built.read };
+  const fresh = { solve: built.solve.filter((it: any) => !isStale(it)), read: built.read, mixKey };
   await persistSlate(userId, date, fresh);
-  return { ...fresh, pinned: false, healed: false };
+  return { ...fresh, pinned: false, healed: false, sources: built.sources ?? [] };
 }
 
 async function pickReading(focusLabel: string | null) {
@@ -173,33 +214,27 @@ async function pickReading(focusLabel: string | null) {
   return out;
 }
 
-// Connected coding platforms getSuggestions can serve problems for, most-solved first.
-const SUGGESTABLE = ['codeforces', 'atcoder', 'leetcode', 'gfg'];
-async function codingPlatforms(userId: number): Promise<string[]> {
-  const rows = (await query<{ platform: string; n: number }>(
-    `select platform, count(*) as n from submissions where user_id=$1 and verdict='OK' group by platform order by n desc`, [userId])).rows;
-  const connected = rows.map((r) => r.platform).filter((p) => SUGGESTABLE.includes(p));
-  // Fall back to whatever coding accounts are connected even if unsolved, else codeforces.
-  if (connected.length) return connected;
-  const accts = (await query<{ platform: string }>(
-    `select platform from platform_accounts where user_id=$1`, [userId])).rows.map((r) => r.platform).filter((p) => SUGGESTABLE.includes(p));
-  return accts.length ? accts : ['codeforces'];
-}
-// Round-robin interleave so no single platform dominates the list.
-function interleave<T>(lists: T[][]): T[] {
-  const out: T[] = []; let added = true;
-  for (let i = 0; added; i++) {
-    added = false;
-    for (const l of lists) if (l[i] !== undefined) { out.push(l[i]); added = true; }
-  }
-  return out;
-}
+/**
+ * How many problems the plan asks EACH platform for.
+ *
+ * A full slate's worth per platform, not a per-platform share of the slate. That is what lets
+ * the mix degrade gracefully: when three sources are down the surviving one can still fill the
+ * day rather than handing back a stub, and when all four are up the allocator takes only the
+ * first item or two from each.
+ */
+const PER_PLATFORM = SLATE_SOLVE;
 
 export async function getDailyPlan(userId: number, dateRaw?: string) {
   const date = normDate(dateRaw);
   const isToday = date === today();
-  const platforms = await codingPlatforms(userId);
-  const primary = platforms[0] || 'codeforces';
+  const { shares, mode: suggestMode, excluded, ignoredWeights } = await eligiblePlatforms(userId);
+  // Whose turn it is to lead today's list. Rotating here — before the allocator runs — is what
+  // makes an equal split equal OVER TIME as well as within a single day.
+  const order = rotateByDay(shares, date);
+  const platforms = shares.map((s) => s.platform);
+  // Kept only as a display label for legacy clients. It must never decide what the plan holds;
+  // it used to be `platforms[0] || 'codeforces'`, i.e. an invented preference.
+  const primary = order[0]?.platform ?? null;
 
   const [overview, coverage, weak, revisions, tracks, decay, progress, accepted] = await Promise.all([
     getOverview(userId), getCoverage(userId), computeWeaknesses(userId), getRevisions(userId, 12), getTracks(),
@@ -219,7 +254,9 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
     const at = accepted.get(key);
     return at !== undefined && at < dayStart;
   };
-  const staleSolve = (item: any) => solvedBefore(problemKey(item?.platform || primary, item?.id));
+  // Suggestions always carry their own platform; substituting a default here would test the
+  // wrong problem's history.
+  const staleSolve = (item: any) => solvedBefore(problemKey(String(item?.platform ?? ''), item?.id));
 
   // Derive today's focus from the ACTIVE WEEK of the roadmap: prefer the weakest topic that
   // the current week is themed around, so the daily track ladders up to the monthly plan.
@@ -235,17 +272,36 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
 
   // Solve + Read are PINNED for the date, so their keys (and therefore the user's ticks and
   // auto-completion) stay attached to the same items all day.
+  const mixKey = mixFingerprint(shares, suggestMode);
   const slate = await pinnedSlate(userId, date, staleSolve, async () => {
-    // Solve: weakness-driven suggestions from EVERY connected platform (cf+LC, LC+GFG, …),
+    // Solve: weakness-driven suggestions from EVERY eligible platform (cf+LC, LC+GFG, …),
     // interleaved so the list reflects the user's actual platform mix, not just one.
-    const perPlat = await Promise.all(platforms.slice(0, 4).map((p) =>
-      getSuggestions(userId, p, 4).then((s) => (s.suggestions || [])).catch(() => [])));
+    //
+    // Each platform is asked for a FULL slate's worth rather than a per-platform share, so the
+    // mix degrades gracefully: when three sources are down the surviving one can still fill the
+    // day instead of handing back a stub, and when all four are up the round-robin takes only
+    // the first item or two from each. Failures are collected, never swallowed — `.catch(() =>
+    // [])` here is what turned an outage into a silent Codeforces monoculture.
+    const perPlat = await Promise.all(order.map(async ({ platform: p, weight }) => {
+      try {
+        const s = await getSuggestions(userId, p, PER_PLATFORM);
+        return { platform: p, weight, list: (s.suggestions || []) as any[], sources: ((s as any).sources ?? []) as SourceStatus[] };
+      } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        console.warn(`[plan] suggestions for "${p}" threw: ${error}`);
+        return { platform: p, weight, list: [] as any[], sources: [{ platform: p, ok: false, count: 0, ms: 0, error }] as SourceStatus[] };
+      }
+    }));
+    // Share the slots by weight (all weights equal unless the user chose 'weighted'), skipping
+    // platforms that came back empty so their share is redistributed rather than lost.
+    const { picked } = allocateByWeight(perPlat, SLATE_SOLVE);
     return {
-      solve: interleave(perPlat).slice(0, 6),
+      solve: picked,
       // Read: an article/lesson for today's focus topic.
       read: await pickReading(focus?.label ?? null),
+      sources: perPlat.flatMap((r) => r.sources),
     };
-  });
+  }, mixKey);
 
   /** Attach the stable key plus its done-state (explicit tick OR observed evidence). */
   const withState = <T extends object>(item: T, key: string, auto = false) => ({
@@ -257,7 +313,7 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
   });
 
   const solve = (slate.solve as any[]).map((p) => {
-    const plat = p.platform || primary;
+    const plat = String(p.platform ?? '');
     return withState(p, planKey.solve(plat, p.id), solvedOnOrAfter(problemKey(plat, p.id)));
   });
 
@@ -295,6 +351,53 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
     .filter((t) => t.verdict !== 'fresh')
     .map((t) => `You have not touched ${t.label} recently and it is slipping — revise now (${t.why}).`);
 
+  // ── Platform-mix report (additive) ─────────────────────────────────────────
+  // What the user is entitled to know: which sources were asked, which answered, and what the
+  // list they are looking at is actually made of. Without this a one-platform plan is
+  // indistinguishable from a deliberate one-platform recommendation.
+  const sources = (slate.sources ?? []) as SourceStatus[];
+  const mixCounts = new Map<string, number>(platforms.map((p) => [p, 0]));
+  for (const s of solve) if (s.platform) mixCounts.set(s.platform, (mixCounts.get(s.platform) ?? 0) + 1);
+  const weightOf = new Map(shares.map((s) => [s.platform, s.weight]));
+  const totalWeight = shares.reduce((a, s) => a + s.weight, 0) || 1;
+  const platformMix = [...mixCounts.entries()]
+    .map(([platform, count]) => ({
+      platform,
+      count,
+      weight: weightOf.get(platform) ?? 0,
+      /** Slots this platform was entitled to, so a shortfall is checkable rather than felt. */
+      expected: Math.round(((weightOf.get(platform) ?? 0) / totalWeight) * SLATE_SOLVE * 10) / 10,
+    }))
+    .sort((a, b) => b.count - a.count || a.platform.localeCompare(b.platform));
+  const failed = sources.filter((s) => !s.ok);
+  // Asked for, reachable, but contributed nothing to the list: its share went to the others.
+  const starved = platformMix.filter((m) => m.count === 0 && !failed.some((f) => f.platform === m.platform));
+
+  const mixNotes: string[] = [];
+  if (!platforms.length) {
+    mixNotes.push(excluded.length
+      ? `Every connected platform (${excluded.join(', ')}) is set to weight 0 in Settings, so there is nothing to draw from.`
+      : 'No coding platform is connected yet — connect one to get a daily solve list.');
+  }
+  if (failed.length) {
+    mixNotes.push(
+      `${failed.length} of ${sources.length} problem sources could not be reached (${failed
+        .map((s) => `${s.platform}: ${s.error}`).join('; ')}). Their slots were redistributed to the platforms that answered — today's list is narrower because of that, not by choice.`,
+    );
+  }
+  if (starved.length) {
+    mixNotes.push(`${starved.map((s) => s.platform).join(', ')} answered but had no unsolved problems matching your level and weak areas, so ${starved.length === 1 ? 'its share was' : 'their shares were'} redistributed.`);
+  }
+  if (suggestMode === 'weighted') {
+    mixNotes.push(`Weighted mode: slots are shared as ${shares.map((s) => `${s.platform}×${s.weight}`).join(', ')}.`);
+  }
+  if (excluded.length && platforms.length) {
+    mixNotes.push(`Excluded by your Settings weights (weight 0): ${excluded.join(', ')}.`);
+  }
+  if (ignoredWeights.length) {
+    mixNotes.push(`Ignored weight(s) for platform(s) you have not connected: ${ignoredWeights.join(', ')}.`);
+  }
+
   return {
     date,
     isToday,
@@ -303,6 +406,17 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
     coverage: coverage.summary,
     primary,
     platforms,
+    // NEW, additive: per-source health + what the Solve list is actually composed of.
+    // `sources` is empty when the slate was served from the day's pin without refetching.
+    sources,
+    platformMix,
+    /** 'equal' (default) or 'weighted', straight from Settings. */
+    suggestMode,
+    mixNotes,
+    /** True when at least one source failed — the plan is thinner than it should be. */
+    degraded: failed.length > 0,
+    /** Which platform led today's rotation (each takes the lead in turn, day by day). */
+    leadPlatform: primary,
     focus,
     solve,
     revise,

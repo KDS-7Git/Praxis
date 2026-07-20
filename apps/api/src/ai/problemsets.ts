@@ -178,7 +178,7 @@ export async function lcProblemsByTopic(topicSlug: string, difficulty?: 'EASY' |
   const hit = lcCache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.problems;
   {
-    const res = await fetch('https://10.255.255.1/graphql', {
+    const res = await fetch('https://leetcode.com/graphql', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Referer: 'https://leetcode.com', ...UA },
       body: JSON.stringify({
@@ -241,7 +241,7 @@ let atcCache: { at: number; problems: CandidateProblem[] } | null = null;
 export async function atcoderProblemset(): Promise<CandidateProblem[]> {
   if (atcCache && Date.now() - atcCache.at < TTL) return atcCache.problems;
   const [pRes, mRes] = await Promise.all([
-    fetch('https://127.0.0.1:9/atcoder/resources/problems.json', { headers: UA, signal: AbortSignal.timeout(8000) }),
+    fetch('https://kenkoooo.com/atcoder/resources/problems.json', { headers: UA, signal: AbortSignal.timeout(8000) }),
     fetch('https://kenkoooo.com/atcoder/resources/problem-models.json', { headers: UA, signal: AbortSignal.timeout(8000) }),
   ]);
   if (!pRes.ok || !mRes.ok) throw new Error(`atcoder (kenkoooo) HTTP ${pRes.ok ? mRes.status : pRes.status}`);

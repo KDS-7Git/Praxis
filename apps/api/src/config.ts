@@ -135,9 +135,23 @@ export const config = {
   },
 
   // ── Notifications ──
+  // These identify the SERVER's shared credentials (one bot, one mail relay) and belong in
+  // env. Everything per-user — chat id, address, channels, lead times, devices — lives in
+  // the database and is set through the API, never here.
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN ?? '',
   smtpUrl: process.env.SMTP_URL ?? '',
   notifyFrom: process.env.NOTIFY_FROM ?? 'praxis@localhost',
+
+  // ── Mobile push ──
+  push: {
+    // Firebase Cloud Messaging HTTP v1. Both must be set for FCM to be usable.
+    fcmProjectId: process.env.FCM_PROJECT_ID ?? '',
+    // Either the service-account JSON itself, or a path to the key file.
+    fcmServiceAccount: process.env.FCM_SERVICE_ACCOUNT ?? '',
+    // Expo's push service needs no credentials, so it is on by default — it is the
+    // fallback that actually delivers to an Expo-managed build with no Firebase setup.
+    expoEnabled: bool(process.env.EXPO_PUSH_ENABLED, true),
+  },
 
   // ── Labs ──
   labOrchestratorUrl: process.env.LAB_ORCHESTRATOR_URL ?? 'http://localhost:9000',
