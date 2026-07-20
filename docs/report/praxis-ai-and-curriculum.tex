@@ -180,10 +180,18 @@ returns grounded citations; \code{/api/mentor/explain} grades offline via the he
 the Settings toggles correctly gate their endpoints (on $\rightarrow$ works, off $\rightarrow$ 403);
 the API typechecks and the unit suite passes.
 
+\section{Hands-On Labs for the New Domains}
+Six practical, self-contained Docker labs ship for the new domains (Cyber Range now 36 labs), each
+build- and solve-verified: \code{webdev-api-quest} (consume a REST API --- pagination, path params,
+headers), \code{webdev-auth-flow} (log in, decode a JWT, call a Bearer-protected route),
+\code{devops-container-debug} (read logs/config to fix a failing health check), \code{devops-pipeline}
+(resolve templated CI artifact names), \code{ml-metrics} (compute F1 from predictions vs.\ truth), and
+\code{ml-inference} (a logistic-regression forward pass by hand). New lab categories
+\code{webdev}/\code{devops}/\code{ml} were registered in the front-end taxonomy.
+
 \section{Known Follow-ups}
-A few lower-severity audit findings were logged for a later pass (coverage-mastery double-count on
+A few lower-severity audit findings were logged for a later pass: a coverage-mastery double-count on
 synonym tags, a roadmap post-mortem off-by-one, pattern-transfer target selection, and batching the
-embedding backfill via Ollama's newer \code{/api/embed}). Hands-on labs for the three new domains
-reuse the existing containerised lab system and are added incrementally.
+embedding backfill via Ollama's newer \code{/api/embed}.
 
 \end{document}
