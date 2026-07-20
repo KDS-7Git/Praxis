@@ -8,14 +8,77 @@ const bool = (v: string | undefined, def: boolean) =>
 // apps/api/src → repo root
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
+/**
+ * Database connection, resolved strictly from the environment.
+ *
+ * There is deliberately NO fallback URL. A default here meant the process could
+ * start cleanly against a database nobody intended — which is exactly what
+ * happened: `.env` pointed at MySQL, the default pointed at Postgres, and both
+ * held real-looking data, so "it works" and "it is reading the right rows" came
+ * apart silently. Failing loudly at boot is the only honest option.
+ */
+type DbProvider = 'postgres' | 'mysql';
+const SCHEME_PROVIDER: Record<string, DbProvider> = {
+  postgres: 'postgres', postgresql: 'postgres', mysql: 'mysql', mariadb: 'mysql',
+};
+
+function resolveDb() {
+  const url = (process.env.DATABASE_URL ?? '').trim();
+  const declared = (process.env.DB_PROVIDER ?? '').trim().toLowerCase();
+  const setup = (process.env.DB_SETUP ?? '').trim().toLowerCase() || 'docker';
+
+  const hint = setup === 'local'
+    ? 'You have DB_SETUP=local, so point DATABASE_URL at your own server.'
+    : 'You have DB_SETUP=docker, so start the bundled database with:\n'
+      + '    docker compose --profile all-in-one up -d db\n'
+      + '  and use: DATABASE_URL=postgres://praxis:praxis@localhost:5432/praxis';
+
+  if (!url) {
+    throw new Error(
+      'DATABASE_URL is not set.\n\n'
+      + '  Praxis will not guess a database — a wrong guess starts cleanly against\n'
+      + '  the wrong data, which is far worse than refusing to start.\n\n'
+      + `  ${hint}\n\n`
+      + '  Set it in apps/api/.env (copy .env.example) or in the environment.\n',
+    );
+  }
+  const scheme = /^([a-z]+):\/\//i.exec(url)?.[1]?.toLowerCase() ?? '';
+  const fromUrl = SCHEME_PROVIDER[scheme];
+  if (!fromUrl) {
+    throw new Error(
+      `DATABASE_URL has an unsupported scheme "${scheme || url.slice(0, 12)}".\n`
+      + '  Expected postgres://… or mysql://….\n',
+    );
+  }
+  // If the operator states a provider, it must agree with the URL. Disagreement
+  // is always a mistake, and a silent winner would be another invisible trap.
+  if (declared) {
+    const norm = SCHEME_PROVIDER[declared];
+    if (!norm) throw new Error(`DB_PROVIDER="${declared}" is not recognised. Use "postgres" or "mysql".`);
+    if (norm !== fromUrl) {
+      throw new Error(
+        `DB_PROVIDER=${declared} contradicts DATABASE_URL, which is a ${fromUrl} URL.\n`
+        + '  Fix one of them — refusing to pick a winner on your behalf.\n',
+      );
+    }
+  }
+  if (setup !== 'docker' && setup !== 'local') {
+    throw new Error(`DB_SETUP="${setup}" is not recognised. Use "docker" or "local".`);
+  }
+  return { url, provider: fromUrl, setup: setup as 'docker' | 'local' };
+}
+
+const db = resolveDb();
+
 /** Central config — every knob is env-driven so deployment profiles just change env. */
 export const config = {
   // ── Server / deployment ──
   port: Number(process.env.PORT ?? 4000),
   host: process.env.HOST ?? '0.0.0.0',
   deploymentProfile: process.env.DEPLOYMENT_PROFILE ?? 'all-in-one',
-  databaseUrl:
-    process.env.DATABASE_URL ?? 'postgres://praxis:praxis@localhost:5432/praxis',
+  // Resolved above, strictly from the environment — no fallback URL by design.
+  databaseUrl: db.url,
+  db,
 
   // ── Auth ──
   // 'demo' = single-user, no login required (auto-connects DEMO_HANDLE). 'multi' = accounts.

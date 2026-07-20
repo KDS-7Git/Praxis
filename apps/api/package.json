@@ -2,7 +2,7 @@
   "name": "@praxis/api",
   "version": "0.1.0",
   "private": true,
-  "description": "Praxis backend — tracker sync, contest radar, REST + static dashboard",
+  "description": "Praxis backend \u2014 tracker sync, contest radar, REST + static dashboard",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -11,7 +11,9 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test test/unit.test.ts test/mentor.test.ts test/integration.test.ts",
-    "test:unit": "tsx --test test/unit.test.ts test/mentor.test.ts"
+    "test:unit": "tsx --test test/unit.test.ts test/mentor.test.ts",
+    "docs:env": "node ../../scripts/gen-env-docs.mjs",
+    "docs:env:check": "node ../../scripts/gen-env-docs.mjs --check"
   },
   "dependencies": {
     "@fastify/cors": "^9.0.1",

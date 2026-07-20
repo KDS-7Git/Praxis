@@ -2,7 +2,7 @@ import { config } from './config.js';
 
 /** Which SQL dialect the DATABASE_URL points at. Switchable: mysql:// or postgres://. */
 export const dialect: 'mysql' | 'pg' =
-  /^postgres(ql)?:\/\//i.test(config.databaseUrl) ? 'pg' : 'mysql';
+  config.db.provider === 'postgres' ? 'pg' : 'mysql';
 
 /** Build the upsert tail. Provide the Postgres and MySQL SET clauses; the right one is used. */
 export function upsert(pgTarget: string, pgSet: string, mySet: string, mysqlReturnId = false): string {
