@@ -63,7 +63,7 @@ const del = (p) => api(p, { method: 'DELETE' });
 
 let toastT;
 function toast(msg, kind) {
-  const t = $('toast'); t.innerHTML = (kind === 'ok' ? '✓ ' : kind === 'err' ? '✕ ' : '') + esc(msg);
+  const t = $('toast'); t.innerHTML = (kind === 'ok' ? icon('check', 15) + ' ' : kind === 'err' ? icon('x', 15) + ' ' : '') + esc(msg);
   t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3400);
 }
 
@@ -153,6 +153,11 @@ const ICON_PATHS = {
   image: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="10" r="1.8"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/>',
   cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 10.2a4.2 4.2 0 0 1-.6 8.3H7Z"/>',
   dot: '<circle cx="12" cy="12" r="3.5"/>',
+  save: '<path d="M5 3.5h11L20.5 8v11.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 5 3.5Z"/><path d="M8 3.5v6h7v-6M8 20.5V14h8v6.5"/>',
+  trash: '<path d="M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5 7.5 20a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-13.5"/><path d="M10.5 10.5v7M13.5 10.5v7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  unlock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 7.5-1.9"/>',
+  warn: '<path d="M12 3.5 21.5 20h-19L12 3.5Z"/><path d="M12 9.5v5M12 17.3h.01"/>',
 };
 function icon(name, size) {
   const p = ICON_PATHS[name]; if (!p) return '';
@@ -460,12 +465,49 @@ function renderBlocks(blocks, opts = {}) {
 
 let _codeUid = 0;
 // A single code block: language chip + copy button + highlighted body.
+// ~850 blocks in the corpus carry no language tag. They are not code: they are
+// shell sessions, protocol dumps, worked traces, ASCII diagrams, formulas and
+// output samples. Labelling all of them "Code" and syntax-highlighting them as
+// if they were a program is what made those cells look broken. Sniff what the
+// block actually is, label it honestly, and skip highlighting where it would
+// only add noise.
+function sniffBlock(code) {
+  const src = String(code || '');
+  const lines = src.split('\n').filter((l) => l.trim());
+  if (!lines.length) return { label: 'Example', hl: false };
+  const first = lines[0].trim();
+  if (lines.filter((l) => /^\s*[$#>]\s+\S/.test(l)).length >= Math.max(1, lines.length * 0.3))
+    return { label: 'Terminal', hl: 'bash', cls: 'is-term' };
+  if (/^(HTTP\/\d|GET |POST |PUT |DELETE |HEAD |PATCH )/.test(first) || /^[A-Za-z-]+:\s.+$/.test(first) && /^HTTP\//m.test(src))
+    return { label: 'HTTP', hl: false, cls: 'is-wire' };
+  // Box-drawing, arrows and pipe art: a diagram, so never highlight it.
+  const artChars = (src.match(/[│─┌┐└┘├┤┬┴┼╔╗╚╝║═▲▼◄►^|+\-\\/]/g) || []).length;
+  if (artChars > src.length * 0.12 && /\n/.test(src))
+    return { label: 'Diagram', hl: false, cls: 'is-art' };
+  // A formula/derivation: a few short lines, every one carrying a relation, and
+  // no line reading as a sentence. Kept deliberately strict — a false positive
+  // centres ordinary output, which looks worse than leaving it flush left.
+  const wordy = (l) => (l.match(/\b[A-Za-z]{3,}\b/g) || []).length >= 6;
+  const mathy = /[·×÷≈≤≥∑∏√αβγθλμσΘΩ]|\^|_\{|\bO\(/.test(src);
+  if (lines.length <= 4
+    && (lines.length >= 2 || mathy)          // a lone `sysctl -w x=1` is a command, not a formula
+    && lines.every((l) => /[=≈≤≥]|[<>]=?/.test(l))
+    && lines.every((l) => l.trim().length <= 62)
+    && !lines.some(wordy))
+    return { label: 'Formula', hl: false, cls: 'is-formula' };
+  return { label: 'Example', hl: false, cls: 'is-out' };
+}
 function codeBlockHtml(lang, code) {
   const id = 'cb' + (++_codeUid);
-  return `<figure class="codeblock" data-lang="${esc(lang || '')}">
-    <figcaption class="cb-bar"><span class="cb-lang">${esc(langLabel(lang))}</span><span class="cb-grow"></span>
+  const sniff = lang ? null : sniffBlock(code);
+  const label = lang ? langLabel(lang) : sniff.label;
+  const hlLang = lang || (sniff.hl || null);
+  const body = hlLang ? highlightCode(code, hlLang) : esc(code);
+  const cls = sniff && sniff.cls ? ' ' + sniff.cls : '';
+  return `<figure class="codeblock${lang ? '' : ' untagged'}${cls}" data-lang="${esc(lang || '')}">
+    <figcaption class="cb-bar"><span class="cb-lang">${esc(label)}</span><span class="cb-grow"></span>
       <button class="cb-copy" data-copy="${id}" type="button">${icon('copy', 13)}<span>Copy</span></button></figcaption>
-    <pre class="cb-pre"><code id="${id}" class="lang-${esc(lang || 'text')}">${highlightCode(code, lang)}</code></pre></figure>`;
+    <pre class="cb-pre"><code id="${id}" class="lang-${esc(lang || 'text')}">${body}</code></pre></figure>`;
 }
 // The GeeksforGeeks move: one concept, the same program in every language,
 // switchable in place instead of scrolled past.
@@ -538,9 +580,10 @@ document.addEventListener('click', (e) => {
     document.querySelectorAll(`.cb-tab[data-g="${g}"]`).forEach((t) => t.classList.toggle('on', t === tab));
     document.querySelectorAll(`.cb-panel[data-g="${g}"]`).forEach((p) => p.classList.toggle('on', p.dataset.k === k));
     const cp = tab.closest('.cb-bar')?.querySelector('.cb-copy'); if (cp) cp.dataset.copy = `${g}-${k}`;
-    // Remember the reader's language across every tab group on the page.
-    try { localStorage.setItem('praxis_code_lang', tab.textContent.trim()); } catch { /* ignore */ }
-    document.querySelectorAll('.cb-tab').forEach((t) => { if (t.dataset.g !== g && t.textContent.trim() === tab.textContent.trim()) t.click(); });
+    // Only this block switches. Ganging every block on the page together made
+    // it impossible to compare two languages side by side while reading, and
+    // silently moved code the reader had already scrolled past. The Settings
+    // preference still chooses which language each block *opens* on.
   }
 });
 
@@ -555,7 +598,7 @@ function openReader(list, index) {
     let o = $('readerOverlay');
     if (!o) { o = document.createElement('div'); o.id = 'readerOverlay'; o.className = 'reader-overlay'; document.body.appendChild(o); o.onclick = (e) => { if (e.target === o) close(); }; }
     o.innerHTML = `<div class="reader-modal">
-      <div class="reader-bar"><span class="mono faint">Article ${i + 1} / ${list.length}</span><span class="grow"></span><button class="icon-btn" id="rdrClose" aria-label="Close">✕</button></div>
+      <div class="reader-bar"><span class="mono faint">Article ${i + 1} / ${list.length}</span><span class="grow"></span><button class="icon-btn" id="rdrClose" aria-label="Close">${icon('x', 16)}</button></div>
       <div class="reader-scroll"><article class="reader wide"><h1 class="reader-h1">${esc(it.title)}</h1>${(it.topic || it.domain) ? `<div class="mono faint" style="font-size:.74rem;margin:0 0 14px">${esc(it.domain || '')}${it.topic ? ' · ' + esc(it.topic) : ''}</div>` : ''}${md(it.body || '')}</article></div>
       <div class="reader-nav"><button class="btn ghost" id="rdrPrev"${i <= 0 ? ' disabled' : ''}>← Prev</button><span class="grow"></span><span class="mono faint" style="font-size:.72rem">Esc to close · ← → to page</span><span class="grow"></span><button class="btn" id="rdrNext"${i >= list.length - 1 ? ' disabled' : ''}>Next →</button></div>
     </div>`;
@@ -708,8 +751,8 @@ async function renderUserPick() {
     e.stopPropagation();
     if (el.querySelector('.menu')) { el.querySelector('.menu').remove(); return; }
     const m = document.createElement('div'); m.className = 'menu';
-    m.innerHTML = users.map((u) => `<div class="mi ${u.id === cur.id ? 'act' : ''}" data-sw="${u.id}"><span class="av" style="width:20px;height:20px;font-size:.62rem">${esc((u.displayName || 'U').slice(0, 2).toUpperCase())}</span><span>${esc(u.displayName)}</span><span class="dim" style="margin-left:auto;font-family:var(--mono);font-size:.7rem">${u.submissions} subs</span>${!u.isDemo ? `<span class="del" data-del="${u.id}" title="Delete profile">🗑</span>` : ''}</div>`).join('')
-      + `<div class="sep"></div><div class="mi" id="newUser"><span>＋</span> New profile…</div>`;
+    m.innerHTML = users.map((u) => `<div class="mi ${u.id === cur.id ? 'act' : ''}" data-sw="${u.id}"><span class="av" style="width:20px;height:20px;font-size:.62rem">${esc((u.displayName || 'U').slice(0, 2).toUpperCase())}</span><span>${esc(u.displayName)}</span><span class="dim" style="margin-left:auto;font-family:var(--mono);font-size:.7rem">${u.submissions} subs</span>${!u.isDemo ? `<span class="del" data-del="${u.id}" title="Delete profile">${icon('trash', 14)}</span>` : ''}</div>`).join('')
+      + `<div class="sep"></div><div class="mi" id="newUser">${icon('plus', 15)} New profile…</div>`;
     el.appendChild(m);
     m.querySelectorAll('[data-sw]').forEach((r) => r.onclick = (ev) => { if (ev.target.dataset.del) return; setActiveUser(r.dataset.sw); m.remove(); renderUserPick(); router(); toast('Switched profile', 'ok'); });
     m.querySelectorAll('[data-del]').forEach((x) => x.onclick = async (ev) => { ev.stopPropagation(); if (!confirm('Delete this profile and all its data?')) return; await del('/api/users/' + x.dataset.del); if (Number(activeUser()) === Number(x.dataset.del)) setActiveUser(''); m.remove(); renderUserPick(); router(); toast('Profile deleted', 'ok'); });
@@ -757,17 +800,17 @@ async function vDashboard() {
     <section class="card mb"><div class="profile">${platforms[0]?.avatar ? `<img class="av" src="${esc(platforms[0].avatar)}" alt="">` : '<div class="av"></div>'}
       <div class="who"><span class="name">${esc(platforms[0]?.displayName || platforms[0]?.handle || 'Me')}</span><div class="pchips">${chips || '<span class="empty">No platforms yet — add one in Settings.</span>'}</div></div></div></section>
     <section class="card mb plan-cta"><div class="card-body focus-body">
-      <div class="focus-glyph">◎</div>
+      <div class="focus-glyph">${icon('target', 24)}</div>
       <div class="focus-txt"><div class="kicker">Plan your day</div><h2>Start today's plan</h2>
         <p class="dim">A focused daily track — problems to solve, revisions due, and reading tuned to your weak &amp; untouched topics.</p></div>
-      <a class="btn" href="#/plan">◎ Start daily plan</a></div></section>
+      <a class="btn" href="#/plan">${icon('target', 15)} Start daily plan</a></div></section>
     <section class="stats mb">
       <div class="stat g"><div class="v">${ov.solvedCount ?? 0}</div><div class="l">Solved</div><div class="sub">${ov.acceptanceRate ?? 0}% acceptance</div></div>
       <div class="stat"><div class="v">${ov.totalSubmissions ?? 0}</div><div class="l">Submissions</div></div>
       <div class="stat w"><div class="v">${ov.currentStreak ?? 0}</div><div class="l">Streak</div><div class="sub">longest ${ov.longestStreak ?? 0}d</div></div>
       <div class="stat c"><div class="v">${ov.activeDays ?? 0}</div><div class="l">Active days</div></div>
     </section>
-    <section class="card mb"><div class="card-head"><h2>Activity</h2><span class="row"><select id="hmRange" style="width:auto"></select><span class="pills"><span class="pill hmv" data-v="cal" title="Calendar view">▦</span><span class="pill hmv" data-v="months" title="Month-by-month">▤</span></span></span></div>
+    <section class="card mb"><div class="card-head"><h2>Activity</h2><span class="row"><select id="hmRange" style="width:auto"></select><span class="pills"><span class="pill hmv" data-v="cal" title="Calendar view">${icon('grid', 14)}</span><span class="pill hmv" data-v="months" title="Month-by-month">${icon('calendar', 14)}</span></span></span></div>
       <div class="card-body"><div class="heatmap-wrap" id="hm"><div class="loading"><span class="spinner"></span></div></div>
         <div class="legend">Less <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More</div></div></section>
     <section class="card mb"><div class="card-head"><h2>Rating</h2><span class="pills">${tabs}</span></div><div class="card-body"><div class="chart-wrap" id="rc">${ratingChart(skey ? series[skey] : [])}</div></div></section>
@@ -802,9 +845,9 @@ async function vActivity() {
     ...(hasLabs ? [{ k: 'lab', label: 'Cyber labs' }] : [])];
   if (!sources.find((s) => s.k === _actSrc)) _actSrc = 'all';
   view().innerHTML = head('Activity', 'See each source on its own — pick a platform or the Cyber Range to view just its activity. (Merging cyber into your main Dashboard is a separate option in Settings.)') + `
-    <div class="pills mb" id="actSrc">${sources.map((s) => `<span class="chip click ${s.k === _actSrc ? 'on' : ''}" data-k="${esc(s.k)}">${s.k === 'all' ? '◍ ' : (s.k === 'lab' ? platBadge('lab') + ' ' : platBadge(s.k) + ' ')}${esc(s.label)}</span>`).join('')}</div>
+    <div class="pills mb" id="actSrc">${sources.map((s) => `<span class="chip click ${s.k === _actSrc ? 'on' : ''}" data-k="${esc(s.k)}">${s.k === 'all' ? icon('activity', 13) + ' ' : (s.k === 'lab' ? platBadge('lab') + ' ' : platBadge(s.k) + ' ')}${esc(s.label)}</span>`).join('')}</div>
     <section class="stats mb" id="actStats"></section>
-    <section class="card mb"><div class="card-head"><h2 id="actTitle">Activity</h2><span class="pills"><span class="pill hmv" data-v="cal" title="Calendar view">▦</span><span class="pill hmv" data-v="months" title="Month-by-month">▤</span></span></div>
+    <section class="card mb"><div class="card-head"><h2 id="actTitle">Activity</h2><span class="pills"><span class="pill hmv" data-v="cal" title="Calendar view">${icon('grid', 14)}</span><span class="pill hmv" data-v="months" title="Month-by-month">${icon('calendar', 14)}</span></span></div>
       <div class="card-body"><div class="heatmap-wrap" id="hm"><div class="loading"><span class="spinner"></span></div></div>
         <div class="legend">Less <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More</div></div></section>
     <section class="card"><div class="card-head"><h2>Recent activity</h2><span class="hint" id="actRecentHint"></span></div><div class="card-body" id="actRecent"></div></section>`;
@@ -852,7 +895,7 @@ async function vContests() {
   const sel = new Set(); // empty = all platforms; toggle several on/off
   const rec = coach.recent || { count: 0, days: 45, total: 0, list: [] };
   const coachCard = coach.error ? '' : `
-    <section class="card mb coach-card"><div class="card-head"><h2>◷ Contest coach</h2><span class="hint">${rec.count} in last ${rec.days}d · ${rec.total} all-time</span></div>
+    <section class="card mb coach-card"><div class="card-head"><h2>${icon('contests', 16)} Contest coach</h2><span class="hint">${rec.count} in last ${rec.days}d · ${rec.total} all-time</span></div>
       <div class="card-body">
         <p class="dim" style="margin-top:0">${esc(coach.encouragement || '')}</p>
         <div class="coach-grid">
@@ -910,16 +953,16 @@ async function saveConvo(silent) {
 function continueChat(h) {
   convo = { platform: h.platform, problemId: h.problemId, eventId: h.id, code: h.code || undefined, level: h.level,
     msgs: [{ role: 'assistant', head: 'saved chat', meta: relPast(h.at), content: h.hint || '' }] };
-  if ($('saveHint')) { $('saveHint').textContent = '💾 Save to history'; $('saveHint').disabled = false; }
+  if ($('saveHint')) { $('saveHint').textContent = icon('save', 14) + ' Save to history'; $('saveHint').disabled = false; }
   drawConvo();
   const card = $('chatCard'); if (card) window.scrollTo({ top: card.offsetTop - 70, behavior: 'smooth' });
   const fq = $('fuQ'); if (fq) fq.focus();
 }
 function mentorHistoryRows(items) {
-  if (!items.length) return '<div class="empty">Nothing saved yet — chat with the mentor above and press "💾 Save to history" to keep it.</div>';
+  if (!items.length) return '<div class="empty">Nothing saved yet — chat with the mentor above and press "Save to history" to keep it.</div>';
   return items.map((h) => `
     <div class="mh-item">
-      <div class="row-link mh-row"><span class="badge medium">L${h.level}${h.revealed ? ' 🔓' : ''}</span>${platBadge(h.platform)}<span class="grow">${h.url ? `<a href="${esc(h.url)}" target="_blank" rel="noopener">${esc(mentorName(h))}</a>` : esc(mentorName(h))}</span><span class="meta">${esc(h.provider || '')} · ${relPast(h.at)}</span><button class="btn ghost sm" data-cont="${h.id}" title="Reload this chat and keep asking">↩ Continue</button><span class="del" data-delh="${h.id}" title="Delete this chat">🗑</span></div>
+      <div class="row-link mh-row"><span class="badge medium">L${h.level}${h.revealed ? ' ' + icon('unlock', 11) : ''}</span>${platBadge(h.platform)}<span class="grow">${h.url ? `<a href="${esc(h.url)}" target="_blank" rel="noopener">${esc(mentorName(h))}</a>` : esc(mentorName(h))}</span><span class="meta">${esc(h.provider || '')} · ${relPast(h.at)}</span><button class="btn ghost sm" data-cont="${h.id}" title="Reload this chat and keep asking">↩ Continue</button><span class="del" data-delh="${h.id}" title="Delete this chat">${icon('trash', 14)}</span></div>
       <div class="mh-body" style="display:none;padding:0 4px 12px"><div class="bubble ai" style="max-width:100%">${md(h.hint || '')}</div>${h.code ? `<details style="margin-top:8px"><summary class="dim" style="cursor:pointer;font-size:.78rem">code you shared</summary><pre style="margin:8px 0 0;max-height:260px;overflow:auto"><code>${esc(h.code)}</code></pre></details>` : ''}</div>
     </div>`).join('');
 }
@@ -970,20 +1013,20 @@ async function vMentor(presetPlatform, presetProblem) {
       <div class="pills" style="margin-top:10px">${(profile.strong || []).map((s) => `<span class="chip" style="color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)">${esc(humanize(s.topic))}</span>`).join('')}</div></div></section>
     <section class="card mb" id="chatCard"><div class="card-head"><h2>Ask the mentor</h2><span class="hint">hints, not spoilers — follow up anytime</span></div><div class="card-body">
       <div class="row" style="align-items:flex-end">
-        <div class="field"><label>Platform</label><select id="hp"><option>codeforces</option><option>atcoder</option><option>leetcode</option><option>gfg</option><option value="custom">✍ custom question</option></select></div>
+        <div class="field"><label>Platform</label><select id="hp"><option>codeforces</option><option>atcoder</option><option>leetcode</option><option>gfg</option><option value="custom">Custom question…</option></select></div>
         <div class="field" style="flex:1;min-width:160px" id="pidWrap"><label>Problem ID</label><input id="hpid" placeholder="e.g. 1934A · two-sum · 239 · a URL"></div>
-        <div class="field"><label>Hint level</label><div class="pills" id="lv">${[0, 1, 2, 3, 4, 5].map((l) => `<span class="pill ${l === 0 ? 'on' : ''}" data-l="${l}">L${l}${l === 5 ? ' 🔓' : ''}</span>`).join('')}</div></div>
+        <div class="field"><label>Hint level</label><div class="pills" id="lv">${[0, 1, 2, 3, 4, 5].map((l) => `<span class="pill ${l === 0 ? 'on' : ''}" data-l="${l}">L${l}${l === 5 ? ' ' + icon('unlock', 11) : ''}</span>`).join('')}</div></div>
         <button class="btn" id="getHint">Get L0 hint</button></div>
       <div class="field" id="customWrap" style="display:none;margin-top:10px"><label>Your question</label><textarea id="customQ" class="editor" rows="4" placeholder="Paste the full problem / question text here — the mentor hints from exactly what you paste."></textarea></div>
-      <details style="margin-top:10px"><summary class="dim" style="cursor:pointer;font-size:.8rem">＋ Attach your code (optional — enables L4 bug-spotting)</summary><textarea id="hcode" class="editor" rows="4" placeholder="paste your attempt" style="margin-top:8px"></textarea></details>
+      <details style="margin-top:10px"><summary class="dim" style="cursor:pointer;font-size:.8rem">${icon('plus', 13)} Attach your code (optional — enables L4 bug-spotting)</summary><textarea id="hcode" class="editor" rows="4" placeholder="paste your attempt" style="margin-top:8px"></textarea></details>
       <div class="chat" id="chat"><div class="bubble ai"><div class="who">Mentor</div>Pick a problem — or paste a custom question — and a hint level. I work out the full solution privately, then hint only as much as your level allows. Follow-ups <b>clarify at that same level</b> — raise the level to go deeper. You can also continue any saved chat below.</div></div>
       <div id="hintActions" style="margin-top:10px;display:none">
         <div class="row"><input id="fuQ" placeholder="Ask a clarification — stays at this level; raise the level to go deeper…" style="flex:1"><button class="btn sm" id="fuBtn">Ask</button></div>
-        <div style="margin-top:6px"><button class="btn ghost sm" id="saveHint">💾 Save to history</button><span class="faint" style="font-size:.74rem;margin-left:8px" id="saveNote"></span></div>
+        <div style="margin-top:6px"><button class="btn ghost sm" id="saveHint">${icon('save', 14)} Save to history</button><span class="faint" style="font-size:.74rem;margin-left:8px" id="saveNote"></span></div>
       </div></div></section>
     <div class="grid g2 mb">
       <section class="card"><div class="card-head"><h2>Suggested problems</h2><span class="chip" id="suggPlat">${platBadge('codeforces')}</span></div><div class="card-body" id="suggBody">${suggBodyHtml(sugg)}</div></section>
-      <section class="card"><div class="card-head"><h2>Revisions</h2><span class="hint">reveals · assisted solves · beyond-level ACs</span></div><div class="card-body" id="revBody">${(revs.revisions || []).length ? (revs.revisions).map((r) => `<div class="row-link">${r.platform ? platBadge(r.platform) : ''}<span class="badge medium">${esc(r.reason)}</span><span class="grow">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name || r.itemId)} ↗</a>` : esc(r.name || r.itemId)}</span>${r.rating ? `<span class="diff dim">${r.rating}</span>` : ''}<span class="row" style="margin-left:auto"><button class="btn ghost sm rev" data-id="${esc(r.itemId)}" data-q="2">Again</button><button class="btn sm rev" data-id="${esc(r.itemId)}" data-q="5">Got it</button></span></div>`).join('') : '<div class="empty">Nothing due — your recent solves look genuinely earned. 👍</div>'}</div></section>
+      <section class="card"><div class="card-head"><h2>Revisions</h2><span class="hint">due for review</span></div><div class="card-body" id="revBody">${(revs.revisions || []).length ? (revs.revisions).map((r) => `<div class="row-link" style="align-items:flex-start">${r.platform ? platBadge(r.platform) : ''}<span class="badge ${REV_REASON_CLS[r.reason] || 'medium'}">${esc(REV_REASON_LABEL[r.reason] || humanize(r.reason))}</span><span class="grow" style="white-space:normal">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name || r.itemId)}</a>` : esc(r.name || r.itemId)}${r.why ? `<div class="faint" style="font-size:.78rem;margin-top:2px">${esc(r.why)}</div>` : ''}</span>${r.rating ? `<span class="diff dim">${r.rating}</span>` : ''}<span class="row" style="margin-left:auto"><button class="btn ghost sm rev" data-id="${esc(r.itemId)}" data-q="2">Again</button><button class="btn sm rev" data-id="${esc(r.itemId)}" data-q="5">Got it</button></span></div>`).join('') : '<div class="empty">Nothing due — your recent solves look genuinely earned.</div>'}</div></section>
     </div>
     <section class="card"><div class="card-head"><h2>Chat history</h2><span class="hint">only chats you saved — reread, continue or delete</span></div><div class="card-body" style="padding:6px 18px" id="mhist">${mentorHistoryRows(_histCache = hist.history || [])}</div></section>`;
   view().querySelectorAll('#lv .pill').forEach((b) => b.onclick = () => { hintLevel = +b.dataset.l; view().querySelectorAll('#lv .pill').forEach((x) => x.classList.toggle('on', x === b)); $('getHint').textContent = `Get L${hintLevel} hint`; });
@@ -1006,7 +1049,7 @@ async function vMentor(presetPlatform, presetProblem) {
     convo = { platform: custom ? 'custom' : $('hp').value, problemId: (r.problem && r.problem.id) || pid,
       customText: custom ? cq : undefined, eventId: r.eventId, code: $('hcode').value || undefined, level: r.level,
       msgs: [{ role: 'assistant', head: `L${r.level}`, meta: `${r.provider}${pinfo ? ' · ' + pinfo : ''}`, content: r.hint }] };
-    $('saveHint').textContent = '💾 Save to history'; $('saveHint').disabled = false;
+    $('saveHint').textContent = icon('save', 14) + ' Save to history'; $('saveHint').disabled = false;
     drawConvo();
     if (r.revealed) toast('Solution revealed — added to revisions.');
     if (autoSaveOn()) saveConvo(true);
@@ -1017,7 +1060,7 @@ async function vMentor(presetPlatform, presetProblem) {
     const r = await post('/api/mentor/followup', { platform: convo.platform, problemId: convo.problemId, custom: convo.customText, question: q, level: convo.level,
       transcript: convo.msgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content })) });
     convo.msgs.push({ role: 'assistant', content: r.answer || 'No answer — is the AI provider running?' });
-    $('saveHint').textContent = '💾 Save to history'; $('saveHint').disabled = false;
+    $('saveHint').textContent = icon('save', 14) + ' Save to history'; $('saveHint').disabled = false;
     drawConvo();
     if (autoSaveOn()) saveConvo(true);
   };
@@ -1036,6 +1079,114 @@ async function vMentor(presetPlatform, presetProblem) {
     $('hpid').focus();
   }
 }
+
+// A problem reference renders as a link whenever it has a URL — on BOTH sides
+// of a cross-platform pair. Only linking the destination made the source look
+// like dead text.
+const probLink = (p) => (p && p.url)
+  ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name || p.id || '')}</a>`
+  : esc((p && (p.name || p.id)) || '');
+
+// Which coding platforms this user actually practises on. Suggestions should
+// follow that, not a hardcoded favourite.
+let _connectedCache = null;
+async function connectedPlatforms() {
+  if (_connectedCache) return _connectedCache;
+  const d = await api('/api/platforms');
+  const info = d.info || {};
+  _connectedCache = (d.connected || [])
+    .filter((p) => (info[p.platform]?.category ?? 'coding') === 'coding')
+    .map((p) => p.platform);
+  return _connectedCache;
+}
+// How suggestions are shared out across the platforms the user is on.
+//   'equal'    — every connected platform is equally likely to fill each slot.
+//   'weighted' — shares follow the user's own priorities; weight 0 excludes.
+// Equal is the default because a self-chosen bias quietly narrows what you
+// discover, and the whole point of these suggestions is to surface gaps.
+const suggestMode = () => localStorage.getItem('praxis_suggest_mode') || 'equal';
+const suggestWeights = () => {
+  try { return JSON.parse(localStorage.getItem('praxis_suggest_weights') || '{}') || {}; } catch { return {}; }
+};
+
+/**
+ * Ask every eligible platform for suggestions and interleave them.
+ *
+ * Fairness matters over time, not just within one list: a fixed round-robin
+ * order would hand the same platform the most-visible first slot every single
+ * day. The starting offset therefore rotates with the date, so over a week each
+ * platform leads roughly equally often.
+ *
+ * A platform that yields nothing — source down, or everything eligible already
+ * solved — has its slots redistributed to the others, and is reported rather
+ * than silently dropped. That silent drop is what used to make every list look
+ * like Codeforces only.
+ */
+async function suggestionsAcrossPlatforms(limit = 8) {
+  const connected = await connectedPlatforms();
+  if (!connected.length) return { picks: [], failed: [], used: [], mode: suggestMode() };
+  const mode = suggestMode();
+  const weights = suggestWeights();
+  const use = mode === 'weighted'
+    ? connected.filter((p) => (weights[p] ?? 1) > 0)
+    : connected.slice();
+  if (!use.length) return { picks: [], failed: [], used: [], mode };
+
+  const results = await Promise.all(use.map(async (p) => {
+    const r = await api('/api/mentor/suggestions?platform=' + encodeURIComponent(p));
+    return { platform: p, list: (r && r.suggestions) || [], error: r && r.error };
+  }));
+  const failed = results.filter((r) => r.error || !r.list.length).map((r) => r.platform);
+  const live = results.filter((r) => r.list.length);
+  if (!live.length) return { picks: [], failed, used: use, mode };
+
+  // Rotate today's starting platform so no single site permanently owns slot 1.
+  const dayIdx = Math.floor(Date.now() / 864e5);
+  const order = live.map((_, i) => live[(i + dayIdx) % live.length]);
+
+  // Build a draw sequence: equal mode gives everyone one turn per round;
+  // weighted mode gives each platform `weight` turns per round.
+  const seq = [];
+  for (const r of order) {
+    const turns = mode === 'weighted' ? Math.max(1, Math.round(weights[r.platform] ?? 1)) : 1;
+    for (let t = 0; t < turns; t++) seq.push(r);
+  }
+  const cursor = new Map(live.map((r) => [r.platform, 0]));
+  const picks = [];
+  let guard = 0;
+  while (picks.length < limit && guard++ < limit * seq.length + seq.length) {
+    let progressed = false;
+    for (const r of seq) {
+      if (picks.length >= limit) break;
+      const i = cursor.get(r.platform);
+      if (i < r.list.length) {
+        cursor.set(r.platform, i + 1);
+        picks.push({ ...r.list[i], platform: r.list[i].platform || r.platform });
+        progressed = true;
+      }
+    }
+    if (!progressed) break;                   // every source exhausted
+  }
+  return { picks: picks.slice(0, limit), failed, used: use, mode };
+}
+
+// Which optional AI features are switched on.// Which optional AI features are switched on. The server hard-403s a disabled
+// feature, so rendering its card regardless produced a control that looked
+// available and errored on click. Cached per page load.
+let _aiFeat = null;
+async function aiFeatures() {
+  if (!_aiFeat) _aiFeat = await api('/api/ai/features').catch(() => ({}));
+  return _aiFeat || {};
+}
+
+// `reason` is a machine category; the human sentence lives in `why`. Render a
+// readable label for the badge and the sentence underneath, rather than
+// printing the raw enum at the user.
+const REV_REASON_LABEL = {
+  decay: 'Going cold', decay_review: 'In review', revealed_solution: 'Solution revealed',
+  assisted_solve: 'Solved with help', suspected_peek: 'Suspiciously fast',
+};
+const REV_REASON_CLS = { decay: 'medium', decay_review: '', revealed_solution: 'hard', assisted_solve: 'medium', suspected_peek: 'hard' };
 
 // ── Learn ──
 // The Learn index is a course catalogue, not a list of links: what you have in
@@ -1242,7 +1393,7 @@ async function vLesson(id) {
           ${next ? `<a class="pg next" href="#/lesson/${next.id}"><span class="pg-k">Next ${icon('arrowRight', 14)}</span><span class="pg-t">${esc(next.title)}</span></a>` : '<span></span>'}
         </nav>
         <section class="card mb" id="practiceCard"><div class="card-head"><h2>${icon('code', 16)} Practice this in code</h2><span class="hint">learn by doing</span></div><div class="card-body" id="practiceBody">${loading('Finding an exercise…')}</div></section>
-        <section class="card mb" id="explainCard"><div class="card-head"><h2>${icon('mentor', 16)} Explain it back</h2><span class="hint">Feynman check — prove you get it</span></div><div class="card-body">
+        <section class="card mb" id="explainCard" hidden><div class="card-head"><h2>${icon('mentor', 16)} Explain it back</h2><span class="hint">Feynman check — prove you get it</span></div><div class="card-body">
           <p class="dim" style="margin-top:0">Explain this lesson's core idea in your own words. You'll be graded on what you nailed, your gaps, and any misconceptions — the fastest way to find out if you really understood it.</p>
           <textarea id="ebText" rows="4" placeholder="In my own words, this lesson is about…"></textarea>
           <div class="row" style="margin-top:10px"><button class="btn" id="ebBtn">Grade my explanation</button></div>
@@ -1255,6 +1406,8 @@ async function vLesson(id) {
   bindSubbar();
   bindToc();
   restoreCodeLang();
+  // Explain-Back is toggle-gated in Settings; the server 403s it when off.
+  aiFeatures().then((f) => { const c = $('explainCard'); if (c && f.explainBack !== false) c.hidden = false; });
   $('done').onclick = async () => {
     await post(`/api/learn/lessons/${id}/complete`);
     $('done').classList.add('ghost'); $('done').innerHTML = icon('check', 15) + ' Completed';
@@ -1279,7 +1432,7 @@ async function vLesson(id) {
       <div class="row-link" onclick="location.hash='#/code/${esc(ex.exercise.slug)}'">${diffBadge(ex.exercise.difficulty)}<span class="grow">${esc(ex.exercise.title)}</span><span class="meta">solve ${icon('arrowRight', 13)}</span></div>
       <button class="btn ghost sm" id="genEx" style="margin-top:12px">${icon('spark', 14)} Generate a fresh problem for this lesson</button>`;
   } else {
-    pb.innerHTML = `<p class="dim">No pre-made exercise matched. Generate one for this concept:</p><button class="btn" id="genEx">✦ Generate a coding problem</button>`;
+    pb.innerHTML = `<p class="dim">No pre-made exercise matched. Generate one for this concept:</p><button class="btn" id="genEx">${icon('spark', 14)} Generate a coding problem</button>`;
   }
   const genBtn = $('genEx');
   if (genBtn) genBtn.onclick = async () => { genBtn.disabled = true; genBtn.innerHTML = '<span class="spinner"></span> generating…'; const r = await post(`/api/learn/lessons/${id}/exercise/generate`, {}); if (r.error) { toast(r.error, 'err'); genBtn.disabled = false; return; } toast('Generating in AI Studio — check back shortly'); pollJobToExercise(r.jobId, pb); };
@@ -1755,9 +1908,9 @@ async function vCode() {
         <select id="plLang">${L.map((l) => `<option${l === 'python' ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="ide-body"><textarea id="plCode" class="editor" rows="12" spellcheck="false">${esc(SNIP.python)}</textarea></div>
       <details class="ide-stdin"><summary>stdin</summary><textarea id="plIn" rows="2" spellcheck="false">100</textarea></details>
-      <div class="ide-toolbar"><button class="btn sm" id="plRun">▶ Run</button><button class="btn ghost sm" id="plReset">↺ Reset</button>
+      <div class="ide-toolbar"><button class="btn sm" id="plRun">${icon('play', 14)} Run</button><button class="btn ghost sm" id="plReset">${icon('refresh', 14)} Reset</button>
         <span class="grow"></span><span class="ide-status ok" id="plStatus">ready · python</span></div>
-      <div class="ide-term"><div class="ide-term-head"><span class="tdot" id="plDot"></span> Output</div><div class="term-out" id="plOut">▶ Run your code to see output here.</div></div>
+      <div class="ide-term"><div class="ide-term-head"><span class="tdot" id="plDot"></span> Output</div><div class="term-out" id="plOut">Run your code to see output here.</div></div>
     </section>
     <section class="card" id="exCard"><div class="card-head"><h2>Exercises <span class="hint" id="exCount">${(ex.exercises || []).length} available</span></h2></div>
       <div class="card-body" style="padding:10px 18px 16px">
@@ -1772,7 +1925,7 @@ async function vCode() {
   const setLang = (l) => { $('plFile').textContent = 'scratch.' + ext(l); setStatus($('plStatus'), 'ready · ' + l, 'ok'); };
   setLang($('plLang').value);
   $('plLang').onchange = () => { const l = $('plLang').value; $('plCode').value = SNIP[l] ?? ''; enhanceEditor($('plCode'), l, { gutter: true }); setLang(l); };
-  $('plReset').onclick = () => { $('plCode').value = SNIP[$('plLang').value] ?? ''; enhanceEditor($('plCode'), $('plLang').value, { gutter: true }); $('plOut').textContent = '▶ Run your code to see output here.'; setStatus($('plStatus'), 'reset · ' + $('plLang').value, 'ok'); };
+  $('plReset').onclick = () => { $('plCode').value = SNIP[$('plLang').value] ?? ''; enhanceEditor($('plCode'), $('plLang').value, { gutter: true }); $('plOut').textContent = 'Run your code to see output here.'; setStatus($('plStatus'), 'reset · ' + $('plLang').value, 'ok'); };
   $('plRun').onclick = () => runInto($('plOut'), $('plStatus'), $('plDot'), { language: $('plLang').value, code: $('plCode').value, stdin: $('plIn').value }, 'ran');
   // Exercise browser: client-side filter (search + difficulty tier + language), grouped by
   // difficulty, and lazily painted as you scroll — so a large library never dumps at once.
@@ -1831,7 +1984,7 @@ async function vCode() {
   $('exSearch').oninput = renderExercises;
   $('exDiff').querySelectorAll('.seg').forEach((s) => s.onclick = () => { activeTier = s.dataset.d; $('exDiff').querySelectorAll('.seg').forEach((x) => x.classList.toggle('on', x === s)); renderExercises(); });
 }
-const testBar = (results) => `<div class="testbar">${(results || []).map((x, i) => `<span class="tcell ${x.pass ? 'pass' : x.timedOut ? 'time' : 'fail'}" title="Test ${i + 1}: ${x.pass ? 'passed' : x.timedOut ? 'timed out' : 'failed'}">${x.pass ? '✓' : x.timedOut ? '⏱' : '✕'}</span>`).join('')}</div>`;
+const testBar = (results) => `<div class="testbar">${(results || []).map((x, i) => `<span class="tcell ${x.pass ? 'pass' : x.timedOut ? 'time' : 'fail'}" title="Test ${i + 1}: ${x.pass ? 'passed' : x.timedOut ? 'timed out' : 'failed'}">${x.pass ? icon('check', 12) : x.timedOut ? icon('clock', 12) : icon('x', 12)}</span>`).join('')}</div>`;
 const DIFF_CLS = { beginner: 'easy', easy: 'easy', intermediate: 'medium', medium: 'medium', advanced: 'hard', hard: 'hard' };
 const diffBadge = (d) => `<span class="badge ${DIFF_CLS[String(d).toLowerCase()] || ''}">${esc(humanize(d))}</span>`;
 const fmtClock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -2024,7 +2177,7 @@ async function vResources() {
   const r = await api('/api/resources'); const domains = r.domains || []; const all = r.resources || [];
   let dom = '', q = '';
   view().innerHTML = head('Resources', 'Curated web references and AI-written notes for every topic.') + `
-    <div class="row mb"><input id="resQ" placeholder="🔎 Search resources — title, topic, note…" style="flex:1;min-width:220px"></div>
+    <div class="row mb"><input id="resQ" placeholder="Search resources — title, topic, note…" style="flex:1;min-width:220px"></div>
     <div class="pills mb" id="rdoms"><span class="chip click on" data-d="">All</span>${domains.map((d) => `<span class="chip click" data-d="${esc(d.domain)}">${esc(domLabel(d.domain))} · ${d.count}</span>`).join('')}</div>
     <div id="resBody"></div>`;
   const resourceRow = (it) => {
@@ -2062,21 +2215,24 @@ async function vGenerate() {
   view().innerHTML = loading();
   const [ai, jobs] = await Promise.all([api('/api/ai/status'), api('/api/generate/jobs')]);
   const off = ai.provider === 'heuristic';
+  // Ask the Library is toggle-gated in Settings; when it is off the server
+  // refuses the call, so the card must not be offered at all.
+  const feat = await aiFeatures();
   view().innerHTML = head('AI Studio', `Generate lessons, quizzes, practice, resources, exercises &amp; labs — locally with ${esc(ai.genModel || ai.provider)}.`, `<span class="chip">${esc(ai.provider)}</span>`) + `
-    <section class="card mb"><div class="card-head"><h2>Ask the Library</h2><span class="hint">answers grounded in your own content, with citations</span></div><div class="card-body"><div class="row"><input id="ssQ" placeholder="ask a question — or search problems, lessons, labs, resources…" style="flex:1"><button class="btn" id="askBtn">✦ Ask</button><button class="btn ghost" id="ssBtn">Search</button></div><div id="ssOut" style="margin-top:10px"></div></div></section>
+    ${feat.askLibrary === false ? '' : `<section class="card mb"><div class="card-head"><h2>Ask the Library</h2><span class="hint">answers grounded in your own content, with citations</span></div><div class="card-body"><div class="row"><input id="ssQ" placeholder="ask a question — or search problems, lessons, labs, resources…" style="flex:1"><button class="btn" id="askBtn">${icon('spark', 14)} Ask</button><button class="btn ghost" id="ssBtn">Search</button></div><div id="ssOut" style="margin-top:10px"></div></div></section>`}
     <section class="card mb"><div class="card-head"><h2>Generate</h2></div><div class="card-body">
       <div class="row" style="align-items:flex-end">
         <div class="field"><label>Kind</label><select id="gKind">${Object.keys(GEN_FIELDS).map((k) => `<option value="${k}">${KIND_LABEL[k] || k}</option>`).join('')}</select></div>
-        <div class="field" id="wDom"><label>Domain</label><select id="gDom"><option value="auto">✦ Auto-detect</option>${['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber', 'systemdesign', 'webdev', 'devops', 'aiml'].map((d) => `<option value="${d}">${esc(dmeta(d).label)}</option>`).join('')}</select></div>
+        <div class="field" id="wDom"><label>Domain</label><select id="gDom"><option value="auto">Auto-detect</option>${['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber', 'systemdesign', 'webdev', 'devops', 'aiml'].map((d) => `<option value="${d}">${esc(dmeta(d).label)}</option>`).join('')}</select></div>
         <div class="field" id="wLang" style="display:none"><label>Language</label><select id="gLang"><option>python</option><option>cpp</option><option>javascript</option><option>java</option><option>go</option><option>bash</option></select></div>
-        <div class="field" id="wCat" style="display:none"><label>Category</label><select id="gCat"><option value="auto">✦ Auto-detect</option>${CYBER_CATEGORIES.map((c) => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></div>
+        <div class="field" id="wCat" style="display:none"><label>Category</label><select id="gCat"><option value="auto">Auto-detect</option>${CYBER_CATEGORIES.map((c) => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></div>
         <div class="field" id="wMode" style="display:none"><label>Lab type</label><select id="gMode"><option value="guided">guided (walkthrough shown)</option><option value="practice">practice (solution gated)</option></select></div>
         <div class="field" style="flex:1;min-width:140px"><label>Topic</label><input id="gTopic" placeholder="e.g. dynamic programming"></div>
         <div class="field"><label>Difficulty</label><select id="gDiff">${['beginner', 'intermediate', 'advanced', 'easy', 'medium', 'hard'].map((d) => `<option value="${d}">${humanize(d)}</option>`).join('')}</select></div>
         <div class="field" id="wCount"><label>Count</label><select id="gCount"><option>4</option><option>5</option><option>6</option></select></div>
         <button class="btn" id="gBtn"${off ? ' disabled' : ''}>Generate</button></div>
       <p class="faint" style="font-size:.78rem;margin-top:8px">Jobs run locally on Ollama (one at a time). Labs are auto-exploited to validate before publishing — every category is delivered as an isolated, self-contained challenge.</p></div></section>
-    <section class="card"><div class="card-head"><h2>Jobs</h2><button class="btn ghost sm" id="gRef">↻ Refresh</button></div><div class="card-body" style="padding:6px 18px"><div id="gJobs">${jobRows(jobs.jobs || [])}</div></div></section>`;
+    <section class="card"><div class="card-head"><h2>Jobs</h2><button class="btn ghost sm" id="gRef">${icon('refresh', 14)} Refresh</button></div><div class="card-body" style="padding:6px 18px"><div id="gJobs">${jobRows(jobs.jobs || [])}</div></div></section>`;
   const sync = () => { const f = GEN_FIELDS[$('gKind').value]; $('wLang').style.display = f.includes('language') ? '' : 'none'; $('wCat').style.display = f.includes('category') ? '' : 'none'; $('wMode').style.display = f.includes('mode') ? '' : 'none'; $('wDom').style.display = f.includes('domain') ? '' : 'none'; $('wCount').style.display = f.includes('count') ? '' : 'none'; };
   $('gKind').onchange = sync; sync();
   $('gBtn').onclick = async () => {
@@ -2101,8 +2257,8 @@ async function vGenerate() {
   const refresh = async () => { const j = await api('/api/generate/jobs'); if ($('gJobs')) { $('gJobs').innerHTML = jobRows(j.jobs || []); bindJobs(); } };
   bindJobs();
   $('gRef').onclick = refresh;
-  $('ssBtn').onclick = async () => { const q = $('ssQ').value.trim(); if (!q) return; $('ssOut').innerHTML = '<span class="spinner"></span>'; const r = await api('/api/search?q=' + encodeURIComponent(q)); $('ssOut').innerHTML = (r.results || []).length ? `<ul class="list">${r.results.map((x) => `<li><span class="badge">${esc(x.sourceType)}</span><span class="grow">${esc(x.content || x.sourceId)}</span><span class="meta">${x.score}</span></li>`).join('')}</ul>` : '<div class="empty">No matches (embeddings may still be warming).</div>'; };
-  $('askBtn').onclick = async () => {
+  if ($('ssBtn')) $('ssBtn').onclick = async () => { const q = $('ssQ').value.trim(); if (!q) return; $('ssOut').innerHTML = '<span class="spinner"></span>'; const r = await api('/api/search?q=' + encodeURIComponent(q)); $('ssOut').innerHTML = (r.results || []).length ? `<ul class="list">${r.results.map((x) => `<li><span class="badge">${esc(x.sourceType)}</span><span class="grow">${esc(x.content || x.sourceId)}</span><span class="meta">${x.score}</span></li>`).join('')}</ul>` : '<div class="empty">No matches (embeddings may still be warming).</div>'; };
+  if ($('askBtn')) $('askBtn').onclick = async () => {
     const q = $('ssQ').value.trim(); if (!q) return;
     $('ssOut').innerHTML = '<span class="spinner"></span> thinking…';
     const r = await post('/api/ask', { question: q });
@@ -2110,7 +2266,7 @@ async function vGenerate() {
     const cites = (r.citations || []).map((c) => `<li><span class="badge">${esc(c.sourceType)}</span><span class="grow">${c.link ? `<a href="${esc(c.link)}"${c.link.startsWith('#') ? '' : ' target="_blank" rel="noopener"'}>[${c.n}] ${esc(c.title)}</a>` : `[${c.n}] ${esc(c.title)}`}</span><span class="meta">${c.score}</span></li>`).join('');
     $('ssOut').innerHTML = `<div class="reader" style="max-width:none">${md(r.answer || '')}</div>${cites ? `<div class="sec-head" style="margin:14px 2px 8px">Sources</div><ul class="list">${cites}</ul>` : ''}`;
   };
-  $('ssQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('askBtn').click(); } };
+  if ($('ssQ')) $('ssQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('askBtn').click(); } };
   pageTimer = setInterval(refresh, 6000);
 }
 function jobOpenHash(kind, result) {
@@ -2171,17 +2327,17 @@ async function vCyber() {
       <div class="stat w"><div class="v">${ov.streak ?? 0}</div><div class="l">Flag streak</div><div class="sub">${ov.activeDays ?? 0} active days</div></div>
       <div class="stat c"><div class="v">${(ov.platforms || []).length}</div><div class="l">Cyber platforms</div></div>
     </section>
-    ${cyChips ? `<section class="card pad mb"><div class="pchips">${cyChips}</div></section>` : `<div class="banner warn mb" style="align-items:flex-start">🎯 New to cybersecurity? Start with the <a href="#/learn">learning tracks</a> and these labs. When you're ready, connect <b>CTFtime</b>, <b>TryHackMe</b> or <b>Hack The Box</b> in <a href="#/settings">Settings</a> to track your journey here.</div>`}
+    ${cyChips ? `<section class="card pad mb"><div class="pchips">${cyChips}</div></section>` : `<div class="banner warn mb" style="align-items:flex-start">${icon('target', 15)} New to cybersecurity? Start with the <a href="#/learn">learning tracks</a> and these labs. When you're ready, connect <b>CTFtime</b>, <b>TryHackMe</b> or <b>Hack The Box</b> in <a href="#/settings">Settings</a> to track your journey here.</div>`}
     <section class="card mb"><div class="card-head"><h2>Lab activity</h2><span class="hint">flags captured here — tracked separately from your coding streak</span></div>
       <div class="card-body"><div class="heatmap-wrap" id="cyhm"><div class="loading"><span class="spinner"></span></div></div>
         <div class="legend">Less <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More · <a href="#/settings">merge into main dashboard</a></div></div></section>
     ${(ov.ctfEvents || []).length ? `<section class="card mb"><div class="card-head"><h2>Upcoming CTFs</h2><span class="hint">ctftime.org</span></div><div class="card-body" style="padding:6px 18px"><ul class="list">${ov.ctfEvents.map((c) => `<li>${platBadge('ctftime')}<span class="grow">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</span><span class="meta" style="color:var(--accent)">${relFuture(c.startsInMs)}</span></li>`).join('')}</ul></div></section>` : ''}
     ${cyTracks.length ? `<h2 style="margin:8px 2px 0;font-size:1.08rem">Learning paths <span class="faint mono" style="font-size:.78rem;font-weight:400">${cyTracks.length} tracks · understand it, then own the lab</span></h2>
-      <div class="tiles mb" style="margin-top:12px">${cyTracks.map((t) => `<div class="tile-card" data-track="${esc(t.slug)}" style="--dcol:#ff5f7e"><span class="k"><span class="di">⌘</span> Security track</span><h3>${esc(t.title.replace(/^Cybersecurity[\s:—-]*/i, ''))}</h3><p>${esc(t.summary || '')}</p><div class="foot"><span class="mono faint" style="font-size:.72rem">${t.lessons || 0} lessons</span><span class="badge" style="margin-left:auto">open →</span></div></div>`).join('')}</div>` : ''}
-    <div class="banner warn mb">⚠️ Labs are intentionally vulnerable, run in isolated throwaway containers, and are for authorized learning &amp; CTF practice only.</div>
+      <div class="tiles mb" style="margin-top:12px">${cyTracks.map((t) => `<div class="tile-card" data-track="${esc(t.slug)}" style="--dcol:#ff5f7e"><span class="k"><span class="di">${icon('cyber', 14)}</span> Security track</span><h3>${esc(t.title.replace(/^Cybersecurity[\s:—-]*/i, ''))}</h3><p>${esc(t.summary || '')}</p><div class="foot"><span class="mono faint" style="font-size:.72rem">${t.lessons || 0} lessons</span><span class="badge" style="margin-left:auto">open →</span></div></div>`).join('')}</div>` : ''}
+    <div class="banner warn mb">${icon('warn', 15)} Labs are intentionally vulnerable, run in isolated throwaway containers, and are for authorized learning &amp; CTF practice only.</div>
     ${(d.running || []).length ? `<section class="card mb"><div class="card-head"><h2>Running</h2></div><div class="card-body">${d.running.map((r) => `<div class="banner ok"><span class="pchip"><span class="dot"></span></span> ${esc(r.title)} → <a href="${esc(r.accessUrl)}" target="_blank" rel="noopener">${esc(r.accessUrl)}</a><button class="btn ghost sm stopLab" data-id="${r.instanceId}" style="margin-left:auto">Stop</button></div>`).join('')}</div></section>` : ''}
     ${labN ? `<h2 style="margin:10px 2px 0;font-size:1.08rem">Challenge labs <span class="faint mono" style="font-size:.78rem;font-weight:400">${labN} across ${Object.keys(cats).length} categories</span></h2>` : ''}
-    ${Object.entries(cats).map(([cat, labs]) => { const m = cmeta(cat); return secHeadC(cat, labs.length) + `<div class="tiles mb">${labs.map((l) => `<div class="tile-card" data-slug="${esc(l.slug)}" style="--dcol:${m.color}"><span class="k"><span class="di">${icon(m.icon, 15)}</span> ${esc(m.label)}</span><h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p><div class="foot"><span class="badge ${l.difficulty}">${esc(l.difficulty)}</span><span class="badge">${l.points}pts</span>${l.mode === 'practice' ? '<span class="badge medium">practice</span>' : ''}${l.solved ? '<span class="badge easy">✓ solved</span>' : ''}${String(l.slug).startsWith('gen-') ? '<span class="badge ai">AI</span>' : ''}${l.mode === 'practice' ? `<button class="btn sm startTile" data-slug="${esc(l.slug)}" style="margin-left:auto">▶ Start</button>` : ''}</div></div>`).join('')}</div>`; }).join('')}`;
+    ${Object.entries(cats).map(([cat, labs]) => { const m = cmeta(cat); return secHeadC(cat, labs.length) + `<div class="tiles mb">${labs.map((l) => `<div class="tile-card" data-slug="${esc(l.slug)}" style="--dcol:${m.color}"><span class="k"><span class="di">${icon(m.icon, 15)}</span> ${esc(m.label)}</span><h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p><div class="foot"><span class="badge ${l.difficulty}">${esc(l.difficulty)}</span><span class="badge">${l.points}pts</span>${l.mode === 'practice' ? '<span class="badge medium">practice</span>' : ''}${l.solved ? '<span class="badge easy">' + icon('check', 11) + ' solved</span>' : ''}${String(l.slug).startsWith('gen-') ? '<span class="badge ai">AI</span>' : ''}${l.mode === 'practice' ? `<button class="btn sm startTile" data-slug="${esc(l.slug)}" style="margin-left:auto">${icon('play', 13)} Start</button>` : ''}</div></div>`).join('')}</div>`; }).join('')}`;
   animateStats();
   view().querySelectorAll('[data-track]').forEach((c) => c.onclick = () => location.hash = `#/learn/${c.dataset.track}`);
   view().querySelectorAll('.tile-card[data-slug]').forEach((c) => c.onclick = () => location.hash = `#/cyber/${c.dataset.slug}`);
@@ -2203,21 +2359,21 @@ async function renderLab(slug) {
   const practice = lab.mode === 'practice';
   const running = lab.running; // { instanceId, accessUrl, expiresAt } | null
   const modeBadge = practice ? '<span class="badge medium">practice</span>' : '<span class="badge">guided</span>';
-  const solvedBadge = lab.solved ? '<span class="badge easy">✓ solved</span>' : '';
+  const solvedBadge = lab.solved ? '<span class="badge easy">' + icon('check', 11) + ' solved</span>' : '';
   const locked = practice && lab.briefLocked;
   view().innerHTML = `<span class="back" onclick="location.hash='#/cyber'">← Cyber Range</span>`
     + head(`${esc(lab.title)} ${modeBadge} ${solvedBadge}`, `${esc(lab.category)} · ${esc(lab.difficulty)} · ${lab.points} pts`,
-        `<button class="btn" id="startLab">${running ? '↻ Restart' : '▶ Start lab'}</button>`)
+        `<button class="btn" id="startLab">${running ? icon('refresh', 15) + ' Restart' : icon('play', 15) + ' Start lab'}</button>`)
     + `<div id="labAccess" class="mb"></div>`
     + (locked
-        ? `<section class="card pad mb" style="text-align:center;padding:34px 20px"><p class="dim" style="max-width:520px;margin:0 auto 16px">🔒 This is a <b>practice challenge</b>. Start the lab to reveal the task — the walkthrough stays hidden until you explicitly ask for it.</p><button class="btn" id="startLab2">▶ Start challenge</button></section>`
+        ? `<section class="card pad mb" style="text-align:center;padding:34px 20px"><p class="dim" style="max-width:520px;margin:0 auto 16px">🔒 This is a <b>practice challenge</b>. Start the lab to reveal the task — the walkthrough stays hidden until you explicitly ask for it.</p><button class="btn" id="startLab2">${icon('play', 15)} Start challenge</button></section>`
         : `<div class="flag-row mb"><input id="flagIn" placeholder="praxis{...}"><button class="btn" id="subFlag">Submit flag</button></div>
            <article class="card pad reader wide mb">${md(practice ? (lab.brief || '') : lab.guide || '')}</article>`)
     + (practice && !locked
         ? `<section class="card"><div class="card-head"><h2>Solution</h2><span class="hint">gated — reveal only when you want it</span></div><div class="card-body" id="solBox">${
             lab.guide
               ? `<article class="reader wide">${md(lab.guide)}</article>`
-              : `<p class="dim" style="margin-top:0">The full walkthrough is hidden so you can solve it yourself. Reveal it whenever you're ready.</p><button class="btn ghost" id="revealSol">🔓 Reveal solution</button>`
+              : `<p class="dim" style="margin-top:0">The full walkthrough is hidden so you can solve it yourself. Reveal it whenever you're ready.</p><button class="btn ghost" id="revealSol">${icon('unlock', 14)} Reveal solution</button>`
           }</div></section>`
         : '');
 
@@ -2240,9 +2396,9 @@ async function renderLab(slug) {
     const paint = () => {
       const box = $('labAccess'); if (!box) { if (pageTimer) { clearInterval(pageTimer); pageTimer = null; } return; }
       const ms = exp - Date.now();
-      if (ms <= 0) { box.innerHTML = `<div class="banner warn">⏱ This lab session expired — start it again.</div>`; if (pageTimer) { clearInterval(pageTimer); pageTimer = null; } return; }
+      if (ms <= 0) { box.innerHTML = `<div class="banner warn">${icon('clock', 14)} This lab session expired — start it again.</div>`; if (pageTimer) { clearInterval(pageTimer); pageTimer = null; } return; }
       const mm = Math.floor(ms / 60000), ss = Math.floor((ms % 60000) / 1000), warn = ms < 5 * 60000;
-      box.innerHTML = `<div class="banner ok" style="align-items:center;gap:10px"><span class="pchip"><span class="dot"></span></span> Live at <a href="${esc(running.accessUrl)}" target="_blank" rel="noopener">${esc(running.accessUrl)}</a><span class="chip" style="margin-left:auto;font-family:var(--mono);color:${warn ? 'var(--crit)' : 'var(--accent)'}">⏱ ${mm}:${String(ss).padStart(2, '0')} left</span><button class="btn ghost sm" id="stopLabBtn">Stop</button></div>`;
+      box.innerHTML = `<div class="banner ok" style="align-items:center;gap:10px"><span class="pchip"><span class="dot"></span></span> Live at <a href="${esc(running.accessUrl)}" target="_blank" rel="noopener">${esc(running.accessUrl)}</a><span class="chip" style="margin-left:auto;font-family:var(--mono);color:${warn ? 'var(--crit)' : 'var(--accent)'}">${icon('clock', 13)} ${mm}:${String(ss).padStart(2, '0')} left</span><button class="btn ghost sm" id="stopLabBtn">Stop</button></div>`;
       const sb = $('stopLabBtn'); if (sb) sb.onclick = async () => { await post(`/api/labs/instances/${running.instanceId}/stop`); toast('Lab stopped'); renderLab(slug); };
     };
     paint(); pageTimer = setInterval(paint, 1000);
@@ -2259,19 +2415,62 @@ function prefRow(id, title, desc, { checked = false, disabled = false } = {}) {
     </div>`;
 }
 // Per-platform fetch-progress: submission count + a source-code completion bar + a live status chip.
+// Three different quantities used to be shown side by side with no labels —
+// all-time solved, stored submission rows, and rows whose source code we have —
+// which read as one number contradicting itself. Show the comparable pair
+// (distinct solved we hold vs. the platform's own count), label the rest, and
+// print the server's explanation whenever a gap remains.
 function platProgInner(pg) {
   if (!pg) return '';
   const chip = pg.syncing ? '<span class="prog-chip run"><span class="spinner sm"></span>fetching…</span>'
-    : pg.status === 'error' ? '<span class="prog-chip err">error</span>'
-    : pg.backfillDone ? '<span class="prog-chip done">✓ history complete</span>'
+    : pg.status === 'error' || pg.lastError ? '<span class="prog-chip err">error</span>'
+    : pg.fetchComplete || pg.backfillDone ? `<span class="prog-chip done">${icon('check', 11)} complete</span>`
     : '<span class="prog-chip">idle</span>';
-  const sub = `<span class="prog-label">${pg.stored} submissions${pg.target ? ` · ${pg.target} solved` : ''}</span>`;
-  let code = '';
+
+  const solved = pg.storedSolved != null ? pg.storedSolved : null;
+  const target = pg.solvedCount != null ? pg.solvedCount : pg.target;
+  const subs = pg.storedSubmissions != null ? pg.storedSubmissions : pg.stored;
+  const accepted = pg.accepted;
+
+  // Each figure counts a different thing, and they legitimately disagree: one
+  // problem can have several accepted submissions. Say what each one is rather
+  // than printing three bare numbers side by side.
+  const rows = [];
+  if (target != null) rows.push({
+    k: 'Problems solved', v: solved != null ? `${solved}<span class="faint">/${target}</span>` : String(target),
+    note: solved != null && solved >= target ? 'all imported' : 'imported / reported by the platform',
+    t: 'Distinct problems solved, as reported by the platform, and how many of them we have imported.',
+  });
+  rows.push({
+    k: 'Submissions stored', v: (subs ?? 0).toLocaleString(),
+    note: accepted != null ? `${accepted.toLocaleString()} accepted` : '',
+    t: 'Every submission we hold, including wrong answers and re-submissions — so this is larger than your solved count.',
+  });
   if (pg.codeCapable) {
     const pct = pg.codeTarget ? Math.round((pg.codeFilled / pg.codeTarget) * 100) : 0;
-    code = `<div class="prog-row"><span class="prog-label">code ${pg.codeFilled}/${pg.codeTarget}</span><div class="prog-track"><span class="prog-fill${pct >= 100 ? ' full' : ''}" style="width:${pct}%"></span></div><span class="prog-label">${pct}%</span></div>`;
+    rows.push({
+      k: 'Source code fetched', v: `${pg.codeFilled}<span class="faint">/${pg.codeTarget}</span>`,
+      note: 'of accepted submissions', bar: pct,
+      t: 'Accepted submissions whose actual source code we could download — this is what the AI mentor reads when it reviews your code.',
+    });
   }
-  return `${sub}${code}${chip}`;
+
+  const grid = `<div class="prog-grid">${rows.map((r) => `
+    <div class="prog-stat" title="${esc(r.t)}">
+      <span class="ps-k">${esc(r.k)}</span>
+      <span class="ps-v">${r.v}</span>
+      ${r.bar != null ? `<span class="ps-bar"><i class="${r.bar >= 100 ? 'full' : ''}" style="width:${r.bar}%"></i></span>` : ''}
+      ${r.note ? `<span class="ps-n">${esc(r.note)}</span>` : ''}
+    </div>`).join('')}</div>`;
+
+  // Explain the one comparison that genuinely looks contradictory.
+  const manyAcs = accepted != null && solved != null && accepted > solved
+    ? `<div class="prog-note">${icon('bulb', 12)} ${accepted.toLocaleString()} accepted submissions across ${solved} problems — you solved some of them more than once.</div>` : '';
+  const note = pg.lastError
+    ? `<div class="prog-note err">${icon('warn', 12)} ${esc(pg.lastError)}</div>`
+    : pg.capReason ? `<div class="prog-note">${icon('bulb', 12)} ${esc(pg.capReason)}</div>` : manyAcs;
+
+  return `${grid}${chip}${note}`;
 }
 const platProgHtml = (pg) => `<div class="plat-prog" data-p="${esc(pg.platform)}">${platProgInner(pg)}</div>`;
 async function refreshPlatProgress() {
@@ -2303,10 +2502,11 @@ async function vSettings(section) {
         ? `<span class="tag warn">GPU-heavy</span>${set.crosscheckPending ? ` <span class="tag">${set.crosscheckPending} to check</span>` : ''}`
         : '<span class="tag warn">needs a real AI provider (set AI_PROVIDER=ollama or anthropic)</span>');
   const meta = SET_SECTIONS.find((s) => s.k === sec);
+  const connectedCoding = (plat.connected || []).filter((p) => (plat.info?.[p.platform]?.category ?? 'coding') === 'coding');
   const secPlatforms = `
     <section class="card mb"><div class="card-head"><h2>Connected platforms</h2><span class="row" style="gap:6px">${anyCodeCapable ? `<button class="btn ghost sm" id="fetchCode" title="Import submission source code (AtCoder public; Codeforces uses your pasted cookie)">${icon('sync', 14)} Fetch code</button>` : ''}<button class="btn ghost sm" id="syncAll">${icon('refresh', 14)} Sync all</button></span></div><div class="card-body">
-      ${(plat.connected || []).map((p) => { const canCookie = ['optional', 'recommended', 'required'].includes(plat.info?.[p.platform]?.cookie) && p.authTier < 3; return `<div class="row-link"><span class="pchip"><span class="dot ${p.status !== 'ok' ? 'err' : ''}"></span>${platBadge(p.platform)}</span><span>${esc(p.handle)}</span>${p.authTier >= 3 ? '<span class="badge easy">🍪 cookie</span>' : ''}${p.solvedCount != null ? `<span class="badge">${p.solvedCount} solved</span>` : ''}${p.rating != null ? `<span class="diff" style="color:${rankColor(p.rating)}">${p.rating}</span>` : ''}<span class="meta">${p.lastSyncedAt ? relPast(p.lastSyncedAt) : 'never'}</span>${canCookie ? `<button class="btn ghost sm addCookie" data-p="${esc(p.platform)}" data-h="${esc(p.handle)}" title="Optional — unlock submission source code / richer detail for the AI mentor. Solved counts &amp; heatmap already work without it." style="margin-left:auto">${plat.info?.[p.platform]?.auth === 'login' ? '🔑 Add login' : '🍪 Add cookie'}</button>` : ''}<button class="btn danger sm disc" data-p="${esc(p.platform)}"${canCookie ? '' : ' style="margin-left:auto"'}>Disconnect</button></div>${progMap[p.platform] ? platProgHtml(progMap[p.platform]) : ''}`; }).join('') || '<div class="empty">No platforms yet.</div>'}
-      ${(plat.connected || []).some((p) => ['optional', 'recommended', 'required'].includes(plat.info?.[p.platform]?.cookie) && p.authTier < 3) ? '<p class="faint" style="font-size:.76rem;margin:10px 2px 0">🍪 <b>Add cookie</b> imports every past submission with its source code (powers the AI mentor\'s bug-spotting). Your solved counts, ratings and activity heatmap are already complete without it.</p>' : ''}
+      ${(plat.connected || []).map((p) => { const canCookie = ['optional', 'recommended', 'required'].includes(plat.info?.[p.platform]?.cookie) && p.authTier < 3; return `<div class="row-link"><span class="pchip"><span class="dot ${p.status !== 'ok' ? 'err' : ''}"></span>${platBadge(p.platform)}</span><span>${esc(p.handle)}</span>${p.authTier >= 3 ? '<span class="badge easy">' + icon('key', 11) + ' cookie</span>' : ''}${p.solvedCount != null ? `<span class="badge">${p.solvedCount} solved</span>` : ''}${p.rating != null ? `<span class="diff" style="color:${rankColor(p.rating)}">${p.rating}</span>` : ''}<span class="meta">${p.lastSyncedAt ? relPast(p.lastSyncedAt) : 'never'}</span>${canCookie ? `<button class="btn ghost sm addCookie" data-p="${esc(p.platform)}" data-h="${esc(p.handle)}" title="Optional — unlock submission source code / richer detail for the AI mentor. Solved counts &amp; heatmap already work without it." style="margin-left:auto">${plat.info?.[p.platform]?.auth === 'login' ? icon('key', 13) + ' Add login' : icon('key', 13) + ' Add cookie'}</button>` : ''}<button class="btn danger sm disc" data-p="${esc(p.platform)}"${canCookie ? '' : ' style="margin-left:auto"'}>Disconnect</button></div>${progMap[p.platform] ? platProgHtml(progMap[p.platform]) : ''}`; }).join('') || '<div class="empty">No platforms yet.</div>'}
+      ${(plat.connected || []).some((p) => ['optional', 'recommended', 'required'].includes(plat.info?.[p.platform]?.cookie) && p.authTier < 3) ? '<p class="faint" style="font-size:.76rem;margin:10px 2px 0"><b>Add cookie</b> imports every past submission with its source code (powers the AI mentor\'s bug-spotting). Your solved counts, ratings and activity heatmap are already complete without it.</p>' : ''}
       <div class="sep-h"></div>
       <div class="row" style="align-items:flex-end">
         <div class="field"><label>Platform</label><select id="np">
@@ -2320,7 +2520,7 @@ async function vSettings(section) {
       </div></section>`;
 
   const secProfiles = `
-    <section class="card mb"><div class="card-head"><h2>Profiles</h2><button class="btn ghost sm" id="newProf">＋ New profile</button></div><div class="card-body">
+    <section class="card mb"><div class="card-head"><h2>Profiles</h2><button class="btn ghost sm" id="newProf">${icon('plus', 14)} New profile</button></div><div class="card-body">
       ${(users.users || []).map((u) => `<div class="row-link"><span class="pchip"><span class="av" style="width:20px;height:20px;font-size:.62rem">${esc((u.displayName || 'U').slice(0, 2).toUpperCase())}</span></span><span class="grow"><b>${esc(u.displayName)}</b> ${u.id === (Number(activeUser()) || users.demoUserId) ? '<span class="badge easy">active</span>' : ''}${u.isDemo ? '<span class="badge">default</span>' : ''}</span><span class="meta">${u.submissions} subs · ${u.platforms} platforms</span>${u.id !== (Number(activeUser()) || users.demoUserId) ? `<button class="btn ghost sm swU" data-id="${u.id}">Switch</button>` : ''}${!u.isDemo ? `<button class="btn danger sm delU" data-id="${u.id}">Delete</button>` : ''}</div>`).join('')}</div></section>`;
 
   const secStylings = `
@@ -2342,6 +2542,32 @@ async function vSettings(section) {
         ${[['comfortable', 'Comfortable', 'Narrower columns, easier long reads.'], ['wide', 'Wide', 'The default — fills most screens.'], ['full', 'Full bleed', 'Uses every pixel available.']].map(([v, t, d]) =>
           `<div class="choice-opt${widthPref() === v ? ' on' : ''}" data-v="${v}"><span class="co-t">${t}</span><span class="co-d">${d}</span></div>`).join('')}
       </div></div></section>
+
+    <section class="card mb"><div class="card-head"><h2>Problem sources</h2><span class="hint">where suggestions come from</span></div><div class="card-body">
+      <p class="dim" style="margin-top:0">Every platform you have connected can supply problems. Choose whether they all get an equal share, or set your own priorities.</p>
+      <div class="choice" id="chSugMode">
+        <div class="choice-opt${suggestMode() === 'equal' ? ' on' : ''}" data-v="equal">
+          <span class="co-t">Equal share</span>
+          <span class="co-d">Every connected platform is equally likely to supply each suggestion. Best for finding gaps.</span></div>
+        <div class="choice-opt${suggestMode() === 'weighted' ? ' on' : ''}" data-v="weighted">
+          <span class="co-t">My priorities</span>
+          <span class="co-d">You decide how much each platform contributes. Set a weight to zero to exclude it.</span></div>
+      </div>
+      <div id="sugWeights" ${suggestMode() === 'weighted' ? '' : 'hidden'} style="margin-top:18px">
+        <label>Platform priority</label>
+        <div class="wt-list">
+          ${connectedCoding.map((p) => {
+            const w = suggestWeights()[p.platform] ?? 1;
+            return `<div class="wt-row" data-p="${esc(p.platform)}">
+              <span class="wt-name">${platBadge(p.platform)} ${esc(plat.info?.[p.platform]?.label || p.platform)}</span>
+              <input class="wt-range" type="range" min="0" max="5" step="1" value="${w}" data-p="${esc(p.platform)}">
+              <span class="wt-val" data-for="${esc(p.platform)}">${w === 0 ? 'off' : '\u00d7' + w}</span>
+            </div>`;
+          }).join('') || '<span class="faint">Connect a platform first.</span>'}
+        </div>
+        <p class="faint" style="font-size:.77rem;margin-top:10px">A platform at ×3 supplies three times as many problems as one at ×1. Narrowing your sources also narrows what you discover.</p>
+      </div>
+    </div></section>
 
     <section class="card mb"><div class="card-head"><h2>Code</h2><span class="hint">how code is shown to you</span></div><div class="card-body">
       <label>Preferred language in articles</label>
@@ -2394,6 +2620,30 @@ async function vSettings(section) {
   chooser('chTheme', (v) => { localStorage.setItem('praxis_theme', v); document.documentElement.setAttribute('data-theme', v); toast('Theme updated', 'ok'); });
   chooser('chWidth', (v) => { localStorage.setItem('praxis_width', v); applyPrefs(); toast('Content width updated', 'ok'); });
   chooser('chLang', (v) => { localStorage.setItem('praxis_code_lang', v); toast(`Articles will open in ${v}`, 'ok'); });
+  // Problem sources: a mode toggle, with per-platform weights revealed only
+  // when the user opts into setting their own priorities.
+  chooser('chSugMode', async (v) => {
+    localStorage.setItem('praxis_suggest_mode', v);
+    const w = $('sugWeights'); if (w) w.hidden = v !== 'weighted';
+    const r = await put('/api/settings', { suggestMode: v });
+    if (r && r.error) return toast(r.error, 'err');
+    toast(v === 'equal' ? 'Every connected platform now contributes equally' : 'Using your platform priorities', 'ok');
+  });
+  view().querySelectorAll('.wt-range').forEach((el) => {
+    const paint = () => {
+      const lab = view().querySelector(`.wt-val[data-for="${el.dataset.p}"]`);
+      if (lab) lab.textContent = Number(el.value) === 0 ? 'off' : '\u00d7' + el.value;
+    };
+    el.oninput = paint;
+    el.onchange = async () => {
+      const w = suggestWeights();
+      w[el.dataset.p] = Number(el.value);
+      localStorage.setItem('praxis_suggest_weights', JSON.stringify(w));
+      paint();
+      const r = await put('/api/settings', { suggestWeights: w });
+      if (r && r.error) toast(r.error, 'err');
+    };
+  });
   if ($('prefIde')) $('prefIde').onchange = (e) => {
     if (e.target.checked) localStorage.setItem('praxis_ide_editor', '1'); else localStorage.removeItem('praxis_ide_editor');
     toast('Preference saved', 'ok');
@@ -2486,7 +2736,14 @@ async function vCoverage() {
   const s = c.summary;
   const transfers = (tr && tr.transfers) || [];
   const transferCard = transfers.length ? `<section class="card mb"><div class="card-head"><h2>${icon('network', 16)} Cross-platform practice</h2><span class="hint">transfer a pattern you know to another platform</span></div>
-    <div class="card-body"><ul class="list">${transfers.map((t) => `<li><span class="chip">${esc(humanize(t.tag))}</span><span class="grow">${platBadge(t.from.platform)} <span class="faint">${esc(t.from.name)}</span> <span style="color:var(--dim)">→</span> ${platBadge(t.to.platform)} ${t.to.url ? `<a href="${esc(t.to.url)}" target="_blank" rel="noopener">${esc(t.to.name)}</a>` : esc(t.to.name)}</span>${t.to.rating ? `<span class="diff dim">${t.to.rating}</span>` : t.to.difficulty ? `<span class="diff dim">${esc(t.to.difficulty)}</span>` : ''}</li>`).join('')}</ul></div></section>` : '';
+    <div class="card-body"><div class="xfer">${transfers.map((t) => `
+      <div class="xfer-row">
+        <span class="chip xf-tag">${esc(humanize(t.tag))}</span>
+        <span class="xf-side"><span class="xf-lab">you solved</span>${platBadge(t.from.platform)} ${probLink(t.from)}</span>
+        <span class="xf-arrow">${icon('arrowRight', 15)}</span>
+        <span class="xf-side"><span class="xf-lab">now try</span>${platBadge(t.to.platform)} ${probLink(t.to)}</span>
+        <span class="xf-diff">${t.to.rating ? t.to.rating : t.to.difficulty ? esc(humanize(t.to.difficulty)) : ''}</span>
+      </div>`).join('')}</div></div></section>` : '';
   view().innerHTML = head('Topic Coverage', 'Every core DSA/CP topic — what you\'ve genuinely solved vs. never touched. Gaps feed your daily plan &amp; suggestions.') + `
     <section class="stats mb">
       <div class="stat g"><div class="v">${s.percent}%</div><div class="l">Curriculum covered</div><div class="sub">${s.strong + s.learning}/${s.total} topics</div></div>
@@ -2510,23 +2767,21 @@ async function vCoverage() {
     const mount = $('covDrill');
     mount.innerHTML = `<section class="card mb" id="covCard"><div class="card-head"><h2>${icon('target', 16)} ${esc(label)}</h2><span class="hint">what to do about it</span></div><div class="card-body">${loading('finding problems and lessons…')}</div></section>`;
     mount.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    const [sugg, tracksList] = await Promise.all([
-      api('/api/mentor/suggestions?platform=' + encodeURIComponent(c.primary || 'codeforces')),
-      allTracks(),
-    ]);
+    const [sugg, tracksList] = await Promise.all([suggestionsAcrossPlatforms(12), allTracks()]);
     const body = $('covCard') && $('covCard').querySelector('.card-body'); if (!body) return;
     const words = String(label).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3);
-    const hits = (sugg.suggestions || []).filter((p) =>
+    const hits = (sugg.picks || []).filter((p) =>
       (p.tags || []).some((tg) => String(tg).toLowerCase().includes(slug) || slug.includes(String(tg).toLowerCase()))
       || words.some((w) => String(p.name || '').toLowerCase().includes(w)));
-    const picks = (hits.length ? hits : (sugg.suggestions || [])).slice(0, 5);
+    const picks = (hits.length ? hits : (sugg.picks || [])).slice(0, 6);
     const track = tracksList.find((t) => t.domain === 'dsa') || tracksList[0];
     body.innerHTML = `
       ${track ? `<a class="fstep" href="#/learn/${esc(track.slug)}" style="margin-bottom:12px">
         <span class="fs-n">${icon('book', 13)}</span><span class="fs-b"><b>Read the theory</b><span>${esc(track.title)}</span></span>${icon('arrowRight', 15)}</a>` : ''}
-      ${picks.length ? `<div class="sec-head" style="margin:6px 2px 8px"><span class="di">${icon('code', 14)}</span> Problems to attempt<span class="ln"></span></div>
-        <ul class="list">${picks.map((p) => `<li><span class="diff dim">${p.rating != null ? p.rating : esc(humanize(p.difficulty || ''))}</span><span class="grow"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a></span><a class="hintlink" href="#/mentor/${esc(p.platform || 'codeforces')}/${encodeURIComponent(p.id || '')}">${icon('bulb', 13)} hint</a></li>`).join('')}</ul>`
+      ${picks.length ? `<div class="sec-head" style="margin:6px 2px 8px"><span class="di">${icon('code', 14)}</span> Problems to attempt<span class="ln"></span><span class="ct">across ${sugg.used.length} platform${sugg.used.length > 1 ? 's' : ''}</span></div>
+        <ul class="list">${picks.map((p) => `<li><span class="diff dim">${p.rating != null ? p.rating : esc(humanize(p.difficulty || ''))}</span>${platBadge(p.platform)}<span class="grow">${probLink(p)}</span><a class="hintlink" href="#/mentor/${esc(p.platform)}/${encodeURIComponent(p.id || '')}">${icon('bulb', 13)} hint</a></li>`).join('')}</ul>`
         : '<div class="empty">No matching problems right now — connect a platform or sync.</div>'}
+      ${sugg.failed.length ? `<div class="prog-note">${icon('warn', 12)} Could not reach ${esc(sugg.failed.join(', '))} just now, so nothing from ${sugg.failed.length > 1 ? 'those sites' : 'that site'} is listed.</div>` : ''}
       <div class="row" style="margin-top:14px"><a class="btn ghost sm" href="#/practice?domain=dsa">${icon('practice', 14)} Drill this in a practice set</a></div>`;
   });
 }
@@ -2630,7 +2885,16 @@ async function vRoadmap(period) {
 // A past week, reviewed: the plan that was set, next to what actually landed.
 async function vRoadmapWeek(weekKey) {
   view().innerHTML = loading('Loading that week…');
-  const r = await api('/api/roadmap');
+  // Ask for the month that owns this week — /api/roadmap with no period always
+  // returns the current one, so reviewing an archived week found nothing.
+  const monthOfWeek = (() => {
+    const [y, wn] = String(weekKey).split('-W').map(Number);
+    if (!y || !wn) return '';
+    const jan4 = new Date(Date.UTC(y, 0, 4));
+    const mon = new Date(jan4); mon.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + (wn - 1) * 7);
+    return `${mon.getUTCFullYear()}-${String(mon.getUTCMonth() + 1).padStart(2, '0')}`;
+  })();
+  const r = await api('/api/roadmap' + (monthOfWeek ? '?period=' + encodeURIComponent(monthOfWeek) : ''));
   const wk = ((r.month || {}).weeks || []).find((w) => w.period === weekKey);
   if (!wk) { view().innerHTML = head('Week', '') + `<div class="empty">No plan recorded for ${esc(weekKey)}.</div>`; return; }
   // ISO week → its seven dates, so we can ask what happened on each.
@@ -2700,9 +2964,12 @@ async function vPlan(dateArg) {
 
   // "You haven't touched X in a while and it's slipping" — the signal the plan
   // was missing. Sourced from real per-topic recency, not a guess.
-  const decayCard = (p.decay || []).length ? `
+  // The server pads this list with still-fresh topics when nothing is actually
+  // decaying — showing those under "Slipping away" contradicts their own badge.
+  const decaying = (p.decay || []).filter((d) => d.verdict !== 'fresh');
+  const decayCard = decaying.length ? `
     <section class="card mb decay-card"><div class="card-head"><h2>${icon('trending', 16)} Slipping away</h2><span class="hint">topics going cold</span></div>
-      <div class="card-body"><ul class="list">${p.decay.map((d) => `<li>
+      <div class="card-body"><ul class="list">${decaying.map((d) => `<li>
         <span class="badge ${d.verdict === 'stale' ? 'hard' : 'medium'}">${esc(d.verdict)}</span>
         <span class="grow" style="white-space:normal"><b>${esc(d.label)}</b><div class="faint" style="font-size:.79rem">${esc(d.why)}</div></span>
         <a class="btn ghost sm" href="#/practice?domain=dsa">Revise now</a></li>`).join('')}</ul></div></section>` : '';
@@ -2869,8 +3136,8 @@ function renderInterview() {
     $('ivResult').innerHTML = `<section class="card"><div class="card-head"><h2>Scorecard <span class="badge" style="color:${vcol};border-color:color-mix(in srgb,${vcol} 45%,transparent)">${esc(r.verdict || '')}</span></h2><span class="chip">${esc(r.provider === 'ai' ? 'AI evaluation' : 'heuristic')} · ${fmtClock(_iv.seconds)}${_iv.lastSubmit ? ' · judge ' + _iv.lastSubmit.passed + '/' + _iv.lastSubmit.total : ''}</span></div><div class="card-body">
       <div class="score-grid">${bar('Correctness', r.correctness)}${bar('Approach', r.approach)}${bar('Communication', r.communication)}${bar('Overall', r.overall)}</div>
       <p style="margin:12px 0 0;color:var(--text)">${esc(r.feedback || '')}</p>
-      ${(r.mistakes && r.mistakes.length) ? `<div style="margin-top:10px"><div class="mono faint" style="font-size:.72rem;letter-spacing:.08em">WHAT TO FIX</div>${lst(r.mistakes, 'var(--crit)', '✕')}</div>` : ''}
-      ${(r.strengths && r.strengths.length) ? `<div style="margin-top:6px"><div class="mono faint" style="font-size:.72rem;letter-spacing:.08em">STRENGTHS</div>${lst(r.strengths, 'var(--good)', '✓')}</div>` : ''}
+      ${(r.mistakes && r.mistakes.length) ? `<div style="margin-top:10px"><div class="mono faint" style="font-size:.72rem;letter-spacing:.08em">WHAT TO FIX</div>${lst(r.mistakes, 'var(--crit)', icon('x', 13))}</div>` : ''}
+      ${(r.strengths && r.strengths.length) ? `<div style="margin-top:6px"><div class="mono faint" style="font-size:.72rem;letter-spacing:.08em">STRENGTHS</div>${lst(r.strengths, 'var(--good)', icon('check', 13))}</div>` : ''}
       <button class="btn ghost sm" id="ivAgain" style="margin-top:12px">${icon('refresh', 14)} New interview</button>
     </div></section>`;
     $('ivAgain').onclick = () => { _iv = null; vInterview(); };

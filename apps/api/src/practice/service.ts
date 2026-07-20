@@ -69,19 +69,44 @@ export async function getPracticeSet(opts: { domain?: string; difficulty?: strin
   return res.rows;
 }
 
+/**
+ * Grade a practice submission.
+ *
+ * `total` is how many questions were ASKED (after the cap) — not how many happened to still
+ * exist. Previously an unresolvable question id was `continue`d past and the denominator
+ * quietly became the survivor count: answer 10, have 3 ids deleted, and you were scored out
+ * of 7 while the percentage was presented as absolute. The reverse (counting a missing
+ * question as WRONG) is no better, because the user cannot be wrong about a question that no
+ * longer exists.
+ *
+ * So neither: `score` is computed over the questions that could actually be graded
+ * (`scored`), and `skipped` is returned alongside so the caller can EXPLAIN a discrepancy
+ * between `total` and `scored` instead of the denominator silently shifting under it.
+ * Skipped items appear in `review` with `skipped: true`, so which ones is visible too.
+ * `gradeQuizItems` in learn/service.ts reports the same four fields the same way.
+ */
 export async function submitPractice(userId: number, answers: { questionId: number; answer: number }[]) {
   let correct = 0;
+  let scored = 0;
+  const asked = (answers ?? []).slice(0, 100); // cap to a sane set size
   const review: any[] = [];
-  for (const a of (answers ?? []).slice(0, 100)) { // cap to a sane set size
+  for (const a of asked) {
     const q = await query('select answer, explain_md from practice_questions where id=$1', [a.questionId]);
-    if (!q.rows.length) continue;
+    if (!q.rows.length) {
+      review.push({ questionId: a.questionId, correct: false, skipped: true, answer: null, chosen: a.answer, explain: null });
+      continue;
+    }
     const ok = q.rows[0].answer === a.answer;
     if (ok) correct++;
+    scored++;
     await query('insert into practice_attempts (user_id, question_id, correct) values ($1,$2,$3)', [userId, a.questionId, ok]);
-    review.push({ questionId: a.questionId, correct: ok, answer: q.rows[0].answer, chosen: a.answer, explain: q.rows[0].explain_md });
+    review.push({ questionId: a.questionId, correct: ok, skipped: false, answer: q.rows[0].answer, chosen: a.answer, explain: q.rows[0].explain_md });
   }
-  const total = review.length; // number actually scored (existing questions, capped)
-  return { score: total ? Math.round((correct / total) * 1000) / 10 : 0, correct, total, review };
+  const total = asked.length;
+  return {
+    score: scored ? Math.round((correct / scored) * 1000) / 10 : 0,
+    correct, total, scored, skipped: total - scored, review,
+  };
 }
 
 export async function getResources(opts: { domain?: string; topic?: string; level?: string }) {

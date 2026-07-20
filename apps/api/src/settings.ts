@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { query } from './db.js';
 import { upsert } from './dialect.js';
 import { providerStatus } from './ai/provider.js';
+import { SUGGESTABLE_PLATFORMS, isSuggestable } from './ai/problemsets.js';
 
 /**
  * App-wide settings — global (user-independent) toggles persisted in the `app_settings`
@@ -15,9 +16,62 @@ export interface AppSettings {
   aiAskLibrary: boolean;
   /** AI feature: "Explain-Back" Feynman check that grades your own-words explanations. On by default. */
   aiExplainBack: boolean;
+  /**
+   * How suggestion slots are shared between the platforms the user has connected.
+   *
+   *   'equal'    — DEFAULT. Every connected platform gets an equal share of the slots. Not
+   *                "the one you use most, first"; not "Codeforces, then the rest". Equal.
+   *   'weighted' — the user assigns a priority per platform in `suggestWeights`.
+   *
+   * The default matters more than the feature: the product used to behave as though the user
+   * had asked for a Codeforces-heavy diet when they had said nothing of the kind, so the
+   * no-opinion case must be the even one.
+   */
+  suggestMode: 'equal' | 'weighted';
+  /**
+   * platform slug → relative priority, consulted ONLY when suggestMode is 'weighted'.
+   *
+   * A platform missing from the map weighs 1 (i.e. a normal share), so a user who only wants to
+   * boost one site does not have to enumerate the others. Weight 0 excludes a platform outright.
+   * Weights for platforms that are not connected are ignored rather than rejected — a stale
+   * preference must never be able to empty someone's plan.
+   */
+  suggestWeights: Record<string, number>;
 }
 
-const DEFAULTS: AppSettings = { llmTagCrosscheck: false, aiAskLibrary: true, aiExplainBack: true };
+const DEFAULTS: AppSettings = {
+  llmTagCrosscheck: false, aiAskLibrary: true, aiExplainBack: true,
+  suggestMode: 'equal', suggestWeights: {},
+};
+
+/** Coerce an incoming settings value to the type its default declares. */
+function coerce<K extends keyof AppSettings>(k: K, raw: unknown): AppSettings[K] {
+  if (k === 'suggestMode') {
+    return (String(raw ?? '').toLowerCase() === 'weighted' ? 'weighted' : 'equal') as AppSettings[K];
+  }
+  if (k === 'suggestWeights') {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    const out: Record<string, number> = {};
+    for (const [slug, v] of Object.entries(src)) {
+      const p = String(slug).trim().toLowerCase();
+      if (!isSuggestable(p)) continue; // unknown slug → drop, never a write error
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0) continue; // NaN/negative are not priorities
+      out[p] = Math.min(n, 100); // capped: this is a priority dial, not a slot count
+    }
+    return out as AppSettings[K];
+  }
+  return Boolean(raw) as AppSettings[K];
+}
+
+/**
+ * A stored value that no longer matches its default's shape (hand-edited row, older schema)
+ * must not poison the rest of settings — re-coerce anything non-boolean through the same
+ * validator the write path uses.
+ */
+function readTyped<K extends keyof AppSettings>(k: K, raw: unknown): AppSettings[K] {
+  return typeof DEFAULTS[k] === 'boolean' ? (raw as AppSettings[K]) : coerce(k, raw);
+}
 
 /** JSON columns come back parsed (pg jsonb / mysql json) but tolerate a raw string too. */
 function readVal(v: unknown): unknown {
@@ -30,7 +84,10 @@ export async function getSettings(): Promise<AppSettings> {
   try {
     const res = await query<{ k: string; v: unknown }>('select k, v from app_settings');
     for (const r of res.rows) {
-      if (r.k in DEFAULTS) (out as unknown as Record<string, unknown>)[r.k] = readVal(r.v);
+      if (r.k in DEFAULTS) {
+        const k = r.k as keyof AppSettings;
+        (out as unknown as Record<string, unknown>)[k] = readTyped(k, readVal(r.v));
+      }
     }
   } catch { /* table missing pre-migrate — fall back to defaults */ }
   return out;
@@ -59,7 +116,20 @@ export async function settingsRoutes(app: FastifyInstance) {
       const { crosscheckPendingCount } = await import('./tracker/enrich.js');
       crosscheckPending = await crosscheckPendingCount();
     } catch { /* ignore */ }
-    return { settings, aiProvider, aiAvailable: aiProvider !== 'heuristic', crosscheckPending };
+    // Background-job health. The deep backfill spent its whole life failing on its first
+    // query with every call site swallowing the rejection; surfacing the last outcome is
+    // what makes a dead job noticeable instead of indistinguishable from an idle one.
+    let backfill = null;
+    try {
+      const { getBackfillStatus } = await import('./tracker/backfill.js');
+      backfill = await getBackfillStatus();
+    } catch { /* ignore */ }
+    return {
+      settings, aiProvider, aiAvailable: aiProvider !== 'heuristic', crosscheckPending,
+      jobs: { backfill },
+      // The legal values for suggestPlatforms, so the UI never has to hardcode the slug list.
+      suggestablePlatforms: [...SUGGESTABLE_PLATFORMS],
+    };
   });
 
   // Update one or more toggles. Only known keys are accepted.
@@ -67,7 +137,9 @@ export async function settingsRoutes(app: FastifyInstance) {
     const body = (req.body ?? {}) as Partial<Record<keyof AppSettings, unknown>>;
     const changed: (keyof AppSettings)[] = [];
     for (const k of Object.keys(DEFAULTS) as (keyof AppSettings)[]) {
-      if (k in body) { await setSetting(k, Boolean(body[k]) as AppSettings[typeof k]); changed.push(k); }
+      // Coerce per key: settings are no longer all booleans, and a blanket Boolean() would
+      // have turned a pinned-platform array into `true`.
+      if (k in body) { await setSetting(k, coerce(k, body[k])); changed.push(k); }
     }
     // Turning cross-check on: kick a first batch in the background so the effect is visible soon.
     if (changed.includes('llmTagCrosscheck') && Boolean(body.llmTagCrosscheck)) {

@@ -23,7 +23,7 @@ async function interviewerSay(sys: string, user: string, fallback: string): Prom
 const OPENING_SYS = 'You are a friendly but rigorous technical interviewer running a live coding interview. Present the problem in 2-3 sentences and ask the candidate to describe their approach BEFORE coding (brute force first, then optimization). CRITICAL: never reveal or hint at the solution/algorithm/code — just set up the problem and hand it to them.';
 
 /** mode: 'code' = judgeable exercise (run/submit/tests); 'whiteboard' = external problem, notes only. */
-export async function startInterview(userId: number, platform = 'codeforces', mode: 'code' | 'whiteboard' | 'auto' = 'auto') {
+export async function startInterview(userId: number, platform?: string, mode: 'code' | 'whiteboard' | 'auto' = 'auto') {
   const resolved = mode === 'code' || mode === 'whiteboard' ? mode : (Math.random() < 0.5 ? 'code' : 'whiteboard');
 
   if (resolved === 'code') {
@@ -41,8 +41,10 @@ export async function startInterview(userId: number, platform = 'codeforces', mo
     // no exercises seeded → fall back to whiteboard
   }
 
+  // `platform` undefined → getSuggestions draws from the user's own connected platforms.
   const s = await getSuggestions(userId, platform, 3).catch(() => ({ suggestions: [] as any[] }));
-  const prob = (s.suggestions || [])[0] || { platform, id: '', name: 'Two Sum', url: 'https://leetcode.com/problems/two-sum/', rating: null, difficulty: 'easy', tags: ['array', 'hash-table'] };
+  const prob = (s.suggestions || [])[0]
+    || { platform: platform ?? 'leetcode', id: '', name: 'Two Sum', url: 'https://leetcode.com/problems/two-sum/', rating: null, difficulty: 'easy', tags: ['array', 'hash-table'] };
   const opening = await interviewerSay(OPENING_SYS,
     `Problem: ${prob.name}${prob.rating ? ` (rating ${prob.rating})` : ''}${prob.tags && prob.tags.length ? ` [tags: ${prob.tags.join(', ')}]` : ''}. URL: ${prob.url}`,
     `Welcome — let's begin. Please open "${prob.name}" and, before writing any code, walk me through your approach: start with the brute-force idea, then how you'd optimize it and why.`);

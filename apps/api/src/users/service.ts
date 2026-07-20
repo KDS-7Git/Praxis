@@ -58,8 +58,19 @@ export async function connectPlatform(
        'handle=values(handle), auth_tier=values(auth_tier), encrypted_credential=coalesce(values(encrypted_credential), encrypted_credential)')}`,
     [userId, platform, handle, authTier, cred],
   );
-  // A new/changed connection should re-pull full history (esp. after adding a cookie).
-  await query('update platform_accounts set backfill_done=0 where user_id=$1 and platform=$2', [userId, platform]).catch(() => {});
+  // A new/changed connection should re-pull full history (esp. after adding a cookie, which
+  // unlocks far more than the previous tier could see). Reset the paging cursor and the
+  // completion flag too, or the next sync would resume mid-history under the OLD assumptions
+  // and never re-walk the part it previously couldn't reach.
+  // backfill_done / submissions_fetch_done are BOOLEAN — assigning the integers 0/1 is a hard
+  // error on Postgres, and the swallowed catch made this reset a silent no-op: pasting a
+  // session cookie appeared to work but never actually re-pulled anything. Never swallow it
+  // again; a reset that failed must be visible to the caller.
+  await query(
+    `update platform_accounts set backfill_done=${D.false}, submissions_cursor=0,
+       submissions_fetch_done=${D.false}, last_fetch_error=null
+     where user_id=$1 and platform=$2`,
+    [userId, platform]);
 }
 
 export async function disconnectPlatform(userId: number, platform: string): Promise<void> {

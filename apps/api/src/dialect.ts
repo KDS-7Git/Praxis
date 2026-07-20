@@ -40,6 +40,18 @@ export const D = {
       ? `cross join lateral jsonb_array_elements_text(${col}::jsonb) as ${alias}(${valCol})`
       : `join json_table(coalesce(${col}, json_array()), '$[*]' columns (${valCol} varchar(191) path '$')) ${alias}`;
   },
+  /**
+   * Like jsonArrayJoin, but KEEPS rows whose JSON array is empty/null (the value comes back
+   * NULL for those). The inner-join form silently deletes a submission from every tag-based
+   * aggregate the moment its problem has no tags — which hid ~73% of history (all of AtCoder,
+   * most of LeetCode) from the weakness/decay engine. Callers must coalesce the value into an
+   * explicit "untagged" bucket (see UNTAGGED_TAG) so the gap is visible instead of absent.
+   */
+  jsonArrayLeftJoin(col: string, alias: string, valCol: string): string {
+    return dialect === 'pg'
+      ? `left join lateral jsonb_array_elements_text(${col}::jsonb) as ${alias}(${valCol}) on true`
+      : `left join json_table(coalesce(${col}, json_array()), '$[*]' columns (${valCol} varchar(191) path '$')) ${alias} on true`;
+  },
   /** Length of a JSON array column. */
   jsonLen(col: string): string {
     return dialect === 'pg' ? `jsonb_array_length(${col}::jsonb)` : `json_length(${col})`;

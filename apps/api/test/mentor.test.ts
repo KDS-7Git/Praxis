@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {
   clampLevel, normalizeBrief, briefPrompt, briefSliceForLevel,
   buildHintMessages, buildFollowupMessages, getOrBuildBrief, _clearBriefCache,
+  rejectSolved,
   type SolutionBrief,
 } from '../src/ai/mentor.js';
+import { normalizeProblemId, problemKey } from '../src/ai/problemsets.js';
 
 // A resolved-problem shape (the interface is internal; this is structurally compatible).
 const prob = (over: Partial<any> = {}) => ({
@@ -258,4 +260,139 @@ test('only L5 is flagged as a reveal (this is what the 🔓 lock icon marks)', (
   // The reveal flag that drives the 🔓 badge + "added to revisions" is level>=5.
   assert.equal(clampLevel(5) >= 5, true);
   assert.equal(clampLevel(4) >= 5, false);
+});
+
+// ── Regression: never recommend a problem the user has already solved ─────────
+// Bug: the daily plan re-offered Codeforces problems the user had already solved. Two
+// independent causes, one test surface each below:
+//   1. the solved-set comparison was byte-exact, so any id spelling drift (`1847/B` in
+//      submissions vs `1847B` in the catalogue, or a lower-cased index) missed;
+//   2. the day's slate was PINNED into `plans` and never re-checked against history, so a
+//      problem solved before that date stayed on the list, presented as fresh work.
+
+test('normalizeProblemId collapses every id spelling a platform can emit', () => {
+  // Codeforces: contestId+index, however it was written down.
+  for (const raw of ['1847B', '1847/B', '1847 b', '1847-B', '1847_b', 'cf1847b', 'CF 1847/b',
+    'https://codeforces.com/contest/1847/problem/B',
+    'https://codeforces.com/problemset/problem/1847/b']) {
+    assert.equal(normalizeProblemId('codeforces', raw), '1847B', `cf: ${raw}`);
+  }
+  // Sub-indexed divisions (B1/B2) keep their number.
+  assert.equal(normalizeProblemId('codeforces', '1559/d1'), '1559D1');
+  // Slug platforms are case-folded and unwrapped from URLs.
+  assert.equal(normalizeProblemId('leetcode', 'Find-The-Duplicate-Number'), 'find-the-duplicate-number');
+  assert.equal(normalizeProblemId('leetcode', 'https://leetcode.com/problems/two-sum/'), 'two-sum');
+  assert.equal(normalizeProblemId('atcoder', 'ABC138_A'), 'abc138_a');
+  assert.equal(normalizeProblemId('atcoder', 'https://atcoder.jp/contests/abc138/tasks/abc138_a'), 'abc138_a');
+  assert.equal(normalizeProblemId('gfg', 'Key-Pair5616'), 'key-pair5616');
+  // Idempotent — normalizing a normalized id must not move it.
+  for (const [p, id] of [['codeforces', '1847/B'], ['leetcode', 'Two-Sum'], ['atcoder', 'ABC1_A'], ['gfg', 'Key-Pair']] as const) {
+    assert.equal(normalizeProblemId(p, normalizeProblemId(p, id)), normalizeProblemId(p, id));
+  }
+  // Unknown platforms are passed through rather than mangled.
+  assert.equal(normalizeProblemId('codechef', 'FLOW001'), 'FLOW001');
+  assert.equal(problemKey('Codeforces', '1847/b'), 'codeforces:1847B');
+});
+
+test('rejectSolved drops accepted problems across platforms despite id-format drift', () => {
+  // The exact shape that shipped the bug: history written one way, catalogue another.
+  const cfHistory = { accepted: new Set(['1847B']), attempted: new Set(['1847B', '2034B']) };
+  const cf = rejectSolved('codeforces', [
+    { id: '1847B', platform: 'codeforces' },   // solved — must go
+    { id: '2034B', platform: 'codeforces' },   // attempted but never AC — must stay
+    { id: '2185D', platform: 'codeforces' },   // untouched — must stay
+  ], cfHistory);
+  assert.deepEqual(cf.map((p) => p.id), ['2034B', '2185D']);
+  // Attempted-but-unsolved is surfaced, not hidden: weakness practice depends on it.
+  assert.equal(cf.find((p) => p.id === '2034B')!.attempted, true);
+  assert.equal(cf.find((p) => p.id === '2185D')!.attempted, false);
+
+  // Same problem, id spelled differently on each side — the original failure mode.
+  const drift = rejectSolved('codeforces',
+    [{ id: '1847B', platform: 'codeforces' }],
+    { accepted: new Set([normalizeProblemId('codeforces', '1847/b')]), attempted: new Set() });
+  assert.equal(drift.length, 0, '1847/B in history must exclude 1847B from the catalogue');
+
+  // Second platform: LeetCode slugs, case-folded.
+  const lc = rejectSolved('leetcode', [
+    { id: 'find-the-duplicate-number', platform: 'leetcode' },
+    { id: 'two-sum', platform: 'leetcode' },
+  ], { accepted: new Set([normalizeProblemId('leetcode', 'Find-The-Duplicate-Number')]), attempted: new Set() });
+  assert.deepEqual(lc.map((p) => p.id), ['two-sum']);
+
+  // Third: AtCoder, to prove the exclusion is not Codeforces-only.
+  const ac = rejectSolved('atcoder', [
+    { id: 'abc138_a', platform: 'atcoder' },
+    { id: 'agc053_d', platform: 'atcoder' },
+  ], { accepted: new Set(['abc138_a']), attempted: new Set() });
+  assert.deepEqual(ac.map((p) => p.id), ['agc053_d']);
+});
+
+// End-to-end against the real database: seed accepted submissions, poison the pinned slate
+// exactly the way production did, and assert the plan heals itself. Skipped without a DB.
+test('a solved problem never survives the suggestion/plan path (DB)', { skip: !process.env.DATABASE_URL }, async () => {
+  const { query } = await import('../src/db.js');
+  const { getSuggestions, platformHistory } = await import('../src/ai/mentor.js');
+  const { getDailyPlan } = await import('../src/ai/plan.js');
+  const { upsert } = await import('../src/dialect.js');
+
+  const uid = 990001; // isolated from real users
+  const date = new Date().toISOString().slice(0, 10);
+  const longAgo = new Date(Date.now() - 30 * 86_400_000);
+  const cleanup = async () => {
+    await query('delete from submissions where user_id=$1', [uid]);
+    await query('delete from plans where user_id=$1', [uid]);
+    await query('delete from plan_progress where user_id=$1', [uid]);
+  };
+
+  try {
+    await cleanup();
+    // Solved 30 days ago — "fixed earlier". Ids stored in DRIFTED spellings on purpose.
+    for (const [plat, pid] of [['codeforces', '1847/B'], ['leetcode', 'Find-The-Duplicate-Number']] as const) {
+      await query(
+        `insert into submissions (user_id, platform, platform_submission_id, platform_problem_id, verdict, submitted_at)
+         values ($1,$2,$3,$4,'OK',$5) ${upsert('user_id, platform, platform_submission_id', 'verdict=excluded.verdict', 'verdict=values(verdict)')}`,
+        [uid, plat, `praxis-test-${plat}`, pid, longAgo]);
+    }
+
+    // 1. The solved set is built from the FULL history and matches despite the drift.
+    const cfHist = await platformHistory(uid, 'codeforces');
+    assert.ok(cfHist.accepted.has('1847B'), 'stored "1847/B" must normalize into the solved set');
+    const lcHist = await platformHistory(uid, 'leetcode');
+    assert.ok(lcHist.accepted.has('find-the-duplicate-number'));
+
+    // 2. Live suggestions must not return them (tolerant of an offline catalogue).
+    for (const [plat, banned] of [['codeforces', '1847B'], ['leetcode', 'find-the-duplicate-number']] as const) {
+      const s: any = await getSuggestions(uid, plat, 12).catch(() => ({ suggestions: [] }));
+      assert.ok(!(s.suggestions || []).some((p: any) => problemKey(plat, p.id) === problemKey(plat, banned)),
+        `${plat} suggested an already-solved problem`);
+    }
+
+    // 3. The pinned-slate failure: a stale day row still holding solved problems.
+    const poisoned = {
+      solve: [
+        { platform: 'codeforces', id: '1847B', name: 'Hamon Odyssey', rating: 1000, tags: [], url: '' },
+        { platform: 'leetcode', id: 'find-the-duplicate-number', name: 'Find the Duplicate Number', rating: null, tags: [], url: '' },
+        { platform: 'codeforces', id: '2185D', name: 'Not Solved', rating: 1200, tags: [], url: '' },
+      ],
+      read: [],
+    };
+    await query(
+      `insert into plans (user_id, kind, period, payload, updated_at) values ($1,'day',$2,$3,now())
+       ${upsert('user_id, kind, period', 'payload=excluded.payload, updated_at=now()', 'payload=values(payload), updated_at=now()')}`,
+      [uid, date, JSON.stringify(poisoned)]);
+
+    const plan: any = await getDailyPlan(uid, date);
+    const returned = plan.solve.map((p: any) => problemKey(p.platform, p.id));
+    assert.ok(!returned.includes('codeforces:1847B'), 'plan re-offered a Codeforces problem solved 30 days ago');
+    assert.ok(!returned.includes('leetcode:find-the-duplicate-number'), 'plan re-offered a solved LeetCode problem');
+    // Within-day stability: the untouched pinned item stays exactly where it was.
+    assert.ok(returned.includes('codeforces:2185D'), 'healing must not discard unsolved pinned items');
+
+    // 4. And the heal is persisted, so the poison does not come back on the next request.
+    const again: any = await getDailyPlan(uid, date);
+    assert.ok(!again.solve.some((p: any) => problemKey(p.platform, p.id) === 'codeforces:1847B'));
+  } finally {
+    await cleanup();
+  }
 });

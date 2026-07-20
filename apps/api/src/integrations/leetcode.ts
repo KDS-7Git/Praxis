@@ -1,10 +1,16 @@
 import type {
-  ActivityDay, AuthCredential, CanonicalSubmission, PlatformAdapter, ProblemMeta, Profile, RatingPoint, UpcomingContest,
+  ActivityDay, AuthCredential, CanonicalSubmission, FetchLimit, PagedFetchOpts, PlatformAdapter,
+  ProblemMeta, Profile, RatingPoint, SubmissionPage, UpcomingContest,
 } from './adapter.js';
 
 const ENDPOINT = 'https://leetcode.com/graphql';
 
-async function gql<T>(query: string, variables: Record<string, unknown>): Promise<T | null> {
+/**
+ * GraphQL helper. Returns null on failure, but NEVER silently — a Cloudflare 403 or a
+ * GraphQL error used to vanish into `catch {}` and surface only as a short/empty result,
+ * which is precisely how a failed profile fetch could look like "0 solved".
+ */
+async function gql<T>(query: string, variables: Record<string, unknown>, label = 'query'): Promise<T | null> {
   try {
     const res = await fetch(ENDPOINT, {
       method: 'POST',
@@ -15,10 +21,15 @@ async function gql<T>(query: string, variables: Record<string, unknown>): Promis
       },
       body: JSON.stringify({ query, variables }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[leetcode] ${label}: HTTP ${res.status}${res.status === 403 ? ' — Cloudflare/bot check' : ''}`);
+      return null;
+    }
     const body = (await res.json()) as { data?: T; errors?: unknown };
+    if (body.errors) console.warn(`[leetcode] ${label}: GraphQL errors ${JSON.stringify(body.errors).slice(0, 200)}`);
     return body.data ?? null;
-  } catch {
+  } catch (e) {
+    console.warn(`[leetcode] ${label}: fetch failed — ${e instanceof Error ? e.message : String(e)}`);
     return null;
   }
 }
@@ -50,44 +61,148 @@ interface LcDump {
   lang: string; timestamp: number; runtime: string; memory: string; code: string;
 }
 
-/** Page the authenticated submissions dump — full history with source code. Rate-limit-safe. */
-async function fetchAuthedSubmissions(token: string, max: number): Promise<CanonicalSubmission[]> {
+/** LeetCode's authed dump serves a fixed 20 rows per page. */
+export const LC_PAGE_SIZE = 20;
+const LC_PAGE_DELAY_MS = 700;  // polite pacing between pages
+const LC_MAX_PAGES = 5000;     // hard safety bound (~100k submissions) — never an expected stop
+const LC_STALE_PAGES = 3;      // incremental mode: stop after this many all-known pages
+const LC_MAX_SOFT_FAILS = 5;   // consecutive transport hiccups before we give up and report
+const LC_MAX_THROTTLE_RETRIES = 3; // mid-run 403/throttle backoffs before parking until next run
+
+function toCanonical(s: LcDump): CanonicalSubmission {
+  return {
+    platform: 'leetcode',
+    platformSubmissionId: String(s.id),
+    platformProblemId: s.title_slug,
+    verdict: LC_VERDICT[s.status_display] ?? s.status_display,
+    language: s.lang ?? null,
+    submittedAt: new Date(Number(s.timestamp) * 1000).toISOString(),
+    runtimeMs: parseMs(s.runtime),
+    memoryKb: parseKb(s.memory),
+    code: s.code ?? null,
+    problem: {
+      platform: 'leetcode', platformProblemId: s.title_slug, name: s.title,
+      rating: null, tags: [], url: `https://leetcode.com/problems/${s.title_slug}/`,
+    },
+  };
+}
+
+/**
+ * Page the authenticated submissions dump — the FULL history with source code.
+ *
+ * Previously this stopped dead at the caller's `max` (the UI sends 300 on connect, 500 on
+ * sync-all) and threw away the fact that `has_next` was still true, so an account with 393
+ * solved problems parked forever at exactly 300 stored rows with nothing to explain why.
+ * Now `max` is only a per-run budget: the offset reached is returned as `nextOffset` so the
+ * next run RESUMES instead of re-walking from the top, and `complete` is set only when
+ * LeetCode itself says there is nothing older. Auth failures are reported, never swallowed.
+ *
+ * Exported (rather than inlined) so the pagination contract is unit-testable against a
+ * stubbed fetch — the live full-history path needs a session cookie we can't assume in CI.
+ */
+export async function fetchAuthedSubmissionsPaged(
+  token: string,
+  opts: PagedFetchOpts = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<SubmissionPage> {
   const headers = cookieHeaders(token);
+  const budget = opts.max && opts.max > 0 ? opts.max : Number.POSITIVE_INFINITY;
+  const isKnown = opts.isKnown ?? (() => false);
+  const log = opts.log ?? (() => {});
   const out: CanonicalSubmission[] = [];
-  let offset = 0;
-  for (let page = 0; page < 500 && out.length < max; page++) {
-    let dump: LcDump[] = [], hasNext = false;
+  const seen = new Set<string>();          // dedupe within the run (offsets shift as new rows land)
+  let offset = Math.max(0, Math.floor(opts.startOffset ?? 0));
+  let complete = false;
+  let error: string | null = null;
+  let stalePages = 0;
+  let softFails = 0;
+
+  for (let page = 0; page < LC_MAX_PAGES; page++) {
+    if (out.length >= budget) {
+      log(`[leetcode] per-run budget of ${budget} reached at offset ${offset} — will resume here next run`);
+      break;
+    }
+    let dump: LcDump[] = [];
+    let hasNext = false;
     try {
-      const res = await fetch(`https://leetcode.com/api/submissions/?offset=${offset}&limit=20`, { headers });
-      if (res.status === 403 || res.status === 401) break; // bad/expired cookie
-      if (!res.ok) { await sleep(1500); continue; }
+      const res = await fetchImpl(`https://leetcode.com/api/submissions/?offset=${offset}&limit=${LC_PAGE_SIZE}`, { headers });
+      if (res.status === 401 || res.status === 403) {
+        // A dead cookie must NOT look like "you have 300 submissions" — say so out loud.
+        // But distinguish the two cases, because they need different actions from the user:
+        // a refusal on the FIRST page means the credential itself is bad, whereas a refusal
+        // after pages have already come back means we simply paged too hard and got throttled
+        // (LeetCode serves 403, not 429, for this). The latter is transient — back off once,
+        // and if it persists, stop and resume from the cursor on the next run.
+        const midRun = out.length > 0;
+        if (midRun && ++softFails <= LC_MAX_THROTTLE_RETRIES) {
+          log(`[leetcode] throttled (HTTP ${res.status}) at offset ${offset} — backing off (${softFails}/${LC_MAX_THROTTLE_RETRIES})`);
+          await sleep(Math.min(5000 * softFails, 15000));
+          continue;
+        }
+        error = midRun
+          ? `LeetCode throttled the submissions dump (HTTP ${res.status}) after ${out.length} rows — fetched up to offset ${offset}; the next sync resumes from there.`
+          : res.status === 401
+            ? 'LeetCode session cookie is expired or invalid (HTTP 401) — re-paste LEETCODE_SESSION in Settings.'
+            : 'LeetCode refused the submissions dump (HTTP 403 — Cloudflare bot check or an invalid/expired cookie). Re-paste LEETCODE_SESSION in Settings.';
+        console.warn(`[leetcode] ${error}`);
+        break;
+      }
+      if (res.status === 429) {
+        if (++softFails >= LC_MAX_SOFT_FAILS) { error = 'LeetCode rate-limited the submissions dump (HTTP 429) — try again later.'; console.warn(`[leetcode] ${error}`); break; }
+        log(`[leetcode] rate-limited at offset ${offset}, backing off`);
+        await sleep(5000);
+        continue;
+      }
+      if (!res.ok) {
+        if (++softFails >= LC_MAX_SOFT_FAILS) { error = `LeetCode submissions dump failed with HTTP ${res.status}.`; console.warn(`[leetcode] ${error}`); break; }
+        await sleep(1500);
+        continue;
+      }
       const body = (await res.json()) as { submissions_dump?: LcDump[]; has_next?: boolean };
       dump = body.submissions_dump ?? [];
       hasNext = Boolean(body.has_next);
-    } catch { await sleep(1500); continue; }
-    if (!dump.length) break;
-    for (const s of dump) {
-      out.push({
-        platform: 'leetcode',
-        platformSubmissionId: String(s.id),
-        platformProblemId: s.title_slug,
-        verdict: LC_VERDICT[s.status_display] ?? s.status_display,
-        language: s.lang ?? null,
-        submittedAt: new Date(Number(s.timestamp) * 1000).toISOString(),
-        runtimeMs: parseMs(s.runtime),
-        memoryKb: parseKb(s.memory),
-        code: s.code ?? null,
-        problem: {
-          platform: 'leetcode', platformProblemId: s.title_slug, name: s.title,
-          rating: null, tags: [], url: `https://leetcode.com/problems/${s.title_slug}/`,
-        },
-      });
+      softFails = 0;
+    } catch (e) {
+      if (++softFails >= LC_MAX_SOFT_FAILS) {
+        error = `LeetCode submissions dump unreachable — ${e instanceof Error ? e.message : String(e)}`;
+        console.warn(`[leetcode] ${error}`);
+        break;
+      }
+      await sleep(1500);
+      continue;
     }
-    offset += 20;
-    if (!hasNext) break;
-    await sleep(700); // polite pacing to avoid rate limits
+
+    // An empty page with no `has_next` is the natural end of history.
+    if (!dump.length) { complete = true; log(`[leetcode] end of history at offset ${offset}`); break; }
+
+    let fresh = 0;
+    for (const s of dump) {
+      const id = String(s.id);
+      if (seen.has(id)) continue;         // same row served twice (offset drift) — count it once
+      seen.add(id);
+      if (!isKnown(id)) fresh++;
+      out.push(toCanonical(s));
+    }
+    offset += dump.length;
+    log(`[leetcode] page ${page + 1}: ${dump.length} rows (${fresh} new) · offset=${offset} · run total=${out.length}`);
+
+    if (!hasNext) { complete = true; log(`[leetcode] reached end of history (has_next=false) at offset ${offset}`); break; }
+    // Incremental pass: once several consecutive pages are entirely rows we already hold,
+    // everything older is already stored — stop rather than re-walking the whole history.
+    if (opts.stopOnKnown && fresh === 0) {
+      if (++stalePages >= LC_STALE_PAGES) {
+        complete = true;
+        log(`[leetcode] ${LC_STALE_PAGES} consecutive pages already stored — history is up to date`);
+        break;
+      }
+    } else {
+      stalePages = 0;
+    }
+    await sleep(LC_PAGE_DELAY_MS);
   }
-  return out.slice(0, max);
+
+  // Once complete, the next run should start fresh at the top to pick up NEW submissions.
+  return { submissions: out, nextOffset: complete ? 0 : offset, complete, error };
 }
 
 /** Strip HTML to readable plain text (problem statements come as HTML). */
@@ -153,10 +268,14 @@ export const leetcodeAdapter: PlatformAdapter = {
         userContestRanking(username:$u){ rating }
       }`,
       { u: handle },
+      'profile',
     );
     const rating = data?.userContestRanking?.rating != null ? Math.round(data.userContestRanking.rating) : null;
     const acNums = data?.matchedUser?.submitStatsGlobal?.acSubmissionNum ?? [];
+    // null means UNKNOWN (the stats call failed), never "zero solved" — the sync coalesces
+    // it against the stored value so a transient Cloudflare 403 can't wipe a real count.
     const solvedCount = acNums.find((a) => a.difficulty === 'All')?.count ?? null;
+    if (solvedCount == null) console.warn(`[leetcode] profile: no solved count for ${handle} — keeping the previously stored value`);
     return {
       handle,
       displayName: data?.matchedUser?.profile?.realName ?? null,
@@ -170,11 +289,11 @@ export const leetcodeAdapter: PlatformAdapter = {
 
   async fetchSubmissions(cred: AuthCredential, max = 20): Promise<CanonicalSubmission[]> {
     // Tier-3: with a session cookie we page the authenticated dump — FULL history + code.
-    if (cred.token) return fetchAuthedSubmissions(cred.token, max);
+    if (cred.token) return (await fetchAuthedSubmissionsPaged(cred.token, { max })).submissions;
     // Public fallback: the ~20 most recent submissions (all verdicts, no code).
     // LeetCode caps this list server-side; the full-history heatmap comes from
     // fetchDailyActivity (userCalendar) instead.
-    const limit = Math.min(max, 20);
+    const limit = Math.min(max, LC_PAGE_SIZE);
     const data = await gql<{
       recentSubmissionList: {
         id: string; title: string; titleSlug: string; timestamp: string; statusDisplay: string; lang: string;
@@ -211,6 +330,33 @@ export const leetcodeAdapter: PlatformAdapter = {
         rating: null, tags: [], url: `https://leetcode.com/problems/${s.titleSlug}/`,
       },
     }));
+  },
+
+  /**
+   * Resumable paging over the submission history. With a session cookie this walks the
+   * authenticated dump to exhaustion across runs; cookie-free it returns the single page of
+   * ~20 recent submissions LeetCode is willing to serve — and reports that as `complete`,
+   * because 20 really IS the whole of what is fetchable at that tier.
+   */
+  async fetchSubmissionsPaged(cred: AuthCredential, opts: PagedFetchOpts = {}): Promise<SubmissionPage> {
+    if (cred.token) return fetchAuthedSubmissionsPaged(cred.token, opts);
+    const submissions = await leetcodeAdapter.fetchSubmissions(cred, LC_PAGE_SIZE);
+    (opts.log ?? (() => {}))(`[leetcode] public tier: ${submissions.length} recent submissions (LeetCode serves no more without a session cookie)`);
+    return { submissions, nextOffset: 0, complete: true, error: null };
+  },
+
+  /**
+   * What LeetCode will actually hand over at this tier. Cookie-free that is ~20 recent
+   * submissions no matter what we ask for — which is why stored rows can sit far below the
+   * solved count without anything being broken. This is the sentence the UI shows.
+   */
+  submissionFetchLimit(authTier: number, solvedCount: number | null): FetchLimit {
+    if (authTier >= 3) return { fetchable: null, capReason: null };
+    const solved = solvedCount != null ? `your ${solvedCount} solved count is` : 'your solved count is';
+    return {
+      fetchable: LC_PAGE_SIZE,
+      capReason: `LeetCode only exposes your ${LC_PAGE_SIZE} most recent submissions without a session cookie — ${solved} read from LeetCode's own stats API. Add a LEETCODE_SESSION cookie in Settings to pull the full history.`,
+    };
   },
 
   /**

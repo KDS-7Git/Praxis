@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { D } from '../dialect.js';
+import { contestKey, isSyntheticContestId } from '../integrations/contest-sources.js';
 
 export interface ContestRow {
   platform: string;
@@ -13,8 +14,19 @@ export interface ContestRow {
 
 /**
  * Upcoming contests across every tracked platform, soonest first. Deduplicated across
- * sources (per-platform adapters + aggregator) by platform + start time, so the same
- * contest reported by two sources appears once. `platform` filters to one platform.
+ * sources (per-platform adapters + aggregators) so the same contest reported by two sources
+ * appears once. `platform` filters to one platform.
+ *
+ * The dedupe key is platform + start-to-the-minute + NORMALIZED NAME. It used to omit the
+ * name, which does not identify a contest at all: Codeforces Div. 1 and Div. 2 always start
+ * in the same minute and CTFs cluster at 00:00 UTC, so the radar silently deleted one of
+ * every such pair — a Div. 2 competitor's round and about half the CTF calendar.
+ *
+ * When two rows DO collide (the same real contest stored twice because the platform adapter
+ * used the native id '2249' while an aggregator minted shortId(url) '16fc9df11658' — they
+ * upsert on (platform, contest_id), so they never merge at write time) we keep the row whose
+ * id came from the platform, then fall back to the lexically smallest id. Ordering carries an
+ * explicit tiebreak so the survivor and its position no longer vary between requests.
  */
 export async function getUpcomingContests(limit = 40, platform?: string): Promise<ContestRow[]> {
   const params: any[] = [];
@@ -22,22 +34,42 @@ export async function getUpcomingContests(limit = 40, platform?: string): Promis
   if (platform) { params.push(platform); where += ` and platform=$${params.length}`; }
   const res = await query(
     `select platform, contest_id, name, url, starts_at, duration_min
-       from contests where ${where} order by starts_at asc limit 400`, params);
+       from contests where ${where}
+       order by starts_at asc, platform asc, name asc, contest_id asc limit 400`, params);
   const now = Date.now();
-  const seen = new Set<string>();
-  const out: ContestRow[] = [];
+  const best = new Map<string, ContestRow>();
   for (const r of res.rows) {
     const startsAt = new Date(r.starts_at).toISOString();
-    const key = r.platform + '|' + startsAt.slice(0, 16); // platform + start-to-the-minute
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
+    const key = contestKey(r.platform, startsAt, r.name);
+    const row: ContestRow = {
       platform: r.platform, contestId: r.contest_id, name: r.name, url: r.url,
       startsAt, durationMin: r.duration_min, startsInMs: new Date(startsAt).getTime() - now,
-    });
-    if (out.length >= limit) break;
+    };
+    const prev = best.get(key);
+    if (!prev || preferContest(row, prev)) best.set(key, row);
   }
-  return out;
+  return [...best.values()]
+    .sort((a, b) =>
+      a.startsAt.localeCompare(b.startsAt) || a.platform.localeCompare(b.platform) ||
+      a.name.localeCompare(b.name) || a.contestId.localeCompare(b.contestId))
+    .slice(0, limit);
+}
+
+/**
+ * Which of two rows for the SAME real contest to surface. A native platform id is preferred
+ * over one we minted, because it is the id every deep link and the platform adapter's own
+ * upsert already uses; a synthetic md5 id links nowhere on the platform. Ties break on the
+ * id itself so the choice is deterministic rather than row-order dependent. Also prefers a
+ * row that actually carries a duration/url, so reconciling never loses detail.
+ */
+function preferContest(candidate: ContestRow, incumbent: ContestRow): boolean {
+  const cSynth = isSyntheticContestId(candidate.contestId);
+  const iSynth = isSyntheticContestId(incumbent.contestId);
+  if (cSynth !== iSynth) return iSynth;
+  const score = (c: ContestRow) => (c.durationMin != null ? 2 : 0) + (c.url ? 1 : 0);
+  const ds = score(candidate) - score(incumbent);
+  if (ds !== 0) return ds > 0;
+  return candidate.contestId.localeCompare(incumbent.contestId) < 0;
 }
 
 // ── Contest coach: attended history + next contest + a virtual-contest pick ──

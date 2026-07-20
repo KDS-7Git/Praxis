@@ -1,6 +1,7 @@
 import { query } from '../db.js';
 import { D } from '../dialect.js';
 import { listPlatforms, type PlatformAccount } from '../users/service.js';
+import { canonicalTag } from '../ai/problemsets.js';
 
 /** activity_days.day (a plain date column) formatted as YYYY-MM-DD. */
 const DAY_STR = D.dialect === 'pg' ? `to_char(day,'YYYY-MM-DD')` : `date_format(day,'%Y-%m-%d')`;
@@ -187,12 +188,30 @@ export async function getRatingHistory(userId: number): Promise<Record<string, a
   return byPlatform;
 }
 
+/**
+ * Solved-per-topic for the dashboard chart, in the SAME canonical space as coverage and the
+ * mentor. It used to read mastery.topic raw, so while getCoverage merged `greedy`/`Greedy` the
+ * dashboard drew them as two separate, weaker-looking topics — the two surfaces disagreed about
+ * the same user. Merging here (rather than only in the query's ORDER BY) is also why the limit
+ * must be applied AFTER folding: the top-N of the raw rows is not the top-N of the real topics.
+ */
 export async function getTagBreakdown(userId: number, limit = 16) {
   const res = await query<{ topic: string; solved: number; score: number }>(
-    `select topic, solved, score from mastery where user_id=$1 order by solved desc limit $2`,
-    [userId, limit],
+    `select topic, solved, score from mastery where user_id=$1`, [userId],
   );
-  return res.rows.map((r) => ({ tag: r.topic, solved: r.solved, score: Math.round(r.score * 100) / 100 }));
+  const byCanon = new Map<string, { solved: number; score: number }>();
+  for (const r of res.rows) {
+    const canon = canonicalTag(r.topic);
+    if (!canon) continue;
+    const cur = byCanon.get(canon) ?? { solved: 0, score: 0 };
+    cur.solved += Number(r.solved);
+    cur.score = Math.max(cur.score, Number(r.score));
+    byCanon.set(canon, cur);
+  }
+  return [...byCanon]
+    .map(([tag, v]) => ({ tag, solved: v.solved, score: Math.round(v.score * 100) / 100 }))
+    .sort((a, b) => b.solved - a.solved)
+    .slice(0, limit);
 }
 
 export async function getRecentSubmissions(userId: number, limit = 15) {

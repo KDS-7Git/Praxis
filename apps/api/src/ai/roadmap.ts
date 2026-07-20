@@ -164,11 +164,23 @@ export async function getRoadmap(userId: number, opts: { force?: boolean; period
   const month = await getOrBuildMonth(userId, mk, opts.force);
   const wk = isoWeekKey(now);
   const week = await getOrBuildWeek(userId, wk, month, opts.force);
+  // Archived versions belong on the CURRENT period above all others. savePlan only ever
+  // writes plans for the current period, so the current month is the only one that can
+  // accumulate versions at all — yet this branch used to omit them while the past-period
+  // branch (which can never have any) returned them. The archive existed for exactly one
+  // action, POST /api/roadmap/regenerate, and that action returns this object, so the
+  // "a regenerate is non-destructive and an earlier plan stays inspectable" promise had no
+  // inspection path. Regenerating rewrites the active week too, hence both lists.
+  const [versions, activeWeekVersions] = await Promise.all([
+    getPlanVersions(userId, 'month', mk).catch(() => []),
+    getPlanVersions(userId, 'week', wk).catch(() => []),
+  ]);
   return {
     exists: true as const, isCurrent: true as const, period: mk,
     month, activeWeekKey: wk, activeWeek: week,
     today: { focus: (week.topics && week.topics[0]) || null },
     coverage: month.coverage,
+    versions, activeWeekVersions,
   };
 }
 

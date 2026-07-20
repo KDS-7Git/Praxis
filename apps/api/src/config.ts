@@ -1,7 +1,12 @@
 import 'dotenv/config';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 const bool = (v: string | undefined, def: boolean) =>
   v === undefined ? def : v === 'true' || v === '1';
+
+// apps/api/src → repo root
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 /** Central config — every knob is env-driven so deployment profiles just change env. */
 export const config = {
@@ -74,6 +79,20 @@ export const config = {
   // ── Labs ──
   labOrchestratorUrl: process.env.LAB_ORCHESTRATOR_URL ?? 'http://localhost:9000',
   labDefaultTtlMin: Number(process.env.LAB_DEFAULT_TTL_MIN ?? 120),
+
+  // ── Figures (server-side LaTeX/TikZ → SVG) ──
+  figures: {
+    // Content-addressed SVG cache. Under data/, which is already gitignored.
+    dir: process.env.FIGURES_DIR ?? join(repoRoot, 'data', 'figures'),
+    timeoutMs: Number(process.env.FIGURES_TIMEOUT_MS ?? 10000), // hard per-compile kill
+    maxSourceBytes: Number(process.env.FIGURES_MAX_SOURCE ?? 20 * 1024),
+    maxSvgBytes: Number(process.env.FIGURES_MAX_SVG ?? 4 * 1024 * 1024),
+    concurrency: Number(process.env.FIGURES_CONCURRENCY ?? 2), // simultaneous LaTeX runs
+    maxQueue: Number(process.env.FIGURES_MAX_QUEUE ?? 16),     // shed load past this
+    // Opt-in warm pass over content/tracks/*.json ```tikz fences. Off by default so it
+    // never slows a normal boot.
+    prewarm: bool(process.env.FIGURES_PREWARM, false),
+  },
 
   // ── Contests (CLIST aggregator — many platforms in one feed) ──
   clist: {

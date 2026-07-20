@@ -10,13 +10,14 @@
  */
 import { query } from '../db.js';
 import { upsert } from '../dialect.js';
-import { getSuggestions, getRevisions, computeWeaknesses } from './mentor.js';
+import { getSuggestions, getRevisions, computeWeaknesses, splitItemId } from './mentor.js';
 import { getCoverage } from './topics.js';
 import { getResources, getPracticeSet } from '../practice/service.js';
 import { getTracks } from '../learn/service.js';
 import { getOverview } from '../tracker/queries.js';
 import { activeWeekTopicSlugs } from './roadmap.js';
 import { getDecayHighlights } from './decay.js';
+import { problemKey } from './problemsets.js';
 
 // ── Stable, content-derived item keys ────────────────────────────────────────
 /**
@@ -27,7 +28,9 @@ import { getDecayHighlights } from './decay.js';
  * "I did THIS problem" and survives re-ordering, regeneration and history.
  */
 export const planKey = {
-  solve: (platform: string, id: string) => `solve:${platform}:${id}`,
+  // Normalized, so a tick on `1847/B` and a tick on `1847B` are the same tick (and the same
+  // identity the solved-set check uses). A no-op for ids that already arrive canonical.
+  solve: (platform: string, id: string) => `solve:${problemKey(platform, id)}`,
   revise: (itemId: string) => `revise:${itemId}`,
   read: (resourceId: number | string) => `read:${resourceId}`,
   drill: (domain: string, difficulty: string) => `drill:${domain}:${difficulty}`,
@@ -65,20 +68,28 @@ export async function setPlanProgress(userId: number, dateRaw: string, itemKey: 
 }
 
 /**
- * Problems with an accepted submission on `date` or later.
+ * Every problem the user has ever got an AC on → the LAST time they did.
  *
- * This is the "connection" the plan was missing: a solve item whose problem the user has
- * ACTUALLY solved reports done without anyone ticking a box. Ticks are for the things the
- * app cannot observe (reading, drilling); anything the submission history already proves
- * should never need to be self-reported.
+ * Two different questions are answered from this one index, and conflating them was the bug:
+ *   • "did they solve this ON or AFTER the plan date?" → auto-complete the item (observed truth,
+ *     no tick needed — ticks are for what the app cannot observe, like reading or drilling).
+ *   • "did they solve this BEFORE the plan date?" → the item was never legitimate work and must
+ *     leave the slate. The old query only fetched submissions from `date` onwards, so anything
+ *     solved earlier was invisible here AND already pinned into the slate: silently re-offered.
+ *
+ * Keys are normalized via problemKey(), so `1847/B` in submissions matches `1847B` from the
+ * Codeforces catalogue.
  */
-async function autoSolvedSince(userId: number, date: string): Promise<Set<string>> {
-  const from = new Date(`${date}T00:00:00.000Z`);
-  const r = await query<{ platform: string; pid: string }>(
-    `select distinct platform, platform_problem_id as pid from submissions
-      where user_id=$1 and verdict='OK' and submitted_at >= $2`, [userId, from],
+async function acceptedIndex(userId: number): Promise<Map<string, number>> {
+  const r = await query<{ platform: string; pid: string; last_ok: any }>(
+    `select platform, platform_problem_id as pid, max(submitted_at) as last_ok
+       from submissions
+      where user_id=$1 and verdict='OK' and platform_problem_id is not null
+      group by platform, platform_problem_id`, [userId],
   ).catch(() => ({ rows: [] as any[] }));
-  return new Set(r.rows.map((x) => `${x.platform}:${x.pid}`));
+  const m = new Map<string, number>();
+  for (const x of r.rows) m.set(problemKey(x.platform, x.pid), new Date(x.last_ok).getTime());
+  return m;
 }
 
 /**
@@ -90,26 +101,61 @@ async function autoSolvedSince(userId: number, date: string): Promise<Set<string
  * Pinning the slate for the day is what lets auto-completion actually be visible, and what
  * makes a tick from this morning still refer to the same problem this evening.
  */
-async function pinnedSlate(userId: number, date: string, build: () => Promise<{ solve: any[]; read: any[] }>) {
+const SLATE_SOLVE = 6; // how many solve items a day's slate carries
+
+async function persistSlate(userId: number, date: string, slate: { solve: any[]; read: any[] }) {
+  // A past date is a historical record — never invent a slate for a day that has gone.
+  if (date !== today()) return;
+  await query(
+    `insert into plans (user_id, kind, period, payload, updated_at) values ($1,'day',$2,$3,now())
+     ${upsert('user_id, kind, period', 'payload=excluded.payload, updated_at=now()', 'payload=values(payload), updated_at=now()')}`,
+    [userId, date, JSON.stringify(slate)],
+  ).catch(() => { /* persistence is an optimization, never fail the plan on it */ });
+}
+
+async function pinnedSlate(
+  userId: number,
+  date: string,
+  /** True when a pinned item was already solved BEFORE this date — i.e. stale, not real work. */
+  isStale: (item: any) => boolean,
+  build: () => Promise<{ solve: any[]; read: any[] }>,
+) {
   const sel = await query<{ payload: any }>(
     `select payload from plans where user_id=$1 and kind='day' and period=$2`, [userId, date],
   ).catch(() => ({ rows: [] as any[] }));
   if (sel.rows.length) {
     try {
       const p = typeof sel.rows[0].payload === 'string' ? JSON.parse(sel.rows[0].payload) : sel.rows[0].payload;
-      if (p && Array.isArray(p.solve)) return { solve: p.solve, read: Array.isArray(p.read) ? p.read : [], pinned: true };
+      if (p && Array.isArray(p.solve)) {
+        const read = Array.isArray(p.read) ? p.read : [];
+        const kept = p.solve.filter((it: any) => !isStale(it));
+        if (kept.length === p.solve.length) return { solve: kept, read, pinned: true, healed: false };
+
+        // SELF-HEALING. A pin is meant to keep the day's slate STABLE, not to freeze a stale
+        // recommendation forever: the moment history shows an item was already solved before
+        // today, it stops being work and must go. Everything the user has not solved stays put
+        // (so their ticks and this morning's list still line up), and the gap is topped up from
+        // live suggestions, which exclude solved problems by construction.
+        const seen = new Set(kept.map((it: any) => problemKey(it.platform, it.id)));
+        const fresh = await build().catch(() => ({ solve: [] as any[], read: [] as any[] }));
+        for (const c of fresh.solve) {
+          if (kept.length >= SLATE_SOLVE) break;
+          const k = problemKey(c.platform, c.id);
+          if (seen.has(k) || isStale(c)) continue;
+          seen.add(k); kept.push(c);
+        }
+        const healed = { solve: kept, read: read.length ? read : fresh.read };
+        await persistSlate(userId, date, healed);
+        return { ...healed, pinned: true, healed: true };
+      }
     } catch { /* corrupt row → rebuild below */ }
   }
-  const fresh = await build();
-  // A past date is a historical record — never invent a slate for a day that has gone.
-  if (date === today()) {
-    await query(
-      `insert into plans (user_id, kind, period, payload, updated_at) values ($1,'day',$2,$3,now())
-       ${upsert('user_id, kind, period', 'payload=excluded.payload, updated_at=now()', 'payload=values(payload), updated_at=now()')}`,
-      [userId, date, JSON.stringify(fresh)],
-    ).catch(() => { /* persistence is an optimization, never fail the plan on it */ });
-  }
-  return { ...fresh, pinned: false };
+  const built = await build();
+  // Defence in depth: the builder already excludes solved problems, but the slate about to be
+  // pinned for a whole day is the last place to take that on trust.
+  const fresh = { solve: built.solve.filter((it: any) => !isStale(it)), read: built.read };
+  await persistSlate(userId, date, fresh);
+  return { ...fresh, pinned: false, healed: false };
 }
 
 async function pickReading(focusLabel: string | null) {
@@ -155,12 +201,25 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
   const platforms = await codingPlatforms(userId);
   const primary = platforms[0] || 'codeforces';
 
-  const [overview, coverage, weak, revisions, tracks, decay, progress, autoSolved] = await Promise.all([
+  const [overview, coverage, weak, revisions, tracks, decay, progress, accepted] = await Promise.all([
     getOverview(userId), getCoverage(userId), computeWeaknesses(userId), getRevisions(userId, 12), getTracks(),
     getDecayHighlights(userId, 3).catch(() => []),
     getPlanProgress(userId, date),
-    autoSolvedSince(userId, date),
+    acceptedIndex(userId),
   ]);
+
+  // Split the accepted history around the plan date: solved ON/AFTER it → the user did it as
+  // part of this day's work (show it done); solved BEFORE it → it was never work at all.
+  const dayStart = new Date(`${date}T00:00:00.000Z`).getTime();
+  const solvedOnOrAfter = (key: string) => {
+    const at = accepted.get(key);
+    return at !== undefined && at >= dayStart;
+  };
+  const solvedBefore = (key: string) => {
+    const at = accepted.get(key);
+    return at !== undefined && at < dayStart;
+  };
+  const staleSolve = (item: any) => solvedBefore(problemKey(item?.platform || primary, item?.id));
 
   // Derive today's focus from the ACTIVE WEEK of the roadmap: prefer the weakest topic that
   // the current week is themed around, so the daily track ladders up to the monthly plan.
@@ -176,7 +235,7 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
 
   // Solve + Read are PINNED for the date, so their keys (and therefore the user's ticks and
   // auto-completion) stay attached to the same items all day.
-  const slate = await pinnedSlate(userId, date, async () => {
+  const slate = await pinnedSlate(userId, date, staleSolve, async () => {
     // Solve: weakness-driven suggestions from EVERY connected platform (cf+LC, LC+GFG, …),
     // interleaved so the list reflects the user's actual platform mix, not just one.
     const perPlat = await Promise.all(platforms.slice(0, 4).map((p) =>
@@ -198,8 +257,8 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
   });
 
   const solve = (slate.solve as any[]).map((p) => {
-    const id = `${p.platform || primary}:${p.id}`;
-    return withState(p, planKey.solve(p.platform || primary, p.id), autoSolved.has(id));
+    const plat = p.platform || primary;
+    return withState(p, planKey.solve(plat, p.id), solvedOnOrAfter(problemKey(plat, p.id)));
   });
 
   // Revise: SRS items due within a day (spaced repetition backbone).
@@ -207,7 +266,10 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
   const revise = (revisions || [])
     .filter((r: any) => new Date(r.dueAt).getTime() <= now + 24 * 3600_000)
     .slice(0, 5)
-    .map((r: any) => withState(r, planKey.revise(r.itemId), autoSolved.has(r.itemId)));
+    .map((r: any) => {
+      const { platform, pid } = splitItemId(String(r.itemId));
+      return withState(r, planKey.revise(r.itemId), solvedOnOrAfter(problemKey(platform, pid)));
+    });
 
   const read = (slate.read as any[]).map((r) => withState(r, planKey.read(r.id)));
   const dsaTrack = (tracks as any[]).find((t) => t.domain === 'dsa');

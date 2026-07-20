@@ -7,7 +7,7 @@ import { adapters } from '../integrations/registry.js';
 import type { ProblemMeta } from '../integrations/adapter.js';
 import {
   canonicalTag, cfProblemset, atcoderProblemset, lcProblemsByTopic, gfgProblemsByCategory,
-  lcTopicFor, gfgCategoryFor, type CandidateProblem,
+  lcTopicFor, gfgCategoryFor, normalizeProblemId, type CandidateProblem,
 } from './problemsets.js';
 import { MASTER_TOPICS } from './topics.js';
 import { getTopicStats, staleness, humanDays } from './decay.js';
@@ -168,7 +168,9 @@ async function resolveProblem(platform: string, problemId: string): Promise<Reso
       [platform, pid]);
     return pr.rows[0] ?? null;
   };
-  const stored = await lookup(id) ?? (platform === 'codeforces' ? await lookup(id.toUpperCase()) : null);
+  // Same normalization the solved-set comparison uses, so "1847/B" and "1847B" resolve alike.
+  const norm = normalizeProblemId(platform, id);
+  const stored = await lookup(id) ?? (norm && norm !== id ? await lookup(norm) : null);
   // Difficulty buckets (e.g. GfG "medium") are not topic tags — they don't ground a hint.
   const storedTopicTags = (stored?.tags ?? []).filter((t) => !NON_TOPIC_TAGS.has(String(t).toLowerCase()));
   if (stored && (storedTopicTags.length || stored.rating != null)) {
@@ -182,7 +184,7 @@ async function resolveProblem(platform: string, problemId: string): Promise<Reso
   // Codeforces: the cached public problemset has name/rating/tags for every problem.
   if (!meta && platform === 'codeforces') {
     try {
-      const cf = (await cfProblemset()).find((p) => p.id.toUpperCase() === id.toUpperCase());
+      const cf = (await cfProblemset()).find((p) => normalizeProblemId(platform, p.id) === norm);
       if (cf) {
         meta = {
           problem: { platform, platformProblemId: cf.id, name: cf.name, rating: cf.rating, tags: cf.tags, url: cf.url },
@@ -646,11 +648,43 @@ async function platformRatings(userId: number): Promise<Map<string, number | nul
   return new Map(res.rows.map((r) => [r.platform, r.rating != null ? Number(r.rating) : null]));
 }
 
-async function solvedIds(userId: number, platform: string): Promise<Set<string>> {
-  const res = await query<{ pid: string }>(
-    `select distinct platform_problem_id as pid from submissions
-      where user_id=$1 and platform=$2 and verdict='OK'`, [userId, platform]);
-  return new Set(res.rows.map((r) => r.pid));
+/**
+ * What the user has already done on one platform, as NORMALIZED ids.
+ *
+ * `accepted` is a hard exclusion: recommending a problem the user has an AC on is the one
+ * failure that destroys trust in the whole plan. `attempted` is NOT excluded — computeWeaknesses
+ * treats unsolved attempts as a weakness signal, so a problem you fought and lost is exactly
+ * what practice should resurface; it is flagged instead (see `attempted` on each suggestion)
+ * so the UI can say "you tried this before" rather than passing it off as new work.
+ */
+export interface PlatformHistory { accepted: Set<string>; attempted: Set<string> }
+
+export async function platformHistory(userId: number, platform: string): Promise<PlatformHistory> {
+  const res = await query<{ pid: string; ok: number }>(
+    `select platform_problem_id as pid, max(case when verdict='OK' then 1 else 0 end) as ok
+       from submissions
+      where user_id=$1 and platform=$2 and platform_problem_id is not null
+      group by platform_problem_id`, [userId, platform]);
+  const accepted = new Set<string>(); const attempted = new Set<string>();
+  for (const r of res.rows) {
+    const id = normalizeProblemId(platform, r.pid);
+    if (!id) continue;
+    attempted.add(id);
+    if (Number(r.ok)) accepted.add(id);
+  }
+  return { accepted, attempted };
+}
+
+/**
+ * Drop every candidate the user already has an accepted submission for. Pure and exported so
+ * the regression test can pin the id-format behaviour without a database.
+ */
+export function rejectSolved<T extends { id: string; platform?: string }>(
+  platform: string, cands: T[], history: PlatformHistory,
+): (T & { attempted: boolean })[] {
+  return cands
+    .filter((p) => !history.accepted.has(normalizeProblemId(p.platform || platform, p.id)))
+    .map((p) => ({ ...p, attempted: history.attempted.has(normalizeProblemId(p.platform || platform, p.id)) }));
 }
 
 /** Pick up to `limit` from weak-tag-scored candidates, ≤3 per dominant tag for variety. */
@@ -682,13 +716,13 @@ export async function getSuggestions(userId: number, platform = 'codeforces', li
   }
   const weakSet = new Set(weak.map((w) => w.tag));
   const ratings = await platformRatings(userId);
-  const solved = await solvedIds(userId, platform);
+  const history = await platformHistory(userId, platform);
   const weaknesses = weak.map((w) => ({ tag: w.tag, label: w.label, why: w.why, score: w.score }));
   const methodology = usingDefaults
     ? 'Not enough history to profile you yet — showing a balanced starter mix. Sync more platforms to personalize.'
     : 'Weak areas are computed from YOUR history: low acceptance rate (many failed tries per AC), unsolved attempts, and problems you only solved after revealing a solution.';
 
-  let suggestions: (CandidateProblem & { weakMatches: number })[] = [];
+  let suggestions: (CandidateProblem & { weakMatches: number; attempted?: boolean })[] = [];
   let reason = '';
 
   if (platform === 'codeforces') {
@@ -697,9 +731,9 @@ export async function getSuggestions(userId: number, platform = 'codeforces', li
     let problems: CandidateProblem[] = [];
     try { problems = await cfProblemset(); } catch { /* empty → note below */ }
     suggestions = pickDiverse(
-      problems
-        .filter((p) => !solved.has(p.id) && p.rating! >= lo && p.rating! <= hi
-          && p.tags.some((t) => weakSet.has(canonicalTag(t))))
+      rejectSolved(platform, problems
+        .filter((p) => p.rating! >= lo && p.rating! <= hi
+          && p.tags.some((t) => weakSet.has(canonicalTag(t)))), history)
         .map((p) => ({ ...p, weakMatches: p.tags.filter((t) => weakSet.has(canonicalTag(t))).length }))
         .sort((a, b) => b.weakMatches - a.weakMatches || Math.abs(a.rating! - base) - Math.abs(b.rating! - base)),
       weakSet, limit);
@@ -709,8 +743,7 @@ export async function getSuggestions(userId: number, platform = 'codeforces', li
     const lo = base - 100, hi = base + 400;
     let problems: CandidateProblem[] = [];
     try { problems = await atcoderProblemset(); } catch { /* empty */ }
-    suggestions = problems
-      .filter((p) => !solved.has(p.id) && p.rating! >= lo && p.rating! <= hi)
+    suggestions = rejectSolved(platform, problems.filter((p) => p.rating! >= lo && p.rating! <= hi), history)
       .sort((a, b) => Math.abs(a.rating! - (base + 150)) - Math.abs(b.rating! - (base + 150)))
       .slice(0, limit)
       .map((p) => ({ ...p, weakMatches: 0 }));
@@ -727,8 +760,7 @@ export async function getSuggestions(userId: number, platform = 'codeforces', li
     const byId = new Map<string, CandidateProblem>();
     for (const p of fetched.flat()) if (!byId.has(p.id)) byId.set(p.id, p);
     suggestions = pickDiverse(
-      [...byId.values()]
-        .filter((p) => !solved.has(p.id))
+      rejectSolved(platform, [...byId.values()], history)
         .map((p) => ({ ...p, weakMatches: p.tags.filter((t) => weakSet.has(canonicalTag(t))).length }))
         .sort((a, b) => b.weakMatches - a.weakMatches),
       weakSet, limit);
@@ -742,8 +774,7 @@ export async function getSuggestions(userId: number, platform = 'codeforces', li
     const byId = new Map<string, CandidateProblem>();
     for (const p of fetched.flat()) if (!byId.has(p.id)) byId.set(p.id, p);
     suggestions = pickDiverse(
-      [...byId.values()]
-        .filter((p) => !solved.has(p.id) && (!p.difficulty || wanted.has(p.difficulty)))
+      rejectSolved(platform, [...byId.values()].filter((p) => !p.difficulty || wanted.has(p.difficulty)), history)
         .map((p) => ({ ...p, weakMatches: p.tags.filter((t) => weakSet.has(canonicalTag(t))).length }))
         .sort((a, b) => b.weakMatches - a.weakMatches),
       weakSet, limit);
@@ -762,6 +793,9 @@ export async function getSuggestions(userId: number, platform = 'codeforces', li
     weaknesses,
     suggestions: suggestions.map((p) => ({
       platform: p.platform || platform, id: p.id, name: p.name, rating: p.rating, difficulty: p.difficulty, tags: p.tags.slice(0, 4), url: p.url,
+      // Additive: true when they have submitted to this problem but never got AC. Never true
+      // for a solved problem — those are excluded outright.
+      attempted: p.attempted === true,
     })),
     ...(suggestions.length ? {} : { note: 'No unsolved matches found right now — the problemset source may be unavailable, or try another platform.' }),
   };
@@ -793,7 +827,7 @@ export function platformProblemUrl(platform: string, pid: string): string | null
 }
 
 /** Split a `platform:problemId` srs item id (problem ids may themselves contain ':'). */
-function splitItemId(itemId: string): { platform: string; pid: string } {
+export function splitItemId(itemId: string): { platform: string; pid: string } {
   const i = itemId.indexOf(':');
   return i < 0 ? { platform: '', pid: itemId } : { platform: itemId.slice(0, i), pid: itemId.slice(i + 1) };
 }

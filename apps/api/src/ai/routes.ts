@@ -101,7 +101,9 @@ export async function aiRoutes(app: FastifyInstance) {
     if (rateLimited(req, reply, 'iv-start', 10, 60000)) return;
     const b = (req.body ?? {}) as { platform?: string; mode?: 'code' | 'whiteboard' | 'auto' };
     const mode = ['code', 'whiteboard', 'auto'].includes(b.mode as string) ? b.mode! : 'auto';
-    return startInterview(uid, String(b.platform || 'codeforces'), mode);
+    // No platform given → let startInterview draw from the user's own platforms (see below);
+    // this used to hardcode 'codeforces', so every "just start an interview" was a CF interview.
+    return startInterview(uid, String(b.platform || '').trim() || undefined, mode);
   });
   app.post('/api/interview/turn', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
@@ -163,8 +165,11 @@ export async function aiRoutes(app: FastifyInstance) {
 
   app.get('/api/mentor/suggestions', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
-    const platform = String((req.query as any)?.platform || 'codeforces');
-    return getSuggestions(uid, platform);
+    // No `?platform=` → let getSuggestions choose from the user's connected/pinned platforms.
+    // Defaulting the string to 'codeforces' here made every unparameterised call a Codeforces
+    // call, which is a preference the user never expressed.
+    const platform = String((req.query as any)?.platform || '').trim();
+    return getSuggestions(uid, platform || undefined);
   });
 
   app.get('/api/mentor/revisions', async (req, reply) => {

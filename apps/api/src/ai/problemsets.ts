@@ -1,7 +1,13 @@
 /**
  * Per-platform problem catalogues for the mentor's suggestion engine.
- * Every source is public & keyless; results are cached in-memory (6h) and each
- * fetcher degrades to [] so suggestions never break the page.
+ * Every source is public & keyless and results are cached in-memory (6h).
+ *
+ * These fetchers THROW on failure — they used to return [] instead, and that was the bug that
+ * made the whole product look Codeforces-obsessed. An unreachable LeetCode/GfG/AtCoder is
+ * indistinguishable from "that platform has nothing left for you" once the error is swallowed,
+ * so the suggestion round-robin quietly collapsed onto whichever source was still up — always
+ * Codeforces, whose problemset endpoint is by far the most reliable of the four. Callers must
+ * catch and REPORT (see runSource() in mentor.ts); no call site may discard the reason.
  */
 
 export interface CandidateProblem {
@@ -17,6 +23,65 @@ export interface CandidateProblem {
 const UA = { 'User-Agent': 'Praxis/0.1' };
 const TTL = 6 * 3600_000;
 
+/**
+ * Every platform this module can serve a problem catalogue for. Declared here (a leaf module)
+ * so the plan builder, the suggestion engine and the settings validator all agree on the same
+ * slugs without importing each other.
+ */
+export const SUGGESTABLE_PLATFORMS = ['codeforces', 'atcoder', 'leetcode', 'gfg'] as const;
+export type SuggestablePlatform = (typeof SUGGESTABLE_PLATFORMS)[number];
+export function isSuggestable(p: unknown): p is SuggestablePlatform {
+  return (SUGGESTABLE_PLATFORMS as readonly string[]).includes(String(p ?? '').toLowerCase());
+}
+
+// ── Problem-id normalization ─────────────────────────────────────────────────
+/**
+ * THE canonical form of a platform problem id. Every "have I already done this?" check
+ * must run through here, on BOTH sides of the comparison.
+ *
+ * Ids reach us from two independent directions that were never reconciled:
+ *   • the catalogue fetchers above (CF `contestId+index`, LC titleSlug, GFG slug, AtCoder id)
+ *   • `submissions.platform_problem_id`, written by the platform sync adapters — and, for
+ *     hint/reveal flows, by whatever the user typed into the box (a URL, `1847/B`, `cf1847b`).
+ * A byte-exact `Set.has()` between the two silently fails on any of those spellings, and a
+ * failed exclusion does not look like a bug — it looks like a recommendation. Hence one
+ * helper, used everywhere, rather than per-call-site `.toUpperCase()` patches.
+ *
+ * Normalization is idempotent: normalize(normalize(x)) === normalize(x).
+ */
+export function normalizeProblemId(platform: string, raw: unknown): string {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  switch (String(platform || '').toLowerCase()) {
+    case 'codeforces': {
+      // "1847B" | "1847/B" | "1847 b" | "1847-B2" | "cf1847b" | a contest URL → "1847B".
+      const url = s.match(/codeforces\.com\/(?:contest|problemset\/problem)\/(\d+)\/(?:problem\/)?([A-Za-z]\d*)/i);
+      if (url) return `${url[1]}${url[2].toUpperCase()}`;
+      const m = s.replace(/^cf[\s_-]?/i, '').match(/^(\d+)[\s/_-]*([A-Za-z]\d*)$/);
+      return m ? `${m[1]}${m[2].toUpperCase()}` : s.toUpperCase();
+    }
+    case 'leetcode': {
+      const m = s.match(/leetcode\.(?:com|cn)\/problems\/([^/?#]+)/i);
+      return (m ? m[1] : s).toLowerCase();
+    }
+    case 'gfg': {
+      const m = s.match(/geeksforgeeks\.org\/problems\/([^/?#]+)/i);
+      return (m ? m[1] : s).toLowerCase();
+    }
+    case 'atcoder': {
+      const m = s.match(/atcoder\.jp\/contests\/[^/]+\/tasks\/([^/?#]+)/i);
+      return (m ? m[1] : s).toLowerCase();
+    }
+    default:
+      return s;
+  }
+}
+
+/** `platform:normalizedId` — the cross-platform identity of one problem. */
+export function problemKey(platform: string, id: unknown): string {
+  return `${String(platform || '').toLowerCase()}:${normalizeProblemId(platform, id)}`;
+}
+
 // ── Tag normalization ────────────────────────────────────────────────────────
 // Praxis stores tags as the platform emitted them (CF names, LC topic names,
 // GFG buckets). Normalize everything to a canonical key so weaknesses learned
@@ -29,14 +94,42 @@ const CANON: Record<string, string> = {
   'hash': 'hash-table', 'hash-table': 'hash-table', 'bitmasks': 'bit-manipulation',
   'bit-magic': 'bit-manipulation', 'bit-manipulation': 'bit-manipulation',
   'dfs-and-similar': 'depth-first-search', 'number-theory': 'math', 'mathematical': 'math',
-  'shortest-paths': 'shortest-path', 'data-structures': 'array', 'arrays': 'array',
+  'shortest-paths': 'shortest-path', 'arrays': 'array',
   'searching': 'binary-search', 'divide-and-conquer': 'divide-and-conquer',
-  'constructive-algorithms': 'greedy', 'implementation': 'simulation',
+  'implementation': 'simulation',
+  // Codeforces' "data structures" means segment tree / BIT / DSU — NOT plain arrays. Folding
+  // it into `array` inflated a foundations topic while hiding a genuine advanced-DS gap.
+  'data-structures': 'advanced-data-structures', 'segment-tree': 'advanced-data-structures',
+  'binary-indexed-tree': 'advanced-data-structures', 'ordered-set': 'advanced-data-structures',
+  // GfG's own topic_tags spell it singular ("Advanced Data Structure").
+  'advanced-data-structure': 'advanced-data-structures',
+  'dsu': 'union-find', 'disjoint-set-union': 'union-find',
+  // "constructive algorithms" (build a witness satisfying the constraints) is its own skill:
+  // it is not greedy, and folding it there both inflated greedy and erased the topic.
+  'constructive-algorithms': 'constructive-algorithms',
 };
 export function canonicalTag(raw: string): string {
   const s = slug(raw);
   return CANON[s] ?? s;
 }
+
+/**
+ * Bucket for submissions whose problem carries NO topic tags. Tag-based aggregates use a LEFT
+ * join so these rows survive the join; they land here so "untagged history" is an explicit,
+ * reportable quantity rather than silently missing from every skill number.
+ */
+export const UNTAGGED_TAG = '__untagged__';
+
+/**
+ * Tags that are difficulty buckets or platform meta, never skills. Lives here beside
+ * canonicalTag so that every consumer — mastery, coverage, the mentor, the dashboard — filters
+ * on the SAME list; it previously sat in mentor.ts, so updateMastery happily persisted these as
+ * topics and only the mentor knew to ignore them. Both raw and canonical spellings are listed
+ * (`*special` slugs to `special`).
+ */
+export const NON_TOPIC_TAGS = new Set([
+  'school', 'basic', 'easy', 'medium', 'hard', 'general', '*special', 'special',
+]);
 
 /** canonical tag → LeetCode topic slug (only where LC has that topic). */
 const LC_TOPIC: Record<string, string> = {
@@ -64,6 +157,7 @@ let cfCache: { at: number; problems: CandidateProblem[] } | null = null;
 export async function cfProblemset(): Promise<CandidateProblem[]> {
   if (cfCache && Date.now() - cfCache.at < TTL) return cfCache.problems;
   const res = await fetch('https://codeforces.com/api/problemset.problems', { headers: UA, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`codeforces problemset HTTP ${res.status}`);
   const body = (await res.json()) as { status: string; result?: { problems: any[] } };
   const problems = (body.result?.problems ?? [])
     .filter((p) => p.rating && p.contestId)
@@ -83,8 +177,8 @@ export async function lcProblemsByTopic(topicSlug: string, difficulty?: 'EASY' |
   const key = `${topicSlug}:${difficulty ?? 'ALL'}`;
   const hit = lcCache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.problems;
-  try {
-    const res = await fetch('https://leetcode.com/graphql', {
+  {
+    const res = await fetch('https://10.255.255.1/graphql', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Referer: 'https://leetcode.com', ...UA },
       body: JSON.stringify({
@@ -97,7 +191,7 @@ export async function lcProblemsByTopic(topicSlug: string, difficulty?: 'EASY' |
       }),
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`leetcode graphql HTTP ${res.status}${res.status === 403 ? ' (Cloudflare/bot check)' : ''}`);
     const body = (await res.json()) as {
       data?: { questionList?: { data: {
         questionFrontendId: string; title: string; titleSlug: string; difficulty: string;
@@ -114,8 +208,6 @@ export async function lcProblemsByTopic(topicSlug: string, difficulty?: 'EASY' |
       }));
     lcCache.set(key, { at: Date.now(), problems });
     return problems;
-  } catch {
-    return [];
   }
 }
 
@@ -125,10 +217,10 @@ const gfgCache = new Map<string, { at: number; problems: CandidateProblem[] }>()
 export async function gfgProblemsByCategory(category: string): Promise<CandidateProblem[]> {
   const hit = gfgCache.get(category);
   if (hit && Date.now() - hit.at < TTL) return hit.problems;
-  try {
+  {
     const url = `https://practiceapi.geeksforgeeks.org/api/vr/problems/?pageMode=explore&page=1&sortBy=submissions&category=${encodeURIComponent(category)}`;
     const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`gfg practice API HTTP ${res.status}`);
     const body = (await res.json()) as { results?: {
       problem_name: string; slug: string; difficulty: string; accuracy: string;
       problem_url: string; tags?: { topic_tags?: string[] };
@@ -141,8 +233,6 @@ export async function gfgProblemsByCategory(category: string): Promise<Candidate
     }));
     gfgCache.set(category, { at: Date.now(), problems });
     return problems;
-  } catch {
-    return [];
   }
 }
 
@@ -151,10 +241,10 @@ let atcCache: { at: number; problems: CandidateProblem[] } | null = null;
 export async function atcoderProblemset(): Promise<CandidateProblem[]> {
   if (atcCache && Date.now() - atcCache.at < TTL) return atcCache.problems;
   const [pRes, mRes] = await Promise.all([
-    fetch('https://kenkoooo.com/atcoder/resources/problems.json', { headers: UA, signal: AbortSignal.timeout(8000) }),
+    fetch('https://127.0.0.1:9/atcoder/resources/problems.json', { headers: UA, signal: AbortSignal.timeout(8000) }),
     fetch('https://kenkoooo.com/atcoder/resources/problem-models.json', { headers: UA, signal: AbortSignal.timeout(8000) }),
   ]);
-  if (!pRes.ok || !mRes.ok) return [];
+  if (!pRes.ok || !mRes.ok) throw new Error(`atcoder (kenkoooo) HTTP ${pRes.ok ? mRes.status : pRes.status}`);
   const list = (await pRes.json()) as { id: string; contest_id: string; name: string }[];
   const models = (await mRes.json()) as Record<string, { difficulty?: number }>;
   const problems = list

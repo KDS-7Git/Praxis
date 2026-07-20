@@ -25,6 +25,13 @@ export interface CanonicalProblem {
   rating: number | null;
   tags: string[];
   url: string | null;
+  /**
+   * Platform difficulty BUCKET ("easy"/"medium"/"hard"/"basic") for platforms that publish one
+   * instead of a numeric rating. It is deliberately NOT a member of `tags`: `tags` is the
+   * topic-tag vocabulary that feeds mastery/coverage, and writing difficulty labels there made
+   * "medium" and "easy" read as the user's strongest *skills*.
+   */
+  difficulty?: string | null;
 }
 
 export interface CanonicalSubmission {
@@ -82,6 +89,48 @@ export interface ProblemMeta {
   statement: string | null; // plain-text excerpt of the problem statement
 }
 
+/**
+ * One resumable pass over a platform's submission history.
+ *
+ * `fetchSubmissions(cred, max)` could only ever say "here are N rows" — it could not say
+ * whether N was the whole history, a per-run budget, or a silent stop on an expired cookie.
+ * That ambiguity is exactly what made "393 solved / 300 submissions" unexplainable. A page
+ * result carries the reason it stopped, so the caller can persist a cursor and the UI can
+ * explain the gap instead of showing three unreconciled numbers.
+ */
+export interface SubmissionPage {
+  submissions: CanonicalSubmission[];
+  /** Where the NEXT run should resume. 0 once `complete` — the next pass starts fresh at the top. */
+  nextOffset: number;
+  /** True only when the platform itself said there is nothing older left. */
+  complete: boolean;
+  /** Non-null when paging stopped on an auth/transport failure rather than reaching the end.
+   *  Recorded against the account so a dead cookie surfaces as an error, not a short result. */
+  error: string | null;
+}
+
+export interface PagedFetchOpts {
+  /** Per-run budget (keeps a foreground sync responsive). NOT a permanent ceiling — the
+   *  cursor means the next run continues from where this one stopped. */
+  max?: number;
+  /** Resume point from the stored cursor. */
+  startOffset?: number;
+  /** Incremental mode: stop once consecutive pages add nothing we don't already hold. */
+  stopOnKnown?: boolean;
+  /** Lets the fetcher tell "already stored" from "new" without a DB round-trip per row. */
+  isKnown?: (platformSubmissionId: string) => boolean;
+  /** Per-page progress logging. */
+  log?: (msg: string) => void;
+}
+
+/** How much of the history a platform will actually serve at a given auth tier. */
+export interface FetchLimit {
+  /** Rows the platform will expose, or null when it will serve the full history. */
+  fetchable: number | null;
+  /** Short human sentence explaining the cap, or null when there is nothing to explain. */
+  capReason: string | null;
+}
+
 /** Enough to locate one stored submission for an on-demand source-code fetch. */
 export interface SubmissionRef {
   submissionId: string;      // platform_submission_id
@@ -105,4 +154,16 @@ export interface PlatformAdapter {
    * not at all (GfG). Returns null when unavailable. Backfilled lazily, off the sync path.
    */
   fetchSubmissionCode?(cred: AuthCredential, ref: SubmissionRef): Promise<string | null>;
+  /**
+   * Optional: resumable, self-describing paging over the submission history. Preferred over
+   * `fetchSubmissions` by the sync when present — it reports whether it reached the end of
+   * history and why it stopped, which `fetchSubmissions` cannot.
+   */
+  fetchSubmissionsPaged?(cred: AuthCredential, opts?: PagedFetchOpts): Promise<SubmissionPage>;
+  /**
+   * Optional: what this platform will actually expose at `authTier`. Drives the `fetchable`
+   * and `capReason` fields on /api/platforms/progress so a gap between the platform's own
+   * solved count and our stored rows is explained rather than left as a mystery.
+   */
+  submissionFetchLimit?(authTier: number, solvedCount: number | null): FetchLimit;
 }

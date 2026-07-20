@@ -244,7 +244,11 @@ export const gfgAdapter: PlatformAdapter = {
           runtimeMs: null, memoryKb: null,
           problem: {
             platform: 'gfg', platformProblemId: e.slug, name: e.pname || e.slug,
-            rating: null, tags: [difficulty.toLowerCase()],
+            // Difficulty goes in its own column — NEVER into `tags`. `tags` is the topic
+            // vocabulary mastery/coverage unnest, so a "medium" here became a top skill.
+            // Leaving tags empty also lets enrichProblemTags backfill the REAL topic_tags
+            // from fetchGfgProblemDetail, which these ~400 solves never contributed before.
+            rating: null, tags: [], difficulty: difficulty.toLowerCase(),
             url: `https://www.geeksforgeeks.org/problems/${e.slug}/1`,
           },
         });

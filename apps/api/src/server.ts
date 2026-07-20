@@ -18,6 +18,8 @@ import { learnRoutes } from './learn/routes.js';
 import { cyberRoutes } from './cyber/routes.js';
 import { codeRoutes } from './code/routes.js';
 import { practiceRoutes } from './practice/routes.js';
+import { figureRoutes } from './figures/routes.js';
+import { probeToolchain, toolchainSync } from './figures/render.js';
 import { settingsRoutes } from './settings.js';
 import { seedContent } from './learn/service.js';
 import { seedLabs } from './cyber/service.js';
@@ -47,7 +49,10 @@ app.setErrorHandler((err, _req, reply) => {
   reply.code(code >= 400 && code < 600 ? code : 500).send({ error: code >= 500 ? 'Internal error' : err.message });
 });
 
-app.get('/api/health', async () => ({ ok: true, profile: config.deploymentProfile, authMode: config.authMode }));
+app.get('/api/health', async () => ({
+  ok: true, profile: config.deploymentProfile, authMode: config.authMode,
+  figures: { available: toolchainSync().available },
+}));
 
 await app.register(authRoutes);
 await app.register(userRoutes);
@@ -59,6 +64,7 @@ await app.register(learnRoutes);
 await app.register(cyberRoutes);
 await app.register(codeRoutes);
 await app.register(practiceRoutes);
+await app.register(figureRoutes);
 await app.register(settingsRoutes);
 
 async function main() {
@@ -82,11 +88,21 @@ async function main() {
     }
   }
 
+  // Detect the LaTeX toolchain once. A box without TeX must still boot — the figure
+  // routes then answer `unavailable: true` and the client falls back to a code block.
+  const fig = await probeToolchain();
+  app.log[fig.available ? 'info' : 'warn'](`[figures] ${fig.detail}`);
+  if (config.figures.prewarm)
+    prewarmFiguresLazy().catch((e) => app.log.warn(`[figures] prewarm failed: ${e}`));
+
   await resetRunningJobs(); // requeue jobs left 'running' by a prior crash
   kickWorker(); // resume any queued generation jobs
   // Deep-backfill full submission history in the background (rate-limit-safe, resumable).
+  // A swallowed rejection here hid the fact that the deep pass aborted on its very first
+  // query for months. Log it — the job also records its outcome (see getBackfillStatus).
   import('./tracker/backfill.js').then(({ runBackfill }) =>
-    runBackfill((m) => app.log.info(`[backfill] ${m}`)).catch(() => {}));
+    runBackfill((m) => app.log.info(`[backfill] ${m}`))
+      .catch((e) => app.log.error(`[backfill] pass failed: ${e}`)));
   // Background, non-blocking: seed authored code exercises (derives expected via sandbox)
   // and warm the semantic-search index.
   import('./code/seed.js').then(({ seedCodeExercises }) =>
@@ -98,9 +114,17 @@ async function main() {
   // on sync or at :07 past the hour, so a fresh boot showed nothing).
   import('./tracker/sync.js').then(({ refreshContests }) =>
     refreshContests().then((n) => app.log.info(`[contests] startup refresh: ${n} contests`)).catch((e) => app.log.warn(`[contests] startup refresh failed: ${e}`)));
+  // One-shot, self-limiting repair: rebuild any mastery row still keyed on a raw platform tag
+  // (case-split / aliased duplicates written before mastery was canonicalised).
+  import('./tracker/sync.js').then(({ repairMastery }) =>
+    repairMastery((m) => app.log.info(`[mastery] ${m}`)).catch(() => {}));
   startScheduler((m) => app.log.info(`[scheduler] ${m}`));
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`Praxis on http://localhost:${config.port} (profile=${config.deploymentProfile}, auth=${config.authMode})`);
 }
+
+// Dynamic so the prewarm module (and its content scan) is never loaded unless enabled.
+const prewarmFiguresLazy = () =>
+  import('./figures/prewarm.js').then(({ prewarmFigures }) => prewarmFigures((m) => app.log.info(`[figures] ${m}`)));
 
 main().catch((err) => { app.log.error(err); process.exit(1); });

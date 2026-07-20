@@ -34,6 +34,7 @@ export const MASTER_TOPICS: MasterTopic[] = [
   { slug: 'trie', label: 'Tries', group: 'Data structures' },
   { slug: 'union-find', label: 'Union-Find (DSU)', group: 'Data structures' },
   { slug: 'matrix', label: 'Matrix / Grid', group: 'Data structures' },
+  { slug: 'advanced-data-structures', label: 'Advanced Data Structures (Segment Tree / BIT)', group: 'Data structures' },
   // Trees & graphs
   { slug: 'tree', label: 'Trees', group: 'Trees & graphs' },
   { slug: 'graph', label: 'Graphs', group: 'Trees & graphs' },
@@ -46,6 +47,7 @@ export const MASTER_TOPICS: MasterTopic[] = [
   { slug: 'backtracking', label: 'Backtracking', group: 'Algorithms' },
   { slug: 'divide-and-conquer', label: 'Divide & Conquer', group: 'Algorithms' },
   { slug: 'combinatorics', label: 'Combinatorics', group: 'Algorithms' },
+  { slug: 'constructive-algorithms', label: 'Constructive Algorithms', group: 'Algorithms' },
 ];
 
 export const TOPIC_GROUPS = ['Foundations', 'Data structures', 'Trees & graphs', 'Algorithms'];

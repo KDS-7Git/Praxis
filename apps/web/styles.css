@@ -163,6 +163,25 @@ label{font-size:.72rem;font-weight:600;color:var(--dim);letter-spacing:.02em}
 .prog-chip.run{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft);display:inline-flex;align-items:center;gap:6px}
 .prog-chip.done{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
 .prog-chip.err{color:var(--crit);border-color:var(--crit-soft)}
+/* Each import figure counts a different thing and they legitimately disagree
+   (one problem can have several accepted submissions), so each gets its own
+   labelled tile instead of three bare numbers running together. */
+.prog-grid{display:flex;gap:10px;flex-wrap:wrap;flex:1;min-width:0}
+.prog-stat{flex:1 1 160px;min-width:150px;display:flex;flex-direction:column;gap:3px;padding:9px 12px;
+  border-radius:9px;background:var(--surface-2);border:1px solid var(--line);cursor:help}
+.prog-stat .ps-k{font-size:.69rem;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);font-weight:600}
+.prog-stat .ps-v{font-family:var(--mono);font-size:1.02rem;font-weight:700;color:var(--text);line-height:1.15}
+.prog-stat .ps-v .faint{font-weight:400}
+.prog-stat .ps-n{font-size:.71rem;color:var(--faint)}
+.prog-stat .ps-bar{display:block;height:4px;border-radius:3px;background:var(--surface-3);overflow:hidden;margin:3px 0 1px}
+.prog-stat .ps-bar>i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent-2),var(--accent))}
+.prog-stat .ps-bar>i.full{background:var(--good)}
+/* Explains the one comparison that genuinely looks contradictory. */
+.prog-note{flex-basis:100%;display:flex;align-items:flex-start;gap:7px;font-size:.75rem;line-height:1.5;
+  color:var(--faint);margin-top:2px}
+.prog-note .ic{flex:none;margin-top:3px}
+.prog-note.err{color:var(--crit)}
+.prog-label b{color:var(--text);font-weight:700}
 .spinner.sm{width:9px;height:9px;border-width:2px;vertical-align:middle}
 
 /* ── Preference rows + toggle switch ── */
@@ -477,6 +496,30 @@ svg text{font-family:var(--mono)}
 .cov-key{display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono);font-size:.72rem;color:var(--dim)}
 .cov-key i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .cov-key i.st{background:var(--good)}.cov-key i.le{background:var(--cyan)}.cov-key i.wk{background:var(--warn)}.cov-key i.un{background:var(--line-2)}
+/* ── Cross-platform practice ────────────────────────────────────────────────
+   A real grid, so the two problems line up in columns instead of the arrow
+   drifting with every tag length, and the rating sits next to what it grades
+   rather than stranded at the far edge. Both sides are links — the source
+   problem used to render as dead grey text. */
+.xfer{display:flex;flex-direction:column}
+.xfer-row{display:grid;grid-template-columns:minmax(96px,148px) minmax(0,1fr) 22px minmax(0,1fr) 56px;
+  align-items:center;gap:14px;padding:11px 4px;border-top:1px solid var(--line)}
+.xfer-row:first-child{border-top:0}
+.xfer-row:hover{background:var(--surface-2);border-radius:8px}
+.xf-tag{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.xf-side{display:flex;align-items:center;gap:7px;min-width:0}
+.xf-side>a,.xf-side{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xf-lab{font-family:var(--mono);font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);flex:none}
+.xf-arrow{display:grid;place-items:center;color:var(--faint)}
+.xf-diff{justify-self:end;font-family:var(--mono);font-size:.76rem;color:var(--dim)}
+@media (max-width:900px){
+  .xfer-row{grid-template-columns:1fr auto;gap:6px 10px}
+  .xf-tag{grid-column:1/-1}
+  .xf-arrow{display:none}
+  .xf-side{grid-column:1}
+  .xf-diff{grid-row:2;grid-column:2}
+}
+
 /* coverage topic grid */
 .cov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:9px}
 .cov-cell{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);
@@ -573,6 +616,24 @@ svg text{font-family:var(--mono)}
 .cb-pre{margin:0;padding:15px 17px;overflow-x:auto;font-family:var(--mono);font-size:.845rem;line-height:1.62;background:var(--code-bg)}
 .cb-pre code{font-family:var(--mono);color:var(--code-fg);background:none;padding:0;border:0;white-space:pre}
 .codetabs .cb-panel{display:none} .codetabs .cb-panel.on{display:block}
+/* Untagged blocks are demonstrations, not programs — a lighter frame so they
+   read as "here is what happens" rather than "here is a listing to study". */
+.codeblock.untagged{border-color:var(--line);background:var(--surface-2)}
+.codeblock.untagged .cb-bar{background:transparent;border-bottom-color:var(--line)}
+.codeblock.untagged .cb-pre{background:var(--surface-2);color:var(--dim)}
+.codeblock.untagged .cb-pre code{color:var(--text)}
+/* A terminal session keeps the dark slab — it is a console, and reads as one. */
+.codeblock.is-term{background:var(--code-bg);border-color:var(--line-2)}
+.codeblock.is-term .cb-bar{background:var(--code-bar)}
+.codeblock.is-term .cb-pre{background:var(--code-bg)}
+.codeblock.is-term .cb-pre code{color:var(--code-fg)}
+/* Diagrams must never wrap or re-flow, and centre in their frame. */
+.codeblock.is-art .cb-pre{line-height:1.35;text-align:center}
+.codeblock.is-art .cb-pre code{display:inline-block;text-align:left;color:var(--dim)}
+/* Formulas get room to breathe and sit centred like display math. */
+.codeblock.is-formula .cb-pre{text-align:center;padding:18px 17px;font-size:.92rem}
+.codeblock.is-formula .cb-pre code{color:var(--text)}
+.codeblock.is-wire .cb-pre code{color:var(--syn-st)}
 /* Syntax palette (shared by article code and the IDE overlay). */
 .cb-pre .t-kw{color:var(--syn-kw)} .cb-pre .t-st{color:var(--syn-st)} .cb-pre .t-cm{color:var(--syn-cm);font-style:italic}
 .cb-pre .t-nu{color:var(--syn-nu)} .cb-pre .t-fn{color:var(--syn-fn)} .cb-pre .t-ty{color:var(--syn-ty)}
@@ -1026,7 +1087,15 @@ tbody tr:last-child td{border-bottom:0} tbody tr:hover{background:var(--surface-
 .pills{display:flex;gap:6px;flex-wrap:wrap}
 .pill{font-family:var(--mono);font-size:.75rem;padding:5px 11px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);color:var(--dim);cursor:pointer}
 .pill.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
-.diff{font-family:var(--mono);font-size:.74rem}
+/* Difficulty/rating is the leading column of nearly every problem list, and it
+   varies from "800" to "Medium". Left unsized it shunted the platform badge and
+   the title to a different x-position on every row, which is what made these
+   lists look ragged throughout the app. Fixed width + right-aligned puts the
+   badges and titles on a true column. */
+.diff{font-family:var(--mono);font-size:.74rem;flex:none;min-width:4.2rem;text-align:right;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Badges immediately after it (platform chips) also need a stable column. */
+.list li>.plat{flex:none;min-width:2.7rem;text-align:center}
 .sep-h{height:1px;background:var(--line);margin:14px 0}
 /* ── Motion system (coder-native micro-interactions) ── */
 @keyframes rise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
@@ -1154,6 +1223,18 @@ tbody tr:last-child td{border-bottom:0} tbody tr:hover{background:var(--surface-
 .choice-opt .co-t{display:flex;align-items:center;gap:8px;font-size:.87rem;font-weight:600;color:var(--text)}
 .choice-opt.on .co-t{color:var(--accent)}
 .choice-opt .co-d{display:block;font-size:.76rem;color:var(--faint);margin-top:4px;line-height:1.45}
+/* Per-platform priority weights, shown only when the user opts into setting
+   their own rather than an equal share. */
+.wt-list{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.wt-row{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 46px;align-items:center;gap:14px;
+  padding:9px 12px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+@media (max-width:560px){.wt-row{grid-template-columns:1fr auto}.wt-range{grid-column:1/-1}}
+.wt-name{display:flex;align-items:center;gap:8px;font-size:.86rem;color:var(--text);min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wt-val{font-family:var(--mono);font-size:.8rem;color:var(--dim);text-align:right}
+.wt-range{width:100%;accent-color:var(--accent);background:transparent;padding:0;border:0;height:20px;cursor:pointer}
+.wt-range:focus-visible{outline:2px solid var(--accent-line);outline-offset:3px;border-radius:4px}
+
 /* Miniature layout previews so the nav choice is obvious at a glance. */
 .co-prev{display:flex;height:38px;border:1px solid var(--line-2);border-radius:6px;margin-bottom:10px;overflow:hidden;background:var(--bg)}
 .co-prev i{display:block;background:var(--line-2)}

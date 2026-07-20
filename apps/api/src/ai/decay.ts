@@ -16,7 +16,7 @@
  */
 import { query } from '../db.js';
 import { D } from '../dialect.js';
-import { canonicalTag } from './problemsets.js';
+import { canonicalTag, UNTAGGED_TAG } from './problemsets.js';
 import { MASTER_TOPICS } from './topics.js';
 
 /** How many of a topic's most recent submissions count as the "recent" acceptance window. */
@@ -101,12 +101,17 @@ export interface TopicStat {
  */
 export async function getTopicStats(userId: number): Promise<Map<string, TopicStat>> {
   const res = await query<RawTopicRow>(
+    // LEFT joins throughout: an inner join silently DELETED every submission whose problem is
+    // untagged (or missing), so ~73% of history — all of AtCoder, most of LeetCode — never
+    // reached the decay model and a topic could read "untouched for 2 months" on no evidence.
+    // Untagged rows now survive into an explicit UNTAGGED_TAG bucket (dropped from the topic
+    // map below, and reported by getUntaggedStats) instead of vanishing.
     `with tagged as (
-        select jt.tag as tag, s.verdict as verdict, s.submitted_at as submitted_at,
+        select coalesce(jt.tag, '${UNTAGGED_TAG}') as tag, s.verdict as verdict, s.submitted_at as submitted_at,
                s.platform as platform, s.platform_problem_id as pid
           from submissions s
-          join problems p on p.platform=s.platform and p.platform_problem_id=s.platform_problem_id
-          ${D.jsonArrayJoin('p.tags', 'jt', 'tag')}
+          left join problems p on p.platform=s.platform and p.platform_problem_id=s.platform_problem_id
+          ${D.jsonArrayLeftJoin('p.tags', 'jt', 'tag')}
          where s.user_id=$1),
       ranked as (
         select t.*, row_number() over (partition by t.tag order by t.submitted_at desc) as rn
@@ -131,6 +136,7 @@ export async function getTopicStats(userId: number): Promise<Map<string, TopicSt
   const now = Date.now();
   const byCanon = new Map<string, TopicStat & { _labelSubs: number }>();
   for (const r of res.rows) {
+    if (r.tag === UNTAGGED_TAG) continue; // not a topic — see getUntaggedStats
     const slug = canonicalTag(r.tag);
     const cur = byCanon.get(slug) ?? {
       slug, label: MASTER_LABEL.get(slug) ?? r.tag, _labelSubs: -1,
@@ -156,6 +162,32 @@ export async function getTopicStats(userId: number): Promise<Map<string, TopicSt
     s.daysSinceTouch = ref ? Math.max(0, Math.floor((now - ref.getTime()) / 86_400_000)) : null;
   }
   return byCanon as Map<string, TopicStat>;
+}
+
+export interface UntaggedStat { platform: string; submissions: number; problems: number; }
+
+/**
+ * How much of the user's history carries NO topic tags, per platform — i.e. exactly what the
+ * skill model cannot see. Every topic aggregate here is necessarily blind to these rows; this
+ * makes that blindness a reported quantity instead of a silent omission, so "you have not
+ * touched Graphs in 2 months" can be read against how much history was actually in scope.
+ * Shrinks as enrichProblemTags backfills tags.
+ */
+export async function getUntaggedStats(userId: number): Promise<UntaggedStat[]> {
+  const res = await query<{ platform: string; subs: number; problems: number }>(
+    `select s.platform as platform, count(*) as subs,
+            count(distinct s.platform_problem_id) as problems
+       from submissions s
+       left join problems p on p.platform=s.platform and p.platform_problem_id=s.platform_problem_id
+      where s.user_id=$1
+        and (p.platform_problem_id is null or p.tags is null or ${D.jsonLen('p.tags')} = 0)
+      group by s.platform
+      order by count(*) desc`,
+    [userId],
+  );
+  return res.rows.map((r) => ({
+    platform: r.platform, submissions: Number(r.subs), problems: Number(r.problems),
+  }));
 }
 
 /** Days since the user last SOLVED anything in each canonical topic. */

@@ -49,13 +49,33 @@ export async function seedContent(log: (m: string) => void = () => {}): Promise<
       lessonIdBySlug.set(l.slug, lr.rows[0].id);
     }
     // Re-seed only the seed-authored quizzes; keep anything AI-generated.
-    await query(`delete from quizzes where track_id=$1 and generated_by='seed'`, [trackId]);
+    //
+    // This used to delete-and-reinsert, which re-minted every quiz's PRIMARY KEY on every
+    // single boot. quiz_attempts.quiz_id is never remapped, so each restart orphaned 100% of
+    // recorded attempts (ids had churned through ~2250 values for 79 quizzes) and getDayDetail
+    // rendered past attempts with a null title. Upserting on the natural key (track_id, title)
+    // keeps a quiz's id stable for its whole life while still refreshing its content.
+    const seededTitles: string[] = [];
     for (const q of track.quizzes ?? []) {
       await query(
         `insert into quizzes (track_id, lesson_id, title, questions, generated_by)
-         values ($1,$2,$3,$4,'seed')`,
+         values ($1,$2,$3,$4,'seed')
+         ${upsert('track_id, title',
+           `lesson_id=excluded.lesson_id, questions=excluded.questions, generated_by='seed'`,
+           `lesson_id=values(lesson_id), questions=values(questions), generated_by='seed'`)}`,
         [trackId, q.lessonSlug ? lessonIdBySlug.get(q.lessonSlug) ?? null : null, q.title, JSON.stringify(q.questions)],
       );
+      seededTitles.push(q.title);
+    }
+    // A quiz dropped from the content file must still disappear — but only that one. Scoped to
+    // generated_by='seed' so AI-generated quizzes are untouched, exactly as before.
+    if (seededTitles.length) {
+      await query(
+        `delete from quizzes where track_id=$1 and generated_by='seed'
+           and title not in (${seededTitles.map((_, k) => `$${k + 2}`).join(',')})`,
+        [trackId, ...seededTitles]);
+    } else {
+      await query(`delete from quizzes where track_id=$1 and generated_by='seed'`, [trackId]);
     }
     count++;
   }
@@ -128,13 +148,20 @@ export async function submitQuiz(userId: number, quizId: number, answers: number
  * useless for a test composed by sampling across several quizzes — the unasked
  * questions would count as wrong. This grades exactly what was asked and records
  * one attempt per contributing quiz, scored against that quiz's own subset.
+ *
+ * An item whose (quizId, i) no longer resolves used to be counted as WRONG while still
+ * sitting in `total`, penalising the user for a question that does not exist. It is now
+ * reported as skipped: `total` is what was ASKED, `scored` is what could be graded, `skipped`
+ * is the difference, and `score` is computed over `scored`. Skipped items stay in `review`
+ * with `skipped: true` so the caller can explain the gap rather than absorb it silently.
+ * `submitPractice` in practice/service.ts reports the same four fields the same way.
  */
 export async function gradeQuizItems(
   userId: number,
   items: { quizId: number; i: number; answer: number }[],
 ) {
   const quizIds = [...new Set(items.map((x) => Number(x.quizId)).filter(Number.isFinite))];
-  if (!quizIds.length) return { score: 0, correct: 0, total: 0, review: [] };
+  if (!quizIds.length) return { score: 0, correct: 0, total: 0, scored: 0, skipped: 0, review: [] };
   const res = await query(
     `select id, questions from quizzes where id in (${quizIds.map((_, k) => `$${k + 1}`).join(',')})`,
     quizIds,
@@ -143,16 +170,18 @@ export async function gradeQuizItems(
   for (const row of res.rows) banks.set(Number(row.id), row.questions as ContentQuestion[]);
 
   let correct = 0;
+  let scored = 0;
   const perQuiz = new Map<number, { correct: number; total: number; answers: Record<number, number> }>();
   const review = items.map((it) => {
     const q = banks.get(Number(it.quizId))?.[it.i];
-    if (!q) return { quizId: it.quizId, i: it.i, correct: false, answer: -1, chosen: it.answer, explain: null };
+    if (!q) return { quizId: it.quizId, i: it.i, correct: false, skipped: true, answer: null, chosen: it.answer, explain: null };
     const ok = it.answer === q.answer;
     if (ok) correct++;
+    scored++;
     const agg = perQuiz.get(it.quizId) ?? { correct: 0, total: 0, answers: {} };
     agg.total++; if (ok) agg.correct++; agg.answers[it.i] = it.answer;
     perQuiz.set(it.quizId, agg);
-    return { quizId: it.quizId, i: it.i, correct: ok, answer: q.answer, chosen: it.answer, explain: q.explain ?? null };
+    return { quizId: it.quizId, i: it.i, correct: ok, skipped: false, answer: q.answer, chosen: it.answer, explain: q.explain ?? null };
   });
 
   for (const [quizId, agg] of perQuiz) {
@@ -162,8 +191,11 @@ export async function gradeQuizItems(
       [userId, quizId, score, agg.total, JSON.stringify(agg.answers)],
     );
   }
-  const total = review.length;
-  return { score: total ? Math.round((correct / total) * 1000) / 10 : 0, correct, total, review };
+  const total = review.length; // what was ASKED
+  return {
+    score: scored ? Math.round((correct / scored) * 1000) / 10 : 0,
+    correct, total, scored, skipped: total - scored, review,
+  };
 }
 
 export async function markLessonComplete(userId: number, lessonId: number) {

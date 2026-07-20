@@ -53,7 +53,9 @@ export function startScheduler(log: (msg: string) => void) {
   });
 
   // Deep submission backfill for any account not yet fully pulled, every 15m.
-  cron.schedule('*/15 * * * *', () => { runBackfill((m) => log(m)).catch(() => {}); });
+  cron.schedule('*/15 * * * *', () => {
+    runBackfill((m) => log(m)).catch((e) => log(`backfill pass failed: ${e}`));
+  });
 
   // Backfill submission SOURCE CODE for accepted submissions missing it, every 9m.
   // AtCoder is public (cookie-free); Codeforces uses the account's pasted cookie when present.
