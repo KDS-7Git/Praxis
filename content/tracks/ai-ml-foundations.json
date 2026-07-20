@@ -138,5 +138,150 @@
       "body": "## Capstone: Build, Evaluate, and Reason About a Real Model\n\nEverything in this track converges here. The goal is not to call `fit` and print an accuracy — it is to run one honest project the way a working ML engineer does: frame the problem, understand the data, prevent leakage, compare models fairly, tune carefully, evaluate once, and then *reason* about what the model learned and where it fails. We will work a single concrete example — predicting customer churn on a tabular dataset — and hit every step. Substitute your own dataset; the arc is identical.\n\n### 1. Problem framing\n\nBefore code, decide what \"good\" means. For churn, the target is a binary label `churned` (1 = the customer left). The business cost is asymmetric: missing a churner (false negative) loses a lifetime of revenue, while a false alarm (false positive) costs one cheap retention email. That asymmetry means **recall on the positive class matters more than raw accuracy**, and accuracy is actively misleading when only ~15% of customers churn (a model that predicts \"nobody churns\" scores 85% accuracy and is useless). Pick a primary metric that matches the cost — here, **PR-AUC** (average precision) plus recall at a chosen threshold — and commit to it now. Also define a baseline to beat: the majority-class predictor and a plain logistic regression.\n\n### 2. EDA and data understanding\n\nLoad with pandas and look before you model. You are hunting for missingness, class balance, obvious correlations, and leaks.\n\n```python\nimport pandas as pd\ndf = pd.read_csv(\"churn.csv\")\nprint(df.shape)\nprint(df[\"churned\"].value_counts(normalize=True))   # class balance\nprint(df.isna().mean().sort_values(ascending=False)) # missingness per column\nprint(df.select_dtypes(\"number\").corr()[\"churned\"].sort_values())\n```\n\nWatch for **leakage columns**: a feature like `cancellation_date` or `refund_issued` is only known *after* churn happens. Including it gives a near-perfect score in training and a worthless model in production. Drop such columns now and record why.\n\n### 3. Leak-free preprocessing pipeline\n\nThe single most common capstone failure is fitting a scaler or imputer on the whole dataset, then splitting. That leaks test-set statistics into training. **Split first**, then wrap every transform in a `Pipeline` so it re-fits inside each cross-validation fold.\n\n```python\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.preprocessing import StandardScaler, OneHotEncoder\n\nSEED = 42\ny = df[\"churned\"]\nX = df.drop(columns=[\"churned\", \"customer_id\"])\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=SEED)\n\nnum = X.select_dtypes(\"number\").columns.tolist()\ncat = X.select_dtypes(\"object\").columns.tolist()\n\nnum_pipe = Pipeline([(\"impute\", SimpleImputer(strategy=\"median\")),\n                     (\"scale\", StandardScaler())])\ncat_pipe = Pipeline([(\"impute\", SimpleImputer(strategy=\"most_frequent\")),\n                     (\"ohe\", OneHotEncoder(handle_unknown=\"ignore\"))])\n\npre = ColumnTransformer([(\"num\", num_pipe, num), (\"cat\", cat_pipe, cat)])\n```\n\n`stratify=y` keeps the churn rate identical in both splits. `handle_unknown=\"ignore\"` prevents a crash when a category appears only in test. Every statistic (median, mean, scale, category vocabulary) is now learned *from training data alone*, automatically, on every fold.\n\n### 4. Baselines\n\nNever report a model without a reference point. A `DummyClassifier` and a logistic regression tell you whether your fancy model earns its complexity.\n\n```python\nfrom sklearn.dummy import DummyClassifier\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import cross_val_score, StratifiedKFold\n\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)\n\ndummy = Pipeline([(\"pre\", pre), (\"clf\", DummyClassifier(strategy=\"most_frequent\"))])\nlogit = Pipeline([(\"pre\", pre), (\"clf\", LogisticRegression(max_iter=1000, class_weight=\"balanced\"))])\n\nfor name, model in [(\"dummy\", dummy), (\"logit\", logit)]:\n    s = cross_val_score(model, X_train, y_train, cv=cv, scoring=\"average_precision\")\n    print(name, s.mean().round(3), s.std().round(3))\n```\n\nUse `scoring=\"average_precision\"` (PR-AUC) — the metric you committed to, not accuracy. `class_weight=\"balanced\"` tells the model to care about the rare churn class.\n\n### 5. Model bake-off\n\nCompare a spread of model families under the *same* CV and metric. Fairness comes from reusing the same `pre` and the same `cv`.\n\n```python\nfrom sklearn.ensemble import RandomForestClassifier\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom xgboost import XGBClassifier\n\ncandidates = {\n  \"knn\": KNeighborsClassifier(),\n  \"rf\": RandomForestClassifier(n_estimators=300, class_weight=\"balanced\", random_state=SEED),\n  \"xgb\": XGBClassifier(n_estimators=400, learning_rate=0.05, eval_metric=\"aucpr\",\n                       scale_pos_weight=(y_train==0).sum()/(y_train==1).sum(), random_state=SEED),\n}\nfor name, clf in candidates.items():\n    model = Pipeline([(\"pre\", pre), (\"clf\", clf)])\n    s = cross_val_score(model, X_train, y_train, cv=cv, scoring=\"average_precision\")\n    print(f\"{name:5s} PR-AUC {s.mean():.3f} +/- {s.std():.3f}\")\n```\n\n`scale_pos_weight` is XGBoost's version of class balancing. Report mean *and* standard deviation — a model that wins by 0.01 but has 0.05 std has not really won. Tree ensembles (RF, XGBoost) usually top tabular problems; keep the logistic regression as your interpretable reference.\n\n### 6. Hyperparameter tuning and regularization\n\nTune only the top one or two models, and tune *inside* CV so you never peek at the test set. Prefer `RandomizedSearchCV` — it explores a wide space cheaply.\n\n```python\nfrom sklearn.model_selection import RandomizedSearchCV\nfrom scipy.stats import randint, uniform\n\nxgb_pipe = Pipeline([(\"pre\", pre), (\"clf\", candidates[\"xgb\"])])\nspace = {\n  \"clf__max_depth\": randint(3, 9),\n  \"clf__learning_rate\": uniform(0.01, 0.2),\n  \"clf__subsample\": uniform(0.6, 0.4),\n  \"clf__reg_lambda\": uniform(0, 5),      # L2 regularization\n}\nsearch = RandomizedSearchCV(xgb_pipe, space, n_iter=40, cv=cv,\n                            scoring=\"average_precision\", random_state=SEED, n_jobs=-1)\nsearch.fit(X_train, y_train)\nprint(search.best_params_, round(search.best_score_, 3))\nbest = search.best_estimator_\n```\n\nThe `clf__` prefix reaches into the pipeline step named `clf`. `reg_lambda` and shallow `max_depth` fight overfitting. If you tune many times against the same folds you can still overfit the validation signal, so keep `n_iter` sane and trust the held-out test set as the final word.\n\n### 7. Rigorous final evaluation — touch the test set once\n\nNow, and only now, evaluate on `X_test`. Report the full picture, not one number.\n\n```python\nfrom sklearn.metrics import (classification_report, confusion_matrix,\n                             average_precision_score, roc_auc_score)\nproba = best.predict_proba(X_test)[:, 1]\npred = (proba >= 0.5).astype(int)\nprint(confusion_matrix(y_test, pred))\nprint(classification_report(y_test, pred, digits=3))\nprint(\"PR-AUC\", round(average_precision_score(y_test, proba), 3))\nprint(\"ROC-AUC\", round(roc_auc_score(y_test, proba), 3))\n```\n\nBecause false negatives are expensive, tune the decision threshold rather than accepting 0.5: sweep thresholds on the *training* CV predictions, pick the one giving your target recall, and apply it to test. Compare every number against your dummy and logistic baselines — a lift over baseline is the real result.\n\n### 8. Interpretation and reasoning — the core deliverable\n\nA number is not understanding. Explain *why* the model predicts what it does and *where* it breaks. Use permutation importance (model-agnostic, honest about correlated features) and SHAP for per-prediction attribution.\n\n```python\nfrom sklearn.inspection import permutation_importance\nr = permutation_importance(best, X_test, y_test, scoring=\"average_precision\",\n                           n_repeats=10, random_state=SEED)\nfor i in r.importances_mean.argsort()[::-1][:8]:\n    print(f\"{X_test.columns[i]:25s} {r.importances_mean[i]:.4f}\")\n```\n\nThen diagnose errors: pull the false negatives and inspect them — are churners with short tenure being missed? Is the gap **bias** (train and CV scores both low, model too simple) or **variance** (train high, CV low, model memorizing)? A learning curve answers this. State plainly whether more data or better features (e.g., support-ticket counts) would likely help, and which they would.\n\n### 9. Responsible-AI check\n\nAudit fairness across sensitive groups even if they are not model inputs. Compute recall and false-positive rate separately by, say, age band or region; a large gap means the model serves some groups worse. Write a short **model card**: intended use, training data window, metrics overall and per group, known limitations (e.g., degrades for new customers with sparse history), and privacy notes (drop personally identifying fields; never train on data you cannot lawfully use).\n\n### 10. Packaging and communication\n\nPersist the whole fitted pipeline — preprocessing and model together — so serving matches training exactly.\n\n```python\nimport joblib\njoblib.dump(best, \"churn_model.joblib\")\n```\n\nSketch deployment: wrap `joblib.load(...).predict_proba` behind a FastAPI endpoint, log inputs and predictions, and add a **drift monitor** that alerts when incoming feature distributions or the predicted churn rate stray from training. Finally, write the results narrative for a non-expert: the problem, the metric and why, the model-comparison outcome, final lift over baseline, the top drivers, the failure modes, the ethical limits, and next steps.\n\n### Rubric — what mastery looks like\n\n- **No leakage**: every transform fits inside CV / on train only.\n- **Justified metric**: chosen from business cost, never defaulted to accuracy.\n- **Defended selection**: cross-validated evidence plus a baseline comparison.\n- **Test set used exactly once** for the final estimate.\n- **Reasoning, not just a score**: you can explain the model's behavior, errors, and limits.\n- **Ethics and reproducibility** (seeds, pinned pipeline) addressed explicitly.\n\nHit all six and you have a portfolio project that proves you can do machine learning honestly, not just run it."
     }
   ],
-  "quizzes": []
+  "quizzes": [
+    {
+      "title": "The ML Workflow, Generalization, and the Bias-Variance Tradeoff",
+      "lessonSlug": "ml-workflow-generalization-bias-variance",
+      "questions": [
+        {
+          "prompt": "A model achieves 2% error on its training set but 24% error on its validation set, with both curves showing a large, persistent gap that does not close as you add more training data plateaus. What is the most accurate diagnosis and a sound remedy?",
+          "options": [
+            "High variance (overfitting); reduce model capacity or add regularization/more data",
+            "High bias (underfitting); increase model capacity",
+            "Irreducible noise dominates; nothing can be done",
+            "Test-set leakage; re-split the data and retrain"
+          ],
+          "answer": 0,
+          "explain": "Low training error with a much higher validation error and a large gap is the numeric signature of overfitting, i.e. high variance: the model memorized specifics of the training sample. The fixes for variance are to lower capacity, add regularization, or gather more data. Underfitting would instead show both errors high and roughly equal."
+        },
+        {
+          "prompt": "In the squared-error bias-variance decomposition, Total error = Bias^2 + Variance + Irreducible noise. What does the irreducible noise term represent?",
+          "options": [
+            "Error introduced by choosing too simple a model class",
+            "The floor of randomness inherent in the data that no model can remove",
+            "Sensitivity of the model to the particular training sample drawn",
+            "The gap between training error and validation error"
+          ],
+          "answer": 1,
+          "explain": "Irreducible noise is the randomness intrinsic to the data-generating process itself, so it sets a lower bound on error that no model, however good, can drive below. Bias^2 captures error from overly simple or wrong assumptions, and variance captures sensitivity to the specific training sample. Only bias and variance are under the modeler's control."
+        },
+        {
+          "prompt": "Why is the test set described as something you should 'touch once,' at the very end?",
+          "options": [
+            "The test set is smaller than the validation set, so repeated use wears out its statistical power",
+            "Test sets must be drawn from a different distribution than training data, so reuse mixes distributions",
+            "Once the test score has informed any modeling decision, it is no longer an unbiased estimate of unseen performance",
+            "scikit-learn caches the first test evaluation, so later calls return stale numbers"
+          ],
+          "answer": 2,
+          "explain": "The test set's single job is to give a final, unbiased estimate of real-world performance on unseen data. The moment you tune, select features, or choose a model based on its score, that information leaks into your choices and the estimate becomes optimistically inflated. Hyperparameter tuning and model selection are exactly what the validation set exists for, so the test set stays sealed."
+        },
+        {
+          "prompt": "In k-Nearest Neighbors, how does the choice of k relate to model capacity, and what does k=1 imply?",
+          "options": [
+            "Larger k means higher capacity; k=1 heavily oversmooths the decision boundary",
+            "Smaller k means higher capacity; k=1 essentially memorizes the training set (high variance)",
+            "k has no effect on capacity; it only changes training speed",
+            "k=1 maximizes bias because it ignores most neighbors"
+          ],
+          "answer": 1,
+          "explain": "In k-NN the capacity knob runs opposite to intuition: smaller k gives a more flexible, higher-capacity model. At k=1 each prediction copies its single nearest training point, so the model memorizes the training data and has very high variance. Large k averages over many neighbors, oversmoothing the boundary and raising bias."
+        },
+        {
+          "prompt": "You want a 60/20/20 train/validation/test split using two calls to train_test_split. After the first call carves off 20% as the test set, what test_size should the second call use on the remaining data to yield a 20%-of-original validation set?",
+          "options": [
+            "0.20, because the validation set should be 20% of the original data",
+            "0.40, to balance the remaining 80% evenly",
+            "0.25, because 0.25 * 0.80 = 0.20 of the original",
+            "0.60, since the training set should be 60%"
+          ],
+          "answer": 2,
+          "explain": "After removing 20% for the test set, 80% of the original data remains. To make the validation set equal 20% of the original, you take 0.25 of that remaining 80%, since 0.25 * 0.80 = 0.20. The leftover 0.75 * 0.80 = 0.60 becomes the training set, giving the desired 60/20/20 split."
+        },
+        {
+          "prompt": "Learning curves plot training and validation error against training-set size. Both curves converge to a high error and flatten out as more data is added. What does this indicate, and will collecting more data help?",
+          "options": [
+            "High variance; more data will close the gap and help substantially",
+            "High bias; the model is too simple, so more data will not help—increase capacity instead",
+            "A good fit; the flat, converged curves are the ideal outcome",
+            "Test-set leakage; the flattening is an artifact of peeking"
+          ],
+          "answer": 1,
+          "explain": "When both curves plateau together at a high error, the model lacks the capacity to capture the signal—the classic high-bias signature. Adding data cannot fix a model that is fundamentally too simple; the curves will simply stay high. The remedy is to increase capacity (more features, higher polynomial degree, a richer model), whereas a large persistent gap between low training and high validation error would instead point to high variance."
+        }
+      ]
+    },
+    {
+      "title": "Evaluating Models: Metrics, Curves, and Cross-Validation",
+      "lessonSlug": "model-evaluation-metrics-and-cross-validation",
+      "questions": [
+        {
+          "prompt": "A fraud-detection model is trained on data where 2% of transactions are fraudulent. It reports 98% accuracy. What is the most likely explanation, and what should you check?",
+          "options": [
+            "The model is excellent; accuracy near the base rate confirms strong performance",
+            "The model may be predicting 'not fraud' for nearly everything — check recall and the confusion matrix, since 98% accuracy matches the majority-class baseline",
+            "Accuracy is always reliable on binary problems, so no further check is needed",
+            "The model is overfitting; you should lower the classification threshold to raise accuracy"
+          ],
+          "answer": 1,
+          "explain": "With 98% negatives, a model that always predicts 'not fraud' scores 98% accuracy while catching zero fraud — the accuracy paradox on imbalanced data. Accuracy alone hides this, so you must inspect recall and the confusion matrix, where a huge false-negative cell reveals the missed fraud. On imbalanced problems, never report accuracy alone."
+        },
+        {
+          "prompt": "A cancer-screening classifier will flag patients for a cheap confirmatory test. A miss (undetected cancer) can be fatal; a false alarm just triggers one extra test. Which metric should you primarily optimize?",
+          "options": [
+            "Precision, because false alarms waste resources",
+            "Recall, because missing a true positive is far more costly than a false alarm",
+            "Overall accuracy, because it balances both error types",
+            "Specificity, because correctly identifying healthy patients matters most"
+          ],
+          "answer": 1,
+          "explain": "Recall = TP/(TP+FN) measures how many real positives you catch; low recall means many misses. Here a miss (false negative) is potentially fatal while a false positive only costs a cheap follow-up test, so you optimize recall — often via an F-beta with beta>1 (F2). Precision-oriented tuning would instead reduce false alarms at the cost of more dangerous misses."
+        },
+        {
+          "prompt": "A classifier has precision 0.9 and recall 0.1. Why is its F1 score approximately 0.18 rather than 0.5?",
+          "options": [
+            "F1 is the arithmetic mean, which rounds down for small values",
+            "F1 is the harmonic mean of precision and recall, which is dominated by the smaller value and punishes imbalance",
+            "F1 weights recall twice as heavily as precision by definition",
+            "F1 multiplies precision and recall, giving 0.9 x 0.1 = 0.09, then doubles it"
+          ],
+          "answer": 1,
+          "explain": "F1 = 2·(P·R)/(P+R) is the harmonic mean, which is pulled toward the smaller of the two numbers. With P=0.9 and R=0.1: 2·(0.09)/(1.0) = 0.18. Unlike the arithmetic mean (0.5), the harmonic mean penalizes a large gap between precision and recall, so you can't hide a terrible recall behind a high precision."
+        },
+        {
+          "prompt": "On a heavily imbalanced dataset (rare positives), why is the Precision-Recall curve (average precision) often more informative than ROC-AUC?",
+          "options": [
+            "PR curves require fewer data points to estimate reliably",
+            "ROC-AUC can only be computed for balanced datasets",
+            "ROC-AUC uses FPR = FP/(TN+FP); the huge TN count shrinks FPR and makes ROC-AUC look optimistically high, while the PR curve ignores TN and focuses on the rare positive class",
+            "The PR curve is threshold-independent whereas ROC-AUC depends on a fixed 0.5 threshold"
+          ],
+          "answer": 2,
+          "explain": "FPR = FP/(TN+FP). When negatives dominate, TN is enormous, so even many false positives barely move FPR, keeping ROC-AUC deceptively high. The PR curve uses precision = TP/(TP+FP), which never involves TN, so it stays sensitive to false alarms on the rare class. Both ROC and PR sweep all thresholds — neither is fixed at 0.5 — so the real distinction is TN sensitivity."
+        },
+        {
+          "prompt": "You standardize features by fitting a StandardScaler on the entire dataset and then run 5-fold cross-validation. Why does this bias your reported score, and what fixes it?",
+          "options": [
+            "It doesn't bias anything; scaling before splitting is standard practice",
+            "Scaling on all data leaks test-fold statistics (mean/std) into training, inflating the score — wrap preprocessing in a Pipeline so it refits on training rows inside each fold",
+            "The bias comes from using only 5 folds; increasing to 10 folds removes the leakage",
+            "StandardScaler should be replaced with MinMaxScaler to avoid leakage"
+          ],
+          "answer": 1,
+          "explain": "Fitting the scaler on the full dataset lets each fold's mean and standard deviation influence the training data it's later validated against — data leakage that optimistically inflates the estimate. Preprocessing must be fit inside each fold on training rows only. Wrapping steps in a Pipeline and passing that to cross-validation makes each fold refit the scaler correctly; the number of folds and the scaler choice are irrelevant to this bug."
+        },
+        {
+          "prompt": "You have a dataset with multiple records per patient and want to cross-validate a classifier. Which splitter is appropriate, and why?",
+          "options": [
+            "StratifiedKFold, because it preserves class balance and that is always sufficient",
+            "TimeSeriesSplit, because patient records are inherently temporal",
+            "GroupKFold, because it keeps all of a patient's records in a single fold so the model never trains and tests on the same subject",
+            "Plain KFold with shuffling, because shuffling guarantees each patient is spread evenly across folds"
+          ],
+          "answer": 2,
+          "explain": "When rows cluster by group (multiple records per patient), you must prevent the same patient appearing in both training and validation, which would leak subject-specific information and inflate the score. GroupKFold keeps each group entirely within one fold. StratifiedKFold only preserves class balance and would still split a patient across folds; shuffling makes the leakage worse, not better."
+        }
+      ]
+    }
+  ]
 }

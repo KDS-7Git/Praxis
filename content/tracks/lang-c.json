@@ -120,5 +120,150 @@
       "body": "## Capstone: Build kvlite, a Persistent Key-Value Store CLI\n\nThis is the synthesis project. You will build **kvlite**, a persistent string key-value store with a real command-line interface. Every skill from this track is load-bearing here: pointers and ownership, `strdup`, hash tables, function pointers, defensive parsing, the toolchain, and the sanitizers. We work *spec-first*, then *architecture-first*, then module by module with checkpoints you can actually run.\n\n### The spec (the contract you must satisfy)\n\n```\nkvlite set <key> <value>     # store, exit 0\nkvlite get <key>             # print value, exit 0; exit 1 if not found\nkvlite del <key>             # remove, exit 0; exit 1 if not found\nkvlite list                  # print \"key\\tvalue\" per line\nkvlite import file.csv       # bulk-load key,value rows\n```\n\nNon-negotiable quality gates: data persisted to a **binary file**; exit codes **0** success, **1** not-found, **2** error; all error messages on **stderr**; **zero leaks** under Valgrind; **zero findings** under AddressSanitizer/UndefinedBehaviorSanitizer.\n\n### Architecture first — the module map\n\nDecide boundaries before writing code. Each module owns one concern behind a small header.\n\n- **kv.h / kv.c** — the engine. An *opaque* `KvStore` (callers see only a forward-declared pointer), backed by a hash table. Owns all key/value memory.\n- **storage.h / storage.c** — the file format: `storage_save` and `storage_load`.\n- **cli.c** — `main`, argument parsing, and a dispatch table mapping command strings to handler function pointers.\n- **str / vec** — small utilities reused from earlier lessons (e.g. an `xstrdup` that aborts on OOM).\n\nThe Makefile has a **debug** target (`-g -O1 -fsanitize=address,undefined`), a **release** target (`-O2 -DNDEBUG`), and a `make test` target.\n\n```makefile\nCC=cc\nCFLAGS=-std=c11 -Wall -Wextra -Wpedantic\nSRC=kv.c storage.c cli.c\ndebug:   ; $(CC) $(CFLAGS) -g -O1 -fsanitize=address,undefined $(SRC) -o kvlite\nrelease: ; $(CC) $(CFLAGS) -O2 -DNDEBUG $(SRC) -o kvlite\ntest: debug ; ./test.sh\n```\n\n### Milestone 1 — the in-memory engine\n\nStart with the opaque type so callers can never poke at internals:\n\n```c\n/* kv.h */\ntypedef struct KvStore KvStore;\nKvStore *kv_create(void);\nvoid     kv_destroy(KvStore *s);\nint      kv_set(KvStore *s, const char *key, const char *val);\nconst char *kv_get(KvStore *s, const char *key);   /* NULL if absent */\nint      kv_del(KvStore *s, const char *key);       /* 0 ok, 1 absent */\ntypedef void (*KvIter)(const char *k, const char *v, void *ctx);\nvoid     kv_foreach(KvStore *s, KvIter fn, void *ctx);\n```\n\nThe hash table uses separate chaining. **Ownership rule:** the store `strdup`s both key and value, so the caller's buffers stay theirs. `kv_set` on an existing key frees the old value before storing the new one — forget this and you leak on every overwrite.\n\n```c\nstruct Node { char *key, *val; struct Node *next; };\nstruct KvStore { struct Node **buckets; size_t nbuckets; };\n\nstatic unsigned long fnv1a(const char *s) {       /* FNV-1a */\n    unsigned long h = 1469598103934665603UL;\n    for (; *s; s++) { h ^= (unsigned char)*s; h *= 1099511628211UL; }\n    return h;\n}\n\nint kv_set(KvStore *s, const char *key, const char *val) {\n    size_t b = fnv1a(key) % s->nbuckets;\n    for (struct Node *n = s->buckets[b]; n; n = n->next)\n        if (strcmp(n->key, key) == 0) {           /* overwrite */\n            char *nv = strdup(val);\n            if (!nv) return -1;\n            free(n->val); n->val = nv;            /* free OLD value */\n            return 0;\n        }\n    struct Node *n = malloc(sizeof *n);           /* insert new */\n    if (!n) return -1;\n    n->key = strdup(key); n->val = strdup(val);\n    n->next = s->buckets[b]; s->buckets[b] = n;\n    return 0;\n}\n```\n\n`kv_del` unlinks the node and frees `key`, `val`, and the node. `kv_destroy` walks every bucket freeing every node, then frees the bucket array and the struct. The `kv_foreach` iteration API takes a callback plus a `void *ctx` — this is exactly where your **function-pointer** lesson pays off. `list` becomes a five-line printer; the engine knows nothing about output.\n\n**Checkpoint:** a tiny `main` that does `set`, `get`, overwrite, `del`, `destroy`, run under ASan clean.\n\n### Milestone 2 — persistence\n\nDesign the format *on paper first*. A stream of length-prefixed records with a magic number for corruption detection:\n\n```\n\"KVL1\"  (4 bytes magic)\nu32     count\nrepeat count times:\n    u32 klen, key bytes (no terminator on disk)\n    u32 vlen, value bytes\n```\n\nThe magic lets `storage_load` reject a file that is not ours. `storage_save` writes with `fwrite`, and — critically — **checks `fclose`**, because buffered bytes may only flush (and fail) at close:\n\n```c\nif (fwrite(&klen, sizeof klen, 1, f) != 1) goto fail;\n...\nif (fclose(f) != 0) return -1;   /* disk-full errors surface HERE */\n```\n\n`storage_load` treats the file as **hostile input** — the lesson-14 mindset. Every `fread` return count is checked, and every length is sanity-bounded *before* the `malloc`:\n\n```c\nif (fread(&klen, sizeof klen, 1, f) != 1) goto corrupt;\nif (klen > MAX_FIELD) goto corrupt;              /* reject absurd sizes */\nchar *key = malloc(klen + 1);\nif (!key || fread(key, 1, klen, f) != klen) goto corrupt;\nkey[klen] = '\\0';\n```\n\nWithout the bound check, a corrupt `klen` of `0xFFFFFFFF` triggers a 4 GB allocation or an overflow — a classic parsing exploit. **Versioning thought experiment:** the trailing `1` in `KVL1` is your version. To add a per-record TTL later, bump to `KVL2` and branch in the loader; old files still load through the `KVL1` path.\n\n### Milestone 3 — the CLI\n\nUse a dispatch table of `{name, handler, min_args}` structs. Adding a command is one row, not a new `if`:\n\n```c\ntypedef int (*Handler)(KvStore *, int, char **);\nstruct Cmd { const char *name; Handler fn; int min_args; };\nstatic struct Cmd cmds[] = {\n    {\"set\", cmd_set, 2}, {\"get\", cmd_get, 1},\n    {\"del\", cmd_del, 1}, {\"list\", cmd_list, 0},\n    {\"import\", cmd_import, 1},\n};\n```\n\n`main` uses `getopt` for a `-f dbfile` flag, then linear-scans `cmds` for a matching name, checks `argc` against `min_args`, and dispatches. If no match, generate usage straight from the table (an **X-macro** can define the array and the help text from one list, so they never drift). `import` opens the CSV and loops with `fgets` + `strtok`, calling `kv_set` per row. Wrap the whole run in load-at-start / save-at-end so the file stays authoritative.\n\n### Milestone 4 — hardening and proof\n\nA shell script, `test.sh`, asserts behavior *and* exit codes:\n\n```bash\n./kvlite -f t.db set a 1\n./kvlite -f t.db get a | grep -qx 1 || { echo FAIL get; exit 1; }\n./kvlite -f t.db get zzz; test $? -eq 1 || { echo FAIL 404-code; exit 1; }\n```\n\nAdd an **adversarial corrupt-file test**: truncate the db mid-record and feed a file whose `klen` is absurd — the loader must exit 2 cleanly, never crash. Run the required gates:\n\n```\nmake debug && ./test.sh                         # ASan/UBSan gate\nvalgrind --leak-check=full --error-exitcode=1 ./kvlite ...\n```\n\nThe strongest test is **differential (fuzz-ish)**: run 10 000 random `set`/`get`/`del` operations against both `KvStore` and a naive linear-array model, asserting they agree after every step. Any divergence is a real bug in the fast path — this catches chaining and overwrite errors nothing else will.\n\n### Stretch goals and shipping\n\nOnce the core ships, deepen it: an **append-only log** format with periodic **compaction**; quoted-value CSV parsing; a `stats` command printing a bucket-load histogram; `qsort`-ing `list` output for determinism; and a **benchmark** timing 100 000 operations to measure your hash quality.\n\n**Ship it.** Write a README with the spec and build commands, run a clean `make release`, and — most important — a written **retrospective** mapping each module to the lesson that taught it: `kv.c` to hashing and ownership, `kv_foreach` to function pointers, `storage_load` to defensive I/O, the Makefile to the toolchain. That map is your proof — you now own C from source file to syscall."
     }
   ],
-  "quizzes": []
+  "quizzes": [
+    {
+      "title": "C Pointers: The Memory Model, Arithmetic, and const",
+      "lessonSlug": "pointers-fundamentals-and-the-memory-model",
+      "questions": [
+        {
+          "prompt": "Given `int *p, *q;` where both point into the same `int` array and `q = p + 5;`, what does the expression `q - p` evaluate to, and what is its type?",
+          "options": [
+            "5, of type ptrdiff_t (a count of elements, not bytes)",
+            "20, of type ptrdiff_t (the byte distance, assuming 4-byte int)",
+            "5, of type size_t (subtraction is always unsigned)",
+            "Undefined, because you may not subtract two pointers"
+          ],
+          "answer": 0,
+          "explain": "Subtracting two pointers into the same array yields the number of *elements* between them, not bytes, so `q - p` is 5. The result has the signed type `ptrdiff_t` (defined in <stddef.h>), which is why it can be negative when the operands are reversed. The compiler internally divides the byte difference by `sizeof(*p)`, undoing the scaling that pointer addition applied."
+        },
+        {
+          "prompt": "In standard C, what is the behavior of dereferencing a null pointer, e.g. `int *p = NULL; int x = *p;`?",
+          "options": [
+            "It safely reads the value 0, since NULL is address zero",
+            "It is undefined behavior",
+            "It is guaranteed to raise a SIGSEGV signal",
+            "It reads whatever byte happens to live at address 0"
+          ],
+          "answer": 1,
+          "explain": "The C standard explicitly makes dereferencing a null pointer undefined behavior, so the compiler may assume it never happens and optimize accordingly. A crash is common but not guaranteed: the program could appear to work, corrupt state, or be transformed in surprising ways by the optimizer. Do not rely on any particular outcome such as reading 0 or receiving a segfault."
+        },
+        {
+          "prompt": "Which declaration makes the *pointer itself* read-only (it cannot later be reassigned) while the character it points to remains writable?",
+          "options": [
+            "const char *p",
+            "char const *p",
+            "char *const p",
+            "const char *const p"
+          ],
+          "answer": 2,
+          "explain": "Read the declaration from the identifier outward: in `char *const p`, the `const` sits next to the `*`, so the pointer is constant while the pointed-to `char` is mutable. Both `const char *p` and `char const *p` mean the identical thing (a mutable pointer to a *const* char), and `const char *const p` locks down both. This is why the `const`-with-`*` position, not just its presence, determines the meaning."
+        },
+        {
+          "prompt": "On a typical 64-bit platform (8-byte pointers, 4-byte int), for `int arr[5];` what do `sizeof(arr)` and `sizeof(&arr[0])` evaluate to?",
+          "options": [
+            "Both are 20",
+            "20 and 8",
+            "Both are 8",
+            "5 and 8"
+          ],
+          "answer": 1,
+          "explain": "`sizeof(arr)` measures the whole array object, giving 5 * 4 = 20 bytes, because an array name does NOT decay to a pointer when it is the operand of `sizeof`. In contrast, `&arr[0]` is a genuine `int *`, so `sizeof(&arr[0])` is the pointer width, 8 bytes. This decay exception is exactly why `sizeof(arr)/sizeof(arr[0])` counts elements only for a real array in scope, not for a pointer parameter."
+        },
+        {
+          "prompt": "For `int arr[5];` on a system with 4-byte int, what does `(char *)(&arr + 1) - (char *)arr` compute?",
+          "options": [
+            "4",
+            "8",
+            "20",
+            "5"
+          ],
+          "answer": 2,
+          "explain": "`&arr` has type `int (*)[5]` — pointer to an array of 5 ints — so adding 1 advances it by the size of the entire array, 5 * 4 = 20 bytes. This differs from `arr + 1` (or `&arr[0] + 1`), which advances by a single `int`, i.e. 4 bytes. Casting both sides to `char *` before subtracting turns the element-scaled difference into a raw byte count."
+        },
+        {
+          "prompt": "Why is `*p` ill-formed in standard C when `p` is a `void *`?",
+          "options": [
+            "A void pointer cannot legally hold an object's address",
+            "void is an incomplete type with no size, so the compiler cannot know how many bytes to access or how to interpret them",
+            "A void pointer is always null and thus never dereferenceable",
+            "Dereferencing requires the pointer to first be compared against NULL"
+          ],
+          "answer": 1,
+          "explain": "`void` is an incomplete type that can never be completed, so a `void *` carries an address but no element type or size. Dereferencing (and pointer arithmetic) needs `sizeof(*p)` and a way to interpret the bytes, neither of which exists for `void`, so both are disallowed by the standard. You must cast to a concrete pointer type such as `int *` first; `void *` is valuable precisely because it holds any object address generically."
+        }
+      ]
+    },
+    {
+      "title": "Types, Integer Overflow, and Floating Point in C",
+      "lessonSlug": "types-integers-overflow-and-floating-point",
+      "questions": [
+        {
+          "prompt": "In C, what is the defined behavior when an arithmetic operation on two `int` values produces a mathematical result that exceeds `INT_MAX`?",
+          "options": [
+            "The result wraps around modulo 2^32",
+            "The result saturates, clamping at INT_MAX",
+            "The behavior is undefined",
+            "The result is implementation-defined but guaranteed to stay within the int range"
+          ],
+          "answer": 2,
+          "explain": "Signed integer overflow is undefined behavior in C, unlike unsigned arithmetic which wraps modulo 2^N. Because the compiler may assume overflow never occurs, it can optimize based on that assumption, so code that relies on 'wraparound' of signed ints is broken. To get well-defined wrapping you must use unsigned types."
+        },
+        {
+          "prompt": "What does the expression `-1 < 1u` evaluate to in C, and why?",
+          "options": [
+            "1 (true), because -1 is mathematically less than 1",
+            "0 (false), because -1 is converted to a large unsigned value before the comparison",
+            "Undefined behavior, because signed and unsigned operands cannot be compared",
+            "1 (true), because the literal 1u is promoted to a signed int"
+          ],
+          "answer": 1,
+          "explain": "Under the usual arithmetic conversions, when an `int` meets an `unsigned int` of equal rank, the signed operand is converted to unsigned. So `-1` becomes `UINT_MAX`, which is far greater than `1u`, making the comparison false (0). This signed/unsigned conversion is a classic and dangerous source of bugs."
+        },
+        {
+          "prompt": "Assuming IEEE-754 double precision, what does `0.1 + 0.2 == 0.3` evaluate to?",
+          "options": [
+            "1 (true), because the arithmetic is performed exactly",
+            "0 (false), because 0.1, 0.2, and 0.3 have no exact binary representation",
+            "It depends on the compiler's rounding mode chosen at compile time",
+            "Undefined behavior, because floating-point equality is not specified"
+          ],
+          "answer": 1,
+          "explain": "None of 0.1, 0.2, or 0.3 is exactly representable in binary floating point, so each is stored as the nearest representable value. The accumulated rounding error of 0.1 + 0.2 does not match the stored value of 0.3, so the equality is false. Floating-point comparisons should use a tolerance (epsilon) rather than exact ==."
+        },
+        {
+          "prompt": "When the `double` value `3.99` is converted to an `int` in C, what value results?",
+          "options": [
+            "4, because conversion rounds to the nearest integer",
+            "3, because conversion truncates toward zero, discarding the fractional part",
+            "An implementation-defined value between 3 and 4",
+            "Undefined behavior, because doubles cannot be assigned to ints"
+          ],
+          "answer": 1,
+          "explain": "Converting a floating type to an integer type discards the fractional part, truncating toward zero, so 3.99 becomes 3 (and -3.99 becomes -3). Rounding to nearest is a distinct operation available via functions like `round()` or `lround()`. The conversion is only undefined if the truncated value falls outside the target type's range."
+        },
+        {
+          "prompt": "For a 32-bit `unsigned int`, what is the value of the expression `0u - 1u`?",
+          "options": [
+            "-1",
+            "Undefined behavior due to underflow",
+            "4294967295 (UINT_MAX)",
+            "0"
+          ],
+          "answer": 2,
+          "explain": "Unsigned arithmetic is always performed modulo 2^N, so 0 - 1 wraps to the largest representable value, 2^32 - 1 = 4294967295 = UINT_MAX. Unlike signed overflow, this wraparound is fully defined behavior. This is exactly why subtracting or comparing unsigned values (such as `size_t`) can produce surprising huge results."
+        },
+        {
+          "prompt": "As of C23, which statement about the representation of signed integer types is correct?",
+          "options": [
+            "Implementations may still freely choose sign-magnitude, one's complement, or two's complement",
+            "Two's complement is now the sole permitted representation",
+            "Signed integers must use one's complement to guarantee portability",
+            "The representation is unspecified and can never be relied upon"
+          ],
+          "answer": 1,
+          "explain": "C23 removed support for sign-magnitude and one's complement, mandating two's complement as the only representation for signed integers; standards through C17 permitted all three. This makes the bit patterns of negative values portable. Note that this does not change the fact that signed integer overflow remains undefined behavior."
+        }
+      ]
+    }
+  ]
 }

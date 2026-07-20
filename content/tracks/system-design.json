@@ -138,5 +138,150 @@
       "body": "## The Capstone: Turning Knowledge Into Interview Performance\n\nYou now know the building blocks. This lesson welds them into a repeatable process, a fast recall system, and the judgment to perform under a 45-minute clock. A design interview is not a knowledge test — it is a *decision-making* test. The winners run a checklist, quote numbers, justify every choice, and adapt to hints. Here is how.\n\n### 1. The One-Page Master Checklist\n\nRun every design through these nine steps, roughly in order, spending ~10% of the clock on each of the first three:\n\n```\n[ ] 1. CLARIFY   Functional (what it does) + non-functional\n                 (scale, latency SLO, availability, consistency, read/write ratio)\n[ ] 2. ESTIMATE  DAU -> QPS (peak = avg x 2-3), storage/yr,\n                 bandwidth, concurrent connections\n[ ] 3. API       3-5 core endpoints: verb, path, params, return\n[ ] 4. DATA      Entities, keys, relationships; SQL vs NoSQL choice\n[ ] 5. DIAGRAM   Client -> LB -> service -> data. Draw it, name it.\n[ ] 6. SCALE     Per tier ask: LB? cache? replicate? shard? queue?\n[ ] 7. DEEP DIVE Pick 2-3 bottlenecks; go deep with numbers\n[ ] 8. FAILURE   SPOFs, network partitions, retries+idempotency,\n                 graceful degradation\n[ ] 9. WRAP      Observability (metrics/logs/traces), recap trade-offs\n```\n\nThe estimation math is muscle memory. Example: 100M DAU, 10 requests/user/day = 1B req/day. `1B / 86,400s ≈ 11.5k QPS avg`, so plan for ~30k peak. Each request writes 1KB → `1B x 1KB = 1TB/day` → ~365TB/year before replication. State these out loud; silent arithmetic scores nothing.\n\n### 2. Trade-off Crib Sheet\n\nEvery choice has a \"choose X when / cost is Y\" shape. Memorize these:\n\n- **SQL vs NoSQL** — Choose SQL when you need transactions, joins, strong consistency; cost is harder horizontal scaling. Choose NoSQL when you need massive write throughput and a known access pattern; cost is denormalization and app-side joins.\n- **Push vs Pull (fan-out)** — Push (write fan-out) when read-heavy with modest follower counts; cost is write amplification. Pull (read fan-out) when writers have millions of followers (celebrities); cost is expensive reads. Real systems go hybrid.\n- **Sync vs Async** — Sync when the caller needs the result now and the op is fast; cost is coupled latency and cascading failure. Async (queue) when work is slow or bursty; cost is eventual completion and added complexity.\n- **Strong vs Eventual consistency** — Strong when correctness is non-negotiable (balances, seat booking); cost is higher latency and lower availability under partition (CAP). Eventual when staleness is tolerable (feeds, likes); cost is reading stale data.\n- **Cache patterns** — Cache-aside (app manages) is the default, simple, resilient to cache outage; cost is stale reads and thundering herd on miss. Write-through keeps cache fresh; cost is write latency. Write-back is fast writes; cost is data loss risk.\n- **Sharding schemes** — Range shards enable range scans; cost is hotspots. Hash shards spread load evenly; cost is no range queries. Consistent hashing minimizes reshuffling on node changes; cost is added complexity.\n- **Delivery guarantees** — At-most-once is simplest (fire and forget); cost is lost messages. At-least-once is the practical default; cost is duplicates, so consumers *must* be idempotent. Exactly-once is expensive and usually simulated via idempotency keys + dedup.\n\n### 3. The Building-Block Index\n\nDesigns are compositions of the primitives this track taught. When you recognize a requirement, reach for the block:\n\n- **Consistent hashing** (Lesson 8) → distributing cache keys, database shards, and LB backends without mass reshuffle.\n- **Transactional outbox** (Lesson 14) → reliably emitting events after a DB commit; used for notifications and search indexing.\n- **Presigned URLs** (Lesson 16) → let clients upload/download blobs directly to object storage, bypassing your servers; used in pastebin, chat attachments, video ingest.\n- **Fan-out** (Lessons 18, 19) → delivering one event to many recipients; used in feeds, group chat, notifications.\n- **Write-ahead log / replication** (Lesson 7) → durability and read scaling; underpins every stateful store.\n- **Message queue** (Lesson 10) → decoupling, buffering bursts, smoothing write spikes; used everywhere async.\n\nIf you can name the block and the lessons that used it, you can compose novel designs on the spot.\n\n### 4. Pattern-Recognition Drill\n\nMost prompts collapse to one dominant pattern. Train yourself to classify in 30 seconds, then give a 5-minute skeleton:\n\n- **Ticketmaster** → contention + strong consistency. Row-level locks or optimistic concurrency on seats; hold with a short TTL reservation; SQL transactions.\n- **Web crawler** → queue + politeness + dedupe. Frontier queue, per-domain rate limiting, URL Bloom filter, content hashing.\n- **Google Docs** → collaborative state. Operational Transform or CRDTs, WebSocket sessions, per-document server.\n- **Metrics/monitoring system** → time-series, write-heavy. Column store (e.g. Prometheus/Cassandra), downsampling, retention tiers.\n- **Distributed job scheduler** → leader election + at-least-once. Raft/ZooKeeper for a leader, durable queue, idempotent workers.\n- **Typeahead/autocomplete** → prefix trie + caching. Precomputed top-k per prefix, edge cache.\n- **Rate limiter** → sliding window counters in Redis (Lesson 13).\n- **Payment system** → idempotency keys + saga (Lesson 14).\n- **YouTube** → blob + CDN + transcoding pipeline (Lesson 20).\n- **Uber** → geospatial index + matching (Lesson 21).\n- **Dropbox** → chunking + dedupe + sync metadata.\n- **Twitter feed** → hybrid fan-out (Lesson 18).\n\n### 5. Mock Interview #1 — \"Design a Distributed Cache\" (timed transcript)\n\n**[0:00] Interviewer:** Design a distributed in-memory cache like Redis Cluster.\n**Candidate:** Let me clarify. Read-heavy key-value, sub-millisecond p99, ~1M QPS, terabytes of data across nodes. Consistency: eventual is fine for a cache. Correct?\n*Commentary: pinning scale and consistency before drawing scores points immediately.*\n**[0:05] Candidate:** Estimation: 1M QPS, 1KB values, 80% hit rate. If a single node does ~100k ops/s, I need ~10 primaries plus replicas. Data placement is the core problem.\n**[0:12] Candidate:** I'll use **consistent hashing with virtual nodes** — each physical node owns ~150 vnodes on the ring, so adding a node moves only `1/N` of keys and spreads load evenly. Clients hash the key, walk the ring clockwise, hit the owning node.\n**[0:20] Interviewer:** What about a node dying?\n**Candidate:** Each key is replicated to the next R-1 distinct physical nodes clockwise. Async replication for speed; on primary failure a replica is promoted. This trades a small window of lost writes for latency — acceptable for a cache.\n**[0:28] Candidate:** Eviction: **LRU or LFU per node** with a memory cap. Hot keys are the classic failure — one key gets 100k QPS and melts its node. Fix: detect hot keys and replicate them to *all* nodes, or add a small client-side cache with short TTL.\n**[0:38] Candidate:** vs Redis Cluster: it uses 16,384 hash slots instead of a pure ring — same idea, coarser buckets, gossip protocol for membership. My design is functionally equivalent.\n*Why it scores: numbers throughout, named the SPOF (hot keys) unprompted, and compared to a real system.*\n\n### 6. Mock Interview #2 — \"Design Instagram\" (with rubric)\n\nCompose prior lessons. **Requirements (20%):** photo upload, feed, follow, notifications; 500M DAU, read-heavy 100:1. **Estimation (10%):** ~10k photo uploads/s peak, 2MB avg → CDN mandatory; feed reads ~1M QPS. **Design (30%):** clients upload via **presigned URLs** straight to object storage (Lesson 16); a metadata service writes to a sharded SQL store; an **outbox** event triggers **fan-out** to follower feed caches (Lesson 18); CDN fronts all media. **Deep dives (25%):** hybrid fan-out for celebrity accounts (pull for the top 0.1%), feed cache in Redis with consistent hashing, thumbnail generation via async queue. **Communication (15%):** narrate trade-offs, draw the diagram, quote numbers. Score yourself honestly against these weights after every practice run.\n\n### 7. Anti-Pattern Gallery\n\n- **Buzzword dropping** (\"I'd use Kafka\") → instead: \"I need durable, replayable fan-out, so a log like Kafka fits *because* consumers can rewind.\"\n- **Premature sharding** at 1k QPS → start with one replicated DB; shard only when you show it's the bottleneck.\n- **Ignoring hints** — if the interviewer asks \"what if a node fails?\", drop everything and answer failure modes.\n- **One-size-fits-all** (\"always microservices/Kafka/NoSQL\") → justify per requirement.\n- **No numbers** — every claim needs a QPS, a latency, or a byte count.\n- **Silent whiteboarding** — think out loud; a right answer you didn't voice earns nothing.\n\n### 8. Level Calibration\n\nSame question, three levels: **Junior** produces a working, correct high-level diagram. **Senior** adds failure modes, quantified trade-offs, and one deep dive with real numbers. **Staff** pushes back on requirements (\"do we actually need strong consistency here? it costs us availability\"), reasons about partitions and back-pressure, and discusses operational cost and migration. Aim one level above your title.\n\n### 9. Continuing Practice Plan\n\nFour-week cycle: Week 1 redo Lessons 17–18 from memory against the checklist; Week 2, Lessons 19–20; Week 3, Lesson 21 plus two new prompts from the drill; Week 4, full timed mocks self-scored with the Section 6 rubric. Record yourself; the gap between what you thought and what you said is your syllabus.\n\n**Rapid-fire self-test (sample of 30):** What's peak QPS from 100M DAU x 20 req? Why does at-least-once need idempotency? When does consistent hashing beat mod-N? Push or pull fan-out for a celebrity? Cache-aside failure mode? CAP under partition — pick? Presigned URL — why bypass the server? Outbox — what problem does it solve? ... Answer each in one breath, keyed to its lesson. When all 30 are reflexive, you are interview-ready."
     }
   ],
-  "quizzes": []
+  "quizzes": [
+    {
+      "title": "Load Balancing: L4, L7, Algorithms, and High Availability",
+      "lessonSlug": "load-balancing",
+      "questions": [
+        {
+          "prompt": "What is the fundamental difference between an L4 and an L7 load balancer?",
+          "options": [
+            "An L4 balancer routes requests to different backend pools based on the URL path, while an L7 balancer cannot inspect the payload.",
+            "L7 balancers cannot perform TLS termination; only L4 balancers can decrypt traffic.",
+            "An L7 balancer terminates the connection and can route on HTTP headers, cookies, and paths, whereas an L4 balancer forwards packets based on IP and port without inspecting the application payload.",
+            "An L4 balancer always adds more latency than an L7 balancer because it must decrypt every TLS handshake."
+          ],
+          "answer": 2,
+          "explain": "An L4 (transport-layer) load balancer makes decisions using only IP addresses and TCP/UDP ports, so it is fast but blind to application content. An L7 (application-layer) balancer terminates the connection and can read HTTP semantics — path, headers, cookies — enabling content-based routing, TLS termination, and request rewriting at the cost of more processing per request."
+        },
+        {
+          "prompt": "A backend pool serves requests whose durations vary wildly — some finish in 5 ms, others hold connections open for minutes. Which balancing algorithm is best suited to keep load even?",
+          "options": [
+            "Round-robin, because cycling through servers in order guarantees each one receives exactly equal load.",
+            "Least-connections, because it routes new requests to the server with the fewest in-flight connections, adapting when some requests run far longer than others.",
+            "IP hash, because it is the only algorithm capable of balancing by request duration.",
+            "Random selection, because randomness eliminates the need to track any server state."
+          ],
+          "answer": 1,
+          "explain": "Round-robin distributes request counts evenly but ignores how long each request occupies a server, so long-lived requests pile up and create hotspots. Least-connections tracks active connections per backend and sends new work to the least-busy node, which self-corrects when durations are highly variable. IP hash is for affinity, not duration-awareness."
+        },
+        {
+          "prompt": "A team pins each user to a specific backend using sticky sessions (session affinity) so it can keep session state in that server's local memory. What is the primary scalability drawback of this approach?",
+          "options": [
+            "Sticky sessions make TLS termination at the load balancer impossible.",
+            "Sticky sessions force the use of L4 balancing, which cannot read cookies.",
+            "Sticky sessions roughly double every database write's latency.",
+            "When a backend fails or is removed during scaling, users bound to it lose their in-memory session state, and load can become unevenly distributed as affinity outlives capacity changes."
+          ],
+          "answer": 3,
+          "explain": "Affinity couples a user's state to one specific server, so a crash or scale-in event drops those sessions, and traffic no longer spreads evenly when the topology changes. The scalable pattern is a stateless web tier that externalizes session state to a shared store (e.g., Redis), letting any backend serve any request and letting the pool scale freely."
+        },
+        {
+          "prompt": "What distinguishes an active health check from passive health monitoring in a load balancer?",
+          "options": [
+            "Active checks send periodic synthetic probes (e.g., GET /health) to each backend, while passive checks infer health from errors and timeouts observed in real client traffic.",
+            "Active checks observe real client traffic for errors, while passive checks send synthetic probes on a timer.",
+            "Active checks only function at L4, whereas passive checks only function at L7.",
+            "There is no meaningful difference; both terms simply describe the TLS handshake with each backend."
+          ],
+          "answer": 0,
+          "explain": "Active health checks proactively probe each backend on a schedule with a synthetic request and mark a node unhealthy after N failed probes. Passive checks require no extra traffic — they watch the outcomes of actual client requests (5xx responses, connection resets, timeouts) and eject a backend that misbehaves. Production systems typically combine both for fast, accurate detection."
+        },
+        {
+          "prompt": "The load balancer is itself a single point of failure for the whole system. What is the standard way to make the load-balancer tier highly available?",
+          "options": [
+            "Route all clients directly to the backends and remove the load balancer entirely.",
+            "Deploy redundant load balancers (active-active or active-passive) that share a floating virtual IP, often fronted by DNS or anycast, so a failure fails over transparently to a healthy instance.",
+            "Vertically scale the single load balancer to a large enough instance that it can never crash.",
+            "Enable sticky sessions, which removes the need for a second load balancer."
+          ],
+          "answer": 1,
+          "explain": "You eliminate the LB single point of failure with redundancy, not with a bigger single box (which still fails as a unit). A common design runs a pair sharing a floating/virtual IP that migrates on failover (e.g., via keepalived/VRRP), and at global scale DNS and anycast route clients across multiple LB endpoints so the failure of any one is invisible to users."
+        },
+        {
+          "prompt": "A pool mixes powerful new servers with older, weaker ones. Plain round-robin overloads the weak nodes because it treats every server as equal. What is the most appropriate fix?",
+          "options": [
+            "Switch to IP hash so the more powerful servers are assigned a larger share of unique client IPs.",
+            "Remove the weaker servers and only vertically scale the strong ones.",
+            "Use weighted round-robin (or weighted least-connections), assigning higher weights to the more capable servers so they receive proportionally more traffic.",
+            "Use random selection, since randomness naturally sends more requests to faster machines."
+          ],
+          "answer": 2,
+          "explain": "When capacity is heterogeneous, the balancing algorithm must know each node's relative capacity. Weighted round-robin (or weighted least-connections) lets you assign weights proportional to each server's power so stronger nodes take a larger share, keeping utilization balanced. IP hash and random selection have no notion of server capacity, so they cannot correct the imbalance."
+        }
+      ]
+    },
+    {
+      "title": "Replication Deep Dive: Leaders, Followers, Failover, and Quorums",
+      "lessonSlug": "replication",
+      "questions": [
+        {
+          "prompt": "A Dynamo-style leaderless store keeps N=3 replicas per key. You want the read and write sets to be guaranteed to overlap AND the cluster to keep serving both reads and writes while one of the three replicas is down. Which (W, R) setting achieves this?",
+          "options": [
+            "W=2, R=2",
+            "W=3, R=1",
+            "W=1, R=1",
+            "W=1, R=3"
+          ],
+          "answer": 0,
+          "explain": "Overlap requires R + W > N; with N=3 you need the sum to exceed 3. W=2, R=2 gives 4 > 3 (guaranteed overlap) and, because neither operation needs all three nodes, it still completes with one replica down. W=3 or R=3 also satisfies overlap but forces an operation to wait on every replica, so a single failure blocks writes or reads respectively. W=1, R=1 sums to only 2, so the sets need not overlap and reads can be stale."
+        },
+        {
+          "prompt": "A team runs MySQL with legacy statement-based replication (the leader ships the SQL text to followers). Which write is most likely to cause a follower's data to silently diverge from the leader?",
+          "options": [
+            "INSERT INTO events (id, ts) VALUES (42, NOW())",
+            "UPDATE items SET price = 999 WHERE id = 7",
+            "DELETE FROM sessions WHERE id = 'abc'",
+            "SELECT COUNT(*) FROM orders"
+          ],
+          "answer": 0,
+          "explain": "Statement-based replication re-executes the same SQL on each follower, so any nondeterministic element evaluates differently per node. NOW() (like RAND() or an auto-increment race) yields a different timestamp on the leader and each follower, diverging their state. Writes with only literal, deterministic values replicate identically, and a read-only SELECT changes nothing to replicate. This nondeterminism is exactly why row-based (logical) replication became the safer default."
+        },
+        {
+          "prompt": "A user posts a comment, the write goes to the primary asynchronously, and the immediate page reload is load-balanced to a follower lagging 400 ms — so the comment appears to vanish. Which fix most directly targets this specific anomaly?",
+          "options": [
+            "After a write, route that user's reads of their own data to the primary (or a replica confirmed past the write's log position) for a short window",
+            "Pin the user's session so every read hits the same single follower",
+            "Add more read replicas to spread query load",
+            "Convert all writes to synchronous replication across every follower"
+          ],
+          "answer": 0,
+          "explain": "This is a read-your-own-writes violation, fixed by ensuring the user reads from a copy that already contains their own write — route to the primary briefly, or only to a replica that has replayed past the write's LSN. Pinning to one follower fixes monotonic reads (data moving backward), not the missing-own-write case, since that follower can still lag behind the write. More replicas add read capacity but do nothing about staleness, and forcing all-synchronous replication is a heavyweight, latency-costly change for a targeted problem."
+        },
+        {
+          "prompt": "During an automatic failover, the old leader was only network-partitioned (not actually dead) and keeps accepting writes while a new leader is promoted. Which mechanism prevents the old leader's stale writes from corrupting shared storage?",
+          "options": [
+            "Fencing tokens: a monotonically increasing epoch that storage checks, rejecting any write carrying an outdated token",
+            "Lengthening the heartbeat timeout so the old leader is detected sooner",
+            "Switching the replication log from statement-based to row-based format",
+            "Running read repair with Merkle-tree anti-entropy in the background"
+          ],
+          "answer": 0,
+          "explain": "This is split-brain, where two nodes both believe they are leader. A fencing token attaches a monotonically increasing epoch to each write, and the storage layer refuses writes bearing a stale token, so the deposed leader is locked out even if it thinks it is still primary (STONITH — forcibly powering it off — is the complementary defense). A longer heartbeat timeout delays detection rather than preventing corruption, the log format is unrelated to who is allowed to write, and read repair reconciles divergence after the fact instead of blocking the rogue writer."
+        },
+        {
+          "prompt": "In semi-synchronous replication (the practical middle ground between fully synchronous and fully asynchronous), what does the leader do before acknowledging a client's write?",
+          "options": [
+            "Waits for exactly one follower to confirm, keeping the remaining followers asynchronous",
+            "Waits for every follower to confirm before acking",
+            "Acks immediately after its local write, then ships the log to all followers in the background",
+            "Waits for a majority quorum of followers to confirm"
+          ],
+          "answer": 0,
+          "explain": "Semi-synchronous replication waits for a single follower to confirm before acking, so an acknowledged write is durable on at least two nodes — surviving the leader's death — without paying the fragility of all-synchronous, where one stalled follower blocks every write. Waiting for all followers is fully synchronous, acking immediately is fully asynchronous (which risks losing acknowledged writes on failover), and majority-quorum acks describe consensus/leaderless schemes rather than the classic semi-sync leader-follower setup."
+        },
+        {
+          "prompt": "A candidate claims that setting R + W > N in a Cassandra-style cluster makes reads linearizable. Why is this claim wrong?",
+          "options": [
+            "Sloppy quorums with hinted handoff place writes outside the N home nodes, and concurrent writes lack a total order while read-repair has race windows — so stale or conflicting values remain observable",
+            "R + W > N is mathematically impossible to satisfy whenever N is an odd number",
+            "Leaderless systems always resolve conflicts with last-write-wins, which by definition discards every concurrent write",
+            "Merkle-tree anti-entropy only runs in the background, so no read can ever see the newest value"
+          ],
+          "answer": 0,
+          "explain": "R + W > N guarantees set overlap only in the strict case; real deployments use sloppy quorums with hinted handoff, which store writes on substitute nodes outside the normal N and break that overlap during partitions. Combined with concurrent writes that have no global total order and race windows during read repair, a read can still return stale or conflicting data, so the system is not linearizable. R + W > N is trivially satisfiable for odd N (e.g., N=3, W=2, R=2), LWW is one of several conflict strategies (CRDTs and app-level merge exist), and anti-entropy supplements — not blocks — up-to-date reads."
+        }
+      ]
+    }
+  ]
 }

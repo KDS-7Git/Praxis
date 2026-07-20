@@ -150,5 +150,150 @@
       "body": "## Capstone II: Design and Secure a Real Network\n\nCapstone I proved you can *analyze* a network. This one proves you can *build* one. You will take raw requirements and produce four deliverables an employer actually expects: a **topology diagram**, an **address allocation table**, a **routing plan**, and a **firewall ruleset**. We work two scenarios end to end, then validate every piece with the course toolkit.\n\nDesign always flows in the same order: **gather requirements → choose topology → address → route → secure → validate**. Skip a step and you retrofit pain later.\n\n### Scenario A — Home / SOHO\n\n**Requirements.** One household: ~15 devices (laptops, phones, TV, printer), a self-hosted game server that must be reachable from the internet, a guest Wi-Fi for visitors, and a single dynamic public IPv4 from the ISP plus an IPv6 prefix.\n\n**ISP handoff.** The fibre/cable line terminates at a modem (a Layer-1/2 bridge). Behind it sits your router doing NAT, DHCP, DNS forwarding, firewall, and Wi-Fi. You get **one public IP**, so every internal host shares it via **PAT** (NAT overload): the router rewrites source `private:port` to `public:port` and tracks the mapping.\n\n**Private addressing.** Pick one RFC 1918 block. Avoid the ultra-common `192.168.0.0/24` / `192.168.1.0/24` (they collide with VPNs). Use:\n\n```\nLAN  10.20.0.0/24   gateway 10.20.0.1\n  DHCP pool  10.20.0.100 – 10.20.0.199\n  Static/reserved  10.20.0.2 – 10.20.0.20\nGuest 10.20.9.0/24  gateway 10.20.9.1  (isolated VLAN 9)\n```\n\n**DHCP scope + reservations.** Hand out `.100–.199`; reserve everything below for infrastructure and pin the game server by MAC so its address never moves:\n\n```\n# dnsmasq.conf\ninterface=br-lan\ndhcp-range=10.20.0.100,10.20.0.199,255.255.255.0,12h\ndhcp-host=aa:bb:cc:dd:ee:ff,10.20.0.10   # game server, fixed\ndhcp-option=6,10.20.0.1                   # DNS = the router\n```\n\n**Wi-Fi.** Run two SSIDs. The main one on **WPA3-SAE**; guest on a separate VLAN so guests reach the internet but never your LAN. Choose non-overlapping channels: **2.4 GHz use 1, 6, or 11 only**; **5 GHz** pick a clean 40/80 MHz channel (e.g. 36 or 149). Overlapping 2.4 GHz channels are the top cause of \"slow Wi-Fi\".\n\n**Port forwarding.** Expose only the game server's one port, nothing else:\n\n```\n# nftables / iptables DNAT\niptables -t nat -A PREROUTING -i wan0 -p udp --dport 27015 \\\n  -j DNAT --to-destination 10.20.0.10:27015\niptables -A FORWARD -p udp -d 10.20.0.10 --dport 27015 -j ACCEPT\n```\n\n**Firewall = default-deny inbound.** The router accepts nothing from WAN except replies to connections you started (stateful) plus that one forwarded port:\n\n```\niptables -P FORWARD DROP\niptables -A FORWARD -m state --state ESTABLISHED,RELATED -j ACCEPT\niptables -A FORWARD -i br-lan -o wan0 -j ACCEPT      # LAN out\niptables -A FORWARD -i br-guest -o wan0 -j ACCEPT    # guest out\niptables -A FORWARD -i br-guest -o br-lan -j DROP    # guest isolation\n```\n\n**IPv6.** The ISP delegates a prefix (typically a /56 or /64) via **DHCPv6-PD**. The router requests it and assigns a /64 to each internal segment; hosts autoconfigure with SLAAC. IPv6 has no NAT — every host is globally addressable, so the **firewall is now your only protection**: keep inbound default-deny on IPv6 too, and open the game port explicitly for its IPv6 address.\n\n### Scenario B — Small office, multi-department\n\n**Requirements.** Four departments — Engineering (100 hosts), Sales (50), Ops (25), Guest Wi-Fi (30) — plus VoIP phones (40), a management network for switches, and a **DMZ** for a public web/mail server. You are allocated `172.16.0.0/22` (1024 addresses). Dual internet uplinks are required for resilience.\n\n**L2 topology.** Access switches per floor uplink to a core **Layer-3 switch**; the core connects to the edge router/firewall, which connects to both ISPs.\n\n```\n        ISP-A        ISP-B\n          \\           /\n        [ Edge Router / Firewall ]\n                  |\n          [ Core L3 Switch ]  <-- inter-VLAN routing, OSPF\n          /    |     |     \\\n     Acc-1   Acc-2  Acc-3  [ DMZ switch ]\n     (VLANs trunked 802.1Q)\n```\n\n**VLAN plan** (one broadcast domain per role — this is the fix for most L2 attacks):\n\n- VLAN 10 Engineering\n- VLAN 20 Sales\n- VLAN 30 Ops\n- VLAN 40 Voice (phones)\n- VLAN 50 Guest\n- VLAN 99 Management (switch mgmt IPs only)\n- VLAN 100 DMZ\n\n**VLSM address plan (largest-first).** From `172.16.0.0/22` allocate the biggest block first so nothing fragments (this applies the subnetting lesson):\n\n- Engineering /25 → `172.16.0.0/25` — hosts `.1–.126`, gw `172.16.0.1`, bcast `.127` (126 usable ≥ 100)\n- Sales /26 → `172.16.0.128/26` — hosts `.129–.190`, gw `.129`, bcast `.191` (62 ≥ 50)\n- Guest /27 → `172.16.0.192/27` — hosts `.193–.222`, gw `.193` (30 ≥ 30... use /26 for headroom: `172.16.1.0/26`)\n- Voice /26 → `172.16.1.0/26` — 62 usable ≥ 40\n- Ops /27 → `172.16.1.64/27` — 30 usable ≥ 25\n- Management /28 → `172.16.1.96/28` — 14 usable\n- DMZ /28 → `172.16.1.112/28` — 14 usable\n\nAlways size to the *next power of two above host count + 2* (network + broadcast). Leave the upper part of the /22 free for growth.\n\n**Inter-VLAN routing.** The core L3 switch owns a \"switched virtual interface\" (SVI) per VLAN — that gateway `.1`/`.129`/etc. Traffic between departments is routed (and filtered) here rather than bridged.\n\n```\n! Cisco IOS on core switch\ninterface Vlan10\n ip address 172.16.0.1 255.255.255.128\ninterface Vlan20\n ip address 172.16.0.129 255.255.255.192\n```\n\n**IGP: OSPF.** For internal dynamic routing run OSPF. Put the campus in **area 0** (backbone); a larger site would split remote branches into non-zero areas to limit LSA flooding. Advertise the connected VLAN subnets and inject a default route toward the ISPs:\n\n```\nrouter ospf 1\n network 172.16.0.0 0.0.3.255 area 0\n default-information originate     ! push the default route to others\n```\n\n**Default route + NAT egress.** The edge firewall holds `0.0.0.0/0` to the ISPs and PATs all internal ranges to its public address(es) for internet egress.\n\n**DMZ.** Public servers live in VLAN 100, reachable from the internet but **firewalled off from the internal VLANs**. Rule of thumb: internet → DMZ allowed on service ports; DMZ → internal **denied** except tightly scoped (e.g. web server to one DB port). If the DMZ box is popped, the attacker is still trapped.\n\n**Redundancy.** Dual switch uplinks with **STP/RSTP** (blocks loops, fails over if a link dies). First-hop gateway redundancy via **VRRP/HSRP** — two L3 devices share a virtual gateway IP so a router failure is invisible to hosts. Dual ISPs via **BGP** (if you own address space) or simpler policy-based failover on the firewall.\n\n**QoS for VoIP.** Voice needs low latency/jitter. Mark voice packets **DSCP EF (46)** at the access port and give that class priority queuing so a big file transfer never starves a call:\n\n```\nclass-map match-all VOICE\n match ip dscp ef\npolicy-map WAN-OUT\n class VOICE\n  priority percent 20\n```\n\n**Monitoring/logging.** Enable SNMP + syslog to a central collector, NetFlow for traffic visibility, and NTP so every log timestamp lines up during an incident.\n\n### Security review — threats to mitigations\n\nMap each attack from earlier lessons to a concrete control:\n\n- **ARP spoofing** → Dynamic ARP Inspection + DHCP snooping on access switches.\n- **VLAN hopping** → disable DTP (`switchport nonegotiate`), set access ports to a role VLAN, change the native VLAN off 1 and never carry it on access ports.\n- **Rogue DHCP** → DHCP snooping: trust only the port toward the real DHCP server; drop DHCP offers from all others.\n- **Rogue AP** → 802.1X port authentication + wireless intrusion detection; management VLAN not reachable from user VLANs.\n- **DoS** → rate-limit/policing at the edge, upstream ISP scrubbing, connection limits in the stateful firewall.\n\n### Validation checklist\n\nTest every layer with the course toolkit:\n\n1. **Link/L3:** `ping 172.16.0.1` from a host in each VLAN — gateway reachable.\n2. **Routing:** `traceroute 8.8.8.8` — hops go host → SVI → edge → ISP, not a loop.\n3. **DNS:** `dig example.com` resolves via your server.\n4. **Isolation:** from Guest, `nmap 172.16.0.0/25` should time out (blocked); from Engineering to a DMZ web port it should succeed only on the allowed port.\n5. **Throughput/QoS:** `iperf3 -c server` on the WAN while a call runs — the call must stay clean (EF priority working).\n6. **Firewall:** from the internet, `nmap` your public IP — only the intended DMZ/forwarded ports open, everything else filtered.\n\nIf all six pass and each deliverable is written down, you have designed, addressed, routed, secured, and *proven* a real network — the full arc from analysis to build. Course complete."
     }
   ],
-  "quizzes": []
+  "quizzes": [
+    {
+      "title": "Subnetting, CIDR, and VLSM: Slicing Networks by Hand",
+      "lessonSlug": "subnetting-cidr-vlsm",
+      "questions": [
+        {
+          "prompt": "How many assignable host addresses does a /26 subnet provide?",
+          "options": [
+            "64",
+            "62",
+            "126",
+            "30"
+          ],
+          "answer": 1,
+          "explain": "A /26 leaves 32 - 26 = 6 host bits, so the block holds 2^6 = 64 addresses. Two are reserved — the all-zeros network address and the all-ones broadcast — leaving 2^6 - 2 = 62 usable host addresses. Forgetting the -2 gives the common wrong answer of 64; 126 is a /25 and 30 is a /27."
+        },
+        {
+          "prompt": "Given the address 172.16.20.200/21, what is the network (subnet) address?",
+          "options": [
+            "172.16.16.0",
+            "172.16.24.0",
+            "172.16.20.0",
+            "172.16.0.0"
+          ],
+          "answer": 0,
+          "explain": "A /21 places the boundary in the third octet: 21 - 16 = 5 network bits there, mask 11111000 = 248, so the block size is 256 - 248 = 8. Multiples of 8 that bracket 20 are 16 and 24, so the third octet rounds down to 16, giving network 172.16.16.0 (range .16.0 to .23.255). Rounding up to 24 or treating it as a /24 are the typical mistakes."
+        },
+        {
+          "prompt": "Which single CIDR route correctly aggregates the four contiguous blocks 203.0.0.0/24, 203.0.1.0/24, 203.0.2.0/24, and 203.0.3.0/24?",
+          "options": [
+            "203.0.0.0/23",
+            "203.0.0.0/22",
+            "203.0.0.0/21",
+            "203.0.0.0/24"
+          ],
+          "answer": 1,
+          "explain": "Written in binary, the third octets 0,1,2,3 share their first six bits (000000xx) and differ only in the last two. They therefore share a 16 + 6 = 22-bit prefix, so 203.0.0.0/22 covers exactly these four /24s. A /23 would only span two of them, and a /21 would over-aggregate, advertising address space that isn't yours."
+        },
+        {
+          "prompt": "A router holds these four routes. To which next hop is a packet for 10.1.1.5 forwarded?\n  0.0.0.0/0    -> ISP\n  10.0.0.0/8   -> R2\n  10.1.0.0/16  -> R3\n  10.1.1.0/24  -> R4",
+          "options": [
+            "R2 (10.0.0.0/8)",
+            "R3 (10.1.0.0/16)",
+            "R4 (10.1.1.0/24)",
+            "ISP (0.0.0.0/0)"
+          ],
+          "answer": 2,
+          "explain": "All four entries match 10.1.1.5, but forwarding uses longest-prefix match: the most specific (longest) prefix wins. The /24 route 10.1.1.0/24 is longer than the /16, /8, or the /0 default, so the packet goes to R4. This is exactly why a specific static route always overrides a less-specific or default route."
+        },
+        {
+          "prompt": "Per RFC 3021, how many usable host addresses does a /31 provide on a point-to-point link?",
+          "options": [
+            "0",
+            "1",
+            "2",
+            "30"
+          ],
+          "answer": 2,
+          "explain": "A /31 has only 1 host bit, which would normally give 2^1 - 2 = 0 usable hosts. RFC 3021 removes the network/broadcast reservation for point-to-point links, so both addresses become usable — exactly 2 hosts. That is enough for a router-to-router link while saving one address per link compared with a /30."
+        },
+        {
+          "prompt": "Are 192.168.1.100 and 192.168.1.130 in the same /26 subnet, and what does that imply?",
+          "options": [
+            "Same /26 subnet; they can communicate directly at layer 3",
+            "Different /26 subnets; they need a router to communicate",
+            "Same subnet, because the last octets differ by less than 64",
+            "Cannot be determined without knowing the default gateway"
+          ],
+          "answer": 1,
+          "explain": "With a /26 the block size is 256 - 192 = 64, so subnets break at .0, .64, .128, .192. The value 100 falls in the .64-.127 block while 130 falls in the .128-.191 block — different subnets. Because their (IP AND mask) results differ, they cannot reach each other directly at layer 3 and require a router, regardless of the raw difference between the octets."
+        }
+      ]
+    },
+    {
+      "title": "Subnetting, CIDR, and VLSM: Rigorous Practice (Quiz 2)",
+      "lessonSlug": "subnetting-cidr-vlsm",
+      "questions": [
+        {
+          "prompt": "A network engineer subnets 192.168.10.0/26. How many usable host addresses are available in each resulting subnet?",
+          "options": [
+            "64",
+            "62",
+            "126",
+            "30"
+          ],
+          "answer": 1,
+          "explain": "A /26 leaves 32 - 26 = 6 host bits, giving 2^6 = 64 total addresses per subnet. Two of those are unusable for hosts: the all-zeros host portion (the network/subnet address) and the all-ones host portion (the directed broadcast). That leaves 64 - 2 = 62 usable host addresses."
+        },
+        {
+          "prompt": "A subnet must support at least 500 usable host addresses. What is the shortest (least host-wasteful) prefix length that satisfies this requirement?",
+          "options": [
+            "/22",
+            "/23",
+            "/24",
+            "/21"
+          ],
+          "answer": 1,
+          "explain": "Usable hosts equal 2^h - 2 where h is the number of host bits. With 8 host bits (/24) you get 254 hosts, which is too few. With 9 host bits (/23) you get 2^9 - 2 = 510 usable hosts, which meets the 500 requirement while wasting the fewest addresses. A /22 (1022 hosts) also works but wastes far more, so /23 is the tightest fit."
+        },
+        {
+          "prompt": "A router needs a single summary (aggregate) route covering exactly these four networks: 192.168.0.0/24, 192.168.1.0/24, 192.168.2.0/24, and 192.168.3.0/24. What is the correct CIDR summary?",
+          "options": [
+            "192.168.0.0/23",
+            "192.168.0.0/22",
+            "192.168.0.0/21",
+            "192.168.0.0/24"
+          ],
+          "answer": 1,
+          "explain": "Aggregating four contiguous /24s requires borrowing 2 bits back from the network portion (2^2 = 4 blocks), shortening the prefix from /24 to /22. The third octet values 0-3 in binary are 000000-00, 000000-01, 000000-10, 000000-11, sharing the first six bits, so 192.168.0.0/22 covers exactly 192.168.0.0 through 192.168.3.255 and nothing more. A /23 would only cover two of the four /24s."
+        },
+        {
+          "prompt": "Given the host address 172.16.35.10 with a /23 mask, what is the network (subnet) address it belongs to?",
+          "options": [
+            "172.16.34.0",
+            "172.16.35.0",
+            "172.16.32.0",
+            "172.16.0.0"
+          ],
+          "answer": 0,
+          "explain": "A /23 (255.255.254.0) puts the subnet boundary one bit into the third octet, giving a block size of 2 in that octet: valid networks are 172.16.0.0, .2.0, .4.0, ... .34.0, .36.0, and so on. The value 35 falls in the 34-35 block, so the network address is 172.16.34.0 and the broadcast is 172.16.35.255. The /23 mask forces the network to start on the nearest even third-octet value at or below 35."
+        },
+        {
+          "prompt": "For a router-to-router point-to-point link, which prefix length is the most address-efficient choice that still provides two usable endpoint addresses under modern practice?",
+          "options": [
+            "/30",
+            "/31",
+            "/32",
+            "/29"
+          ],
+          "answer": 1,
+          "explain": "RFC 3021 defines /31 prefixes specifically for point-to-point links: with only one host bit there is no separate network or broadcast address, so both of the two addresses are assigned to the two endpoints. This uses just 2 addresses per link instead of the 4 consumed by a /30 (which reserves a network and a broadcast and yields only 2 usable). A /32 is a single-host route and cannot address both ends."
+        },
+        {
+          "prompt": "A router's forwarding table contains these routes: 10.1.0.0/16, 10.1.64.0/18, and 10.1.64.0/24. A packet arrives destined for 10.1.64.5. Which route is used to forward it?",
+          "options": [
+            "10.1.0.0/16",
+            "10.1.64.0/18",
+            "10.1.64.0/24",
+            "The packet is dropped as ambiguous"
+          ],
+          "answer": 2,
+          "explain": "IP forwarding uses the longest-prefix-match rule: among all routes whose network portion matches the destination, the router picks the one with the longest (most specific) prefix. The destination 10.1.64.5 matches all three routes, but /24 is longer than /18 and /16, so 10.1.64.0/24 wins. Overlapping routes are never ambiguous under this deterministic rule."
+        }
+      ]
+    }
+  ]
 }

@@ -114,5 +114,150 @@
       "body": "## Capstone: A Fully Typed Task Manager\n\nThis is where every technique in the course earns its keep. We build a small but real task manager in four layers — a domain model, an HTTP JSON API, a typed fetch client, and a front end — where the compiler, not a test suite, is the primary guard against defects. Everything runs with `tsx` (`npx tsx server.ts`). We will build it in steps, each with an acceptance checkpoint and a *planted bug* the compiler must reject.\n\n### Step 1 — Domain modeling: make invalid states unrepresentable\n\nStart with the type that describes what a task *is*, encoded so a wrong value cannot be written.\n\n```ts\n// domain.ts\ndeclare const brand: unique symbol;\ntype Brand<T, B> = T & { readonly [brand]: B };\nexport type TaskId = Brand<string, 'TaskId'>;\nexport const TaskId = (s: string) => s as TaskId;\n\nexport type Status =\n  | { status: 'todo' }\n  | { status: 'in-progress'; startedAt: Date }\n  | { status: 'done'; completedAt: Date };\n\nexport interface Task {\n  id: TaskId;\n  title: string;\n  state: Status;\n}\n```\n\nWhy this shape? The discriminated union means a `done` task *always* carries `completedAt` and a `todo` task *cannot* — there is no boolean flag to get out of sync. The branded `TaskId` prevents passing a raw `userId` where a `TaskId` is expected, even though both are strings at runtime; the brand exists only in the type system and erases to nothing.\n\nDerive the request DTOs from `Task` with utility types so they never drift:\n\n```ts\nexport type CreateTaskDto = Pick<Task, 'title'>;                 // id + state defaulted server-side\nexport type UpdateTaskDto = Partial<Pick<Task, 'title' | 'state'>>;\n```\n\n### Step 2 — The validation boundary\n\nTypes vanish at runtime, so untrusted input (request bodies, `process.env`) must be *parsed*, not cast. Use Zod, deriving the type from the schema so the two can never disagree.\n\n```ts\n// schema.ts\nimport { z } from 'zod';\n\nconst StatusSchema = z.discriminatedUnion('status', [\n  z.object({ status: z.literal('todo') }),\n  z.object({ status: z.literal('in-progress'), startedAt: z.coerce.date() }),\n  z.object({ status: z.literal('done'), completedAt: z.coerce.date() }),\n]);\n\nexport const CreateTaskSchema = z.object({ title: z.string().min(1) });\nexport const UpdateTaskSchema = z.object({\n  title: z.string().min(1).optional(),\n  state: StatusSchema.optional(),\n});\n\nexport type CreateTaskDto = z.infer<typeof CreateTaskSchema>;\n\nexport const Env = z.object({ PORT: z.coerce.number().default(3000) }).parse(process.env);\n```\n\n`safeParse` returns a discriminated result — `{ success: true; data }` or `{ success: false; error }` — so a failed parse becomes a typed 400 instead of a thrown exception you forget to catch.\n\n### Step 3 — One typed API contract\n\nBoth server and client should obey a single source of truth. Map each route to its request and response types:\n\n```ts\n// contract.ts\nexport interface ApiRoutes {\n  'GET /tasks':       { request: null;          response: Task[] };\n  'POST /tasks':      { request: CreateTaskDto;  response: Task };\n  'PATCH /tasks/:id': { request: UpdateTaskDto;  response: Task };\n}\n\n// Extract ':id' from a route string at the type level:\nexport type RouteParams<S extends string> =\n  S extends `${string}:${infer P}/${infer Rest}` ? { [K in P]: string } & RouteParams<Rest>\n  : S extends `${string}:${infer P}` ? { [K in P]: string }\n  : {};\n```\n\nServer handlers are checked against the contract with `satisfies`, which verifies conformance *without* widening the inferred type:\n\n```ts\nconst handlers = {\n  'GET /tasks':       async () => repo.list(),\n  'POST /tasks':      async (body: CreateTaskDto) => repo.create(body),\n  'PATCH /tasks/:id': async (body: UpdateTaskDto, p: RouteParams<'PATCH /tasks/:id'>) =>\n                         repo.update(TaskId(p.id), body),\n} satisfies { [K in keyof ApiRoutes]: (...a: any[]) => Promise<ApiRoutes[K]['response']> };\n```\n\n### Step 4 — Repository layer: errors as values\n\nReturn a `Result` rather than throwing, so callers must handle failure to compile.\n\n```ts\n// repo.ts\nexport type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };\nexport type RepoError = { kind: 'not-found'; id: TaskId };\n\nexport class TaskRepo {\n  constructor(private readonly store = new Map<TaskId, Task>()) {}\n\n  list(): Task[] { return [...this.store.values()]; }\n\n  create(dto: CreateTaskDto): Task {\n    const task: Task = { id: TaskId(crypto.randomUUID()), title: dto.title, state: { status: 'todo' } };\n    this.store.set(task.id, task);\n    return task;\n  }\n\n  update(id: TaskId, dto: UpdateTaskDto): Result<Task, RepoError> {\n    const cur = this.store.get(id);\n    if (!cur) return { ok: false, error: { kind: 'not-found', id } };\n    const next = { ...cur, ...dto };\n    this.store.set(id, next);\n    return { ok: true, value: next };\n  }\n}\n```\n\nThe `private readonly store` parameter property both declares and initializes the field in one line, and `readonly` stops any method from swapping the whole map.\n\n### Step 5 — The typed client\n\nOne generic function serves every route; the key `K` drives both the argument and the return type. It validates the response at runtime and models every failure as a union member handled exhaustively.\n\n```ts\n// client.ts\ntype ClientError =\n  | { kind: 'network' }\n  | { kind: 'http'; status: number }\n  | { kind: 'validation' };\n\nexport async function apiFetch<K extends keyof ApiRoutes>(\n  route: K, init: { body?: ApiRoutes[K]['request']; params?: Record<string, string> },\n): Promise<Result<ApiRoutes[K]['response'], ClientError>> {\n  const [method, path] = route.split(' ');\n  const url = path.replace(/:(\\w+)/g, (_, k) => init.params![k]);\n  const ctrl = new AbortController();\n  const timer = setTimeout(() => ctrl.abort(), 5000);\n  try {\n    const res = await fetch(url, {\n      method, signal: ctrl.signal,\n      headers: { 'content-type': 'application/json' },\n      body: init.body != null ? JSON.stringify(init.body) : undefined,\n    });\n    if (!res.ok) return { ok: false, error: { kind: 'http', status: res.status } };\n    return { ok: true, value: (await res.json()) as ApiRoutes[K]['response'] };\n  } catch {\n    return { ok: false, error: { kind: 'network' } };\n  } finally { clearTimeout(timer); }\n}\n\nfunction assertNever(x: never): never { throw new Error(`unreachable: ${JSON.stringify(x)}`); }\n\nexport function describe(e: ClientError): string {\n  switch (e.kind) {\n    case 'network':    return 'Network unreachable';\n    case 'http':       return `Server said ${e.status}`;\n    case 'validation': return 'Bad response shape';\n    default:           return assertNever(e); // add a kind and this line fails to compile\n  }\n}\n```\n\n### Step 6 — The front end (async-state union)\n\nDrive rendering off one state union so \"loading\" and \"error\" cannot both be true. This works identically in React or a CLI.\n\n```ts\ntype State<T> = { s: 'idle' } | { s: 'loading' } | { s: 'ok'; data: T } | { s: 'err'; msg: string };\n\nfunction render(st: State<Task[]>): string {\n  switch (st.s) {\n    case 'idle':    return 'Press r to load';\n    case 'loading': return 'Loading…';\n    case 'ok':      return st.data.map(t => `[${t.state.status}] ${t.title}`).join('\\n');\n    case 'err':     return `Error: ${st.msg}`;\n    default:        return assertNever(st);\n  }\n}\n```\n\n### Step 7 — Hardening and type-level tests\n\nShip with maximal strictness (`\"strict\": true`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`), type-aware `typescript-eslint`, and a CI script:\n\n```json\n\"scripts\": { \"check\": \"tsc --noEmit && eslint . && tsx --test\" }\n```\n\nGuard the tricky derivations with compile-time assertions:\n\n```ts\ntype Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;\ntype Expect<T extends true> = T;\n\ntype _p = Expect<Equal<RouteParams<'PATCH /tasks/:id'>, { id: string }>>;\ntype _d = Expect<Equal<CreateTaskDto, { title: string }>>;\n```\n\n### Checkpoints: the compiler must reject each planted bug\n\n- **Wrong status transition:** writing `{ status: 'done' }` without `completedAt` — rejected by the discriminated union.\n- **Missing await:** `const r = repo.update(...); if (r.ok)` where a call returns a `Promise` — `r.ok` is a type error because `Promise` has no `ok`.\n- **Unvalidated body:** handing raw `req.body` to `create` — `unknown` is not assignable to `CreateTaskDto`; you must `safeParse` first.\n- **Swapped ID:** passing a `string` (or `UserId`) where `TaskId` is required — the brand mismatch fails.\n\n### Extension challenges\n\n- Add `Paginated<T> = { items: T[]; cursor: string | null }` and thread it through the contract.\n- Type optimistic updates as a `Result` you roll back on `{ ok: false }`.\n- Model a WebSocket protocol as `{ type: 'created'; task: Task } | { type: 'deleted'; id: TaskId }` and switch exhaustively.\n- Extract `contract.ts` into a shared package emitting `.d.ts`, imported by both server and client.\n\n### Retrospective: the type-driven checklist\n\nEvery lesson appears here: branded types and discriminated unions (make illegal states unrepresentable), utility types (`Pick`/`Partial`/`Omit` derive DTOs so they never drift), `satisfies` (conform without widening), template-literal types (`RouteParams`), generics with constraints (`Repository`, `apiFetch`), `Result` and exhaustive `assertNever` (errors as values), Zod at the boundary (parse, don't cast), and max-strict config plus type-level tests. Carry the checklist into every project: **parse untrusted input at the edge, derive types from one source, make bad states unrepresentable, and let the compiler — not luck — enforce it.**"
     }
   ],
-  "quizzes": []
+  "quizzes": [
+    {
+      "title": "Escape Hatches: any, unknown, never, and void",
+      "lessonSlug": "any-unknown-never-void",
+      "questions": [
+        {
+          "prompt": "Given `let u: unknown` and `let a: any`, which statement is true?",
+          "options": [
+            "You can call `u.foo()` directly, but calling `a.foo()` is a compile error.",
+            "Any value is assignable to both `u` and `a`, but calling `u.toUpperCase()` is a compile error while `a.toUpperCase()` compiles.",
+            "`unknown` and `any` are interchangeable; both silently disable type checking.",
+            "A `string` can be assigned to `a` but not to `u`."
+          ],
+          "answer": 1,
+          "explain": "`unknown` is the type-safe counterpart of `any`: every value is assignable *to* `unknown`, but you cannot *use* an `unknown` value (call it, index it, access properties) until you narrow it. `any` opts out of checking entirely, so `a.toUpperCase()` compiles even though it may crash at runtime. That asymmetry is exactly why `unknown` is the safer default for external data."
+        },
+        {
+          "prompt": "Which statement about the `never` type is correct?",
+          "options": [
+            "`never` is assignable to every type, and only `never` (or `any`) is assignable to `never`.",
+            "Every type is assignable to `never`, which makes it the top type.",
+            "`never` is just a synonym for `void` used when a function returns nothing.",
+            "A variable of type `never` can hold `undefined`, but no other value."
+          ],
+          "answer": 0,
+          "explain": "`never` is the bottom type: it has no values, so it is assignable to every other type, while nothing (except `never` itself or `any`) is assignable to it. This is the opposite of `unknown`, the top type. Because a `never` variable can never actually hold a value, reaching code that assigns to one signals an impossible state — the basis for exhaustiveness checks."
+        },
+        {
+          "prompt": "Given `type Handler = (n: number) => void;`, is `const h: Handler = (n) => n * 2;` a type error?",
+          "options": [
+            "Yes — the function returns `number`, which is not `void`.",
+            "No — a `void`-returning function type accepts a function that returns any value; the return is simply ignored.",
+            "Yes, but only when `strict` mode is enabled.",
+            "No, because `number` is a subtype of `void`."
+          ],
+          "answer": 1,
+          "explain": "A `void` return type in a function *type* means 'the caller will not use the return value,' not 'the function must return undefined.' So a function returning `number` is assignable to a `() => void` type — its result is just discarded. This is why `arr.forEach(n => arr.push(n))` type-checks even though `push` returns a `number`."
+        },
+        {
+          "prompt": "After `const data: unknown = JSON.parse(input);`, what must you do before safely reading `data.name`?",
+          "options": [
+            "Nothing; `unknown` automatically narrows when you access a property.",
+            "Cast it as `data as any`, which is the only way to read the property.",
+            "Narrow `data` first — e.g. with `typeof`/`in` checks or a type guard confirming it is an object that has a `name` property.",
+            "Redeclare `data` with type `never` so the property becomes accessible."
+          ],
+          "answer": 2,
+          "explain": "`JSON.parse` returns `any` by design, but assigning it to `unknown` forces you to prove the shape before use. Accessing `data.name` on an `unknown` is a compile error until you narrow — via `typeof data === 'object'`, an `in` check, or a custom type guard. This turns unchecked runtime data into a place where the compiler makes you validate."
+        },
+        {
+          "prompt": "With `strictNullChecks` enabled, which value can be assigned to a variable declared `let v: void`?",
+          "options": [
+            "Any object, since `void` means 'no particular type'.",
+            "Only `undefined`.",
+            "Both `null` and `undefined`.",
+            "Any falsy value, such as `0`, `''`, and `undefined`."
+          ],
+          "answer": 1,
+          "explain": "As a variable annotation (as opposed to a function return type), `void` is nearly useless: with `strictNullChecks` on, only `undefined` is assignable to it. With `strictNullChecks` off, `null` is also allowed. This is distinct from `void` as a return type, which loosely means the result is ignored."
+        },
+        {
+          "prompt": "In an exhaustive `switch` over a discriminated union, why assign the value to a `never`-typed variable in the `default` branch?",
+          "options": [
+            "It makes the `switch` statement run faster at runtime.",
+            "It forces `never` to become nullable so the default can safely return `null`.",
+            "If a new member is later added to the union, the value is no longer narrowed to `never`, so the assignment fails to compile — flagging the unhandled case.",
+            "It automatically converts the union into a TypeScript `enum`."
+          ],
+          "answer": 2,
+          "explain": "After handling every known case, the compiler narrows the remaining value to `never`, so `const _exhaustive: never = value;` compiles. If someone adds a new variant to the union, that value is no longer `never` and the assignment errors — turning a forgotten case into a compile-time failure rather than a silent runtime bug. This is the canonical use of `never` for exhaustiveness."
+        }
+      ]
+    },
+    {
+      "title": "Discriminated Unions and Exhaustiveness",
+      "lessonSlug": "discriminated-unions-and-exhaustiveness",
+      "questions": [
+        {
+          "prompt": "In an exhaustive switch on a discriminated union, the default branch does `const _exhaustive: never = shape;`. Why does this assignment compile cleanly when every case is handled?",
+          "options": [
+            "Because `never` is the bottom type and any value can be assigned to a `never` variable",
+            "Because after all cases are handled, `shape` has been narrowed to `never`, and `never` is assignable to `never`",
+            "Because the `default` branch is statically unreachable, so TypeScript skips type-checking its body",
+            "Because assigning to a variable annotated `never` suppresses type errors on the right-hand side"
+          ],
+          "answer": 1,
+          "explain": "Once every union member has been matched by a prior `case`, the control-flow analysis leaves `shape` with type `never` — the empty set — in the `default` branch. `never` is assignable to `never`, so the line type-checks. It is the *narrowed operand* being `never` that matters, not the annotation; `never` is assignable to every type, but only `never` is assignable *to* `never`."
+        },
+        {
+          "prompt": "You add a third member `{ kind: 'triangle'; base: number; height: number }` to a `Shape` union. An existing `switch` handles only `'circle'` and `'square'` and ends with `default: { const _exhaustive: never = shape; return _exhaustive; }`. What happens?",
+          "options": [
+            "Nothing at compile time; a runtime error is thrown only if a triangle actually reaches the default branch",
+            "The switch silently returns `undefined` for triangles until you add a case",
+            "A compile-time error at the `never` assignment: the triangle member is not assignable to `never`",
+            "The triangle is automatically routed to the `'square'` case because both have numeric fields"
+          ],
+          "answer": 2,
+          "explain": "With `'triangle'` unhandled, the `default` branch narrows `shape` to the leftover `{ kind: 'triangle'; ... }` member, which is not assignable to `never`, so the compiler flags it immediately. This is the whole value of the pattern: adding a member turns every non-exhaustive switch into a compile-time to-do list rather than a lurking runtime bug."
+        },
+        {
+          "prompt": "To build a lookup object covering every tag, the lesson uses `const labels = { circle: 'round', square: 'boxy', triangle: 'pointy' } satisfies Record<Shape['kind'], string>;`. What does `satisfies` give you here that a `: Record<Shape['kind'], string>` annotation would not?",
+          "options": [
+            "It performs a runtime check that all keys are present when the module loads",
+            "It verifies the object covers every tag while preserving each value's literal type, so `labels.circle` stays `'round'` rather than widening to `string`",
+            "It permits keys to be omitted, allowing partial maps that fill in defaults later",
+            "It converts the object to a `Map` for faster tag lookups at runtime"
+          ],
+          "answer": 1,
+          "explain": "`satisfies` checks that the expression conforms to `Record<Shape['kind'], string>` — so omitting any tag is a compile error — but it does not change the object's inferred type. The values keep their narrow literal types (`labels.circle` is `'round'`, not `string`), unlike a type annotation which would widen them. It is purely a compile-time conformance check with zero runtime effect."
+        },
+        {
+          "prompt": "A teammate defines `type Shape = { kind: string; radius?: number; side?: number }` and is surprised that inside `if (shape.kind === 'circle')` the compiler still complains that `shape.side` might exist. Why does narrowing fail here?",
+          "options": [
+            "Because the tag `kind` is typed as `string` rather than a union of string literals, so an equality check cannot prove which member you have",
+            "Because optional properties can never participate in narrowing under any circumstances",
+            "Because you must use a `switch` statement; `if` comparisons never trigger discriminated-union narrowing",
+            "Because narrowing only works when the discriminant is a `boolean` literal, not a string"
+          ],
+          "answer": 0,
+          "explain": "Discriminated-union narrowing requires the tag to be a union of *literal* types so that a single equality check identifies exactly one member. With `kind: string`, comparing to `'circle'` narrows the type of `kind` but not the surrounding object — every property stays as-declared, so the optional `side` remains possibly-present. Keeping tags literal (never `string`) is what makes the pattern work; `if` and `switch` both narrow correctly on literal discriminants."
+        },
+        {
+          "prompt": "Given `type Result<T, E> = { ok: true; value: T } | { ok: false; error: E }`, a caller writes `if (r.ok) { return r.value; } else { return r.error; }`. Why is accessing `r.error` in the `else` branch safe, and `r.value` in the `if` branch safe?",
+          "options": [
+            "Because both `value` and `error` exist on every `Result`, just with different types per branch",
+            "Because the boolean literal `ok` is the discriminant: in each branch TypeScript narrows to the member owning that field, so only its properties are accessible",
+            "Because TypeScript treats any property named `ok` as an automatic type guard regardless of its type",
+            "Because `value` and `error` are optional, so reading a missing one just yields `undefined` at runtime"
+          ],
+          "answer": 1,
+          "explain": "`ok` is a boolean-literal discriminant (`true` vs `false`), so checking `r.ok` narrows `r` to exactly one union member. In the truthy branch `r` is `{ ok: true; value: T }` and `value` exists but `error` does not; in the falsy branch it is the reverse. There is no property that exists on both members, which is precisely why the compiler forces the check before you touch either field."
+        },
+        {
+          "prompt": "For `type Shape = { kind: 'circle'; radius: number } | { kind: 'square'; side: number } | { kind: 'triangle'; base: number; height: number }`, which pair correctly describes `Shape['kind']` and `Extract<Shape, { kind: 'circle' }>`?",
+          "options": [
+            "`Shape['kind']` is `string`; `Extract<Shape, { kind: 'circle' }>` is `{ radius: number }`",
+            "`Shape['kind']` is `'circle' | 'square' | 'triangle'`; `Extract<Shape, { kind: 'circle' }>` is `{ kind: 'circle'; radius: number }`",
+            "`Shape['kind']` is `{ kind: 'circle' } | { kind: 'square' } | { kind: 'triangle' }`; `Extract` returns just `'circle'`",
+            "`Shape['kind']` is `never` because the members disagree; `Extract` returns the full `Shape` union"
+          ],
+          "answer": 1,
+          "explain": "Indexed access `Shape['kind']` collects the `kind` property across all members, yielding the union of literal tags `'circle' | 'square' | 'triangle'`. `Extract<Shape, { kind: 'circle' }>` filters the union to members assignable to `{ kind: 'circle' }`, returning the whole matching member `{ kind: 'circle'; radius: number }` — not just its tag or a stripped-down shape. These type-level queries are what make a union programmatically addressable."
+        }
+      ]
+    }
+  ]
 }

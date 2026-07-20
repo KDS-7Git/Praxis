@@ -126,5 +126,150 @@
       "body": "## Capstone: Systems-Programming Projects That Prove Mastery\n\nReading about processes, schedulers, and page tables gets you nowhere near the confidence that comes from building the machinery yourself. This capstone converts every unit of this track into three buildable artifacts. Each is fully specified here: functional spec, milestone ladder, the exact syscalls, a runnable test plan, failure modes, and a self-grading rubric. Build A and B (required); pick one of the four C variants.\n\n### Project A (required): A job-control shell\n\n**Spec.** A shell that reads a line, splits it into pipeline stages on `|`, runs each stage via `fork`/`execvp`, wires stages with `pipe`/`dup2`, waits with `waitpid`, and supports job control: `&` for background, `fg`/`bg` builtins, `Ctrl-Z` (SIGTSTP) to stop the foreground job, and correct terminal ownership.\n\n**Milestones.**\n- M1: run single external commands, wait for exit, print a prompt.\n- M2: N-stage pipelines and I/O redirection (`<`, `>`).\n- M3: full job control with process groups and terminal handoff.\n\n**Core syscalls (man-page-style signatures).**\n- `pid_t fork(void)` — returns child pid to parent, 0 to child.\n- `int execvp(const char *file, char *const argv[])` — replaces the image; only returns on error.\n- `int pipe(int fd[2])` — `fd[0]` read end, `fd[1]` write end.\n- `int dup2(int oldfd, int newfd)` — makes `newfd` refer to `oldfd`.\n- `pid_t waitpid(pid_t pid, int *status, int options)` — `WUNTRACED` reports stopped children; decode with `WIFEXITED`, `WIFSTOPPED`.\n- `int setpgid(pid_t pid, pid_t pgid)` — put a process in a group.\n- `int tcsetpgrp(int fd, pid_t pgrp)` — give a group the terminal.\n\n**The WHY.** Each pipeline stage is its own process because `execvp` obliterates the caller's address space; `fork` first gives you a disposable copy to overwrite. `dup2(pipefd[1], STDOUT_FILENO)` in the child redirects writes into the pipe *before* `execvp`, so the new program is unaware it isn't talking to a terminal. Job control needs **process groups**: all stages of one pipeline share a pgid so a single `kill(-pgid, SIGINT)` hits the whole job. Only the *foreground* group owns the terminal (`tcsetpgrp`); background groups that touch the terminal receive SIGTTIN/SIGTTOU and stop. The shell must ignore SIGTTOU while it hands the terminal back and forth, or it stops itself.\n\n**Worked core.**\n\n```c\npid_t pid = fork();\nif (pid == 0) {                 // child\n    setpgid(0, pgid ? pgid : 0);\n    if (in  != 0)  { dup2(in, 0);  close(in); }\n    if (out != 1)  { dup2(out, 1); close(out); }\n    signal(SIGTSTP, SIG_DFL);   // undo shell's ignore\n    execvp(argv[0], argv);\n    perror(argv[0]); _exit(127);\n}\nsetpgid(pid, pgid ? pgid : pid);// race-free: both sides call it\n```\n\n**Test plan.** A shell script harness:\n\n```bash\necho 'echo hi | tr a-z A-Z' | ./mysh | grep -qx HI   && echo PASS-pipe\nprintf 'sleep 5 &\\njobs\\n' | ./mysh | grep -q 'sleep' && echo PASS-bg\n```\n\nManually: run `sleep 100`, press `Ctrl-Z`, confirm the shell prompt returns and `jobs` shows `Stopped`; `bg` then `fg` should resume it.\n\n**Debugging.** `strace -f -e trace=fork,execve,dup2,pipe2 ./mysh` shows the exact syscall sequence; a hang usually means you forgot to `close` the parent's copy of a pipe end, so the reader never sees EOF. In gdb use `set follow-fork-mode child` to step into a stage.\n\n**Rubric.** 2 pts pipelines, 2 pts redirection, 3 pts job control correctness (terminal never gets stuck, no orphan groups), 1 pt clean signal handling, 2 pts no fd leaks (verify with `ls /proc/$$/fd`).\n\n### Project B (required): A user-level threads library\n\n**Spec.** M:1 green threads on one OS thread using `ucontext`. A preemptive scheduler fires on `SIGALRM` from `setitimer`, round-robins runnable threads, and supports `thread_create`, `thread_yield`, `thread_join`, plus a `mutex` and `condvar` built on atomics.\n\n**Milestones.**\n- M1: cooperative `create`/`yield`/`exit` with an explicit context switch.\n- M2: preemption via a periodic timer; a ready queue.\n- M3: mutex + condvar, thread priorities, and a fairness measurement.\n\n**APIs.**\n- `int getcontext(ucontext_t *)` / `int setcontext(const ucontext_t *)`.\n- `void makecontext(ucontext_t *, void (*)(void), int argc, ...)` — needs `uc_stack` and `uc_link` set first.\n- `int swapcontext(ucontext_t *out, const ucontext_t *in)` — saves current into `out`, jumps to `in`.\n- `int setitimer(ITIMER_REAL, const struct itimerval *, NULL)` — periodic SIGALRM.\n- `_Atomic` / `atomic_flag` with `atomic_flag_test_and_set`.\n\n**The WHY.** `swapcontext` is the whole scheduler: it snapshots CPU registers and stack pointer into one struct and reloads another, so control resumes mid-function in a different thread. Preemption is just a SIGALRM handler that calls `swapcontext` into the scheduler — the signal interrupts running code exactly like a timer interrupt preempts a real thread. This is why signal-safety matters: the handler must not touch data a preempted thread left half-updated, so you **block SIGALRM** (via `sigprocmask`) inside the scheduler's critical section.\n\n**Worked switch.**\n\n```c\nstatic void schedule(void) {\n    thread_t *prev = current;\n    current = ready_dequeue();\n    swapcontext(&prev->ctx, &current->ctx);\n}\nvoid thread_yield(void) {\n    sigset_t o; block_alarm(&o);\n    ready_enqueue(current); schedule();\n    restore_mask(&o);\n}\n```\n\nA mutex spins on `atomic_flag_test_and_set`; when contended it enqueues the caller on a wait list and yields, avoiding busy-waiting.\n\n**Test plan.** Spawn 4 threads that each increment a shared counter 100000 times under the mutex; assert the total is exactly 400000 (a race drops it). For fairness, give threads priorities 1..3 and count how many quanta each ran over 1 second — a weighted round robin should show run counts roughly proportional to priority.\n\n**Debugging.** Corrupted stacks manifest as jumps to garbage addresses; build with `-fsanitize=address` and give each thread a generous 64 KB stack. If preemption deadlocks, you almost certainly re-entered the scheduler from the signal handler without blocking SIGALRM.\n\n**Rubric.** 3 pts correct switching, 2 pts preemption, 3 pts race-free mutex/condvar, 2 pts measured fairness with a written explanation.\n\n### Project C (choose one)\n\n- **C1 malloc suite.** Implement `malloc`/`free`/`realloc` over `mmap`-ed arenas with segregated free lists by size class, 16-byte alignment (`(sz + 15) & ~15`), boundary tags for O(1) coalescing, and a harness comparing throughput and fragmentation against glibc. Syscalls: `mmap`, `munmap`, `sbrk`. Test: random alloc/free mix, assert no overlaps and that freed-then-reallocated regions reuse space.\n- **C2 membench.** Measure TLB reach (stride-walk arrays until latency jumps), page-fault cost, copy-on-write timing after `fork`, and transparent-huge-page effects, reading `/proc/self/pagemap` and `perf_event_open`. Emit a report.\n- **C3 FUSE filesystem.** An inode table plus data blocks in one backing file; journal metadata ops to a log and replay on mount for crash recovery; add an `fsck` pass. APIs: libfuse `getattr`/`read`/`write`/`readdir`, `pwrite`/`fsync`.\n- **C4 container runtime v2.** Extend the namespaces runtime with `overlayfs` layers, a `veth` pair for networking, cgroup v2 CPU/memory limits, a `seccomp` allowlist, and an OCI-style `config.json` parser. Syscalls: `clone`, `unshare`, `mount`, `pivot_root`, `setns`.\n\nPick by the unit you want to cement: C1 for allocators, C2 for VM, C3 for filesystems, C4 for isolation.\n\n### Integration essay (close the track)\n\nWrite a 600-word trace of one keystroke. Start at the keyboard **interrupt** that wakes the CPU, through the driver enqueuing a scancode, the **TTY line discipline** cooking it, the **scheduler** waking your shell blocked in `read`, the shell's `fork`/`execvp`, the **page fault** that maps the new binary's first page from the **page cache** (or from **disk** on a miss), and finally the character echoed back out. Cite the concrete mechanism from every lesson — run queues, page tables, VFS, interrupts. If you can narrate that path without hand-waving, you understand this operating system."
     }
   ],
-  "quizzes": []
+  "quizzes": [
+    {
+      "title": "Virtual Memory I: Paging, Page Tables, and the TLB",
+      "lessonSlug": "paging-and-address-translation",
+      "questions": [
+        {
+          "prompt": "On classic 4-level x86-64, a 48-bit virtual address is split into four 9-bit indices plus a 12-bit offset. Why is each index exactly 9 bits wide?",
+          "options": [
+            "Because a 4 KiB page table holds 512 = 2^9 eight-byte entries, so one 9-bit index selects exactly one entry per table",
+            "Because the CPU can only decode 9 address bits per clock cycle during a page walk",
+            "Because 9 bits is the maximum an inverted page table hash function accepts",
+            "Because the offset must be 12 bits, and 48 minus 12 must divide evenly into bytes"
+          ],
+          "answer": 0,
+          "explain": "Each level's table is one 4 KiB page containing 512 entries of 8 bytes each (512 * 8 = 4096). Selecting one of 512 entries needs exactly log2(512) = 9 index bits. Four such 9-bit indices (36 bits) plus the 12-bit intra-page offset account for all 48 bits."
+        },
+        {
+          "prompt": "A flat single-level page table mapping the full 48-bit virtual space at 4 KiB granularity would need 2^36 entries of 8 bytes each. What is the key property of the multi-level (hierarchical) table that makes it practical instead?",
+          "options": [
+            "It is sparse: lower-level tables are allocated only for regions actually mapped, so an unused 512 GiB PGD-sized hole costs a single absent top-level entry",
+            "It compresses each entry to a single bit, shrinking the 512 GiB table by a factor of 64",
+            "It stores the table in the TLB instead of in DRAM, eliminating the memory cost entirely",
+            "It shares one global table across all processes, so the 512 GiB cost is paid only once system-wide"
+          ],
+          "answer": 0,
+          "explain": "A flat table would cost about 512 GiB per process regardless of how little memory the process uses. The tree is sparse: you only allocate a table at each level along paths that are populated, so a typical process needs just a handful of 4 KiB tables. Large unmapped regions simply have an absent upper-level entry and cost nothing below it."
+        },
+        {
+          "prompt": "Using the lesson's model EAT = hit*(TLB+mem) + miss*(TLB+walk+mem) with TLB=1 ns, mem=100 ns, walk=300 ns, and a 99% TLB hit rate, what is the effective access time?",
+          "options": [
+            "104 ns",
+            "101 ns",
+            "401 ns",
+            "140 ns"
+          ],
+          "answer": 0,
+          "explain": "A hit costs TLB+mem = 101 ns; a miss costs TLB+walk+mem = 401 ns. EAT = 0.99*101 + 0.01*401 = 99.99 + 4.01 = 104 ns. The 1% miss rate adds only 3 ns over the ideal 101 ns, which is exactly why the TLB makes paging fast despite the 4-read walk."
+        },
+        {
+          "prompt": "The hardware sets the Dirty (D) bit in a PTE on a write. How does the OS use this bit during page reclaim?",
+          "options": [
+            "A clean page (D=0) can be dropped without I/O since a valid copy exists in its backing store, while a dirty page must first be written back before its frame is reused",
+            "It marks the page read-only so future writes trap for copy-on-write",
+            "It records that the page was recently accessed, feeding the LRU approximation",
+            "It indicates the page is present in RAM; if D=0 the access faults into the OS"
+          ],
+          "answer": 0,
+          "explain": "The Dirty bit tells the OS whether a frame's contents differ from its backing store. A clean page can be evicted immediately by just discarding it, but a dirty page must be written back first, or its modifications are lost. The Accessed (A) bit, not D, feeds LRU-style reclaim, and the Present (P) bit governs faulting."
+        },
+        {
+          "prompt": "Inverted page tables (IPTs) keep one entry per physical frame rather than per virtual page. What is their fixed advantage, and the structural problem that keeps mainstream x86 on hierarchical tables?",
+          "options": [
+            "Advantage: table size scales with physical RAM, not per-process address space; problem: one entry per frame makes shared pages mapped at different virtual addresses across processes awkward, and lookups need hashing over collision chains",
+            "Advantage: translation needs zero memory reads; problem: it cannot support the NX bit",
+            "Advantage: it eliminates the TLB entirely; problem: it doubles external fragmentation",
+            "Advantage: each process gets its own copy for isolation; problem: it wastes 512 GiB per process"
+          ],
+          "answer": 0,
+          "explain": "An IPT has one entry per frame, so its size depends only on installed RAM (e.g. ~2M entries for 8 GiB) regardless of process count, a real space win. But because it is indexed by frame, translation must hash (PID, virtual page) and walk collision chains, adding latency, and the one-entry-per-frame model does not cleanly represent a single frame shared at different virtual addresses in different processes."
+        },
+        {
+          "prompt": "Compared with base+bounds and segmentation, why does fixed-size paging eliminate external fragmentation of physical memory?",
+          "options": [
+            "Because any virtual page can map to any free physical frame of the same fixed size, so allocation is just \"find a free frame\" and freed frames never leave unusable variable-sized holes",
+            "Because pages are never freed once allocated, so no holes can ever form",
+            "Because the TLB compacts physical memory by relocating frames on every miss",
+            "Because paging allocates one large contiguous physical region per process, like base+bounds but bigger"
+          ],
+          "answer": 0,
+          "explain": "Base+bounds and segmentation allocate variable-length contiguous physical regions, so freeing processes leaves oddly-sized gaps that may be individually too small to reuse: external fragmentation. Paging carves physical memory into uniform fixed-size frames; since any page fits in any free frame, allocation never needs contiguity and freed frames are always reusable. The tradeoff is internal fragmentation within the last partially-used page."
+        }
+      ]
+    },
+    {
+      "title": "CPU Scheduling II: CFS, EEVDF, Real-Time, and Multicore",
+      "lessonSlug": "linux-cfs-and-realtime-scheduling",
+      "questions": [
+        {
+          "prompt": "How does the classic Completely Fair Scheduler (CFS) decide which normal (SCHED_OTHER) task to run next?",
+          "options": [
+            "It time-slices tasks in fixed quanta whose length is set directly by the nice value.",
+            "It maintains strict fixed priority levels and always runs the highest-priority runnable task to completion.",
+            "It tracks a per-task virtual runtime (vruntime) and always dispatches the runnable task with the smallest vruntime, indexed in a red-black tree.",
+            "It uses multilevel feedback queues, demoting CPU-bound tasks to progressively lower queues over time."
+          ],
+          "answer": 2,
+          "explain": "CFS approximates an ideal fair processor by tracking each task's virtual runtime, which increases as the task uses the CPU. It keeps runnable tasks in a red-black tree keyed by vruntime and always dispatches the leftmost node (smallest vruntime), so the task that has run 'least' relative to its fair share goes next. It is not fixed-quantum, strict-priority, or an MLFQ; those are the classic policies CFS deliberately replaced."
+        },
+        {
+          "prompt": "What changed in the Linux mainline scheduler as of kernel 6.6 (2023)?",
+          "options": [
+            "EEVDF became a real-time-only policy that replaced SCHED_DEADLINE for hard-deadline tasks.",
+            "EEVDF replaced CFS's picking logic: among tasks whose lag is non-negative (eligible), it runs the one with the earliest virtual deadline.",
+            "EEVDF abandoned virtual time entirely and now schedules purely by measured wall-clock CPU usage.",
+            "EEVDF is a userspace cooperative scheduler layered on top of the kernel's CFS."
+          ],
+          "answer": 1,
+          "explain": "Linux 6.6 replaced CFS's 'smallest vruntime' heuristic with EEVDF (Earliest Eligible Virtual Deadline First) for the fair class. EEVDF still uses virtual time, but each task gets a virtual deadline (roughly eligible-time plus its requested slice scaled by weight), and only 'eligible' tasks — those whose lag, the gap between fair-share and actual service, is non-negative — are candidates; among those it picks the earliest virtual deadline. This improves latency for tasks that ask for short slices while preserving long-run fairness."
+        },
+        {
+          "prompt": "Which statement about SCHED_DEADLINE is correct?",
+          "options": [
+            "SCHED_DEADLINE runs below SCHED_OTHER (normal) tasks in priority, filling only idle time.",
+            "SCHED_DEADLINE is an alias for SCHED_FIFO with a fixed 100 ms time slice.",
+            "SCHED_DEADLINE schedules tasks by static nice value using CFS's red-black tree.",
+            "SCHED_DEADLINE implements Earliest Deadline First with a Constant Bandwidth Server; each task declares a runtime, deadline, and period, and it outranks SCHED_FIFO/RR."
+          ],
+          "answer": 3,
+          "explain": "SCHED_DEADLINE is Linux's deadline class: each task specifies a runtime budget, a relative deadline, and a period, and the scheduler runs the ready task with the earliest absolute deadline (EDF). A Constant Bandwidth Server (CBS) enforces each task's declared runtime so a misbehaving task cannot steal bandwidth from others. It sits at the top of the scheduling hierarchy, above SCHED_FIFO and SCHED_RR, not below normal tasks."
+        },
+        {
+          "prompt": "In CFS/EEVDF, how do nice values interact with a task's vruntime accounting?",
+          "options": [
+            "A task's vruntime advances inversely to its weight, so a low-nice (high-weight) task accumulates vruntime slowly and therefore runs more often.",
+            "A lower nice value directly sets a longer fixed time slice in milliseconds, independent of other runnable tasks.",
+            "Higher-weight tasks accumulate vruntime faster, causing them to be scheduled less often.",
+            "Nice values only influence SCHED_FIFO and SCHED_RR tasks, not normal fair-class tasks."
+          ],
+          "answer": 0,
+          "explain": "Nice values map to per-task weights via a kernel table where each nice level changes weight by roughly a factor of 1.25 (about a 10% shift in relative CPU share per level). Actual runtime is scaled by weight when charged to vruntime, so a high-weight (low-nice) task's vruntime rises more slowly for the same real CPU time, keeping it 'leftmost' longer and giving it more CPU. Nice affects the fair class, not the real-time classes, and it does not set an absolute millisecond slice."
+        },
+        {
+          "prompt": "How does the Linux scheduler handle scheduling across multiple CPUs?",
+          "options": [
+            "It uses a single global runqueue guarded by one spinlock, so task migration is never needed.",
+            "Once a task is assigned to a CPU it is pinned there permanently; only an explicit affinity call can move it.",
+            "Each CPU has its own runqueue, and periodic load balancing migrates tasks across a hierarchy of scheduling domains that mirror cache and NUMA topology.",
+            "Load balancing distributes tasks uniformly by PID and deliberately ignores cache and NUMA locality."
+          ],
+          "answer": 2,
+          "explain": "To avoid a single contended lock, Linux keeps a per-CPU runqueue so each core schedules mostly independently. A periodic (and idle-triggered) load balancer moves tasks between CPUs to even out load, walking a hierarchy of scheduling domains built from the SMT/cache/NUMA topology so migrations prefer to stay 'close' and preserve cache and memory locality. Tasks are therefore neither globally locked nor permanently pinned."
+        },
+        {
+          "prompt": "What is the key behavioral difference between SCHED_FIFO and SCHED_RR (both fixed-priority real-time policies)?",
+          "options": [
+            "SCHED_FIFO round-robins among equal-priority tasks with a default quantum, while SCHED_RR runs each task to completion.",
+            "A running SCHED_FIFO task keeps the CPU until it blocks, yields, or is preempted by a higher-priority RT task, and equal-priority FIFO tasks are not time-sliced, whereas SCHED_RR does time-slice among equal-priority tasks.",
+            "Both SCHED_FIFO and SCHED_RR are subordinate to normal CFS tasks and run only when the system is otherwise idle.",
+            "SCHED_FIFO tasks can never starve the system because the kernel automatically demotes them to CFS after one tick."
+          ],
+          "answer": 1,
+          "explain": "Under SCHED_FIFO a task runs until it voluntarily blocks or yields, or a strictly higher-priority real-time task preempts it; two equal-priority FIFO tasks do not share the CPU by time-slicing. SCHED_RR is identical except that equal-priority tasks are round-robined with a time quantum. Real-time tasks outrank normal tasks, so a runaway RT task can starve the system — which is exactly why Linux provides RT throttling (by default reserving ~5% of the period, e.g. 950 ms of every 1000 ms) as a safety valve, not automatic demotion to CFS."
+        }
+      ]
+    }
+  ]
 }

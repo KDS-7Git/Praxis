@@ -126,5 +126,150 @@
       "body": "## The capstone: one service, every lesson\n\nWe ship **shortlinks** — a Node/Express API that creates and resolves short URLs, backed by Postgres. It is small but real: it holds state, needs migrations, and must stay healthy under load. That makes it the perfect proving ground for the whole track. Every step below names the lesson it draws on and gives complete, copy-runnable artifacts.\n\n### Step 0 — App and target (lesson 1)\n\nBefore any code, fix the target. **SLO: 99.9% availability, p95 latency < 300ms.** That budgets **43.2 minutes of downtime per 30 days** — our *error budget*. Every later decision (three replicas, auto-rollback, burn-rate alerts) exists to defend that number. If the budget is intact, we ship features fast; if we burn it, we freeze and fix.\n\n### Step 1 — Repo and workflow (lessons 3, 4)\n\n```\nshortlinks/\n  src/            test/          Makefile\n  Dockerfile      .dockerignore  compose.yaml\n  k8s/            terraform/     .github/workflows/\n```\n\nRules: **trunk-based** development — short-lived branches merged to `main` behind branch protection (required CI + one review). **Conventional Commits** (`feat:`, `fix:`) drive changelogs and semantic versioning. `CODEOWNERS` routes review:\n\n```\n/terraform/  @platform-team\n/k8s/        @platform-team\n*            @backend-team\n```\n\nThe **Makefile** is the single interface CI calls, so \"works locally\" equals \"works in CI\":\n\n```makefile\nbuild:; docker build -t shortlinks:dev .\ntest:;  npm ci && npm test\nlint:;  npm run lint && hadolint Dockerfile\nrun:;   docker compose up --build\n```\n\n### Step 2 — Local dev (lessons 9, 2)\n\n`compose.yaml` gives every developer an identical stack. A `migrate` service runs to completion before `app` starts; Postgres has a healthcheck and a named volume; Adminer hides behind a profile.\n\n```yaml\nservices:\n  db:\n    image: postgres:16\n    environment: { POSTGRES_PASSWORD: dev, POSTGRES_DB: shortlinks }\n    volumes: [ pgdata:/var/lib/postgresql/data ]\n    healthcheck:\n      test: [\"CMD-SHELL\", \"pg_isready -U postgres\"]\n      interval: 5s\n      retries: 5\n  migrate:\n    build: .\n    command: npm run migrate\n    environment: { DATABASE_URL: postgres://postgres:dev@db/shortlinks }\n    depends_on: { db: { condition: service_healthy } }\n  app:\n    build: .\n    volumes: [ \"./src:/app/src\" ]           # dev bind-mount\n    ports: [ \"3000:3000\" ]\n    environment: { DATABASE_URL: postgres://postgres:dev@db/shortlinks }\n    depends_on: { migrate: { condition: service_completed_successfully } }\n  adminer:\n    image: adminer\n    profiles: [ tools ]\nvolumes: { pgdata: {} }\n```\n\nCommit `.env.example` (never `.env`). Migrations are plain, ordered SQL applied by a runner (`node-pg-migrate`), so schema is code.\n\n### Step 3 — Production image (lesson 8)\n\nMulti-stage build: fat builder, lean runtime. Run as non-root, ship a `HEALTHCHECK`, and surface the commit at `/version` via a build-arg.\n\n```dockerfile\nFROM node:20-slim AS builder\nWORKDIR /app\nCOPY package*.json ./\nRUN npm ci\nCOPY . .\nRUN npm run build\n\nFROM node:20-slim AS runtime\nWORKDIR /app\nARG GIT_SHA=unknown\nENV GIT_SHA=$GIT_SHA\nCOPY package*.json ./\nRUN npm ci --omit=dev\nCOPY --from=builder /app/dist ./dist\nUSER node\nHEALTHCHECK --interval=10s --timeout=3s \\\n  CMD node -e \"fetch('http://localhost:3000/healthz').then(r=>process.exit(r.ok?0:1))\"\nCMD [\"node\", \"dist/server.js\"]\n```\n\n`.dockerignore` excludes `node_modules`, `.git`, `test`. Keep it `hadolint`-clean (pin the base tag, no `apt` without version pins).\n\n### Step 4 — CI (lessons 5, 18)\n\n`ci.yml`: lint and unit tests run in parallel; integration tests hit a Postgres **service container**; security gates fail the build on HIGH+.\n\n```yaml\njobs:\n  test:\n    runs-on: ubuntu-latest\n    services:\n      db: { image: postgres:16, env: { POSTGRES_PASSWORD: t }, ports: [\"5432:5432\"] }\n    steps:\n      - uses: actions/checkout@v4\n      - run: make lint\n      - run: make test\n      - uses: gitleaks/gitleaks-action@v2\n      - run: npm audit --audit-level=high\n      - uses: aquasecurity/trivy-action@0.24.0\n        with: { image-ref: shortlinks:dev, severity: HIGH,CRITICAL, exit-code: \"1\" }\n  build:\n    needs: test\n    steps:\n      - uses: docker/build-push-action@v6\n        with:\n          tags: ghcr.io/org/shortlinks:sha-${{ github.sha }}\n          build-args: GIT_SHA=${{ github.sha }}\n          cache-from: type=gha\n          cache-to: type=gha,mode=max\n          sbom: true\n```\n\nImmutable `sha-` tags mean every deploy maps to exactly one commit.\n\n### Step 5 — Infrastructure (lessons 13, 15)\n\nTerraform with **remote state + locking** (S3 + DynamoDB, or GCS, or an Azure storage account). Modules provision a network, a managed Kubernetes cluster (EKS / GKE / AKS), and managed Postgres (RDS / Cloud SQL / Azure Database). Outputs feed the kubeconfig and the DB secret.\n\n```hcl\nterraform {\n  backend \"s3\" {\n    bucket = \"org-tfstate\"; key = \"shortlinks/prod\"; region = \"us-east-1\"\n    dynamodb_table = \"tf-locks\"\n  }\n}\nmodule \"cluster\" { source = \"./modules/k8s\"; node_count = 3 }\nmodule \"db\"      { source = \"./modules/postgres\"; version = \"16\" }\noutput \"db_url\"  { value = module.db.connection_url; sensitive = true }\n```\n\nWorkflow: **plan on PR** (comment the diff), **apply on merge** through a protected GitHub `environment` requiring approval.\n\n### Step 6 — Kubernetes manifests (lessons 10, 11, 12, 18)\n\nThe full `k8s/` set. The Deployment pins the image **by digest**, sets requests/limits, all three probes, pod anti-affinity across zones, a hardened `securityContext`, and env via `envFrom`.\n\n```yaml\nspec:\n  replicas: 3\n  strategy: { rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }\n  template:\n    spec:\n      serviceAccountName: shortlinks\n      affinity:\n        podAntiAffinity:\n          preferredDuringSchedulingIgnoredDuringExecution:\n            - weight: 100\n              podAffinityTerm:\n                topologyKey: topology.kubernetes.io/zone\n                labelSelector: { matchLabels: { app: shortlinks } }\n      containers:\n        - name: app\n          image: ghcr.io/org/shortlinks@sha256:abc123...\n          resources:\n            requests: { cpu: 100m, memory: 128Mi }\n            limits:   { cpu: 500m, memory: 256Mi }\n          envFrom: [ { secretRef: { name: shortlinks-db } } ]\n          startupProbe:   { httpGet: { path: /healthz, port: 3000 }, failureThreshold: 30 }\n          readinessProbe: { httpGet: { path: /readyz,  port: 3000 } }\n          livenessProbe:  { httpGet: { path: /healthz, port: 3000 } }\n          securityContext:\n            runAsNonRoot: true\n            readOnlyRootFilesystem: true\n            allowPrivilegeEscalation: false\n```\n\nAlongside it: a `ConfigMap` for non-secret config; the `DATABASE_URL` **Secret** delivered via External Secrets (or Sealed Secrets at minimum — never plaintext in Git); a `ClusterIP` **Service**; an **Ingress** with `cert-manager.io/cluster-issuer` for automatic TLS; an **HPA** (min 3, max 10, target 70% CPU); a **PDB** (`minAvailable: 2`); a **NetworkPolicy** allowing only app → `db:5432`; and a dedicated **ServiceAccount** with least-privilege RBAC.\n\n### Step 7 — CD (lesson 6)\n\n`cd.yml` runs on merge, authenticating with **OIDC workload identity** — no cloud keys stored in GitHub.\n\n```yaml\n- run: |\n    kubectl set image deploy/shortlinks app=ghcr.io/org/shortlinks@${DIGEST}\n    kubectl rollout status deploy/shortlinks --timeout=120s || \\\n      { kubectl rollout undo deploy/shortlinks; exit 1; }\n    curl -sf https://api.example.com/version | grep -q \"$GITHUB_SHA\" || \\\n      { kubectl rollout undo deploy/shortlinks; exit 1; }\n```\n\n`rollout status` gates the deploy; the smoke test asserts `/version` returns the new SHA; either failure triggers `rollout undo`. Because `maxUnavailable: 0`, a broken image never removes healthy pods. The one schema change this project needs follows **expand → migrate → contract**: add the nullable column (deploy), backfill and start writing it (deploy), drop the old column only once nothing reads it (deploy) — so every intermediate state runs against both code versions.\n\n### Step 8 — Observability (lesson 17)\n\nExpose `prom-client` metrics at `/metrics` and track the **RED** signals — Rate, Errors, Duration — on a Grafana dashboard. Logs are structured JSON carrying a request ID. Two alerts, each with a runbook stub:\n\n- **Fast-burn page** — error-budget burn rate ≥ 14.4x over 1h/5m windows. Pages a human; this consumes the 30-day budget in ~2 days.\n- **Latency ticket** — p95 > 300ms for 30m. Files a ticket, no page.\n\n### Step 9 — Reliability drills (lesson 16)\n\nEvidence, not hope. Under a `k6` load test (`k6 run --vus 50 --duration 2m load.js`), **kill a pod** — anti-affinity plus `maxUnavailable: 0` yield zero failed requests. **Drain a node** — pods reschedule within the PDB. **Restore the DB snapshot** into a scratch namespace and record real **RPO/RTO** rather than guessing. Induce one bad deploy, watch the smoke test auto-rollback, and write the postmortem with the lesson-16 template: timeline, blameless root cause, action items.\n\n### Step 10 — Cost, handoff, and the ladder (lesson 15)\n\nEstimate monthly cost per line item — cluster nodes, managed Postgres, load balancer, egress — tag every resource (`team`, `env`, `service`), and wire a **budget alert**. Then run the production-readiness review:\n\n- SLO defined and dashboards live\n- Alerts page a human; runbooks linked\n- Backups tested (not just configured)\n- Secrets in a manager; least-privilege RBAC verified\n- Everything reproducible from Git\n\n**The extension ladder:** add canary analysis, adopt GitOps with Argo CD, go multi-region, add distributed tracing with OpenTelemetry. Each builds directly on what you shipped here — you now have the production service that earns them."
     }
   ],
-  "quizzes": []
+  "quizzes": [
+    {
+      "title": "Kubernetes Core Concepts: The Control Loop, Pods, and Deployments",
+      "lessonSlug": "kubernetes-core-concepts",
+      "questions": [
+        {
+          "prompt": "You edit a Deployment's replicas from 3 to 5 and apply it. What actually causes two additional pods to appear?",
+          "options": [
+            "A controller's continuous reconciliation loop observes that the actual count (3) differs from the desired count (5) and creates pods to close the gap",
+            "kubectl opens an SSH session to two worker nodes and starts the container processes directly",
+            "The kube-scheduler executes your `kubectl` command as a one-time imperative script that spawns the pods",
+            "etcd fires a database trigger that launches containers whenever a stored value changes"
+          ],
+          "answer": 0,
+          "explain": "Kubernetes is declarative: you write desired state into the API server, and background controllers run perpetual control loops that compare desired vs. observed state and act to close any gap. Raising replicas to 5 makes the observed 3 differ from desired 5, so the ReplicaSet controller creates the missing pods. Nothing runs imperatively and kubectl never touches nodes directly."
+        },
+        {
+          "prompt": "A kubelet needs to report a pod's health and a controller needs to read desired state. Which single component do both talk to as the front door for every cluster read and write?",
+          "options": [
+            "kube-apiserver",
+            "etcd",
+            "kube-scheduler",
+            "kube-proxy"
+          ],
+          "answer": 0,
+          "explain": "The kube-apiserver is the single front door: kubectl, controllers, and kubelets all talk only to it, and it is the only component that reads and writes etcd. etcd is the state store but is never contacted directly by clients; the scheduler only assigns pods to nodes; kube-proxy programs Service routing on each node."
+        },
+        {
+          "prompt": "A pod runs a main app container plus a sidecar metrics exporter. How does the exporter reach the app's /metrics endpoint?",
+          "options": [
+            "Over localhost, because all containers in a pod share one network namespace and a single IP address",
+            "Through a Kubernetes Service, since each container in the pod receives its own distinct pod IP",
+            "By mounting the app's root filesystem and reading a Unix socket, because containers cannot share networking",
+            "Via kube-proxy NAT rules that bridge the two containers' separate IP addresses"
+          ],
+          "answer": 0,
+          "explain": "Containers in a pod share a network namespace, so they all get one IP and can reach each other over localhost with no network hop. That is exactly why the sidecar pattern works: the exporter scrapes localhost:3000/metrics. Each container does not get its own IP, so no Service or kube-proxy routing is involved for intra-pod traffic."
+        },
+        {
+          "prompt": "Why do you create a Deployment rather than a ReplicaSet directly for a production web app?",
+          "options": [
+            "A ReplicaSet only keeps N matching pods running; a Deployment manages ReplicaSets to add declarative rolling updates and rollback",
+            "A ReplicaSet cannot self-heal crashed pods, whereas only a Deployment restores them",
+            "A Deployment schedules its pods onto the control plane, while a ReplicaSet uses worker nodes",
+            "Only a Deployment supports label selectors; ReplicaSets must reference their pods by name"
+          ],
+          "answer": 0,
+          "explain": "A ReplicaSet's one job is keeping exactly N matching pods alive, but it has no update strategy. A Deployment manages ReplicaSets on your behalf, creating a new one on image changes to give rolling updates and instant rollback. ReplicaSets do self-heal, both objects use label selectors (never names), and both run pods on worker nodes."
+        },
+        {
+          "prompt": "Your Deployment manifest is rejected by the API server. Which mismatch is the classic 'iron rule' cause?",
+          "options": [
+            "spec.selector.matchLabels does not match spec.template.metadata.labels",
+            "metadata.name differs from the container's name field",
+            "replicas is set higher than the current number of nodes",
+            "The image field uses an immutable digest instead of a version tag"
+          ],
+          "answer": 0,
+          "explain": "The iron rule is that spec.selector.matchLabels must match the labels in spec.template.metadata.labels, because the selector is how the Deployment finds and owns the pods it stamps out; a mismatch is rejected. The Deployment name and container name are unrelated, replicas may exceed node count (pods just stay pending), and pinning a digest is best practice, not an error."
+        },
+        {
+          "prompt": "You change a Deployment's image tag and apply it. How does the Deployment controller achieve a zero-downtime rollout?",
+          "options": [
+            "It creates a new ReplicaSet, scales it up while scaling the old one down, and keeps the old ReplicaSet for instant rollback",
+            "It edits the running pods in place, hot-swapping the container image without recreating any pods",
+            "It deletes all old pods simultaneously, then creates the new pods from the updated template",
+            "It rewrites the image value directly in etcd so the existing pods pull the new image"
+          ],
+          "answer": 0,
+          "explain": "On an image change the Deployment creates a brand-new ReplicaSet and performs a rolling update, gradually scaling the new one up while scaling the old one down so capacity never drops to zero. It retains the old ReplicaSet so `kubectl rollout undo` can instantly restore it. Pods are disposable and replaced, not hot-patched, and deleting everything at once would cause downtime."
+        }
+      ]
+    },
+    {
+      "title": "Kubernetes Core Concepts: Pods, Deployments, and the Control Loop",
+      "lessonSlug": "kubernetes-core-concepts",
+      "questions": [
+        {
+          "prompt": "You apply a Deployment with `replicas: 3`. One pod's node dies at 3am and the pod count drops to 2. With no human involved, Kubernetes creates a replacement. Which mechanism is responsible?",
+          "options": [
+            "A controller runs a perpetual control loop that reads desired state (3), observes actual state (2), sees they differ, and creates one pod to close the gap",
+            "The kubelet on the dead node runs a restart script you configured in the Deployment's `restartPolicy` to relaunch itself",
+            "The kube-scheduler continuously pings every pod and directly relaunches any that stop responding",
+            "A cluster-wide cron job re-runs `kubectl apply` every minute to re-create missing objects"
+          ],
+          "answer": 0,
+          "explain": "Kubernetes is built on declarative desired state plus reconciliation: controllers loop forever, comparing the desired spec against observed reality and acting to close the difference. When observed (2) differs from desired (3), the controller creates a replacement automatically. This is why self-healing works without you writing any restart logic. The kubelet on a dead node can do nothing, and the scheduler only assigns unscheduled pods to nodes rather than monitoring liveness."
+        },
+        {
+          "prompt": "What, precisely, is a Pod in Kubernetes?",
+          "options": [
+            "Exactly one container plus its filesystem, since Kubernetes runs one container per Pod by design",
+            "The smallest deployable unit: one or more containers that share a network namespace and volumes, getting a single IP and reaching each other over localhost",
+            "A lightweight virtual machine that boots its own kernel to isolate the workload",
+            "A group of containers that each receive their own IP address and communicate only through Services"
+          ],
+          "answer": 1,
+          "explain": "A Pod is the smallest deployable unit, and it is not the same as a container. It is one or more containers that share a network namespace and storage volumes, so they share a single IP and can talk over localhost. Running one app container per Pod is common but not required; the sidecar pattern deliberately adds a helper container. Pods share a kernel with the host (they are not VMs)."
+        },
+        {
+          "prompt": "Why do you almost always create a Deployment rather than a ReplicaSet directly, even though both ensure a target number of pods run?",
+          "options": [
+            "A ReplicaSet cannot self-heal, so only a Deployment restarts crashed pods",
+            "A Deployment manages ReplicaSets to provide declarative rolling updates and instant rollback, which a bare ReplicaSet lacks",
+            "A ReplicaSet can only run a single replica, while a Deployment supports many",
+            "A Deployment schedules pods onto nodes itself, whereas a ReplicaSet requires manual node assignment"
+          ],
+          "answer": 1,
+          "explain": "A ReplicaSet's one job is keeping exactly N matching pods running, and it does self-heal, but it has no update strategy. A Deployment sits above ReplicaSets: changing the image makes it create a new ReplicaSet, scale it up while scaling the old one down (a rolling update), and keep the old ReplicaSet so `rollout undo` can instantly revert. Neither object assigns nodes; the scheduler does that."
+        },
+        {
+          "prompt": "In the Kubernetes control plane, which component is the cluster's single source of truth where all desired and observed state is persisted?",
+          "options": [
+            "etcd, a consistent key-value store",
+            "kube-apiserver, which caches all state in memory",
+            "kube-controller-manager, which owns the reconciliation state",
+            "kube-proxy, which records service and pod state per node"
+          ],
+          "answer": 0,
+          "explain": "etcd is a consistent key-value store and holds the cluster's single source of truth: all desired and observed state lives there. The kube-apiserver is the single front door through which every read and write passes, but it persists that state into etcd rather than owning it. The controller-manager runs reconciliation loops, and kube-proxy programs node networking; neither is the state store."
+        },
+        {
+          "prompt": "After `kubectl apply` creates a Deployment and the scheduler binds each pod to a node, which component actually pulls the image and starts the containers on that node?",
+          "options": [
+            "The kube-scheduler, which launches containers on the node it selected",
+            "The kube-apiserver, which streams the image to the node and runs it",
+            "The kubelet, which tells the container runtime (containerd) to pull the image and start the containers",
+            "The controller-manager, which connects directly to each node's runtime to start containers"
+          ],
+          "answer": 2,
+          "explain": "Once a pod is bound to a node, that node's kubelet sees the assignment and instructs the container runtime (usually containerd) to pull the image and start the containers, then reports status back to the apiserver. The scheduler's job ends at choosing the node and writing the binding. The apiserver is only the front door for API traffic, and the controller-manager creates higher-level objects rather than running containers."
+        },
+        {
+          "prompt": "A teammate runs `kubectl run` to create a single bare Pod (not managed by any controller) for a production service. Why is this a mistake?",
+          "options": [
+            "Bare Pods cannot be assigned an IP address, so they can never receive traffic",
+            "Pods are mortal and disposable; nothing reconciles a bare Pod, so if its node dies it is gone and never recreated",
+            "Bare Pods are read-only and cannot run application containers, only debug shells",
+            "A bare Pod consumes the entire node's resources because it has no replica limit"
+          ],
+          "answer": 1,
+          "explain": "Pods are mortal and disposable: they have ephemeral IPs, random name suffixes, and no durability. A bare Pod has no controller watching it, so when its node dies nothing observes the gap and recreates it. That is exactly why production workloads declare a higher-level object like a Deployment, which manages ReplicaSets and pods so replacements are created automatically. Bare Pods do get IPs and can run real containers; they simply are not managed."
+        }
+      ]
+    }
+  ]
 }

@@ -1,0 +1,94 @@
+[
+  {
+    "domain": "devops",
+    "topic": "DevOps & Cloud — Learn & Roadmaps",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "roadmap.sh — DevOps Roadmap",
+        "url": "https://roadmap.sh/devops",
+        "kind": "article",
+        "note": "A community-maintained visual roadmap of the skills, tools, and concepts to learn on the DevOps path. Ideal starting point for beginners to see the big picture and sequence their learning."
+      },
+      {
+        "title": "Google — Site Reliability Engineering (SRE) Book",
+        "url": "https://sre.google/sre-book/table-of-contents/",
+        "kind": "book",
+        "note": "Google's free, full-text book on how they run production systems at scale (SLOs, error budgets, on-call, monitoring). Foundational reading for the reliability mindset behind modern DevOps."
+      },
+      {
+        "title": "Google — The Site Reliability Workbook",
+        "url": "https://sre.google/workbook/table-of-contents/",
+        "kind": "book",
+        "note": "The free companion to the SRE Book, focused on practical implementation with concrete examples and case studies. Helps beginners translate SRE theory into hands-on practices."
+      },
+      {
+        "title": "Docker — Official Documentation",
+        "url": "https://docs.docker.com/",
+        "kind": "docs",
+        "note": "The canonical reference for building, running, and sharing containers, including get-started guides. Essential because containers are a core building block of nearly every DevOps workflow."
+      },
+      {
+        "title": "Kubernetes — Official Documentation",
+        "url": "https://kubernetes.io/docs/home/",
+        "kind": "docs",
+        "note": "Official docs and tutorials for the leading container orchestration platform, from concepts to hands-on walkthroughs. Teaches how containerized apps are deployed and scaled in production."
+      },
+      {
+        "title": "GitHub Actions — Documentation",
+        "url": "https://docs.github.com/en/actions",
+        "kind": "docs",
+        "note": "Official guide to automating build, test, and deploy pipelines directly in GitHub repositories. A beginner-friendly entry into CI/CD that many first jobs and projects rely on."
+      },
+      {
+        "title": "The Twelve-Factor App",
+        "url": "https://12factor.net/",
+        "kind": "article",
+        "note": "A concise, influential methodology of twelve principles for building portable, scalable cloud-native services. Gives beginners a shared vocabulary and design checklist for deployment-ready apps."
+      }
+    ]
+  },
+  {
+    "domain": "devops",
+    "topic": "DevOps & Cloud — Tools & References",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "Terraform Documentation (HashicSorp Developer)",
+        "url": "https://developer.hashicorp.com/terraform/docs",
+        "kind": "docs",
+        "note": "Official Terraform docs covering configuration language, providers, state, and modules. The canonical reference for writing and reviewing infrastructure-as-code."
+      },
+      {
+        "title": "Ansible Documentation",
+        "url": "https://docs.ansible.com/",
+        "kind": "docs",
+        "note": "Official docs for Ansible configuration management and automation, including playbooks, modules, roles, and inventory. Essential for agentless provisioning and config workflows."
+      },
+      {
+        "title": "Prometheus Documentation",
+        "url": "https://prometheus.io/docs/",
+        "kind": "docs",
+        "note": "Official Prometheus docs covering metric collection, PromQL, alerting rules, and exporters. The reference for building a pull-based monitoring stack."
+      },
+      {
+        "title": "Grafana Documentation",
+        "url": "https://grafana.com/docs/",
+        "kind": "docs",
+        "note": "Official Grafana docs for building dashboards, wiring data sources (including Prometheus), and configuring alerting. Pairs directly with a Prometheus backend for observability."
+      },
+      {
+        "title": "AWS Free Tier",
+        "url": "https://aws.amazon.com/free/",
+        "kind": "docs",
+        "note": "AWS's official free-tier catalog listing always-free, 12-month, and trial offerings across compute, storage, and databases. The best starting point for hands-on cloud practice at no cost (see cloud.google.com/free and azure.microsoft.com/free for GCP and Azure equivalents)."
+      },
+      {
+        "title": "CNCF Cloud Native Landscape",
+        "url": "https://landscape.cncf.io/",
+        "kind": "tool",
+        "note": "Interactive map of the cloud-native ecosystem, categorizing projects by function (orchestration, observability, CI/CD, etc.) with maturity levels. Useful for orienting yourself among competing DevOps tools."
+      }
+    ]
+  }
+]

@@ -126,5 +126,150 @@
       "body": "## Contest Strategy and the Capstone Contest\n\nAlgorithms win problems. *Strategy* wins contests. This capstone consolidates everything in the track into a repeatable game plan: read fast, triage well, never lose points to bugs you could have caught, and turn every contest into training data.\n\n## Reading a problem like a veteran\n\nRead the **constraints first**, before the story. Constraints encode the intended complexity. Recall the budget table from lesson 1 (roughly `10^8`–`10^9` simple ops per second):\n\n```\nn <= 10          -> O(n!) / O(2^n) brute force, bitmask\nn <= 20          -> O(2^n) meet-in-middle, subset DP\nn <= 500         -> O(n^3)  Floyd, interval DP\nn <= 5000        -> O(n^2)  DP, pairwise\nn <= 1e5..2e5    -> O(n log n) sort, segtree, binary search\nn <= 1e6         -> O(n) or O(n log n) tight, avoid big constants\nn <= 1e18        -> O(log n) math, matrix power, digit DP\n```\n\nIf `n <= 20`, stop searching for a clever polynomial idea — the setter *wants* exponential. Next, find the **actual question under the story**: strip the wrapper (\"wizards\", \"trucks\", \"candies\") and restate it as a graph/array/number-theory question in one sentence. Then **simulate the smallest cases by hand** (n=1, n=2, n=3); the pattern or recurrence usually falls out, and you catch off-by-ones before writing code.\n\nFinally, train the **\"which lesson is this?\" reflex** — genre recognition. Drill mapping statements to techniques:\n\n- \"count pairs with property\" -> sort + two pointers, or BIT\n- \"min cost to connect all\" -> MST\n- \"shortest with weird weights\" -> 0/1 BFS or Dijkstra variant\n- \"assign A to B, each once\" -> bipartite matching / flow\n- \"count numbers <= N with digit property\" -> digit DP\n- \"queries on subarray + updates\" -> segment tree\n- \"queries offline, no updates\" -> Mo's algorithm\n- \"max independent selections on tree\" -> tree DP\n- \"how many ways mod p\" -> combinatorics / nCr\n- \"does substring pattern occur\" -> KMP / Z / Aho-Corasick\n- \"reachability in directed graph\" -> SCC condensation\n- \"optimize `dp[i]=min(dp[j]+cost)`\" -> CHT / divide-and-conquer DP\n\n## Edge-case discipline\n\nMost WAs on problems you \"solved\" are edge cases. Make this checklist a pre-submit ritual:\n\n- `n = 1` (single element, empty loop body)\n- all elements equal / all zero\n- empty input, or `k > n`, or `k = 0`\n- extremes: max `n`, max value (does it overflow `int`? use `long long`)\n- duplicate values (does your `<` need `<=`?)\n- graphs: disconnected, self-loops, multi-edges, no edges\n- negative numbers and negative results (`%` in C++ can be negative)\n- integer overflow in intermediate products (`a*b` before assigning to `long long`)\n\nBake a comment block with these into your template and physically check each before hitting submit.\n\n## Stress testing as a first-class skill\n\nWhen you have a WA you cannot see within five minutes, **stop staring and stress test**. You need three pieces: a generator, a brute force you trust, and your solution.\n\n`gen.py` — random small cases, seeded so failures reproduce:\n\n```python\nimport random, sys\nseed = int(sys.argv[1]); random.seed(seed)\nn = random.randint(1, 6)\nprint(n)\nprint(*[random.randint(1, 5) for _ in range(n)])\n```\n\n`brute.cpp` — the obviously-correct slow solution (e.g. O(n!) or O(2^n)); `sol.cpp` — your fast one. Loop until they disagree:\n\n```bash\ng++ -O2 -o brute brute.cpp\ng++ -O2 -o sol   sol.cpp\nfor i in $(seq 1 10000); do\n  python3 gen.py $i > in.txt\n  ./brute < in.txt > out_b.txt\n  ./sol   < in.txt > out_s.txt\n  if ! diff -q out_b.txt out_s.txt >/dev/null; then\n    echo \"MISMATCH on seed $i\"; cat in.txt; break\n  fi\ndone\n```\n\nBecause the generator is seeded, the failing case is tiny and reproducible. **Shrink it** by hand or by lowering the generator bounds until the smallest case still fails — a 3-element failure is far easier to reason about than a 6-element one.\n\nA worked session: my segment tree gave WA on a range-max problem. Stress testing surfaced this mismatch on `n=3`, array `[2 5 1]`, query `max(0,1)` -> expected `5`, got `2`. The bug was in the build recursion:\n\n```cpp\n// buggy\nvoid build(int node,int l,int r){\n  if(l==r){ t[node]=a[l]; return; }\n  int m=(l+r)/2;\n  build(2*node,l,m);\n  build(2*node+1,m,r);            // BUG: right child should start at m+1\n  t[node]=max(t[2*node],t[2*node+1]);\n}\n```\n\nPassing `m` (not `m+1`) makes the ranges overlap and infinite-recurse or mis-merge. Fixing to `build(2*node+1, m+1, r)` — the classic segment-tree off-by-one from lesson 12 — cleared it. Stress testing found in 30 seconds what an hour of reading would not.\n\n## Time management and when to give up\n\nTreat a 5-problem set as an **expected-value** decision. Read *all* problems in the first 10 minutes and rank by (probability I solve it) x (points) / (time cost). Solve cheap+certain first to bank points and reduce time penalty.\n\nThe **20-minute no-progress rule**: if you have made zero real progress on your current problem in 20 minutes, switch — without tilt. A fresh problem often unlocks instantly. Come back later with a clear head.\n\nKnow the scoring you are under:\n\n- **Codeforces (ICPC-style rounds)**: penalty is time-of-solve plus a fixed penalty per wrong submission. Do not spam-submit; a hidden bug costs you both points and standing.\n- **Codeforces (educational/points)** and **IOI**: partial/subtask scoring. **Harvest subtasks** — a slow O(n^2) that only passes the small-`n` subtask is free points; submit it, then improve.\n- **ICPC**: binary per problem, penalty = solve-time + 20 min per wrong attempt on solved problems. Correctness over speed.\n\nA known-slow solution is worth submitting when it clears a subtask, or late in a round when it is your only shot and a wrong-answer penalty no longer matters for rank.\n\n## The between-contest growth loop\n\nRating rises between contests, not during them. Three habits:\n\n- **Upsolving (+1 rule)**: after every contest, solve the *first problem you could not solve* during it, even if it takes days. One new problem per contest compounds fast.\n- **Personal template/snippet library**: consolidate everything from this track into one organized header — fast I/O, modpow/nCr with precomputed factorials, DSU, segment tree, Dijkstra, SCC, KMP/Z, CHT. Keep it tested; a bug in your template is a bug in every contest.\n- **Error journal**: after each WA/TLE, log the cause under a category — *misread* (constraint/output format), *bug class* (overflow, off-by-one, uninitialized), or *unknown algorithm* (skill gap). Review monthly; the histogram tells you exactly what to drill.\n\n## The capstone contest\n\nAttempt these six on a 3-hour timer *before* reading editorials. This mirrors a real round and exercises the whole track:\n\n- **P1 — Implementation + edge cases.** Careful simulation; the difficulty is `n=1`, overflow, and off-by-ones, not the algorithm.\n- **P2 — Number theory.** Count arrangements mod p using precomputed factorials for `nCr`, combined with **CRT** to reconstruct an answer from coprime moduli. Insight: linearity of the count, Lucas or factorial inverse for `nCr mod p`.\n- **P3 — Range queries.** Segment tree with **lazy propagation** (range add, range max) or **Mo's algorithm** if offline with no updates. Insight: pick lazy vs Mo's by the update/query mix.\n- **P4 — Graphs.** **SCC condensation** into a DAG, then longest-path DP on the condensation — or a **Dinic max-flow** modeling if the story is an assignment/cut. Insight: recognizing \"cycles collapse\" or \"min cut = max matching\".\n- **P5 — DP with an optimization.** Recurrence `dp[i]=min(dp[j]+cost(j,i))` optimized by **Convex Hull Trick**, or a **digit DP** for a count-with-digit-constraint variant. Insight: monotone slopes/queries enable O(n) or O(n log n).\n- **P6 — Mixed hard.** Strings + DP on an **Aho-Corasick** automaton (DP over states x positions, avoiding forbidden patterns), or a **geometry sweep line**. Insight: the automaton *is* the DP graph.\n\nFor each, after attempting, write your own editorial in four parts: the **genre-recognition trail** (which constraint/phrase pointed where), the **key insight**, the **complexity**, full **reference code**, and the **intended wrong approaches** (the greedy that fails, the DP that TLEs) so you learn the traps, not just the answer.\n\n## Where to go next in Praxis\n\nSelf-audit your topic coverage — for each track area (graphs, DP, number theory, strings, geometry, data structures), rate yourself *solid / shaky / gap* and drill the gaps first. Ratings roadmap: aim for consistent solves at your current band, then upsolve one tier above. Keep the +1 rule and error journal running. Strategy is a skill you practice, exactly like segment trees — and now you have the whole toolkit."
     }
   ],
-  "quizzes": []
+  "quizzes": [
+    {
+      "title": "Modular Arithmetic Essentials: Inverses, Fast Power, and CRT",
+      "lessonSlug": "modular-arithmetic-essentials",
+      "questions": [
+        {
+          "prompt": "For a prime p and an integer a with gcd(a, p) = 1, which expression computes the modular inverse a^(-1) mod p?",
+          "options": [
+            "a^(p-2) mod p",
+            "a^(p-1) mod p",
+            "a^p mod p",
+            "p^(a-2) mod a"
+          ],
+          "answer": 0,
+          "explain": "Fermat's Little Theorem states that a^(p-1) ≡ 1 (mod p) whenever gcd(a, p) = 1. Dividing both sides by a gives a^(p-2) ≡ a^(-1) (mod p), so the inverse is a^(p-2) computed with fast exponentiation. Note a^(p-1) is just 1, not the inverse."
+        },
+        {
+          "prompt": "The modular inverse of a modulo m exists if and only if which condition holds?",
+          "options": [
+            "gcd(a, m) = 1",
+            "m is prime",
+            "a < m",
+            "a is prime"
+          ],
+          "answer": 0,
+          "explain": "An inverse a^(-1) satisfies a·x ≡ 1 (mod m), which is solvable exactly when gcd(a, m) = 1. Primality of m is a sufficient special case (every nonzero residue is then coprime to m) but not necessary, and the sizes or primality of a alone are irrelevant."
+        },
+        {
+          "prompt": "Using binary (fast) exponentiation, how many modular multiplications are needed to compute a^n mod m?",
+          "options": [
+            "O(log n)",
+            "O(n)",
+            "O(sqrt(n))",
+            "O(n log n)"
+          ],
+          "answer": 0,
+          "explain": "Fast exponentiation repeatedly squares the base and multiplies in the current bit of the exponent, so it performs O(log n) squarings and at most O(log n) additional multiplications. The naive approach of multiplying a by itself n times is O(n), exponentially slower for large exponents."
+        },
+        {
+          "prompt": "Given the system x ≡ a1 (mod n1) and x ≡ a2 (mod n2) with gcd(n1, n2) = 1, what does the Chinese Remainder Theorem guarantee?",
+          "options": [
+            "A unique solution modulo n1·n2",
+            "No solution exists in general",
+            "Exactly n1·n2 distinct solutions modulo n1·n2",
+            "Exactly gcd(n1, n2) solutions"
+          ],
+          "answer": 0,
+          "explain": "When the moduli are pairwise coprime, CRT guarantees exactly one solution modulo the product n1·n2. If gcd(n1, n2) > 1, a solution exists only when a1 ≡ a2 modulo that gcd, so the coprimality condition is what makes the unique-solution guarantee hold."
+        },
+        {
+          "prompt": "In C++, with a and b both in [0, m), evaluating (a - b) % m can produce a negative result. Which expression reliably yields the correct non-negative residue?",
+          "options": [
+            "((a - b) % m + m) % m",
+            "(a - b) % m",
+            "abs((a - b) % m)",
+            "(a - b + m)"
+          ],
+          "answer": 0,
+          "explain": "C++ integer % keeps the sign of the dividend, so a - b being negative gives a negative remainder. Adding m and taking % m again maps it back into [0, m). Using abs would flip the sign incorrectly (giving the wrong residue), and (a - b + m) omits the final reduction so it can still exceed m."
+        },
+        {
+          "prompt": "When the modulus m is composite (not prime) but gcd(a, m) = 1, which method correctly computes a^(-1) mod m?",
+          "options": [
+            "The Extended Euclidean Algorithm on a and m",
+            "a^(m-2) mod m, directly by Fermat's Little Theorem",
+            "a^(m-1) mod m",
+            "m^(a-2) mod a"
+          ],
+          "answer": 0,
+          "explain": "The Extended Euclidean Algorithm finds integers x, y with a·x + m·y = gcd(a, m) = 1, so x mod m is the inverse and this works for any modulus. Fermat's Little Theorem (a^(m-2)) requires m to be prime; for composite m one would instead need Euler's theorem with a^(φ(m)-1), where φ is the totient."
+        }
+      ]
+    },
+    {
+      "title": "Shortest Paths Deep Dive: Dijkstra, Bellman-Ford, Floyd-Warshall, and 0-1 BFS",
+      "lessonSlug": "shortest-paths-complete",
+      "questions": [
+        {
+          "prompt": "In the priority-queue Dijkstra implementation, why is the line `if (d > dist[u]) continue;` used before relaxing u's edges?",
+          "options": [
+            "It detects negative-weight edges and aborts before producing a wrong answer",
+            "It skips stale heap entries left over from a superseded, larger tentative distance, since keys are never decreased in place",
+            "It prevents integer overflow when computing dist[u] + w",
+            "It guarantees each vertex is pushed onto the heap at most once"
+          ],
+          "answer": 1,
+          "explain": "Dijkstra here uses lazy deletion: instead of decreasing a key inside the heap, a new, better (distance, vertex) pair is pushed and the old one is left behind. When an outdated pair surfaces, `d` exceeds the already-finalized `dist[u]`, so it is skipped. A vertex can still be pushed multiple times; the guard just discards obsolete pops, keeping the total work O(m log n)."
+        },
+        {
+          "prompt": "A single-source shortest-path problem has edge weights that can be negative, and you must also report whether any reachable negative cycle exists. Which algorithm fits, and what is its time complexity?",
+          "options": [
+            "Dijkstra, O(m log n)",
+            "0-1 BFS with a deque, O(n + m)",
+            "Bellman-Ford, O(n·m)",
+            "Floyd-Warshall, O(n^3)"
+          ],
+          "answer": 2,
+          "explain": "Dijkstra is unsafe with negative edges because a finalized vertex can later be improved. Bellman-Ford relaxes every edge n-1 times (O(n·m)) and, crucially, if any edge still relaxes on an n-th round, a reachable negative cycle is detected. 0-1 BFS only handles weights in {0,1}; Floyd-Warshall solves all-pairs and detects negative cycles via dist[i][i] < 0, but it is O(n^3) and not single-source-oriented."
+        },
+        {
+          "prompt": "In 0-1 BFS with a deque, an edge of weight 0 is pushed to the FRONT and an edge of weight 1 to the BACK. What property of the deque does this maintain, and why is it correct?",
+          "options": [
+            "The deque holds at most two distinct tentative distances (some value d and d+1), so front-first processing finalizes vertices in nondecreasing distance order",
+            "The deque is a max-heap in disguise, so the largest distance is always processed first",
+            "Each vertex appears in the deque exactly once, eliminating the need for a stale-entry check",
+            "Pushing 0-edges to the front guarantees O(log n) per operation like a Fibonacci heap"
+          ],
+          "answer": 0,
+          "explain": "During 0-1 BFS the deque only ever contains vertices at two consecutive distance levels, d (front region) and d+1 (back region). A 0-edge keeps the distance the same, so it belongs with the current front; a 1-edge increments it, so it goes to the back. Processing front-first therefore finalizes vertices in nondecreasing distance order in O(n + m), and a stale-entry guard is still needed because a vertex can be enqueued more than once."
+        },
+        {
+          "prompt": "Why must the vertex index k be the OUTERMOST of the three nested loops in Floyd-Warshall?",
+          "options": [
+            "It minimizes cache misses on the dist matrix",
+            "It ensures the inner loops relax edges in sorted order of weight",
+            "It maintains the invariant that after iteration k, dist[i][j] is the shortest path using only intermediate vertices from {1..k}; otherwise dist[i][k] and dist[k][j] would be incomplete when used",
+            "It lets the algorithm terminate early once no distance changes"
+          ],
+          "answer": 2,
+          "explain": "Floyd-Warshall is a DP whose invariant after the k-th outer iteration is that dist[i][j] uses only intermediate vertices in {1..k}. Placing k outermost guarantees dist[i][k] and dist[k][j] already account for all needed intermediates before pair (i,j) routes through k. If k were an inner loop, those two subpaths would not yet be finalized and the recurrence would be wrong."
+        },
+        {
+          "prompt": "For distances in this lesson, INF is set to 0x3f3f3f3f3f3f3f3f (about 4.6e18) in a long long rather than to LLONG_MAX. What is the main reason?",
+          "options": [
+            "It is the largest value that fits in a 32-bit int",
+            "LLONG_MAX is not a valid initializer for arrays",
+            "Adding a weight to INF (INF + w, even INF + INF) stays within long long range and does not overflow, and the byte pattern 0x3f fills cleanly with memset",
+            "It makes comparisons faster because it is a power of two"
+          ],
+          "answer": 2,
+          "explain": "Relaxations compute dist[u] + w, so INF must survive additions without overflowing. 0x3f3f3f3f3f3f3f3f is huge yet leaves ample headroom (even INF + INF stays below 2^63), unlike LLONG_MAX which overflows on any addition. Its repeating byte 0x3f also lets memset(dist, 0x3f, sizeof dist) fill the array in one call."
+        },
+        {
+          "prompt": "You must find the cheapest route where you may halve the cost of exactly one edge. The lesson models this by running Dijkstra over nodes (city, coupon_used) with coupon_used in {0,1}. Why does plain Dijkstra remain valid on this expanded graph?",
+          "options": [
+            "The coupon edges have negative weight, which Dijkstra handles as long as there is only one",
+            "Halving a cost never makes an edge weight negative, so all transitions stay non-negative and Dijkstra's finalization argument still holds",
+            "The state space is small enough that correctness no longer depends on non-negativity",
+            "Dijkstra is only valid because the graph is guaranteed to be a DAG after layering"
+          ],
+          "answer": 1,
+          "explain": "Layering the state into (city, coupon_used) turns the coupon into an edge that crosses from layer 0 to layer 1 at half the original cost. Since half of a non-negative even cost is still non-negative, every transition in the expanded graph is non-negative, so Dijkstra's guarantee (a popped minimum is final) is preserved. This 2-layer-graph trick generalizes to (vertex, parity), (vertex, fuel), and at-most-k-free-edges as a (k+1)-layer graph."
+        }
+      ]
+    }
+  ]
 }

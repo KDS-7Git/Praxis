@@ -1,0 +1,94 @@
+[
+  {
+    "domain": "aiml",
+    "topic": "AI/ML — Courses & Books",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "Machine Learning Specialization (Andrew Ng, DeepLearning.AI & Stanford)",
+        "url": "https://www.coursera.org/specializations/machine-learning-introduction",
+        "kind": "course",
+        "note": "The modern rebuild of Andrew Ng's legendary ML course, taught in Python across three beginner-friendly courses. The best first stop for foundational supervised, unsupervised, and recommender-system intuition."
+      },
+      {
+        "title": "Deep Learning Specialization (Andrew Ng, DeepLearning.AI)",
+        "url": "https://www.coursera.org/specializations/deep-learning",
+        "kind": "course",
+        "note": "A five-course sequence covering neural networks, CNNs, and sequence models from the ground up. The natural next step after the ML Specialization for anyone moving into deep learning."
+      },
+      {
+        "title": "Practical Deep Learning for Coders (fast.ai)",
+        "url": "https://course.fast.ai/",
+        "kind": "course",
+        "note": "A free, top-down course that gets you training real deep learning models in the first lesson before diving into theory. Ideal for beginners who learn best by building working code fast."
+      },
+      {
+        "title": "StatQuest with Josh Starmer",
+        "url": "https://statquest.org/",
+        "kind": "video",
+        "note": "Clear, friendly video explanations of ML and statistics concepts broken into digestible pieces ('BAM!'). Perfect for building genuine intuition behind algorithms like regression, trees, and gradient boosting."
+      },
+      {
+        "title": "Neural Networks (3Blue1Brown)",
+        "url": "https://www.3blue1brown.com/topics/neural-networks",
+        "kind": "video",
+        "note": "Grant Sanderson's beautifully animated series visualizing how neural networks and backpropagation actually work. The single best resource for seeing the math behind deep learning click into place."
+      },
+      {
+        "title": "Dive into Deep Learning (d2l.ai)",
+        "url": "https://d2l.ai/",
+        "kind": "book",
+        "note": "A free, interactive open-source textbook combining explanations, math, and runnable code notebooks in PyTorch, TensorFlow, and JAX. Great for learners who want to read and experiment simultaneously."
+      },
+      {
+        "title": "Hands-On Machine Learning (Aurélien Géron) — official code repo",
+        "url": "https://github.com/ageron/handson-ml3",
+        "kind": "book",
+        "note": "The companion notebooks for the acclaimed O'Reilly book covering scikit-learn, Keras, and TensorFlow end to end. A practical, project-driven path from ML basics to working deep learning systems."
+      }
+    ]
+  },
+  {
+    "domain": "aiml",
+    "topic": "AI/ML — Libraries & Tools",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "scikit-learn User Guide",
+        "url": "https://scikit-learn.org/stable/user_guide.html",
+        "kind": "docs",
+        "note": "The official reference for scikit-learn covering the full classical-ML workflow: preprocessing, model selection, pipelines, and evaluation. Ideal for intermediates who want to move beyond fit/predict into robust, leak-free ML pipelines."
+      },
+      {
+        "title": "PyTorch Tutorials",
+        "url": "https://pytorch.org/tutorials/",
+        "kind": "docs",
+        "note": "Official hands-on tutorials spanning tensors, autograd, training loops, and deploying deep-learning models. A strong bridge from understanding neural nets conceptually to building and training them in code."
+      },
+      {
+        "title": "pandas Documentation",
+        "url": "https://pandas.pydata.org/docs/",
+        "kind": "docs",
+        "note": "Canonical docs for pandas including the User Guide and API reference for DataFrames, groupby, merging, and time series. Essential for the data wrangling that precedes nearly every ML task."
+      },
+      {
+        "title": "Hugging Face Learn (Courses)",
+        "url": "https://huggingface.co/learn",
+        "kind": "course",
+        "note": "Free official courses on transformers, NLP, and using the Hugging Face ecosystem (Transformers, Datasets, Hub). Perfect for applying pretrained models and fine-tuning them on your own data."
+      },
+      {
+        "title": "Kaggle Learn",
+        "url": "https://www.kaggle.com/learn",
+        "kind": "practice",
+        "note": "Bite-sized, hands-on micro-courses plus datasets and competitions to practice real ML end to end. Great for consolidating library skills through applied projects and community notebooks."
+      },
+      {
+        "title": "Papers with Code",
+        "url": "https://paperswithcode.com/",
+        "kind": "tool",
+        "note": "A directory linking ML research papers to their open-source implementations and benchmark leaderboards. Helps intermediates track state-of-the-art methods and find working code to learn from or reproduce."
+      }
+    ]
+  }
+]

@@ -132,5 +132,150 @@
       "body": "## Capstone — Design, Defend & Build a Complete System From Scratch\n\nThis is the proof of mastery. You will design a system end-to-end with zero scaffolding, defend it against interviewer pressure, then close out with a reusable pattern reference. Do the work in order — assumptions first, code last. Skipping to code is the single most common way strong candidates fail.\n\n## Part A — Task Scheduling & Automation service\n\nBuild a cron-like scheduler: one-shot and recurring jobs, priorities, retries with backoff, dependencies between jobs, pause/resume, execution history with undo of schedule changes, pluggable job types, a concurrent worker pool, and webhook observers on completion.\n\n**Step 1 — Assumptions.** Write them down; they bound every later decision.\n\n- Single process, multiple worker threads; horizontal scaling is out of scope.\n- Time is monotonic and injectable (a `Clock`), so tests are deterministic.\n- Dependencies form a DAG; cycles are rejected at submission.\n- At-least-once execution; jobs must be idempotent.\n- Persistence is abstracted behind a `HistoryStore`; in-memory for now.\n\n**Step 2 — Entities.** `Job`, `JobDefinition`, `Schedule`, `RetryPolicy`, `JobType` (executable), `Scheduler`, `WorkerPool`, `PriorityQueue`, `DependencyGraph`, `HistoryStore`, `CompletionObserver`.\n\n**Step 3 — Class diagram.**\n\n```mermaid\nclassDiagram\n    class Scheduler {\n        +submit(JobDefinition) JobId\n        +tick(now)\n        +pause(JobId)\n        +resume(JobId)\n    }\n    class Job {\n        +state\n        +run()\n    }\n    class JobDefinition\n    class Schedule {\n        <<interface>>\n        +nextRunAfter(now) Instant\n    }\n    class RetryPolicy {\n        <<interface>>\n        +nextDelay(attempt) Duration\n    }\n    class JobType {\n        <<interface>>\n        +execute(ctx)\n    }\n    Scheduler --> Job\n    Scheduler --> WorkerPool\n    Scheduler --> DependencyGraph\n    Job --> JobDefinition\n    JobDefinition --> Schedule\n    JobDefinition --> RetryPolicy\n    JobDefinition --> JobType\n    Scheduler --> \"*\" CompletionObserver\n```\n\n**Step 4 — Job lifecycle state diagram.**\n\n```mermaid\nstateDiagram-v2\n    [*] --> Scheduled\n    Scheduled --> Queued: due & deps met\n    Queued --> Running: worker picks up\n    Running --> Succeeded: execute ok\n    Running --> Failed: exhausted retries\n    Running --> Retrying: attempt < max\n    Retrying --> Queued: after backoff\n    Scheduled --> Paused: pause()\n    Paused --> Scheduled: resume()\n```\n\n**Step 5 — Pattern inventory, each with a one-sentence force.**\n\n- **Command** — each `Job` wraps an invocable unit plus its state, so it can be queued, logged, retried, and undone uniformly.\n- **State** — the lifecycle has legal-transition rules; encoding them as states prevents illegal moves (Running to Scheduled).\n- **Strategy (schedule)** — cron vs interval vs one-shot differ only in *when next*, so `Schedule.nextRunAfter` varies independently.\n- **Strategy (retry)** — fixed, exponential, and no-retry are interchangeable `nextDelay` policies.\n- **Builder** — `JobDefinition` has many optional fields (priority, deps, retry); a builder avoids a telescoping constructor.\n- **Observer** — completion webhooks are open-ended subscribers that must not couple to the scheduler.\n- **Factory registry** — pluggable job types are resolved by name at submission, so new types register without editing the scheduler.\n- **Producer-consumer worker pool** — decouples arrival rate from execution capacity.\n- **Priority queue** — ready jobs are ordered by priority then due-time, giving cheap \"next best job\" selection.\n- **Template Method** — `execute()` is a fixed skeleton (`before → run → after/onError`) with type-specific hooks.\n\n**Step 6 — Working core.** The tick loop, submission-to-execution-to-retry path, and dependency ordering:\n\n```python\nimport heapq, time\nfrom dataclasses import dataclass, field\n\n@dataclass(order=True)\nclass Ready:\n    sort_key: tuple\n    job_id: str = field(compare=False)\n\nclass Scheduler:\n    def __init__(self, clock, pool, store):\n        self.clock, self.pool, self.store = clock, pool, store\n        self.jobs, self.pending = {}, []      # heap of Ready\n        self.deps = {}                        # job_id -> set(dep_ids)\n        self.done = set()\n        self.observers = []\n\n    def submit(self, jid, defn):\n        self._check_no_cycle(jid, defn.deps)\n        self.jobs[jid] = defn\n        self.deps[jid] = set(defn.deps)\n        return jid\n\n    def _deps_met(self, jid):\n        return self.deps[jid].issubset(self.done)\n\n    def tick(self, now):\n        # 1. promote due jobs whose deps are satisfied\n        for jid, d in self.jobs.items():\n            if d.state == \"Scheduled\" and d.next_run <= now and self._deps_met(jid):\n                d.state = \"Queued\"\n                heapq.heappush(self.pending, Ready((-d.priority, d.next_run), jid))\n        # 2. dispatch to workers\n        while self.pending and self.pool.has_capacity():\n            jid = heapq.heappop(self.pending).job_id\n            self.pool.submit(lambda j=jid: self._run(j, now))\n\n    def _run(self, jid, now):\n        d = self.jobs[jid]; d.state = \"Running\"\n        try:\n            d.job_type.execute(d.context)          # Template Method skeleton\n            d.state = \"Succeeded\"; self.done.add(jid)\n        except Exception as e:\n            if d.attempt < d.retry.max_attempts:\n                d.attempt += 1\n                d.next_run = now + d.retry.next_delay(d.attempt)  # Strategy\n                d.state = \"Scheduled\"                # re-enters as Retrying->Queued\n            else:\n                d.state = \"Failed\"\n        self.store.record(jid, d.state, now)\n        for o in self.observers:\n            o.on_complete(jid, d.state)\n```\n\nDependency ordering is a topological guard, not a full sort: at each tick a job runs only when every dependency is in `self.done`, which yields a valid topological order across ticks without materialising one. `_check_no_cycle` runs DFS on submission and rejects back-edges.\n\n**Step 7 — Verify against scenarios.**\n\n- *Retry-with-backoff*: an exponential `RetryPolicy(base=1s)` failing twice then succeeding produces delays `1s, 2s`, three history rows `Retrying, Retrying, Succeeded`. Assert on `store` records.\n- *Dependent ordering*: submit C(deps=[A,B]); C stays `Scheduled` until both A and B are in `done`.\n- *Pause mid-queue*: `pause(jid)` on a `Scheduled` job blocks promotion; `resume` restores it without losing priority.\n\n## Part B — Solo drills (60 minutes each, self-timed)\n\nUse the rubric from the previous lesson. Attempt fully *before* reading the model inventory.\n\n**Drill 1 — URL shortener LLD.** Model: encoding **Strategy** (base62 counter vs random vs hash), a read-through **Cache** in front of the store, an analytics **Observer** on each resolve. Pitfall: don't hash the long URL for the short key — collisions and no reversibility; use a monotonic id encoded to base62.\n\n**Drill 2 — Food-delivery order matching.** Match orders to couriers: **Strategy** for the scoring function (distance, load, ETA), **Observer** to notify courier and customer, a **State** machine for order lifecycle, a **priority queue** of candidate couriers.\n\n**Drill 3 — Multi-level cache library.** L1 (memory) → L2 (disk/remote) as a **Chain of Responsibility** or **Decorator** stack; eviction as a **Strategy** (LRU/LFU); write-through vs write-back as a policy object.\n\n**Defend your design.** Rehearse three challenges per drill:\n\n- *\"Why not Singleton for the cache?\"* — A Singleton hides a global dependency and blocks per-test isolation; inject the cache instance so tests get fresh state and you can run two configs side by side.\n- *\"Make notifications async without changing callers.\"* — Because notification goes through the `Observer` interface, swap the synchronous dispatcher for one that enqueues to a worker pool; callers still call `notify()` and are untouched.\n- *\"Add a second payment provider in 10 minutes.\"* — With a Strategy + factory registry, implement `PaymentProvider`, register it by name; no call site changes. If you *can't* do this in ten minutes, your design leaked the provider into callers.\n\nThe through-line: every challenge is answered by an *open* seam (an interface you can extend without editing existing code) rather than a code change. That is the Open/Closed Principle paying off.\n\n## Part C — Track close-out\n\n**Assemble your pattern reference card.** For all 23 GoF patterns plus the 6 concurrency patterns from this track, write four lines each: (1) *trigger force* — the pressure that summons it; (2) *structure sketch* — the two or three collaborators; (3) *one pitfall*; (4) *one sighting* in code you wrote this track. Example row: **Strategy — force:** an algorithm varies independently of its client; **structure:** context holds a strategy interface; **pitfall:** one-implementation strategies are premature; **sighting:** `RetryPolicy` and `Schedule` above.\n\n**Objective checklist.** Map each track objective to where you demonstrated it: creational patterns (Builder for `JobDefinition`), structural (Decorator cache stack), behavioural (State lifecycle, Command jobs), concurrency (worker pool, producer-consumer), and SOLID (OCP via the extension seams in Part B).\n\n**What comes next.**\n\n- **System design / HLD** — you designed one process; next, span services, queues, and data stores.\n- **Domain-Driven Design** — bounded contexts and aggregates give these patterns a place to live at scale.\n- **Refactoring legacy code** — practise *introducing* these seams into code that lacks them; that is where the value compounds.\n\nYou now have the full loop: gather, model, choose patterns by force, build, and defend. That is low-level design."
     }
   ],
-  "quizzes": []
+  "quizzes": [
+    {
+      "title": "Design Smells, Principles & SOLID — Foundations",
+      "lessonSlug": "why-patterns-principles-and-smells",
+      "questions": [
+        {
+          "prompt": "The lesson calls one principle the \"generator\" behind half the GoF catalogue — the one you apply by asking \"what varies here?\" Which principle is it?",
+          "options": [
+            "Don't Repeat Yourself (DRY)",
+            "Encapsulate what varies",
+            "Single Responsibility Principle",
+            "You Aren't Gonna Need It (YAGNI)"
+          ],
+          "answer": 1,
+          "explain": "\"Encapsulate what varies\" — find the part that changes, wall it behind a stable interface, and let it vary independently — is described as the single most important sentence in the track and the generator of the catalogue. Strategy encapsulates a varying algorithm, State a varying mode, Bridge a varying implementation axis, and Factory a varying choice of concrete class. DRY, SRP, and YAGNI are important principles but are not the one framed as generating those patterns."
+        },
+        {
+          "prompt": "A team models a Square by subclassing Rectangle. Setting the width to 5 on a Square silently forces the height to 5 as well, breaking callers that assumed independent sides. Which SOLID principle does this violate, and why?",
+          "options": [
+            "Open/Closed — the Rectangle class had to be modified to add Square",
+            "Liskov Substitution — the subtype cannot honor the behavioral contract of its base",
+            "Interface Segregation — Square is forced to implement methods it does not use",
+            "Single Responsibility — Square now changes for two different reasons"
+          ],
+          "answer": 1,
+          "explain": "This is the canonical Liskov Substitution Principle violation: a subtype must be usable wherever its base type is, and Square breaks the base Rectangle's promise that width and height vary independently. The fix is to not inherit when the \"is-a\" breaks a behavioral promise. Open/Closed concerns extension without modification, ISP concerns fat interfaces, and SRP concerns reasons to change — none captures the broken substitutability here."
+        },
+        {
+          "prompt": "The lesson warns about a specific trap when applying DRY. Which statement best captures its guidance?",
+          "options": [
+            "Always extract any two lines of similar-looking code into a shared function to eliminate repetition",
+            "Duplication is cheaper than the wrong abstraction; deduplicate knowledge, not coincidental text",
+            "DRY is obsolete and should be ignored in favor of KISS",
+            "Repeated code is acceptable only if each copy is under three lines long"
+          ],
+          "answer": 1,
+          "explain": "The lesson explicitly cautions that duplication is far cheaper than the wrong abstraction: two lines that merely look alike but change for different reasons should stay apart. You deduplicate knowledge, not coincidental text. Mechanically merging any similar-looking code (option A) is exactly the premature-abstraction trap DRY warned against, and DRY is not obsolete nor governed by a line-count rule."
+        },
+        {
+          "prompt": "Consider this recurring smell across a codebase:\n\n    def area(shape):\n        if shape.kind == \"circle\": ...\n        elif shape.kind == \"square\": ...\n        # add triangle here... and in draw()... and in perimeter()...\n\nApplying the Open/Closed Principle, what is the best cure and its payoff?",
+          "options": [
+            "Add each new shape type as another elif branch, keeping all logic centralized in one function",
+            "Give each shape a polymorphic area() method so adding a Triangle means adding one class and touching no existing function",
+            "Wrap the if/elif in a try/except so unknown shapes fail gracefully",
+            "Move the if/elif into a Singleton so there is exactly one copy of the dispatch logic"
+          ],
+          "answer": 1,
+          "explain": "The switch-on-type smell is cured by polymorphism: define an abstract Shape with an area() method and let each concrete class implement it, so adding a Triangle means adding one class while total_area and every other function stay untouched. That is \"open for extension, closed for modification.\" Adding more elif branches (A) perpetuates the smell across every function; try/except and Singleton address neither extensibility nor the scattered dispatch."
+        },
+        {
+          "prompt": "An OrderService is written as `def __init__(self): self.sender = EmailClient()`, welding it to email forever and making it hard to test. Which refactor embodies the Dependency Inversion Principle?",
+          "options": [
+            "Make EmailClient a Singleton so the whole app shares one instance",
+            "Add a second constructor that news up an SmsClient instead when needed",
+            "Define a NotificationSender abstraction and inject it into the constructor, so email, SMS, or a fake can be passed in",
+            "Move the EmailClient() call into a separate private method of OrderService"
+          ],
+          "answer": 2,
+          "explain": "Dependency Inversion means depending on an abstraction rather than a concretion: introduce a NotificationSender interface and inject it, so OrderService no longer instantiates a concrete client and becomes both swappable and testable (a fake can be passed in tests). The lesson notes DIP is what makes the other patterns pluggable. A Singleton still hard-codes the concrete type, a second constructor multiplies the coupling, and hiding the `new` in a private method leaves the concretion welded in."
+        },
+        {
+          "prompt": "The lesson names \"resume-driven design\" — sprinkling Factories, Singletons, and Visitors to look sophisticated — as an anti-pattern. What rule does it give to stay honest?",
+          "options": [
+            "Start every design from the pattern catalogue and remove patterns only if profiling shows they are slow",
+            "Refactor TO patterns when real forces appear; don't start FROM patterns",
+            "Apply at least one creational, one structural, and one behavioral pattern to every system for balance",
+            "Prefer inheritance over composition so the design hierarchy documents which patterns are in use"
+          ],
+          "answer": 1,
+          "explain": "The guiding rule is to refactor TO patterns when forces appear, not to start FROM them: write the simple version first, and only when a real smell shows up — a second algorithm, a third elif, an untestable dependency — introduce the pattern the forces demand. Speculative pattern use is itself the \"needless complexity\" smell (patternitis / YAGNI violation). The other options describe exactly the resume-driven over-engineering the lesson warns against, and the composition-over-inheritance guidance is unrelated to advertising patterns."
+        }
+      ]
+    },
+    {
+      "title": "Strategy & Template Method: Varying the Algorithm",
+      "lessonSlug": "strategy-and-template-method",
+      "questions": [
+        {
+          "prompt": "Both Strategy and Template Method address the pressure that \"part of an algorithm varies, the rest stays fixed.\" What is the fundamental mechanism-level difference between them?",
+          "options": [
+            "Strategy varies the whole algorithm via composition (a pluggable object), while Template Method fixes the skeleton and varies individual steps via inheritance",
+            "Strategy varies steps via inheritance, while Template Method swaps whole algorithms via composition",
+            "Strategy works only at compile time, while Template Method works only at runtime",
+            "Strategy requires an abstract base class, while Template Method forbids one"
+          ],
+          "answer": 0,
+          "explain": "Strategy hands the context a pluggable behavior object and delegates to it, so the entire algorithm is swapped by composition. Template Method puts the fixed skeleton in an abstract base and lets subclasses fill in individual steps via inheritance. The distractors invert this or attach false timing/structural constraints; in fact it is Template Method (inheritance) that is compile-time-bound and Strategy (composition) that is swappable at runtime."
+        },
+        {
+          "prompt": "Template Method is described as embodying the Hollywood Principle. What does that principle capture about how the pattern works?",
+          "options": [
+            "\"Don't call us, we'll call you\" — the base class's template method controls the flow and calls the subclass's overridden steps, not the reverse",
+            "\"Fail fast\" — every step must validate its inputs before the next step runs",
+            "\"Composition over inheritance\" — you should always prefer injecting a collaborator over subclassing",
+            "\"Tell, don't ask\" — objects should expose behavior rather than internal state"
+          ],
+          "answer": 0,
+          "explain": "The Hollywood Principle is \"Don't call us, we'll call you\": the framework's template method drives the control flow and invokes your overridden primitive operations and hooks, inverting who is in charge. This is exactly how frameworks like JUnit or HttpServlet work — you supply doGet/setUp pieces and the runner calls them. \"Composition over inheritance\" is the maxim behind favoring Strategy, not the Hollywood Principle."
+        },
+        {
+          "prompt": "In Python, `sorted(users, key=lambda u: u.age)` is cited as a real-world instance of a design pattern. Which pattern, and why?",
+          "options": [
+            "Strategy — the `key` parameter is the strategy slot, and the lambda is a stateless strategy passed as a function instead of a class",
+            "Template Method — `sorted` defines the skeleton and `key` is an overridden step",
+            "Decorator — the lambda wraps each user object to add comparison behavior",
+            "Observer — `sorted` notifies the lambda for each element it processes"
+          ],
+          "answer": 0,
+          "explain": "`sorted(key=...)` is Strategy: the comparison behavior is the varying part, and `key` is the pluggable slot into which you inject it. Because the strategy is a single stateless computation, a lambda replaces a full SortStrategy class hierarchy — Java's `Comparator` is the same idea. It is not Template Method (there is no subclassing to fill fixed steps) nor Decorator/Observer, which have entirely different intents."
+        },
+        {
+          "prompt": "The lesson opens with an `if/elif` ladder on `payment_type` that reappears in `process()`, `refund()`, and `estimate_fee()`. Which SOLID principle does this smell most directly violate, and how does Strategy fix it?",
+          "options": [
+            "Open/Closed Principle — Strategy lets you add a new payment method by writing a new class, touching no existing code",
+            "Single Responsibility Principle — Strategy merges all payment logic into one cohesive class",
+            "Liskov Substitution Principle — Strategy guarantees subclasses never strengthen preconditions",
+            "Interface Segregation Principle — Strategy splits the fat payment interface into many small ones"
+          ],
+          "answer": 0,
+          "explain": "The repeated `if/elif` ladder means every new payment type forces edits to every existing ladder — the code is not closed to modification. Strategy replaces the branches with one polymorphic `self._strategy.pay(...)` call, so adding NetBankingStrategy is a new class with zero edits to existing code, satisfying Open/Closed. The other principles describe different concerns; SRP would actually push logic apart, not merge it."
+        },
+        {
+          "prompt": "In a Template Method base class, what distinguishes a \"primitive operation\" from a \"hook\"?",
+          "options": [
+            "A primitive operation is abstract and subclasses MUST implement it; a hook is concrete (often empty) and subclasses MAY override it",
+            "A primitive operation runs first in the skeleton; a hook always runs last",
+            "A primitive operation is private to the base class; a hook is public and callable by clients",
+            "A primitive operation is stateless; a hook is allowed to hold mutable state"
+          ],
+          "answer": 0,
+          "explain": "Primitive operations are the abstract steps subclasses are required to fill in (like `parse`), while hooks are concrete methods with a default — often a no-op like an empty `validate()` — that subclasses can optionally override. The distinction is about obligation (must vs may) and default provision, not ordering, visibility, or statefulness. A hidden empty hook nobody knows to override is even called out as a pitfall."
+        },
+        {
+          "prompt": "You have a Template Method report generator whose only varying step is `render` (HTML vs CSV). The lesson says a second varying axis is the signal to refactor. When should you extract a step into an injected Strategy instead of leaving it as an overridden subclass step?",
+          "options": [
+            "When variation multiplies along a second independent axis, causing a combinatorial subclass explosion, or when the step must be swapped at runtime and tested in isolation",
+            "Whenever the base class has more than three methods, regardless of how the steps vary",
+            "Only when the language lacks abstract classes, forcing composition as a workaround",
+            "Never — once a design uses Template Method, mixing in Strategy violates the pattern's contract"
+          ],
+          "answer": 0,
+          "explain": "Template Method binds each variant to a subclass chosen at compile time; if a second axis (e.g., fetcher × renderer) also varies, the subclass count explodes combinatorially. Extracting the varying step into an injected Strategy makes it runtime-swappable, independently testable, and mixable with any other axis — trading the fixed inheritance axis for composability. The lesson explicitly recommends this refactor and favoring Strategy when in doubt, so it is neither forbidden nor tied to method counts or language limitations."
+        }
+      ]
+    }
+  ]
 }

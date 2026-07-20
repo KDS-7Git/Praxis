@@ -126,5 +126,150 @@
       "body": "## Capstone: A Multithreaded Web Server from Scratch\n\nThis is where the whole track comes together. We build a working HTTP server using **only the standard library** — no frameworks, no crates. Along the way you exercise ownership, traits, closures, channels, `Arc`/`Mutex`, and RAII cleanup via `Drop`. If you can write this and explain every line, you write real Rust.\n\nStart a binary crate: `cargo new hello_server && cd hello_server`.\n\n### Phase 1 — a single-threaded server\n\n`TcpListener::bind` opens a listening socket. `incoming()` yields a connection each time a client connects.\n\n```rust\nuse std::io::{BufRead, BufReader, Write};\nuse std::net::{TcpListener, TcpStream};\nuse std::fs;\n\nfn main() {\n    let listener = TcpListener::bind(\"127.0.0.1:7878\").unwrap();\n    for stream in listener.incoming() {\n        let stream = stream.unwrap();\n        handle_connection(stream);\n    }\n}\n\nfn handle_connection(mut stream: TcpStream) {\n    let buf = BufReader::new(&stream);\n    let request_line = buf.lines().next().unwrap().unwrap();\n\n    let (status, path) = match &request_line[..] {\n        \"GET / HTTP/1.1\" => (\"200 OK\", \"hello.html\"),\n        \"GET /sleep HTTP/1.1\" => {\n            std::thread::sleep(std::time::Duration::from_secs(5));\n            (\"200 OK\", \"hello.html\")\n        }\n        _ => (\"404 NOT FOUND\", \"404.html\"),\n    };\n\n    let body = fs::read_to_string(path).unwrap();\n    let response = format!(\n        \"HTTP/1.1 {status}\\r\\nContent-Length: {}\\r\\n\\r\\n{body}\",\n        body.len()\n    );\n    stream.write_all(response.as_bytes()).unwrap();\n}\n```\n\nCreate `hello.html` (`<h1>Hello!</h1>`) and `404.html` (`<h1>404</h1>`) next to `Cargo.toml`. Run `cargo run`, then visit `http://127.0.0.1:7878/`.\n\n**Why the raw string works.** HTTP/1.1 responses are just text: a status line, headers each ended by `\\r\\n`, a blank `\\r\\n`, then the body. `Content-Length` tells the client how many body bytes to read so it knows when the response ends. We read only the **request line** (the first line) because that carries the method and path — enough to route.\n\n### Phase 2 — expose the flaw\n\nOpen two browser tabs. In the first, request `/sleep`; immediately request `/` in the second. The second **hangs** for the full five seconds. Our loop handles one connection to completion before touching the next. A single slow request stalls everyone — and thread-per-request (spawning a fresh `thread::spawn` for each connection) isn't the fix either: an attacker opens ten thousand connections and exhausts memory. We want a **bounded** pool of worker threads.\n\n### Phase 3 — a thread pool via compiler-driven development\n\nWrite the API you *want* first, and let the compiler errors design the type. In `main`:\n\n```rust\nlet pool = ThreadPool::new(4);\nfor stream in listener.incoming().take(2) {\n    let stream = stream.unwrap();\n    pool.execute(|| handle_connection(stream));\n}\n```\n\nNow create `src/lib.rs` and build `ThreadPool` to satisfy that call. The closure passed to `execute` must match the bounds `thread::spawn` itself requires:\n\n```rust\nuse std::sync::{mpsc, Arc, Mutex};\nuse std::thread;\n\npub struct ThreadPool {\n    workers: Vec<Worker>,\n    sender: Option<mpsc::Sender<Job>>,\n}\n\ntype Job = Box<dyn FnOnce() + Send + 'static>;\n\nimpl ThreadPool {\n    pub fn new(size: usize) -> ThreadPool {\n        assert!(size > 0);\n        let (sender, receiver) = mpsc::channel();\n        let receiver = Arc::new(Mutex::new(receiver));\n        let mut workers = Vec::with_capacity(size);\n        for id in 0..size {\n            workers.push(Worker::new(id, Arc::clone(&receiver)));\n        }\n        ThreadPool { workers, sender: Some(sender) }\n    }\n\n    pub fn execute<F>(&self, f: F)\n    where\n        F: FnOnce() + Send + 'static,\n    {\n        let job = Box::new(f);\n        self.sender.as_ref().unwrap().send(job).unwrap();\n    }\n}\n```\n\n**Justify every bound.** `FnOnce` — a request handler runs once, so we need no more than a single call, and boxing a `FnMut`/`Fn` would over-constrain callers. `Send` — the closure moves from the main thread to a worker thread, so its captured data must be safe to transfer across threads. `'static` — the worker may outlive `execute`'s stack frame, so the closure can't borrow short-lived locals; it must own its captures. `Box<dyn ...>` gives us a fixed-size, heap-allocated trait object because every job closure is a different concrete type.\n\n**The channel architecture.** One `Sender` lives in the pool (single producer). All workers share the *one* `Receiver`. But `mpsc::Receiver` isn't `Sync` and `recv` needs `&mut`, so we can't just clone it to every thread. Wrap it: `Arc` lets multiple workers own a handle to the same receiver; `Mutex` ensures only one worker pulls a job at a time. This is the classic single-producer, competing-consumers queue:\n\n```\n             +-------- Worker 0 (locks, recv)\n main --send-->[ mpsc queue ]-- Arc<Mutex<Receiver>> --+-- Worker 1\n             +-------- Worker 2\n             +-------- Worker 3\n```\n\n```rust\nstruct Worker {\n    id: usize,\n    thread: Option<thread::JoinHandle<()>>,\n}\n\nimpl Worker {\n    fn new(id: usize, receiver: Arc<Mutex<mpsc::Receiver<Job>>>) -> Worker {\n        let thread = thread::spawn(move || loop {\n            let message = receiver.lock().unwrap().recv();\n            match message {\n                Ok(job) => {\n                    println!(\"Worker {id} got a job; executing.\");\n                    job();\n                }\n                Err(_) => {\n                    println!(\"Worker {id} disconnected; shutting down.\");\n                    break;\n                }\n            }\n        });\n        Worker { id, thread: Some(thread) }\n    }\n}\n```\n\n**The subtle lock-scope bug.** It is tempting to write `while let Ok(job) = receiver.lock().unwrap().recv() { job(); }`. This *compiles* but **serializes** the pool. In a `while let` (and `if let`, `match`), the temporary — here the `MutexGuard` — lives until the end of the whole block. So the worker holds the lock the entire time `job()` runs, and no other worker can grab work. Using a `let message = ...;` statement drops the guard at the semicolon, releasing the lock *before* `job()` executes. That single difference is what makes the pool actually parallel. This is the deepest ownership lesson in the whole track: **`MutexGuard` lifetime equals critical-section length.**\n\n### Phase 4 — graceful shutdown with `Drop`\n\nWhen the `ThreadPool` is dropped we must stop the workers and *join* their threads so in-flight work finishes. Two moves make it clean.\n\nFirst, drop the `Sender`. Closing the channel makes every worker's `recv()` return `Err`, breaking its loop — that's why `sender` is an `Option` we can `take()`. Second, `thread` is an `Option<JoinHandle>` so we can `take()` the handle out (leaving `None`) and call `join()` on the owned value — you can't join through a shared reference.\n\n```rust\nimpl Drop for ThreadPool {\n    fn drop(&mut self) {\n        drop(self.sender.take());\n        for worker in &mut self.workers {\n            println!(\"Shutting down worker {}\", worker.id);\n            if let Some(thread) = worker.thread.take() {\n                thread.join().unwrap();\n            }\n        }\n    }\n}\n```\n\nThe `.take(2)` on `incoming()` back in `main` lets you *see* this: the server accepts exactly two connections, the loop ends, `pool` goes out of scope, and you watch each worker shut down in order.\n\n### Phase 5 — hardening and extensions\n\nThe finale is a skeleton. To make it production-shaped:\n\n- **Parse into a type.** Define `struct Request { method: Method, path: String, query: Option<String> }` and `impl FromStr for Request` so `request_line.parse::<Request>()` returns a `Result`. Malformed input becomes a clean `400` instead of an `unwrap` panic.\n- **A router.** Replace the `match` with `HashMap<(Method, String), Box<dyn Handler + Send + Sync>>`, where `trait Handler { fn call(&self, req: &Request) -> String; }`. Add a `/echo?msg=hi` endpoint that reflects the query string.\n- **Tests.** Unit-test the parser directly. For an integration test, spawn the server on port `0` (OS-assigned), connect a real `TcpStream` client, write a request, and assert the response contains `200 OK`.\n- **Robust I/O.** Replace `unwrap` on socket reads/writes with error handling — a client that disconnects mid-request should not crash a worker.\n\nFinally, contrast this with the async echo server from lesson 18. Threads are simple and use OS scheduling; async multiplexes thousands of connections onto few threads with far less memory. Porting the router to `tokio` (or `axum`) is the natural next step once you've felt the threaded version's ceiling.\n\n**Ship it.** Add a `README`, then make the trinity green:\n\n```bash\ncargo fmt\ncargo clippy -- -D warnings\ncargo test\n```\n\nSuggested layout: `src/main.rs` (bind + accept loop), `src/lib.rs` (`ThreadPool`, `Worker`), `src/http.rs` (`Request`, `Router`), `tests/integration.rs`, plus `hello.html` and `404.html`. That green checkmark is your proof: you built a concurrent network service in Rust, from scratch, and understand every bound the compiler demanded."
     }
   ],
-  "quizzes": []
+  "quizzes": [
+    {
+      "title": "Ownership and Move Semantics",
+      "lessonSlug": "ownership-moves-and-the-heap",
+      "questions": [
+        {
+          "prompt": "Given this code, what does the compiler do?\n\nlet s1 = String::from(\"hi\");\nlet s2 = s1;\nprintln!(\"{}\", s1);",
+          "options": [
+            "It compiles and prints \"hi\", because s1 and s2 both point to the same data",
+            "It compiles, but s1 prints garbage because ownership moved to s2",
+            "It fails to compile: s1 was moved into s2, so s1 is no longer valid",
+            "It compiles but panics at runtime with a double-free error"
+          ],
+          "answer": 2,
+          "explain": "Assigning s1 to s2 moves ownership of the heap buffer; Rust invalidates s1 at compile time. Any later use of s1 is a 'borrow of moved value' error, so the program never compiles. This static check is exactly how Rust prevents use-after-move without a runtime cost."
+        },
+        {
+          "prompt": "Which of the following types implements the Copy trait, so that assignment duplicates the value instead of moving it?",
+          "options": [
+            "String",
+            "Vec<i32>",
+            "(i32, bool)",
+            "Box<i32>"
+          ],
+          "answer": 2,
+          "explain": "A type is Copy only if every one of its fields is Copy and it manages no heap resource requiring a destructor. A tuple of Copy types like (i32, bool) qualifies, so assignment copies it bit-for-bit. String, Vec, and Box each own a heap allocation and implement Drop, which disqualifies them from Copy."
+        },
+        {
+          "prompt": "What is the result of compiling this program?\n\nfn takes(s: String) {}\n\nfn main() {\n    let s = String::from(\"x\");\n    takes(s);\n    takes(s);\n}",
+          "options": [
+            "Compile error: s was moved into the first takes call and cannot be used in the second",
+            "It compiles; the second call receives an implicit copy of s",
+            "It compiles because takes borrows s rather than consuming it",
+            "It compiles but leaks memory since takes never frees s"
+          ],
+          "answer": 0,
+          "explain": "Because takes accepts s by value (String, not &String), the first call moves ownership into the function and s is dropped when that call ends. The second use of s is therefore a use-after-move and the compiler rejects it. To pass it twice you would borrow (&s) or clone it explicitly."
+        },
+        {
+          "prompt": "In Rust, when is the heap memory backing a String automatically freed?",
+          "options": [
+            "When a periodic garbage collector determines it is unreachable",
+            "When the variable that owns it goes out of scope, via an automatic drop call",
+            "Only when the programmer calls a free or delete function explicitly",
+            "At program exit, when the entire heap is reclaimed at once"
+          ],
+          "answer": 1,
+          "explain": "Rust has no garbage collector; it uses RAII, meaning each value is dropped when its owning variable leaves scope. At that point Rust automatically inserts a call to the type's Drop implementation, which frees the heap buffer. Because there is exactly one owner, the buffer is freed exactly once and never manually."
+        },
+        {
+          "prompt": "Which statement most accurately distinguishes the Copy trait from the Clone trait?",
+          "options": [
+            "Copy and Clone are identical; Copy is just a deprecated alias for Clone",
+            "Copy performs a deep recursive copy, while Clone only copies the top-level bytes",
+            "Copy is an implicit, cheap bitwise duplication, whereas Clone is explicit (.clone()) and may run arbitrary, potentially expensive logic",
+            "Clone can be derived for any type, but Copy can only be implemented manually with unsafe code"
+          ],
+          "answer": 2,
+          "explain": "Copy marks types that can be duplicated by copying their bits, and it happens implicitly on assignment or pass-by-value. Clone is an explicit operation you invoke with .clone(), and its implementation can do arbitrary work such as allocating and deep-copying a heap buffer. Copy is a supertrait requirement of nothing dangerous, but every Copy type must also be Clone, and a type can only be Copy if all its fields are Copy."
+        },
+        {
+          "prompt": "Why does Rust invalidate the original variable after a move like let s2 = s1; for a String?",
+          "options": [
+            "To force the programmer to always call .clone() before reassigning",
+            "To avoid a double free: if both s1 and s2 stayed valid, both would try to free the same heap buffer at scope end",
+            "Because moving physically copies the heap data, leaving the original empty",
+            "To keep reference counts accurate, since String is internally reference counted"
+          ],
+          "answer": 1,
+          "explain": "A String is a pointer, length, and capacity to a single heap buffer. A move copies only those three stack fields, so s1 and s2 would both reference the same buffer; if both were valid, both would free it when dropped, causing a double free. By invalidating s1, Rust guarantees a single owner and thus a single deallocation, with no reference counting involved."
+        }
+      ]
+    },
+    {
+      "title": "Rust Quiz #2: Closures and Iterators",
+      "lessonSlug": "closures-and-iterators",
+      "questions": [
+        {
+          "prompt": "What happens when the following line runs on its own, with no further use of the result?\n\n    let v = vec![1, 2, 3];\n    v.iter().map(|x| x * 2);",
+          "options": [
+            "The closure runs once per element, doubling each value in place",
+            "Nothing observable happens; iterator adapters are lazy and do no work until a consuming operation (collect, sum, for, etc.) drives them",
+            "It is a compile error because map must always be followed by collect",
+            "It returns a new Vec<i32> containing [2, 4, 6]"
+          ],
+          "answer": 1,
+          "explain": "map is a non-consuming iterator adapter, and adapters in Rust are lazy: they build up a new iterator type but perform no work until a consuming adapter (like collect, sum, count) or a for loop pulls values through. Because the returned iterator here is discarded, the closure is never called at all. In fact the compiler will emit an `unused_must_use` warning precisely because the lazy iterator was dropped without being consumed."
+        },
+        {
+          "prompt": "Consider a closure that takes ownership of a captured String and moves it out of its environment when called, e.g. `let c = move || some_string;`. Which closure trait(s) does it implement?",
+          "options": [
+            "Fn, FnMut, and FnOnce",
+            "FnMut and FnOnce only",
+            "FnOnce only",
+            "Fn only"
+          ],
+          "answer": 2,
+          "explain": "Because the closure moves a captured value out of its environment, it can only be called once — a second call would use a value that has already been moved. Rust therefore has it implement only FnOnce, not FnMut or Fn. The trait hierarchy is nested (every Fn is an FnMut, every FnMut is an FnOnce), so the most restrictive capability a closure needs determines the least trait it can satisfy."
+        },
+        {
+          "prompt": "What is the precise effect of the `move` keyword in `let c = move || println!(\"{}\", data);`?",
+          "options": [
+            "It forces the closure to take ownership of the variables it captures rather than borrowing them",
+            "It automatically makes the closure implement FnOnce and nothing else",
+            "It allocates the closure on the heap so it can be returned safely",
+            "It prevents the closure from capturing any variables from the enclosing scope"
+          ],
+          "answer": 0,
+          "explain": "`move` changes how variables are captured: instead of the compiler inferring a borrow, the closure takes ownership of each captured variable by moving it in. This is essential when a closure must outlive the current scope — for example when spawned onto a thread or returned from a function — since a borrow could dangle. Note that `move` does not by itself determine which Fn trait is implemented; that still depends on what the body does with the captured values."
+        },
+        {
+          "prompt": "For a `Vec<String>`, what does calling `.into_iter()` (as opposed to `.iter()` or `.iter_mut()`) produce?",
+          "options": [
+            "An iterator yielding &String shared references, leaving the vector usable afterward",
+            "An iterator yielding &mut String mutable references into the vector",
+            "An iterator that yields each String by value, consuming (moving out of) the vector",
+            "An iterator yielding (usize, String) index/value pairs"
+          ],
+          "answer": 2,
+          "explain": "into_iter comes from the IntoIterator trait; for `Vec<T>` it takes the vector by value and yields owned `T` items, consuming the collection so it can no longer be used afterward. By contrast, `.iter()` yields `&T` and `.iter_mut()` yields `&mut T`, both borrowing the vector without consuming it. The index/value pairing described in the last option is what `.enumerate()` adds on top of another iterator."
+        },
+        {
+          "prompt": "Why does `let result = (1..10).filter(|n| n % 2 == 0).collect();` fail to compile as written?",
+          "options": [
+            "filter removes every element, so there is nothing left for collect to gather",
+            "collect is generic over its return type, and the compiler cannot infer which collection to build without a type annotation or turbofish",
+            "Ranges such as 1..10 cannot be turned into iterators",
+            "Closures cannot be passed as arguments to filter"
+          ],
+          "answer": 1,
+          "explain": "collect is generic over any type that implements FromIterator, so a single call could produce a Vec, a HashSet, a String, a Result, and many others. The compiler cannot pick one from the iterator alone, so you must guide it — e.g. `let result: Vec<i32> = ...` or the turbofish `.collect::<Vec<i32>>()`. This is one of the most common places Rust asks for an explicit type annotation."
+        },
+        {
+          "prompt": "What value does `(1..=5).fold(0, |acc, x| acc + x)` evaluate to, and what role does the first argument play?",
+          "options": [
+            "15; 0 is the initial accumulator value, and each element is folded in via the closure",
+            "120; 0 is ignored and fold computes the product of the elements",
+            "0; fold returns its initial argument unchanged",
+            "5; fold returns the number of elements iterated"
+          ],
+          "answer": 0,
+          "explain": "fold takes an initial accumulator (here 0) and a closure `(acc, item) -> new_acc`, threading the running accumulator through every element. Summing 1 through 5 inclusive gives 0+1+2+3+4+5 = 15. The initial value seeds the accumulation and also determines the result type; it is never ignored, and fold visits every item rather than counting them."
+        }
+      ]
+    }
+  ]
 }

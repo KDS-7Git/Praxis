@@ -1,0 +1,470 @@
+[
+  {
+    "domain": "aiml",
+    "topic": "ML Foundations & Workflow",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "You have a dataset of emails, each already tagged as 'spam' or 'not spam', and you want to train a model to predict the tag for new emails. Which type of machine learning is this?",
+        "options": [
+          "Unsupervised learning",
+          "Supervised learning",
+          "Reinforcement learning",
+          "Semi-supervised clustering"
+        ],
+        "answer": 1,
+        "explain": "Supervised learning trains on input-output pairs where each example carries a known label (here, the spam/not-spam tag). The model learns a mapping from features to labels so it can predict labels for unseen inputs. Because every training email already has the correct answer attached, this is a classic supervised classification task."
+      },
+      {
+        "prompt": "A retailer has millions of customer purchase records but NO predefined categories, and wants to discover natural groupings of similar customers. Which approach fits best?",
+        "options": [
+          "Supervised regression",
+          "Reinforcement learning",
+          "Unsupervised clustering",
+          "Data leakage detection"
+        ],
+        "answer": 2,
+        "explain": "Unsupervised learning finds structure in unlabeled data without any target variable to predict. Clustering is the canonical unsupervised task: it groups examples by similarity, revealing segments the analyst did not define in advance. Since there are no predefined categories to learn from, supervised methods do not apply here."
+      },
+      {
+        "prompt": "In reinforcement learning, how does an agent primarily learn which actions are good?",
+        "options": [
+          "From a fixed table of correct labels for every state",
+          "By minimizing reconstruction error on unlabeled inputs",
+          "By receiving reward or penalty signals from interacting with an environment over time",
+          "By memorizing the training set exactly"
+        ],
+        "answer": 2,
+        "explain": "Reinforcement learning involves an agent that takes actions in an environment and receives reward or penalty feedback, learning a policy that maximizes cumulative reward over time. Unlike supervised learning, there are no labeled correct actions given up front; the agent must discover good behavior through trial, error, and delayed feedback. This makes RL well suited to sequential decision problems like games and robotics."
+      },
+      {
+        "prompt": "Why do we hold out a separate TEST set that is never used during training or tuning?",
+        "options": [
+          "To increase the amount of data the model trains on",
+          "To get an unbiased estimate of how the model performs on unseen data",
+          "To speed up the training process",
+          "To label the data automatically"
+        ],
+        "answer": 1,
+        "explain": "The test set provides a final, unbiased estimate of generalization performance because the model never saw it during training or hyperparameter tuning. If you tuned decisions using the test set, its scores would become optimistic and no longer represent truly unseen data. Keeping it untouched until the very end preserves its role as an honest proxy for real-world performance."
+      },
+      {
+        "prompt": "What is the primary role of the VALIDATION set in a typical train/validation/test split?",
+        "options": [
+          "To provide the final performance number reported to stakeholders",
+          "To tune hyperparameters and compare models during development",
+          "To increase model capacity",
+          "To store the raw labels before training"
+        ],
+        "answer": 1,
+        "explain": "The validation set is used during development to tune hyperparameters (like learning rate or tree depth) and to compare candidate models, without touching the test set. This lets you make design choices based on held-out performance while keeping the test set pristine for a final unbiased evaluation. Using training data alone for these decisions would hide overfitting, and using the test set would contaminate the final estimate."
+      },
+      {
+        "prompt": "A model achieves 99% accuracy on the training data but only 62% on new, unseen data. This gap is the clearest symptom of what?",
+        "options": [
+          "Underfitting",
+          "Overfitting",
+          "Data leakage from the test set",
+          "Perfect generalization"
+        ],
+        "answer": 1,
+        "explain": "Overfitting occurs when a model learns the training data too well, including its noise and idiosyncrasies, so it fails to generalize to new data. The hallmark is high training performance paired with much lower validation or test performance. Remedies include collecting more data, simplifying the model, or adding regularization."
+      },
+      {
+        "prompt": "A model gets only 60% accuracy on the training set AND 59% on the test set, well below what the task allows. This most likely indicates:",
+        "options": [
+          "Overfitting",
+          "Underfitting",
+          "Data leakage",
+          "An ideal bias-variance tradeoff"
+        ],
+        "answer": 1,
+        "explain": "Underfitting happens when a model is too simple to capture the underlying patterns, so it performs poorly on both training and test data. Because both scores are low and similar, the problem is insufficient model capacity or inadequate features rather than memorization. Fixes include using a more expressive model, adding relevant features, or training longer."
+      },
+      {
+        "prompt": "In the bias-variance tradeoff, a model with HIGH bias and LOW variance typically:",
+        "options": [
+          "Fits the training data almost perfectly but changes wildly with new samples",
+          "Makes systematic errors from oversimplified assumptions and tends to underfit",
+          "Perfectly balances complexity and generalization",
+          "Has memorized noise in the training data"
+        ],
+        "answer": 1,
+        "explain": "High bias means the model makes strong, oversimplified assumptions and systematically misses the true pattern, which shows up as underfitting. Low variance means its predictions are stable and change little across different training samples. Very complex models flip this to low bias but high variance (overfitting), and the goal is to balance the two to minimize total error."
+      },
+      {
+        "prompt": "Which situation is a textbook example of DATA LEAKAGE?",
+        "options": [
+          "Splitting data randomly into train and test sets",
+          "Standardizing features using statistics computed on the training set only",
+          "Computing the feature scaling parameters using the entire dataset before splitting into train and test",
+          "Using cross-validation to tune hyperparameters"
+        ],
+        "answer": 2,
+        "explain": "Data leakage occurs when information from outside the training set (often from the test/future data) sneaks into the model-building process, inflating performance estimates. Computing scaling statistics over the whole dataset before splitting lets test-set information influence the training pipeline, so the reported scores are optimistically biased. The correct practice is to fit any preprocessing on the training data only and then apply it to the validation and test sets."
+      },
+      {
+        "prompt": "What does it mean for a model to 'generalize well'?",
+        "options": [
+          "It achieves the lowest possible error on the training data",
+          "It performs accurately on new, previously unseen data drawn from the same distribution",
+          "It uses the largest number of parameters possible",
+          "It memorizes every training example exactly"
+        ],
+        "answer": 1,
+        "explain": "Generalization is a model's ability to perform well on new data it did not see during training, drawn from the same underlying distribution. It is the true goal of machine learning, since low training error alone can result from memorization rather than learning. A model that generalizes has captured the genuine patterns rather than the noise specific to the training sample."
+      }
+    ]
+  },
+  {
+    "domain": "aiml",
+    "topic": "Supervised Algorithms & Evaluation",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Ordinary least squares (OLS) linear regression finds its coefficients by minimizing which quantity?",
+        "options": [
+          "Hinge loss between predictions and labels",
+          "Mean squared error (the sum of squared residuals)",
+          "Log loss (binary cross-entropy)",
+          "Gini impurity of the target variable"
+        ],
+        "answer": 1,
+        "explain": "OLS fits a line by minimizing the sum of squared residuals, equivalent to minimizing mean squared error, which has a closed-form 'normal equation' solution. Because errors are squared, OLS is sensitive to outliers, and it assumes an approximately linear relationship between features and target. Hinge and log loss belong to classifiers, and Gini impurity is a splitting criterion for trees."
+      },
+      {
+        "prompt": "In binary logistic regression, how is the predicted probability produced, and what loss is minimized during training?",
+        "options": [
+          "A sigmoid applied to a linear combination of features, trained by minimizing cross-entropy (log loss)",
+          "A raw linear output, trained by minimizing mean squared error",
+          "A hard step function, trained by minimizing hinge loss",
+          "A softmax over two classes, trained by minimizing Gini impurity"
+        ],
+        "answer": 0,
+        "explain": "Logistic regression passes the linear score w·x + b through the sigmoid function to squash it into a (0,1) probability. It is trained by minimizing cross-entropy (log loss), which is convex in the weights, so gradient descent reliably reaches the global optimum. MSE is used for regression, and Gini is a tree-splitting metric, not a logistic loss."
+      },
+      {
+        "prompt": "What happens in gradient descent if the learning rate is set too large?",
+        "options": [
+          "It always guarantees convergence to the global minimum faster",
+          "The loss can oscillate or diverge because updates overshoot the minimum",
+          "It has no effect on convergence, only on runtime",
+          "It forces the model to underfit by shrinking the weights"
+        ],
+        "answer": 1,
+        "explain": "The learning rate scales each step taken against the negative gradient. If it is too large, steps overshoot the valley and the loss can bounce around or blow up (diverge) rather than settle. If it is too small, training converges very slowly and may stall in flat regions. Tuning the rate, or using adaptive optimizers and schedules, balances speed against stability."
+      },
+      {
+        "prompt": "In k-nearest-neighbors, what is the effect of decreasing k toward 1?",
+        "options": [
+          "It smooths the decision boundary and increases bias",
+          "It always improves test accuracy",
+          "It lowers the cost of making a prediction",
+          "It increases model variance and the risk of overfitting"
+        ],
+        "answer": 3,
+        "explain": "Small k lets each prediction hinge on very few neighbors, so the boundary becomes jagged and highly sensitive to noise, which is high variance and overfitting. Large k averages over more neighbors, smoothing the boundary and raising bias. Prediction cost in kNN is driven by the distance computation over all stored points, so it does not fall as k shrinks."
+      },
+      {
+        "prompt": "Which statement best distinguishes boosting from bagging (as used in random forests)?",
+        "options": [
+          "Boosting trains learners fully in parallel on bootstrap samples",
+          "Bagging trains learners sequentially by reweighting misclassified points",
+          "Boosting trains learners sequentially, each focusing on the previous learners' errors, while bagging trains independent learners in parallel and averages them",
+          "Both are identical; the names are interchangeable"
+        ],
+        "answer": 2,
+        "explain": "Bagging (e.g., random forests) trains many de-correlated trees independently on bootstrap samples with random feature subsets, then averages or votes, which mainly reduces variance. Boosting (e.g., AdaBoost, gradient boosting) builds learners sequentially, with each new weak learner concentrating on the residual errors of the ensemble so far, which mainly reduces bias. Their training dependency structure is the key difference."
+      },
+      {
+        "prompt": "Which statement about support vector machines (SVMs) is correct?",
+        "options": [
+          "SVMs seek the maximum-margin separating hyperplane, and the boundary depends only on the support vectors",
+          "SVMs place the boundary by minimizing mean squared error over all points",
+          "Every training point contributes equally to the position of the boundary",
+          "SVMs cannot model nonlinear decision boundaries under any circumstances"
+        ],
+        "answer": 0,
+        "explain": "A linear SVM chooses the hyperplane that maximizes the margin, the distance to the closest points of each class. Only those closest points, the support vectors, define the boundary; moving other points does not change it. Nonlinear boundaries are handled with the kernel trick (e.g., RBF or polynomial kernels), which computes inner products in a higher-dimensional feature space without explicit mapping."
+      },
+      {
+        "prompt": "In a rare-disease screening test where failing to catch a true positive is very costly, which metric should be prioritized and how is it defined?",
+        "options": [
+          "Precision, defined as TP / (TP + FP)",
+          "Recall (sensitivity), defined as TP / (TP + FN)",
+          "Accuracy, defined as (TP + TN) / N",
+          "Specificity, defined as TN / (TN + FP)"
+        ],
+        "answer": 1,
+        "explain": "Recall (sensitivity) measures the fraction of actual positives the model catches, TP / (TP + FN), so it is what you maximize when missed positives (false negatives) are dangerous. Precision, TP / (TP + FP), instead reflects how trustworthy positive predictions are. On heavily imbalanced data accuracy is misleading, since predicting the majority class alone can score very high while missing every rare positive."
+      },
+      {
+        "prompt": "The F1 score combines precision and recall as their...",
+        "options": [
+          "Arithmetic mean",
+          "Geometric mean",
+          "Harmonic mean",
+          "Area under the ROC curve"
+        ],
+        "answer": 2,
+        "explain": "F1 is the harmonic mean of precision and recall: 2·P·R / (P + R). The harmonic mean is dominated by the smaller of the two, so F1 is only high when both precision and recall are reasonably high, punishing models that trade one away for the other. This makes it a useful single-number summary on imbalanced classification, unlike a plain arithmetic mean."
+      },
+      {
+        "prompt": "How should the area under the ROC curve (ROC-AUC) be interpreted?",
+        "options": [
+          "An AUC of 0.5 indicates a perfect classifier",
+          "AUC is the probability that a randomly chosen positive is ranked above a randomly chosen negative; 0.5 means random guessing",
+          "AUC changes with the chosen decision threshold",
+          "AUC is exactly equal to classification accuracy"
+        ],
+        "answer": 1,
+        "explain": "ROC-AUC equals the probability that the model assigns a higher score to a random positive than to a random negative, so 1.0 is perfect ranking and 0.5 is no better than chance. Because it is computed by sweeping every threshold, AUC summarizes ranking quality independent of any single threshold. It is not the same as accuracy and stays informative even when classes are imbalanced."
+      },
+      {
+        "prompt": "What is the main purpose of k-fold cross-validation?",
+        "options": [
+          "To obtain a more reliable estimate of generalization by training and testing on multiple splits and averaging the scores",
+          "To permanently enlarge the training dataset with synthetic samples",
+          "To guarantee the model cannot overfit",
+          "To perform feature selection and nothing else"
+        ],
+        "answer": 0,
+        "explain": "k-fold cross-validation partitions the data into k folds, trains on k-1 of them and validates on the held-out fold, rotating so every sample is used for validation exactly once, then averages the results. This yields a lower-variance, less luck-dependent estimate of out-of-sample performance than a single train/test split and is widely used for hyperparameter tuning. It does not create new data or eliminate overfitting by itself."
+      }
+    ]
+  },
+  {
+    "domain": "aiml",
+    "topic": "Deep Learning, NLP & LLMs",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "In scaled dot-product attention, the raw scores QKᵀ are divided by √dₖ before the softmax. What problem does this scaling primarily prevent?",
+        "options": [
+          "It normalizes the attention weights so they sum to exactly 1 across the sequence",
+          "It keeps the dot-product variance bounded so softmax doesn't saturate into regions of vanishing gradient",
+          "It reduces the parameter count of the query and key projection matrices",
+          "It enforces that each token attends only to earlier positions (causal masking)"
+        ],
+        "answer": 1,
+        "explain": "For queries and keys with unit-variance components, the dot product of two dₖ-dimensional vectors has variance ~dₖ, so scores grow with dimension. Large scores push softmax toward a near one-hot output where its gradient is tiny, stalling learning. Dividing by √dₖ rescales the variance back to ~1, keeping softmax in a well-conditioned regime. Summing to 1 is done by softmax itself, and causal masking is a separate mechanism."
+      },
+      {
+        "prompt": "Adam divides the first and second moment estimates m̂ₜ and v̂ₜ by (1−β₁ᵗ) and (1−β₂ᵗ). Why is this bias correction necessary?",
+        "options": [
+          "Because β₁ and β₂ can exceed 1 and must be renormalized each step",
+          "Because the moving averages are initialized at zero, making them biased toward zero in early steps",
+          "Because it converts the update from L2 to L1 regularization",
+          "Because it guarantees the learning rate decays monotonically to zero"
+        ],
+        "answer": 1,
+        "explain": "Adam's moment accumulators start at zero, so the exponential moving averages are underestimates (biased toward zero) during the first steps, especially with β close to 1. Dividing by (1−βᵗ), which starts small and approaches 1, inflates the early estimates to remove this initialization bias. The correction becomes negligible as t grows and βᵗ→0."
+      },
+      {
+        "prompt": "A deep sigmoid network trains extremely slowly in its earliest layers. Which property of the sigmoid activation most directly explains the vanishing-gradient behavior?",
+        "options": [
+          "Sigmoid outputs are not zero-centered, so gradients cannot flow backward at all",
+          "The maximum value of the sigmoid's derivative is 0.25, so chained products across layers shrink exponentially",
+          "Sigmoid is non-differentiable at the origin, breaking the chain rule",
+          "Sigmoid saturates only for negative inputs, leaving positive activations unaffected"
+        ],
+        "answer": 1,
+        "explain": "The sigmoid derivative σ'(x)=σ(x)(1−σ(x)) peaks at 0.25 when x=0 and is far smaller in the saturated tails. Backprop multiplies one such factor per layer, so gradients to early layers are products of many numbers ≤0.25 and decay exponentially with depth. The non-zero-centered output is a real but secondary issue (it biases updates); sigmoid is differentiable everywhere and saturates on both tails."
+      },
+      {
+        "prompt": "Byte-Pair Encoding (BPE), as used in modern LLM tokenizers, builds its vocabulary by repeatedly:",
+        "options": [
+          "Merging the most frequently co-occurring adjacent symbol pair into a new single token",
+          "Splitting the least frequent words into individual UTF-8 bytes and discarding them",
+          "Assigning each unique whitespace-delimited word its own integer id",
+          "Clustering token embeddings and merging pairs with the highest cosine similarity"
+        ],
+        "answer": 0,
+        "explain": "BPE starts from a base set of symbols (characters or bytes) and greedily merges the adjacent pair with the highest frequency in the corpus, adding the merged unit to the vocabulary; this repeats for a fixed number of merges. The result is a subword vocabulary where common words become single tokens and rare words decompose into pieces, controlling vocabulary size while avoiding out-of-vocabulary tokens. It is purely frequency-driven and does not use embeddings or similarity."
+      },
+      {
+        "prompt": "In an LSTM cell, what is the specific role of the forget gate fₜ = σ(Wf·[hₜ₋₁, xₜ] + bf)?",
+        "options": [
+          "It decides which components of the previous cell state Cₜ₋₁ to retain versus erase",
+          "It selects which candidate values are written into the new cell state",
+          "It computes the final hidden output exposed to the next layer",
+          "It normalizes the cell state to unit variance before the next timestep"
+        ],
+        "answer": 0,
+        "explain": "The forget gate outputs values in (0,1) that multiply the previous cell state Cₜ₋₁ elementwise, controlling how much of each memory component survives to the current step. The input gate (with the tanh candidate) governs what new information is written, and the output gate produces hₜ from the updated cell state. This gated additive path is what lets LSTMs preserve gradients over long sequences, mitigating the vanishing-gradient problem of vanilla RNNs."
+      },
+      {
+        "prompt": "Weight sharing in a convolutional layer (the same filter slid across all spatial positions) gives CNNs which key property?",
+        "options": [
+          "Rotation invariance, so the network recognizes objects at any orientation",
+          "Translation equivariance, so shifting the input shifts the feature map correspondingly",
+          "Guaranteed invariance to changes in object scale",
+          "Permutation invariance across input pixels"
+        ],
+        "answer": 1,
+        "explain": "Because one filter is applied identically at every location, moving a pattern in the input moves its activation by the same amount in the output feature map — this is translation equivariance, and it also drastically reduces parameters. Pooling layers add a degree of local translation invariance on top. Convolution alone does not confer rotation or scale invariance (those require augmentation or specialized architectures), and CNNs are explicitly not permutation invariant since spatial arrangement carries meaning."
+      },
+      {
+        "prompt": "Transformers require explicit positional encodings, whereas RNNs and CNNs do not. What is the underlying reason?",
+        "options": [
+          "Positional encodings replace the need for an attention mask entirely",
+          "Self-attention is permutation-equivariant, so without position information a token set and any reordering are indistinguishable",
+          "They are needed only to reduce memory usage during training",
+          "Attention weights cannot be computed for sequences longer than 512 tokens without them"
+        ],
+        "answer": 1,
+        "explain": "Self-attention computes each output as a weighted sum over all tokens using content-based similarity, with no notion of order — permuting the inputs permutes the outputs identically, so the mechanism is order-blind. Positional encodings (sinusoidal, learned, or rotary) inject position so the model can distinguish 'dog bites man' from 'man bites dog'. RNNs encode order through sequential recurrence and CNNs through the spatial layout of their kernels, so they need no separate signal."
+      },
+      {
+        "prompt": "Word2vec's skip-gram with negative sampling avoids the expensive full softmax over the vocabulary by instead:",
+        "options": [
+          "Training a binary logistic classifier to separate true context words from randomly sampled 'negative' words",
+          "Computing the exact softmax but only over the 100 most frequent words",
+          "Replacing dot products with cosine similarity to bound the loss",
+          "Using a hierarchical tree whose leaves are pretrained GloVe vectors"
+        ],
+        "answer": 0,
+        "explain": "Negative sampling reframes the objective: for each observed (target, context) pair the model learns to output high probability, while for k noise words sampled from a unigram-based distribution it learns to output low probability, via independent binary logistic-regression terms. This replaces the O(|V|) normalization of the full softmax with O(k) updates per example, making training scale to huge vocabularies. Hierarchical softmax is the alternative approximation, but it uses a Huffman tree of the same vocabulary, not GloVe vectors."
+      },
+      {
+        "prompt": "Chain-of-thought prompting improves an LLM's performance on multi-step arithmetic and reasoning tasks primarily because it:",
+        "options": [
+          "Fine-tunes the model's weights on the specific reasoning problem at inference time",
+          "Allocates additional intermediate generation steps, letting the model externalize and condition on partial results",
+          "Retrieves the correct answer from an external knowledge base before responding",
+          "Forces the decoder to use greedy search, which is provably optimal for math"
+        ],
+        "answer": 1,
+        "explain": "Prompting the model to 'think step by step' induces it to generate intermediate reasoning tokens, and because each new token is conditioned on all previously generated ones, these steps act as a scratchpad that decomposes the problem and reduces the burden of doing everything in a single forward pass. No weights change — it is purely in-context. It is especially effective in larger models where this reasoning behavior emerges, and it neither performs retrieval nor changes the decoding algorithm."
+      },
+      {
+        "prompt": "A team needs an LLM assistant that answers questions over a frequently-updated internal document store while minimizing fabricated facts. Which characterization of Retrieval-Augmented Generation (RAG) versus fine-tuning is most accurate?",
+        "options": [
+          "Fine-tuning injects fresh documents into the prompt at query time, so it adapts instantly to new data",
+          "RAG grounds generation in retrieved passages supplied in-context, reducing hallucination and updating without retraining, whereas fine-tuning bakes knowledge into weights and needs retraining to refresh",
+          "RAG and fine-tuning are interchangeable because both modify the model's parameters",
+          "Hallucination is impossible under RAG because retrieved text is always factually correct"
+        ],
+        "answer": 1,
+        "explain": "RAG retrieves relevant passages and places them in the context window, so the model answers from grounded evidence and the knowledge base can be updated by re-indexing — no weight changes. Fine-tuning instead encodes patterns/knowledge into parameters and requires retraining (and risks staleness) to incorporate new facts, making it better for style, format, or domain adaptation than for volatile facts. RAG reduces but does not eliminate hallucination: the model can still misread, ignore, or over-extrapolate from retrieved text, and retrieval itself can surface wrong or irrelevant passages."
+      }
+    ]
+  },
+  {
+    "domain": "aiml",
+    "topic": "Data, Tooling & MLOps",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "You standardize features with StandardScaler and then run PCA, fitting both on the ENTIRE dataset before splitting into train/test for a downstream classifier. What is the primary methodological problem?",
+        "options": [
+          "PCA cannot be applied after standardization because the covariance matrix becomes singular",
+          "Test-set statistics leak into the preprocessing, giving an optimistically biased evaluation",
+          "StandardScaler must always be fit after PCA, never before",
+          "PCA components are only valid if the data is not scaled first"
+        ],
+        "answer": 1,
+        "explain": "Fitting scalers and dimensionality reducers on the full dataset lets the mean, variance, and principal axes absorb information from the test rows, a form of data leakage that inflates measured performance. The correct practice is to fit all preprocessing on the training split only (ideally inside a Pipeline) and merely transform the test split. Standardizing before PCA is in fact recommended because PCA is sensitive to feature scale."
+      },
+      {
+        "prompt": "In NumPy, you add an array of shape (3, 1) to an array of shape (1, 4). What is the shape of the result?",
+        "options": [
+          "(3, 4)",
+          "A ValueError is raised because the shapes are incompatible",
+          "(3, 1)",
+          "(1, 4)"
+        ],
+        "answer": 0,
+        "explain": "Broadcasting aligns dimensions from the right and stretches any axis of length 1 to match the other operand. Here axis 0 broadcasts 1->3 for the second array and axis 1 broadcasts 1->4 for the first, yielding shape (3, 4). Broadcasting only fails when a dimension mismatch involves two sizes that are neither equal nor 1."
+      },
+      {
+        "prompt": "During PyTorch training you notice gradients keep accumulating and loss behaves erratically. Which omission most likely causes this?",
+        "options": [
+          "Not calling model.eval() before the backward pass",
+          "Forgetting torch.no_grad() around loss.backward()",
+          "Not calling optimizer.zero_grad() before each backward pass",
+          "Using a DataLoader without shuffle=True"
+        ],
+        "answer": 2,
+        "explain": "PyTorch accumulates gradients into the .grad buffers on every backward() call rather than overwriting them, so you must zero them each iteration with optimizer.zero_grad() (or set_to_none=True). Skipping this sums gradients across batches, corrupting the update direction. model.eval() and no_grad() concern inference/dropout behavior, not gradient accumulation."
+      },
+      {
+        "prompt": "You apply target (mean) encoding to a high-cardinality categorical feature by replacing each category with the mean of the target over all rows in that category, computed on the full training set, then train. Cross-validated scores look great but the model underperforms in production. What is the root cause?",
+        "options": [
+          "Target encoding is only valid for regression, not classification",
+          "The encoding leaks the target into each row, so training accuracy is inflated by overfitting to category-target correlation",
+          "High-cardinality features must always be one-hot encoded instead",
+          "Mean encoding requires the target to be normally distributed"
+        ],
+        "answer": 1,
+        "explain": "Computing a category's target mean using rows that include the row being encoded lets each observation see its own label, leaking the target and causing severe overfitting, especially for rare categories. The fix is out-of-fold or leave-one-out encoding with smoothing so the encoded value for a row never depends on that row's target. This is why validation looks optimistic but real-world generalization suffers."
+      },
+      {
+        "prompt": "A linear model is overfitting with many correlated features, and you want the model to automatically drive some coefficients exactly to zero for feature selection. Which regularization should you choose?",
+        "options": [
+          "L2 (ridge) penalty",
+          "L1 (lasso) penalty",
+          "Dropout on the input layer",
+          "Early stopping on the validation loss"
+        ],
+        "answer": 1,
+        "explain": "The L1 (lasso) penalty adds the sum of absolute coefficient values, whose diamond-shaped constraint region has corners on the axes, so the optimum often lands with several coefficients exactly at zero, yielding a sparse, self-selecting model. L2 (ridge) shrinks coefficients smoothly toward but rarely exactly to zero, so it does not perform feature selection. Elastic Net blends both."
+      },
+      {
+        "prompt": "You have a large hyperparameter space (learning rate, depth, subsample, etc.) and a limited compute budget. Compared with exhaustive grid search, why is random search often more efficient?",
+        "options": [
+          "Random search guarantees finding the global optimum in fewer trials",
+          "Random search explores more distinct values of each individual hyperparameter for the same number of trials, which helps when only a few parameters matter",
+          "Random search never needs cross-validation",
+          "Grid search cannot handle continuous hyperparameters at all"
+        ],
+        "answer": 1,
+        "explain": "In a grid, each axis is sampled at only a handful of fixed values, so many trials waste budget varying parameters that barely affect the score. Random search draws each parameter independently, covering far more unique values along the axes that matter and typically finding good regions faster in high-dimensional spaces. It offers no optimality guarantee, but it is a strong budget-aware baseline, and Bayesian optimization can improve further."
+      },
+      {
+        "prompt": "You run k-means clustering and want to pick a reasonable number of clusters k. Which approach is most appropriate?",
+        "options": [
+          "Choose the k that minimizes total within-cluster inertia, since lower is always better",
+          "Use the elbow of the inertia curve and/or maximize the silhouette score across candidate k values",
+          "Set k equal to the number of features",
+          "Pick the largest k your hardware can compute to maximize cluster purity"
+        ],
+        "answer": 1,
+        "explain": "Inertia (within-cluster sum of squares) decreases monotonically as k grows, so minimizing it alone drives k toward the number of points and is not a valid selection criterion. Instead, look for the elbow where added clusters stop reducing inertia sharply, and corroborate with the silhouette score, which balances cohesion against separation. Domain knowledge about how the clusters will be used should also inform the final choice."
+      },
+      {
+        "prompt": "A deployed model's input feature distributions have shifted over months (e.g., user ages skew older), but the relationship between features and the target is unchanged. What is this called, and what is a standard way to detect it?",
+        "options": [
+          "Concept drift, detected by monitoring model latency",
+          "Data (covariate) drift, detected by comparing feature distributions over time with tests like PSI or KS",
+          "Label leakage, detected by checking training accuracy",
+          "Concept drift, detected by retraining every batch regardless"
+        ],
+        "answer": 1,
+        "explain": "When the input distribution P(X) changes while P(y|X) stays fixed, it is data or covariate drift, distinct from concept drift where the feature-to-target relationship itself changes. It is commonly monitored by comparing recent feature distributions against a reference window using metrics such as Population Stability Index (PSI) or the Kolmogorov-Smirnov test. Detecting drift signals when investigation or retraining may be warranted, even before ground-truth labels arrive."
+      },
+      {
+        "prompt": "In pandas you write df[df['a'] > 0]['b'] = 0 to zero out column b where a is positive, and get a SettingWithCopyWarning while the values do not change. What is the correct fix?",
+        "options": [
+          "Wrap the expression in df.copy() before assigning",
+          "Use a single .loc assignment: df.loc[df['a'] > 0, 'b'] = 0",
+          "Convert the column to a NumPy array first, then assign",
+          "Disable the warning with pd.options.mode.chained_assignment = None"
+        ],
+        "answer": 1,
+        "explain": "Chained indexing (df[...]['b'] = ...) operates on a temporary object that may be a copy, so the assignment can silently fail to write back to the original frame, which is what the warning flags. Using a single .loc call with row mask and column label, df.loc[mask, 'b'] = 0, performs the selection and assignment in one indexing operation directly on the frame. Merely suppressing the warning hides the bug without fixing the write."
+      },
+      {
+        "prompt": "Your loan-approval model achieves high overall accuracy, but you must ensure it does not systematically disadvantage a protected group. Which check directly addresses this responsible-AI concern?",
+        "options": [
+          "Verify that the ROC-AUC exceeds 0.9 on the full test set",
+          "Compare error rates or approval rates across protected groups using a fairness metric such as equalized odds or demographic parity",
+          "Confirm the training loss converged to near zero",
+          "Ensure the model uses the protected attribute as a feature to correct for it"
+        ],
+        "answer": 1,
+        "explain": "Aggregate metrics like overall accuracy or AUC can hide disparate impact, so fairness must be assessed by disaggregating performance across protected groups using criteria such as demographic parity (equal positive rates) or equalized odds (equal true/false positive rates). These metrics can conflict, so the choice depends on context and stakeholder values. Simply feeding the protected attribute in does not guarantee fairness and can even encode discrimination, while proxy features may leak it regardless."
+      }
+    ]
+  }
+]

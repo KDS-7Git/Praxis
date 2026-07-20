@@ -1,0 +1,94 @@
+[
+  {
+    "domain": "webdev",
+    "topic": "Web Development — Learn & Reference",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "MDN Web Docs",
+        "url": "https://developer.mozilla.org/",
+        "kind": "docs",
+        "note": "Mozilla's authoritative reference for HTML, CSS, JavaScript, and web APIs. The definitive place to look up how any web feature works, with examples and browser compatibility data."
+      },
+      {
+        "title": "The Odin Project",
+        "url": "https://www.theodinproject.com/",
+        "kind": "course",
+        "note": "A free, project-based full-stack curriculum covering HTML/CSS, JavaScript, Node, and more. Ideal for beginners who want a structured path from zero to job-ready with hands-on builds."
+      },
+      {
+        "title": "Full Stack Open",
+        "url": "https://fullstackopen.com/en/",
+        "kind": "course",
+        "note": "University of Helsinki's free deep-dive into modern JavaScript web development with React, Node, GraphQL, and TypeScript. Great once you know basic JS and want to build real single-page apps."
+      },
+      {
+        "title": "freeCodeCamp",
+        "url": "https://www.freecodecamp.org/",
+        "kind": "course",
+        "note": "Free interactive certifications with in-browser coding challenges spanning responsive web design, JavaScript algorithms, and front-end libraries. Perfect for beginners who learn by doing exercises."
+      },
+      {
+        "title": "React Documentation",
+        "url": "https://react.dev/",
+        "kind": "docs",
+        "note": "The official React docs with an interactive Learn track and full API reference. The canonical source for understanding components, hooks, and modern React patterns."
+      },
+      {
+        "title": "web.dev",
+        "url": "https://web.dev/",
+        "kind": "article",
+        "note": "Google's guidance and learning paths on building fast, accessible, modern websites, including performance, Core Web Vitals, and best practices. Useful for leveling up quality beyond the basics."
+      },
+      {
+        "title": "Can I Use",
+        "url": "https://caniuse.com/",
+        "kind": "tool",
+        "note": "Up-to-date browser support tables for HTML, CSS, and JavaScript features. Check here before using a feature to confirm it works across the browsers your users have."
+      }
+    ]
+  },
+  {
+    "domain": "webdev",
+    "topic": "Web Development — Frameworks & Tools",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "Node.js API Documentation",
+        "url": "https://nodejs.org/docs/latest/api/",
+        "kind": "docs",
+        "note": "The official reference for Node.js core modules (fs, http, streams, events, etc.). Essential for understanding the runtime that backs Express and most JS tooling at an intermediate level."
+      },
+      {
+        "title": "Express — Guide & API Reference",
+        "url": "https://expressjs.com/en/4x/api.html",
+        "kind": "docs",
+        "note": "Canonical docs for the Express web framework, covering routing, middleware, and the request/response API. The go-to reference for building and structuring Node.js HTTP servers."
+      },
+      {
+        "title": "Vite Guide",
+        "url": "https://vite.dev/guide/",
+        "kind": "docs",
+        "note": "Official guide to Vite, the modern dev server and build tool using native ES modules and Rollup. Explains fast HMR, config, and production builds for front-end and full-stack apps."
+      },
+      {
+        "title": "TypeScript Documentation (Handbook)",
+        "url": "https://www.typescriptlang.org/docs/",
+        "kind": "docs",
+        "note": "The official TypeScript docs and Handbook covering types, generics, narrowing, and tsconfig. Key for adding static typing to Node/Express and Vite projects safely."
+      },
+      {
+        "title": "Prisma Documentation",
+        "url": "https://www.prisma.io/docs",
+        "kind": "docs",
+        "note": "Official docs for the Prisma ORM with a type-safe client and schema-driven migrations, commonly paired with PostgreSQL. Covers modeling, querying, and relational data workflows."
+      },
+      {
+        "title": "OWASP Cheat Sheet Series",
+        "url": "https://cheatsheetseries.owasp.org/",
+        "kind": "article",
+        "note": "Concise, authoritative security guidance on topics like input validation, authentication, and preventing injection/XSS. Practical hardening reference for any production web app."
+      }
+    ]
+  }
+]
