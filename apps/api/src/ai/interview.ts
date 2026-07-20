@@ -12,6 +12,10 @@ import { D } from '../dialect.js';
 
 interface Msg { role: 'user' | 'assistant'; content: string; }
 
+// Code-mode interviews carry an `exercise` (with `title`); whiteboard carries a `problem` (with
+// `name`). Resolve either shape so the interviewer prompt never references "undefined".
+const probName = (p: any) => String(p?.name ?? p?.title ?? 'the problem');
+
 async function interviewerSay(sys: string, user: string, fallback: string): Promise<{ text: string; provider: string }> {
   try { return { text: String(await generate(sys, user, { maxTokens: 220, temperature: 0.5 })).trim(), provider: 'ai' }; }
   catch { return { text: fallback, provider: 'heuristic' }; }
@@ -46,7 +50,7 @@ export async function startInterview(userId: number, platform = 'codeforces', mo
 }
 
 export async function interviewTurn(o: { problem: any; transcript: Msg[]; message: string; wantHint?: boolean; code?: string }) {
-  const sys = `You are a technical interviewer in a LIVE coding interview for "${o.problem?.name}". You are the INTERVIEWER, not a solver.
+  const sys = `You are a technical interviewer in a LIVE coding interview for "${probName(o.problem)}". You are the INTERVIEWER, not a solver.
 STRICT RULES — follow them exactly:
 - NEVER reveal the solution: no algorithm/technique that solves it, no pseudocode, no code, no step-by-step method — not even partially.
 - ${o.wantHint
@@ -77,7 +81,7 @@ export async function evaluateInterview(o: { problem: any; transcript: Msg[]; co
 Respond ONLY as JSON:
 {"correctness":n,"approach":n,"communication":n,"overall":n,"verdict":"strong|mixed|weak","feedback":"2-4 honest sentences naming real strengths AND real weaknesses","mistakes":["..."],"strengths":["..."]}`;
   try {
-    const r = parseJSON<any>(await generate(sys, `Problem: ${o.problem?.name}\nTranscript:\n${convo}${codeCtx}${judgeCtx}${hintCtx}`, { json: true, maxTokens: 420, temperature: 0.3 }));
+    const r = parseJSON<any>(await generate(sys, `Problem: ${probName(o.problem)}\nTranscript:\n${convo}${codeCtx}${judgeCtx}${hintCtx}`, { json: true, maxTokens: 420, temperature: 0.3 }));
     const overall = clampScore(r.overall ?? (Number(r.correctness) + Number(r.approach) + Number(r.communication)) / 3);
     return {
       correctness: clampScore(r.correctness), approach: clampScore(r.approach), communication: clampScore(r.communication), overall,

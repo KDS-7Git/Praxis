@@ -48,6 +48,11 @@ export const D = {
   year(col: string): string {
     return dialect === 'pg' ? `extract(year from ${col})::int` : `year(${col})`;
   },
+  /** Cast a column to text WITHOUT truncation. NOTE: `cast(x as char)` means char(1) in
+   *  Postgres (silently truncates to 1 char) — use this instead of a bare char cast. */
+  asText(col: string): string {
+    return dialect === 'pg' ? `(${col})::text` : `cast(${col} as char)`;
+  },
   /** Random ordering. */
   rand: dialect === 'pg' ? 'random()' : 'rand()',
   /** substring before the first delimiter — split_part(x,d,1) equivalent. */

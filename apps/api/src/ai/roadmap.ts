@@ -31,7 +31,7 @@ function weeksOfMonth(mk: string): string[] {
   }
   return keys;
 }
-const parsePayload = (p: any) => (typeof p === 'string' ? JSON.parse(p) : p);
+const parsePayload = (p: any) => { try { return typeof p === 'string' ? JSON.parse(p) : p; } catch { return null; } };
 
 async function loadPlan(userId: number, kind: string, period: string): Promise<any | null> {
   const r = await query<{ payload: any }>('select payload from plans where user_id=$1 and kind=$2 and period=$3', [userId, kind, period]);

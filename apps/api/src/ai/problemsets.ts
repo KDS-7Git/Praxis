@@ -63,7 +63,7 @@ const GFG_CATEGORY: Record<string, string> = {
 let cfCache: { at: number; problems: CandidateProblem[] } | null = null;
 export async function cfProblemset(): Promise<CandidateProblem[]> {
   if (cfCache && Date.now() - cfCache.at < TTL) return cfCache.problems;
-  const res = await fetch('https://codeforces.com/api/problemset.problems', { headers: UA });
+  const res = await fetch('https://codeforces.com/api/problemset.problems', { headers: UA, signal: AbortSignal.timeout(8000) });
   const body = (await res.json()) as { status: string; result?: { problems: any[] } };
   const problems = (body.result?.problems ?? [])
     .filter((p) => p.rating && p.contestId)
@@ -95,6 +95,7 @@ export async function lcProblemsByTopic(topicSlug: string, difficulty?: 'EASY' |
         }`,
         variables: { f: { tags: [topicSlug], ...(difficulty ? { difficulty } : {}) } },
       }),
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return [];
     const body = (await res.json()) as {
@@ -126,7 +127,7 @@ export async function gfgProblemsByCategory(category: string): Promise<Candidate
   if (hit && Date.now() - hit.at < TTL) return hit.problems;
   try {
     const url = `https://practiceapi.geeksforgeeks.org/api/vr/problems/?pageMode=explore&page=1&sortBy=submissions&category=${encodeURIComponent(category)}`;
-    const res = await fetch(url, { headers: UA });
+    const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(8000) });
     if (!res.ok) return [];
     const body = (await res.json()) as { results?: {
       problem_name: string; slug: string; difficulty: string; accuracy: string;
@@ -150,8 +151,8 @@ let atcCache: { at: number; problems: CandidateProblem[] } | null = null;
 export async function atcoderProblemset(): Promise<CandidateProblem[]> {
   if (atcCache && Date.now() - atcCache.at < TTL) return atcCache.problems;
   const [pRes, mRes] = await Promise.all([
-    fetch('https://kenkoooo.com/atcoder/resources/problems.json', { headers: UA }),
-    fetch('https://kenkoooo.com/atcoder/resources/problem-models.json', { headers: UA }),
+    fetch('https://kenkoooo.com/atcoder/resources/problems.json', { headers: UA, signal: AbortSignal.timeout(8000) }),
+    fetch('https://kenkoooo.com/atcoder/resources/problem-models.json', { headers: UA, signal: AbortSignal.timeout(8000) }),
   ]);
   if (!pRes.ok || !mRes.ok) return [];
   const list = (await pRes.json()) as { id: string; contest_id: string; name: string }[];

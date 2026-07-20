@@ -1,6 +1,9 @@
 import type { FastifyInstance } from 'fastify';
-import { requireUser } from '../http.js';
+import { requireUser, rateLimited } from '../http.js';
 import { providerStatus } from './provider.js';
+import { askLibrary } from './ask.js';
+import { explainBack } from './explain.js';
+import { getSettings } from '../settings.js';
 import { getLearnerProfile, generateHint, followUpHint, getMentorHistory, saveMentorExchange, deleteMentorExchange, getSuggestions, getRevisions, reviewRevision } from './mentor.js';
 import { getCoverage } from './topics.js';
 import { getDailyPlan } from './plan.js';
@@ -46,22 +49,27 @@ export async function aiRoutes(app: FastifyInstance) {
   });
 
   // Interview mode (stateless; client holds the transcript).
+  // Bound client-held transcripts so a forged/huge transcript can't blow up prompt size/cost.
+  const capTranscript = (t: any): any[] => (Array.isArray(t) ? t.slice(-30).map((m: any) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content ?? '').slice(0, 2000) })) : []);
   app.post('/api/interview/start', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'iv-start', 10, 60000)) return;
     const b = (req.body ?? {}) as { platform?: string; mode?: 'code' | 'whiteboard' | 'auto' };
     const mode = ['code', 'whiteboard', 'auto'].includes(b.mode as string) ? b.mode! : 'auto';
     return startInterview(uid, String(b.platform || 'codeforces'), mode);
   });
   app.post('/api/interview/turn', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'iv-turn', 30, 60000)) return;
     const b = (req.body ?? {}) as { problem?: any; transcript?: any[]; message?: string; wantHint?: boolean; code?: string };
     if (!b.message) return reply.code(400).send({ error: 'message is required' });
-    return interviewTurn({ problem: b.problem ?? {}, transcript: Array.isArray(b.transcript) ? b.transcript : [], message: b.message, wantHint: !!b.wantHint, code: b.code });
+    return interviewTurn({ problem: b.problem ?? {}, transcript: capTranscript(b.transcript), message: String(b.message).slice(0, 4000), wantHint: !!b.wantHint, code: b.code ? String(b.code).slice(0, 10000) : undefined });
   });
   app.post('/api/interview/evaluate', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'iv-eval', 10, 60000)) return;
     const b = (req.body ?? {}) as { problem?: any; transcript?: any[]; code?: string; hintCount?: number; submit?: { passed: number; total: number } | null };
-    return evaluateInterview({ problem: b.problem ?? {}, transcript: Array.isArray(b.transcript) ? b.transcript : [], code: b.code, hintCount: Number(b.hintCount) || 0, submit: b.submit || null });
+    return evaluateInterview({ problem: b.problem ?? {}, transcript: capTranscript(b.transcript), code: b.code ? String(b.code).slice(0, 10000) : undefined, hintCount: Number(b.hintCount) || 0, submit: b.submit || null });
   });
 
   app.get('/api/mentor/profile', async (req, reply) => {
@@ -71,9 +79,10 @@ export async function aiRoutes(app: FastifyInstance) {
 
   app.post('/api/mentor/hint', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'mentor-hint', 20, 60000)) return;
     const b = (req.body ?? {}) as { platform?: string; problemId?: string; custom?: string; code?: string; level?: number };
     if (!b.custom && (!b.platform || !b.problemId)) return reply.code(400).send({ error: 'platform+problemId or a custom question are required' });
-    return generateHint(uid, { platform: b.platform ?? 'custom', problemId: b.problemId, custom: b.custom, code: b.code, level: b.level ?? 0 });
+    return generateHint(uid, { platform: b.platform ?? 'custom', problemId: b.problemId, custom: b.custom ? String(b.custom).slice(0, 4000) : undefined, code: b.code ? String(b.code).slice(0, 10000) : undefined, level: b.level ?? 0 });
   });
 
   app.get('/api/mentor/history', async (req, reply) => {
@@ -85,9 +94,10 @@ export async function aiRoutes(app: FastifyInstance) {
   // Follow-up question within an ongoing hint conversation (same problem grounding).
   app.post('/api/mentor/followup', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'mentor-followup', 20, 60000)) return;
     const b = (req.body ?? {}) as { platform?: string; problemId?: string; custom?: string; question?: string; level?: number; transcript?: any[] };
     if (!b.question || (!b.custom && (!b.platform || !b.problemId))) return reply.code(400).send({ error: 'question plus platform+problemId (or custom) are required' });
-    return followUpHint(uid, { platform: b.platform ?? 'custom', problemId: b.problemId, custom: b.custom, question: b.question, level: b.level, transcript: Array.isArray(b.transcript) ? b.transcript : [] });
+    return followUpHint(uid, { platform: b.platform ?? 'custom', problemId: b.problemId, custom: b.custom ? String(b.custom).slice(0, 4000) : undefined, question: String(b.question).slice(0, 2000), level: b.level, transcript: Array.isArray(b.transcript) ? b.transcript.slice(-12) : [] });
   });
 
   // Delete one saved exchange.
@@ -122,5 +132,32 @@ export async function aiRoutes(app: FastifyInstance) {
     const b = (req.body ?? {}) as { itemId?: string; quality?: number };
     if (!b.itemId) return reply.code(400).send({ error: 'itemId is required' });
     return reviewRevision(uid, b.itemId, b.quality ?? 3);
+  });
+
+  // ── New AI features (toggle-gated in Settings so cost can be capped) ──
+  // Ask the Library: grounded RAG Q&A over your own lessons/labs/resources, with citations.
+  app.post('/api/ask', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'ask', 15, 60000)) return;
+    if (!(await getSettings()).aiAskLibrary) return reply.code(403).send({ error: 'Ask the Library is disabled in Settings.' });
+    const b = (req.body ?? {}) as { question?: string; k?: number };
+    if (!b.question) return reply.code(400).send({ error: 'question is required' });
+    return askLibrary(String(b.question), { k: Number(b.k) || undefined });
+  });
+
+  // Explain-Back (Feynman check): grade the learner's own-words explanation against the source.
+  app.post('/api/mentor/explain', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'explain', 15, 60000)) return;
+    if (!(await getSettings()).aiExplainBack) return reply.code(403).send({ error: 'Explain-Back is disabled in Settings.' });
+    const b = (req.body ?? {}) as { lessonId?: number; topic?: string; text?: string };
+    if (!b.text) return reply.code(400).send({ error: 'text is required' });
+    return explainBack({ lessonId: b.lessonId ? Number(b.lessonId) : undefined, topic: b.topic ? String(b.topic) : undefined, text: String(b.text) });
+  });
+
+  // Which optional AI features are enabled right now (client shows/hides their UI accordingly).
+  app.get('/api/ai/features', async () => {
+    const s = await getSettings();
+    return { askLibrary: s.aiAskLibrary, explainBack: s.aiExplainBack };
   });
 }

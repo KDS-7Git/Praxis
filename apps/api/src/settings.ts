@@ -11,9 +11,13 @@ import { providerStatus } from './ai/provider.js';
 export interface AppSettings {
   /** Run the GPU-heavy LLM tag cross-check over already-tagged solved problems. Off by default. */
   llmTagCrosscheck: boolean;
+  /** AI feature: "Ask the Library" grounded RAG Q&A over your content. On by default; toggle off to cut AI usage. */
+  aiAskLibrary: boolean;
+  /** AI feature: "Explain-Back" Feynman check that grades your own-words explanations. On by default. */
+  aiExplainBack: boolean;
 }
 
-const DEFAULTS: AppSettings = { llmTagCrosscheck: false };
+const DEFAULTS: AppSettings = { llmTagCrosscheck: false, aiAskLibrary: true, aiExplainBack: true };
 
 /** JSON columns come back parsed (pg jsonb / mysql json) but tolerate a raw string too. */
 function readVal(v: unknown): unknown {

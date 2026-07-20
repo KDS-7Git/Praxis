@@ -1,5 +1,5 @@
 import { query } from '../db.js';
-import { upsert } from '../dialect.js';
+import { upsert, D } from '../dialect.js';
 import { config } from '../config.js';
 import { embedOne } from './provider.js';
 
@@ -85,7 +85,7 @@ export async function backfillEmbeddings(limitPerType = 40): Promise<{ embedded:
 
   const lessons = await query<{ id: number; title: string; body: string }>(
     `select l.id as id, l.title as title, coalesce(l.body,'') as body from lessons l
-      where not exists (select 1 from embeddings e where e.source_type='lesson' and e.source_id=cast(l.id as char))
+      where not exists (select 1 from embeddings e where e.source_type='lesson' and e.source_id=${D.asText('l.id')})
       limit $1`, [limitPerType]);
   for (const r of lessons.rows) items.push({ type: 'lesson', id: String(r.id), content: `${r.title} ${String(r.body).slice(0, 1500)}` });
 
@@ -97,7 +97,7 @@ export async function backfillEmbeddings(limitPerType = 40): Promise<{ embedded:
 
   const resources = await query<{ id: number; title: string; note: string; topic: string }>(
     `select r.id as id, r.title, coalesce(r.note,'') as note, r.topic from resources r
-      where not exists (select 1 from embeddings e where e.source_type='resource' and e.source_id=cast(r.id as char))
+      where not exists (select 1 from embeddings e where e.source_type='resource' and e.source_id=${D.asText('r.id')})
       limit $1`, [limitPerType]);
   for (const r of resources.rows) items.push({ type: 'resource', id: String(r.id), content: `${r.title} ${r.note} ${r.topic}` });
 

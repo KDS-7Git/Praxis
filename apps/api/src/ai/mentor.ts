@@ -425,7 +425,10 @@ export async function generateHint(
     const brief = await getOrBuildBrief(input.platform, problem, isCustom);
     const messages = buildHintMessages(level, problem, isCustom, brief, profile.summary, input.code);
     const r = await chatWithFallback(messages, { maxTokens: 400 });
-    hint = r.text; provider = r.provider;
+    // On provider failure the fallback is a SAFE canned message — never the echoed prompt (which
+    // embeds the private brief). Substitute a real offline heuristic hint instead of surfacing it.
+    if (r.fellBack) { hint = heuristicHint(level, problem, input.code); provider = 'heuristic'; }
+    else { hint = r.text; provider = r.provider; }
   }
 
   // Telemetry row only — the hint TEXT is stored (and shown in history) solely
@@ -468,9 +471,14 @@ export async function followUpHint(
     ? customProblem(input.custom)
     : await resolveProblem(input.platform, input.problemId ?? '');
   const profile = await getLearnerProfile(userId);
-  // A follow-up is a CLARIFICATION at the level the learner is already on; default to a
-  // modest depth if the client didn't send one, so we never over-reveal by accident.
-  const level = clampLevel(input.level ?? 2);
+  // A follow-up is a CLARIFICATION at the level the learner is already on. Cap it at the deepest
+  // level actually EARNED via graded hints for this problem (min level 2 for basic clarifying),
+  // so a client POSTing {level:5} can't skip the hint ladder to the full solution.
+  const grantedRes = await query<{ mx: number }>(
+    `select coalesce(max(hint_level),0) as mx from mentor_events where user_id=$1 and platform=$2 and problem_id=$3`,
+    [userId, input.platform, problem.problemId]);
+  const grantedMax = Number(grantedRes.rows[0]?.mx ?? 0);
+  const level = Math.min(clampLevel(input.level ?? 2), Math.max(2, grantedMax));
   // Reuse the SAME private brief as the graded hints, so a follow-up stays consistent
   // with everything already said and can correct the learner from real ground truth.
   const brief = await getOrBuildBrief(input.platform, problem, isCustom);
@@ -480,6 +488,8 @@ export async function followUpHint(
   }));
   const messages = buildFollowupMessages(level, problem, isCustom, brief, profile.summary, history, input.question);
   const r = await chatWithFallback(messages, { maxTokens: 500 });
+  // Never surface the fallback's canned text as if it answered the question — and never risk the brief.
+  if (r.fellBack) return { answer: 'The AI provider is momentarily unavailable — please retry shortly. In the meantime, re-read the last hint and try a small example by hand.', provider: 'heuristic' };
   return { answer: r.text, provider: r.provider };
 }
 

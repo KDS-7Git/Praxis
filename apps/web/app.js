@@ -74,6 +74,10 @@ const DOMAIN_META = {
   lang: { icon: '‹›', color: '#18b0b8', label: 'Languages', short: 'Languages' },
   cyber: { icon: '⌘', color: '#ff5f7e', label: 'Security', short: 'Security' },
   systemdesign: { icon: '▤', color: '#f59e2f', label: 'System Design', short: 'System Design' },
+  'system-design': { icon: '▤', color: '#f59e2f', label: 'System Design', short: 'System Design' },
+  webdev: { icon: '⬡', color: '#f472b6', label: 'Web Development', short: 'Web Dev' },
+  devops: { icon: '⟳', color: '#38bdf8', label: 'DevOps & Cloud', short: 'DevOps' },
+  aiml: { icon: '⊛', color: '#facc15', label: 'AI & Machine Learning', short: 'AI/ML' },
 };
 const dmeta = (d) => DOMAIN_META[d] || { icon: '▹', color: 'var(--accent)', label: humanize(d) };
 // Slug/enum → human label: "dynamic-programming" → "Dynamic Programming", "two_pointers" → "Two Pointers".
@@ -646,9 +650,25 @@ async function vLesson(id) {
   view().innerHTML = `<span class="back" onclick="history.back()">← Back</span>
     <article class="card pad reader wide mb">${md(l.body)}</article>
     <div class="row mb"><button class="btn" id="done">✓ Mark complete</button><button class="btn ghost" id="quizBtn">Take the quiz</button></div>
-    <section class="card" id="practiceCard"><div class="card-head"><h2>◆ Practice this in code</h2><span class="hint">learn by doing</span></div><div class="card-body" id="practiceBody">${loading('Finding an exercise…')}</div></section>
+    <section class="card mb" id="practiceCard"><div class="card-head"><h2>◆ Practice this in code</h2><span class="hint">learn by doing</span></div><div class="card-body" id="practiceBody">${loading('Finding an exercise…')}</div></section>
+    <section class="card mb" id="explainCard"><div class="card-head"><h2>✎ Explain it back</h2><span class="hint">Feynman check — prove you get it</span></div><div class="card-body">
+      <p class="dim" style="margin-top:0">Explain this lesson's core idea in your own words. You'll be graded on what you nailed, your gaps, and any misconceptions — the fastest way to find out if you really understood it.</p>
+      <textarea id="ebText" rows="4" placeholder="In my own words, this lesson is about…"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn" id="ebBtn">Grade my explanation</button></div>
+      <div id="ebOut" style="margin-top:12px"></div>
+    </div></section>
     <div id="quizMount"></div>`;
   $('done').onclick = async () => { await post(`/api/learn/lessons/${id}/complete`); toast('Lesson complete!', 'ok'); };
+  $('ebBtn').onclick = async () => {
+    const text = $('ebText').value.trim(); if (text.length < 20) return toast('Write a couple of sentences first.', 'err');
+    $('ebBtn').disabled = true; $('ebOut').innerHTML = '<span class="spinner"></span> grading…';
+    const r = await post('/api/mentor/explain', { lessonId: Number(id), text });
+    $('ebBtn').disabled = false;
+    if (r.error) { $('ebOut').innerHTML = `<div class="banner warn">${esc(r.error)}</div>`; return; }
+    const list = (a, label) => (a && a.length) ? `<div class="sec-head" style="margin:12px 2px 6px">${label}</div><ul class="list">${a.map((x) => `<li><span class="grow" style="white-space:normal">${esc(x)}</span></li>`).join('')}</ul>` : '';
+    const sc = r.score ?? 0, col = sc >= 75 ? 'var(--good)' : sc >= 45 ? 'var(--warn)' : 'var(--crit)';
+    $('ebOut').innerHTML = `<div class="banner ${sc >= 60 ? 'ok' : 'warn'}"><b style="font-size:1.25rem;color:${col}">${sc}/100</b><span class="grow" style="white-space:normal">${sc >= 75 ? 'Strong understanding.' : sc >= 45 ? 'Getting there — close the gaps below.' : 'Key ideas are missing — re-read and try again.'}</span></div>${list(r.strengths, '✓ You nailed')}${list(r.gaps, '△ Gaps')}${list(r.misconceptions, '✗ Misconceptions')}${r.followupQuestion ? `<div class="explain" style="margin-top:12px"><b>Follow-up:</b> ${esc(r.followupQuestion)}</div>` : ''}`;
+  };
   // load matched exercise
   const ex = await api(`/api/learn/lessons/${id}/exercise`);
   const pb = $('practiceBody');
@@ -1087,11 +1107,11 @@ async function vGenerate() {
   const [ai, jobs] = await Promise.all([api('/api/ai/status'), api('/api/generate/jobs')]);
   const off = ai.provider === 'heuristic';
   view().innerHTML = head('AI Studio', `Generate lessons, quizzes, practice, resources, exercises &amp; labs — locally with ${esc(ai.genModel || ai.provider)}.`, `<span class="chip">${esc(ai.provider)}</span>`) + `
-    <section class="card mb"><div class="card-head"><h2>Semantic search</h2></div><div class="card-body"><div class="row"><input id="ssQ" placeholder="search problems, lessons, labs, resources…" style="flex:1"><button class="btn ghost" id="ssBtn">Search</button></div><div id="ssOut" style="margin-top:10px"></div></div></section>
+    <section class="card mb"><div class="card-head"><h2>Ask the Library</h2><span class="hint">answers grounded in your own content, with citations</span></div><div class="card-body"><div class="row"><input id="ssQ" placeholder="ask a question — or search problems, lessons, labs, resources…" style="flex:1"><button class="btn" id="askBtn">✦ Ask</button><button class="btn ghost" id="ssBtn">Search</button></div><div id="ssOut" style="margin-top:10px"></div></div></section>
     <section class="card mb"><div class="card-head"><h2>Generate</h2></div><div class="card-body">
       <div class="row" style="align-items:flex-end">
         <div class="field"><label>Kind</label><select id="gKind">${Object.keys(GEN_FIELDS).map((k) => `<option value="${k}">${KIND_LABEL[k] || k}</option>`).join('')}</select></div>
-        <div class="field" id="wDom"><label>Domain</label><select id="gDom"><option value="auto">✦ Auto-detect</option>${['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber'].map((d) => `<option value="${d}">${esc(dmeta(d).label)}</option>`).join('')}</select></div>
+        <div class="field" id="wDom"><label>Domain</label><select id="gDom"><option value="auto">✦ Auto-detect</option>${['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber', 'systemdesign', 'webdev', 'devops', 'aiml'].map((d) => `<option value="${d}">${esc(dmeta(d).label)}</option>`).join('')}</select></div>
         <div class="field" id="wLang" style="display:none"><label>Language</label><select id="gLang"><option>python</option><option>cpp</option><option>javascript</option><option>java</option><option>go</option><option>bash</option></select></div>
         <div class="field" id="wCat" style="display:none"><label>Category</label><select id="gCat"><option value="auto">✦ Auto-detect</option>${CYBER_CATEGORIES.map((c) => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></div>
         <div class="field" id="wMode" style="display:none"><label>Lab type</label><select id="gMode"><option value="guided">guided (walkthrough shown)</option><option value="practice">practice (solution gated)</option></select></div>
@@ -1126,6 +1146,15 @@ async function vGenerate() {
   bindJobs();
   $('gRef').onclick = refresh;
   $('ssBtn').onclick = async () => { const q = $('ssQ').value.trim(); if (!q) return; $('ssOut').innerHTML = '<span class="spinner"></span>'; const r = await api('/api/search?q=' + encodeURIComponent(q)); $('ssOut').innerHTML = (r.results || []).length ? `<ul class="list">${r.results.map((x) => `<li><span class="badge">${esc(x.sourceType)}</span><span class="grow">${esc(x.content || x.sourceId)}</span><span class="meta">${x.score}</span></li>`).join('')}</ul>` : '<div class="empty">No matches (embeddings may still be warming).</div>'; };
+  $('askBtn').onclick = async () => {
+    const q = $('ssQ').value.trim(); if (!q) return;
+    $('ssOut').innerHTML = '<span class="spinner"></span> thinking…';
+    const r = await post('/api/ask', { question: q });
+    if (r.error) { $('ssOut').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+    const cites = (r.citations || []).map((c) => `<li><span class="badge">${esc(c.sourceType)}</span><span class="grow">${c.link ? `<a href="${esc(c.link)}"${c.link.startsWith('#') ? '' : ' target="_blank" rel="noopener"'}>[${c.n}] ${esc(c.title)}</a>` : `[${c.n}] ${esc(c.title)}`}</span><span class="meta">${c.score}</span></li>`).join('');
+    $('ssOut').innerHTML = `<div class="reader" style="max-width:none">${md(r.answer || '')}</div>${cites ? `<div class="sec-head" style="margin:14px 2px 8px">Sources</div><ul class="list">${cites}</ul>` : ''}`;
+  };
+  $('ssQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('askBtn').click(); } };
   pageTimer = setInterval(refresh, 6000);
 }
 function jobOpenHash(kind, result) {
@@ -1330,6 +1359,8 @@ async function vSettings() {
       ${prefRow('prefAutoSave', 'Auto-save AI-mentor exchanges', 'Keep every mentor hint in your history automatically. Off by default — hints are otherwise kept only when you press “💾 Save to history”.', { checked: localStorage.getItem('praxis_autosave_hints') === '1' })}
       ${prefRow('prefLabsStreak', 'Count Cyber Range labs in my streak', 'Include cyber labs in your main dashboard streak &amp; heatmap. Off by default — labs are tracked separately in the Cyber Range so they don\'t mix with your DSA/CP activity.', { checked: labsInStreak() })}
       ${prefRow('prefTagCrosscheck', 'LLM tag cross-check', ccDesc, { checked: !!S.llmTagCrosscheck, disabled: !aiOn })}
+      ${prefRow('prefAskLibrary', 'AI: Ask the Library', 'Grounded Q&amp;A over your own lessons, labs &amp; resources with citations (in AI Studio). On by default — turn off to reduce AI usage.', { checked: S.aiAskLibrary !== false, disabled: !aiOn })}
+      ${prefRow('prefExplainBack', 'AI: Explain-Back (Feynman check)', 'On any lesson, explain the idea in your own words and get graded on gaps &amp; misconceptions. On by default — turn off to reduce AI usage.', { checked: S.aiExplainBack !== false, disabled: !aiOn })}
     </div></section>
 
     <section class="card"><div class="card-head"><h2>System</h2></div><div class="card-body"><ul class="list">
@@ -1346,6 +1377,9 @@ async function vSettings() {
     if (r.error) { e.target.checked = !on; return toast(r.error, 'err'); }
     toast(on ? 'Tag cross-check on — reconciling tags in the background…' : 'Tag cross-check off', 'ok');
   };
+  const featToggle = (id, key, label) => { const el = $(id); if (!el) return; el.onchange = async (e) => { const on = e.target.checked; e.target.disabled = true; const r = await put('/api/settings', { [key]: on }); e.target.disabled = false; if (r.error) { e.target.checked = !on; return toast(r.error, 'err'); } toast(`${label} ${on ? 'enabled' : 'disabled'}`, 'ok'); }; };
+  featToggle('prefAskLibrary', 'aiAskLibrary', 'Ask the Library');
+  featToggle('prefExplainBack', 'aiExplainBack', 'Explain-Back');
   const pinfo = plat.info || {};
   const syncForm = () => {
     const meta = pinfo[$('np').value] || { cookie: 'no', handleLabel: 'Handle' };

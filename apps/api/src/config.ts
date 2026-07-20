@@ -50,6 +50,9 @@ export const config = {
     model: process.env.AI_MODEL ?? 'claude-fable-5',
     // Model used for heavy generation (content/labs); can differ from chat model.
     genModel: process.env.AI_GEN_MODEL ?? process.env.AI_MODEL ?? 'claude-fable-5',
+    // Cheap/fast model for tiny tasks (classification, one-line notes). Defaults to the chat
+    // model. Per-role model ids mean swapping to bigger models later is an env-only change.
+    fastModel: process.env.AI_FAST_MODEL ?? process.env.AI_MODEL ?? 'claude-fable-5',
     endpoint: process.env.AI_ENDPOINT ?? 'http://localhost:11434',
     anthropicKey: process.env.ANTHROPIC_API_KEY ?? '',
     apiKey: process.env.AI_API_KEY ?? '',
