@@ -761,6 +761,26 @@ svg text{font-family:var(--mono)}
 .pg .pg-t{font-size:.92rem;font-weight:600;color:var(--text);line-height:1.35}
 .pg:hover .pg-t{color:var(--accent)}
 
+/* ── Figures: server-rendered TikZ diagrams and display math ────────────────
+   Vector SVG on a light plate, because TeX draws in black and would vanish on
+   the dark surface. Inverted in dark mode would wash out hairlines, so a plate
+   it is — the same choice printed textbooks make. */
+.figblock{margin:24px 0;display:flex;flex-direction:column;align-items:center;gap:8px}
+.fig-slot{width:100%;display:flex;justify-content:center;align-items:center;min-height:60px;
+  padding:20px 18px;border-radius:12px;background:#fbfcfe;border:1px solid var(--line-2);overflow-x:auto}
+.figblock.is-math .fig-slot{padding:14px 18px;background:transparent;border-color:transparent}
+:root[data-theme="light"] .fig-slot{background:#fff}
+.fig-slot img{max-width:100%;height:auto;display:block}
+.figblock.is-math .fig-slot img{max-height:3.2em}
+/* Math sits inline with the prose, so invert it to match the text colour
+   instead of putting a white card mid-paragraph. */
+.figblock.is-math .fig-slot img{filter:invert(1) hue-rotate(180deg);opacity:.92}
+:root[data-theme="light"] .figblock.is-math .fig-slot img{filter:none;opacity:1}
+.fig-pending{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:.75rem;color:var(--faint)}
+.figblock.fig-fallback .fig-slot{display:block;background:transparent;border:0;padding:0}
+.fig-why{display:flex;align-items:flex-start;gap:7px;font-size:.76rem;color:var(--warn);margin-bottom:6px}
+.figblock figcaption{font-size:.78rem;color:var(--faint);text-align:center}
+
 /* ── Table of contents rail ── */
 /* The grid column already bounds the article, so the prose fills its column
    instead of being boxed a second time by a ch-measure inside it. */

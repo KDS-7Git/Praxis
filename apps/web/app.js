@@ -497,7 +497,54 @@ function sniffBlock(code) {
     return { label: 'Formula', hl: false, cls: 'is-formula' };
   return { label: 'Example', hl: false, cls: 'is-out' };
 }
+// ── Figures: TikZ diagrams and display math, compiled server-side ──────────
+// A ```tikz or ```math fence becomes a real vector figure rather than a wall of
+// LaTeX source. Rendering is lazy (only when scrolled near) and degrades to the
+// source as a code block if the server has no TeX toolchain — an article must
+// never break because a diagram could not be built.
+const FIGURE_LANGS = { tikz: 'tikz', latex: 'tikz', math: 'math', tex: 'tikz' };
+function figureHtml(kind, source) {
+  const id = 'fig' + (++_codeUid);
+  return `<figure class="figblock ${kind === 'math' ? 'is-math' : ''}" id="${id}" data-kind="${esc(kind)}">
+    <div class="fig-slot"><span class="fig-pending">${icon('image', 16)} rendering…</span></div>
+    <script type="text/x-praxis-figure">${esc(source)}</script>
+  </figure>`;
+}
+// Render every figure on the page as it comes into view.
+function bindFigures(root) {
+  const scope = root || view();
+  const blocks = [...scope.querySelectorAll('.figblock:not([data-done])')];
+  if (!blocks.length) return;
+  const render = async (el) => {
+    if (el.dataset.done) return;
+    el.dataset.done = '1';
+    const src = el.querySelector('script[type="text/x-praxis-figure"]');
+    const source = src ? src.textContent : '';
+    const slot = el.querySelector('.fig-slot');
+    const r = await post('/api/figures', { kind: el.dataset.kind, source });
+    if (r && r.url) {
+      slot.innerHTML = `<img src="${esc(r.url)}" alt="${el.dataset.kind === 'math' ? 'Equation' : 'Diagram'}" loading="lazy">`;
+      return;
+    }
+    // No TeX, a bad diagram, or a timeout: show the source instead of an error
+    // box, so the reader still gets the content the author wrote.
+    el.classList.add('fig-fallback');
+    const why = r && r.unavailable
+      ? 'Diagram rendering is not available on this server.'
+      : (r && r.error) ? r.error : 'Could not render this figure.';
+    slot.innerHTML = `<div class="fig-why">${icon('warn', 13)} ${esc(why)}</div>`
+      + codeBlockHtml(el.dataset.kind === 'math' ? 'latex' : 'tikz', source);
+  };
+  if (!('IntersectionObserver' in window)) { blocks.forEach(render); return; }
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); render(e.target); } });
+  }, { rootMargin: '400px' });
+  blocks.forEach((b) => io.observe(b));
+}
+
 function codeBlockHtml(lang, code) {
+  // A figure language is a *drawing*, not a listing — hand it to the renderer.
+  if (FIGURE_LANGS[lang]) return figureHtml(FIGURE_LANGS[lang], code);
   const id = 'cb' + (++_codeUid);
   const sniff = lang ? null : sniffBlock(code);
   const label = lang ? langLabel(lang) : sniff.label;
@@ -1406,6 +1453,7 @@ async function vLesson(id) {
   bindSubbar();
   bindToc();
   restoreCodeLang();
+  bindFigures();
   // Explain-Back is toggle-gated in Settings; the server 403s it when off.
   aiFeatures().then((f) => { const c = $('explainCard'); if (c && f.explainBack !== false) c.hidden = false; });
   $('done').onclick = async () => {
