@@ -1,0 +1,189 @@
+% Praxis — Curriculum Expansion & AI Overhaul (2026-07 cycle)
+% 11 new self-contained tracks (incl. 3 new domains), the AI-features audit + fixes,
+% small-model-first hardening, model-tier scalability, and 2 new toggle-gated AI features.
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{fontspec}       % compile with XeLaTeX/LuaLaTeX
+\usepackage{titlesec}
+\usepackage{titling}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{bg}{HTML}{0A0E14}
+\definecolor{accent}{HTML}{1F9D63}
+\definecolor{accent2}{HTML}{0B8352}
+\definecolor{violet}{HTML}{7C5CFF}
+\definecolor{cyan}{HTML}{1A8FE0}
+\definecolor{ink}{HTML}{12203A}
+\definecolor{dim}{HTML}{51607A}
+\definecolor{line}{HTML}{D3DBE6}
+\definecolor{codebg}{HTML}{F4F6FA}
+\hypersetup{colorlinks=true, linkcolor=accent2, urlcolor=cyan, citecolor=violet}
+\IfFontExistsTF{Inter}{\setmainfont{Inter}}{}
+\IfFontExistsTF{JetBrains Mono}{\setmonofont{JetBrains Mono}[Scale=0.92]}{}
+\titleformat{\section}{\Large\bfseries\color{ink}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{accent2}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{ink}}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.4em}{0.6em}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small\color{dim}Praxis — Curriculum Expansion \& AI Overhaul}
+\rhead{\small\color{dim}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\newtcolorbox{infobox}[1][]{colback=codebg,colframe=accent,boxrule=0.6pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt,#1}
+\newcommand{\code}[1]{\texttt{#1}}
+\setlist[itemize]{leftmargin=1.3em, topsep=2pt, itemsep=1pt}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\Huge\bfseries\color{ink} Praxis}\\[0.4cm]
+{\LARGE\color{accent2} Curriculum Expansion \& AI Overhaul}\\[1.2cm]
+{\Large\bfseries 11 New Tracks $\cdot$ 3 New Domains $\cdot$ Hardened, Small-Model-First AI}\\[0.5cm]
+{\large\color{dim} July 2026 cycle}\\[2cm]
+\begin{infobox}[width=0.86\textwidth]
+\small
+This cycle fills every remaining gap in the platform's declared domains and adds three new ones.
+Eleven new self-contained tracks ship (System Design, Advanced Algorithms \& CP, Design Patterns \&
+LLD, OS Internals, Complete Networking, C, TypeScript, Rust, and the new Web Development, DevOps \&
+Cloud, and AI/ML Foundations domains). In parallel, every AI module was adversarially audited; the
+real bugs were fixed, the AI layer was re-engineered to give strong results on a local 7--9B model
+while remaining a one-line swap to frontier models, and two new AI features shipped behind Settings
+toggles so cost stays under the operator's control.
+\end{infobox}
+\vfill
+{\color{dim}\small Generated from the codebase. Version 0.3 line.\par}
+\end{titlepage}
+\tableofcontents
+\newpage
+
+\section{Overview}
+Praxis declares eight knowledge domains (DSA, OS, DBMS, Networks, OOP, Languages, Security, System
+Design). Before this cycle, several were thin (System Design had practice + resources but \emph{no
+course}; DSA had only a foundations track; OOP covered design patterns in a single lesson), and no
+domain existed for the fast-growing Web/DevOps/ML skill sets. This cycle closes those gaps with 11
+new self-contained tracks and introduces three new domains, and separately overhauls the AI layer.
+
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Platform totals} & \textbf{Before} & \textbf{After} \\
+\midrule
+Learning tracks            & 20 & 31 \\
+New-track lessons this cycle & --- & 226 \\
+New-track words (approx.)    & --- & $\sim$285{,}000 \\
+Declared domains             & 8 & 11 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{The 11 New Tracks}
+Each track is fully self-contained (a learner needs no external material), authored against
+industry-standard curricula, and renderer-safe.
+\begin{center}
+\begin{tabular}{@{}lll r@{}}
+\toprule
+\textbf{Track} & \textbf{Domain} & \textbf{Focus} & \textbf{Lessons} \\
+\midrule
+System Design                        & systemdesign (new course) & scaling, caching, sharding, CAP, queues, 7 design walkthroughs & 22 \\
+Advanced Algorithms \& CP            & dsa & segment/Fenwick trees, flows, advanced DP, number theory, strings & 20 \\
+Design Patterns \& Low-Level Design  & oop & all 23 GoF patterns + LLD case studies & 21 \\
+OS: Internals \& Advanced            & os & VM internals, schedulers, lock-free, filesystems, containers & 20 \\
+Computer Networking: Deep Dive       & cn & every layer, all protocols, routing, TCP internals, tooling & 24 \\
+C Programming                        & lang & pointers/memory, structs, UB, systems basics & 19 \\
+TypeScript                           & lang & the type system, generics, advanced types, tooling & 18 \\
+Rust                                 & lang & ownership/borrowing, traits, fearless concurrency & 20 \\
+Web Development                      & \textbf{webdev (new)} & HTML/CSS/JS, React, Node/Express, DBs, auth, deploy & 20 \\
+DevOps \& Cloud                      & \textbf{devops (new)} & CI/CD, Docker/K8s, IaC, cloud, observability, SRE & 20 \\
+AI \& Machine Learning Foundations   & \textbf{aiml (new)} & ML workflow, algorithms, deep learning, NLP/LLMs, MLOps & 22 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent The three new domains were registered in the front-end domain map (glyph + accent), so
+their tracks, practice, and resources render with a coherent identity. Practice question banks and
+curated resources were added for the three new domains, and every new track carries quizzes.
+
+\section{AI-Features Overhaul}
+An adversarial audit reviewed all 13 AI modules. The genuine bugs were fixed:
+
+\begin{center}
+\begin{tabular}{@{}p{4.2cm} p{10.5cm}@{}}
+\toprule
+\textbf{Bug (severity)} & \textbf{Fix} \\
+\midrule
+Fallback leak (HIGH) & On any provider error the heuristic fallback echoed the user's prompt back as the answer --- and for hints, that prompt embeds the mentor's private solution brief, leaking the answer. The heuristic no longer echoes; the mentor substitutes a safe local hint on fallback. \\
+Privacy not enforced (HIGH) & \code{AI\_PRIVACY=local-only} still constructed the cloud provider. \code{getProvider()} now refuses cloud when local-only is declared. \\
+Follow-up over-reveal (HIGH) & \code{/api/mentor/followup} accepted \code{level:5} and returned the full solution; the level is now capped to the depth actually earned via graded hints. \\
+Embedding id truncation (HIGH) & Postgres \code{cast(id as char)} = \code{char(1)} truncated lesson/resource ids to one digit, breaking the embedding backfill. Added \code{D.asText()} (\code{::text}). \\
+No rate limits (HIGH) & Every LLM endpoint (mentor, interview, ask, explain) is now rate-limited, with client-input size caps. \\
+Interview undefined problem & Code-mode carried \code{title}, not \code{name}; resolved defensively. \\
+Robustness (MED) & Anthropic JSON enforcement (instruction + \code{\{} prefill), transient retry (429/5xx/529), OpenAI-compat null-safety, roadmap \code{JSON.parse} guard, problemset fetch timeouts, and a real daily cloud-token budget guard. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Small-model-first, big-model-scalable}
+The AI layer is engineered to give strong results on a \textbf{local 7--9B model} (the default
+Ollama target) while remaining trivial to scale up:
+\begin{itemize}
+  \item \textbf{Forced JSON} (explicit instruction + Ollama \code{format:json} / Anthropic assistant
+  prefill) so terse local models return parseable structure instead of prose.
+  \item \textbf{Grounding} --- the new Ask-the-Library feature answers strictly from retrieved
+  passages, so a small model summarizes provided text rather than recalling from weights.
+  \item \textbf{Retries + safe fallbacks} so a transient local hiccup degrades gracefully.
+  \item \textbf{A per-role model registry} (\code{MODELS.chat/gen/fast}, driven by
+  \code{AI\_MODEL}/\code{AI\_GEN\_MODEL}/\code{AI\_FAST\_MODEL}) plus the provider abstraction
+  (\code{AI\_PROVIDER}) mean switching from a laptop model to a frontier cloud model is an
+  \emph{env-only} change --- no feature code touched.
+\end{itemize}
+
+\subsection{Two new AI features (Settings-toggle gated)}
+\begin{itemize}
+  \item \textbf{Ask the Library} (\code{POST /api/ask}) --- grounded RAG Q\&A over the platform's
+  own lessons/labs/resources, returning an answer with clickable citations; degrades to pure
+  retrieval offline. Surfaced in AI Studio.
+  \item \textbf{Explain-Back} (\code{POST /api/mentor/explain}) --- a Feynman check that grades the
+  learner's own-words explanation of a lesson against the source, returning a score, gaps, and
+  misconceptions. Surfaced on every lesson page.
+\end{itemize}
+Both are gated by \code{app\_settings} toggles (\code{aiAskLibrary}, \code{aiExplainBack}) exposed in
+Settings, so the operator can disable them if usage/cost grows. A \code{GET /api/ai/features}
+endpoint reports which are enabled.
+
+\section{How It Was Built}
+The content and QA ran through a deterministic multi-agent pipeline: per-track \emph{curriculum
+planners} designed each syllabus, then one \emph{author} per lesson wrote the body, which was
+assembled into track JSON deterministically (no LLM in assembly $\Rightarrow$ no formatting
+corruption). An independent per-track adversarial review then fact-checked every lesson (accuracy,
+self-containment, and renderer-safety --- e.g. flagging Markdown tables the minimal renderer cannot
+display), and the findings were applied as minimal fixes.
+
+\begin{infobox}
+\small\textbf{Resilience note.} A mid-run session limit + an ephemeral-scratch wipe destroyed an
+in-progress authoring batch. The recovery hardened the pipeline: curricula are recovered from the
+durable workflow journal, lesson bodies are authored into a \emph{persistent}, git-ignored build
+directory (\code{.build-newtracks/}) that survives session boundaries, and tracks are assembled and
+committed incrementally --- so no interruption can lose more than the batch in flight.
+\end{infobox}
+
+\section{Running \& Verifying}
+No new configuration is required. On boot the API seeds the new tracks/practice/resources
+idempotently and the AI endpoints are live. Verified: the API seeds 31 tracks; \code{/api/ask}
+returns grounded citations; \code{/api/mentor/explain} grades offline via the heuristic fallback;
+the Settings toggles correctly gate their endpoints (on $\rightarrow$ works, off $\rightarrow$ 403);
+the API typechecks and the unit suite passes.
+
+\section{Known Follow-ups}
+A few lower-severity audit findings were logged for a later pass (coverage-mastery double-count on
+synonym tags, a roadmap post-mortem off-by-one, pattern-transfer target selection, and batching the
+embedding backfill via Ollama's newer \code{/api/embed}). Hands-on labs for the three new domains
+reuse the existing containerised lab system and are added incrementally.
+
+\end{document}

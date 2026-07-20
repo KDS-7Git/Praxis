@@ -548,7 +548,7 @@ native project with Gradle. Point the API base at the host's LAN IP and allow it
 % =====================================================================
 Content is file-seeded (idempotent) at boot:
 \begin{itemize}
-  \item \code{content/tracks/*.json} $\rightarrow$ \code{tracks}/\code{lessons}/\code{quizzes} (learn curriculum; every track is fully self-contained, incl.\ eight cybersecurity tracks --- among them the Mobile/Android App Security and Core Ethical Hacking courses).
+  \item \code{content/tracks/*.json} $\rightarrow$ \code{tracks}/\code{lessons}/\code{quizzes} (learn curriculum; \textbf{31 fully self-contained tracks} across 11 domains --- incl.\ eight cybersecurity tracks, System Design, Advanced Algorithms \& CP, Design Patterns \& LLD, OS internals, complete networking, C/TypeScript/Rust, and the Web Development, DevOps \& Cloud, and AI/ML domains).
   \item \code{content/practice/*.json} $\rightarrow$ \code{practice\_questions} (MCQ bank by domain/topic/difficulty).
   \item \code{content/resources/*.json} $\rightarrow$ \code{resources} (articles/videos/books, some AI-written text).
   \item \code{content/code/*.json} $\rightarrow$ \code{code\_exercises} (expected outputs derived by executing the reference solution at seed time).
@@ -558,9 +558,28 @@ Content is file-seeded (idempotent) at boot:
 % =====================================================================
 \section{Changelog (recent engineering)}
 % =====================================================================
-This section records the substantial changes made in the most recent development cycle.
+This section records the substantial changes made in the most recent development cycles.
 
-\subsection{Cyber Range --- Mobile/Android \& Ethical Hacking (latest cycle)}
+\subsection{Curriculum expansion \& AI overhaul (latest cycle)}
+See the companion dossier \code{docs/report/praxis-ai-and-curriculum.tex} for the full write-up.
+\begin{itemize}
+  \item \textbf{11 new self-contained tracks} (226 lessons, $\sim$285k words), taking the platform to
+        \textbf{31 tracks}: System Design, Advanced Algorithms \& CP, Design Patterns \& LLD, OS
+        Internals, Complete Networking, C, TypeScript, Rust, and three \textbf{new domains} ---
+        Web Development, DevOps \& Cloud, and AI/ML Foundations (each with practice + resources).
+  \item \textbf{AI-features overhaul}: an adversarial audit of all 13 AI modules fixed real bugs ---
+        a provider fallback that leaked the mentor's private solution brief, unenforced
+        \code{local-only} privacy, an ungated \code{followup level:5} full-reveal, a Postgres
+        \code{cast(id as char)} that broke embeddings, and missing rate limits --- plus JSON
+        enforcement, transient retry, and a real daily cloud-token budget.
+  \item \textbf{Small-model-first, big-model-scalable}: forced-JSON + grounded prompts give strong
+        results on a local 7--9B model, and a per-role model registry (\code{MODELS} +
+        \code{AI\_FAST\_MODEL}) makes switching to frontier models an env-only change.
+  \item \textbf{Two new AI features} behind Settings toggles: \emph{Ask the Library} (grounded RAG
+        Q\&A with citations) and \emph{Explain-Back} (a Feynman self-explanation grader).
+\end{itemize}
+
+\subsection{Cyber Range --- Mobile/Android \& Ethical Hacking}
 See the companion \emph{Cyber Range Feature Dossier} (\code{docs/report/praxis-cyber-range.tex}) for the full write-up.
 \begin{itemize}
   \item Two new self-contained, ethics-first tracks: \textbf{Mobile \& Android App Security}
