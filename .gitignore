@@ -24,3 +24,6 @@ docs/report/*.aux
 docs/report/*.out
 docs/report/*.toc
 docs/report/missfont.log
+
+# ephemeral track-authoring build area
+.build-newtracks/
