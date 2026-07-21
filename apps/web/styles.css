@@ -421,6 +421,54 @@ svg text{font-family:var(--mono)}
 .coach-slot .kicker{font-family:var(--mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin-bottom:7px}
 .coach-main{display:flex;align-items:center;gap:8px}
 .coach-main .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* ── Proctored focus mode ───────────────────────────────────────────────────
+   A live test/interview takes over the screen: chrome hidden, content maximised,
+   leaving discouraged. This is what turns a quiz into an exam. */
+body.focus-on .sidebar,
+body.focus-on .topbar,
+body.focus-on .scrim{display:none!important}
+body.focus-on .shell{grid-template-columns:1fr}
+body.focus-on .main::before,body.focus-on .main::after{display:none}
+body.focus-on .page{max-width:none;padding:16px clamp(12px,2vw,28px) 28px}
+/* The integrity meter in the session header. */
+.focus-meter{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:.72rem;font-weight:600;
+  padding:5px 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--good) 40%,transparent);
+  color:var(--good);background:color-mix(in srgb,var(--good) 10%,transparent);white-space:nowrap}
+.focus-meter.flagged{color:var(--crit);border-color:color-mix(in srgb,var(--crit) 45%,transparent);background:var(--crit-soft)}
+/* The block-out gate when the candidate drops out of full-screen. */
+.focus-guard{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:24px;
+  background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);animation:fadeIn .18s ease}
+.fg-box{max-width:460px;text-align:center;background:var(--surface);border:1px solid var(--line-2);border-radius:16px;
+  padding:34px 30px;box-shadow:var(--elev-3)}
+.fg-icon{width:64px;height:64px;margin:0 auto 16px;border-radius:18px;display:grid;place-items:center;
+  color:var(--crit);background:var(--crit-soft)}
+.fg-box h2{font-size:1.3rem}
+.fg-box p{color:var(--dim);font-size:.9rem;line-height:1.6;margin:10px 0 20px}
+.fg-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+
+/* ── Pre-flight briefing (interview / test) ─────────────────────────────────
+   You commit before you begin — that commitment is what makes it feel real. */
+.brief-card{padding:26px 28px}
+.brief-head{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+.brief-glyph{width:52px;height:52px;flex:none;border-radius:15px;display:grid;place-items:center;
+  color:var(--violet);background:var(--violet-soft);box-shadow:0 0 24px -8px var(--violet)}
+.brief-head .kicker{font-family:var(--mono);font-size:.67rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.brief-head h2{font-size:1.4rem;margin-top:3px}
+.brief-grid{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.brief-grid .field{flex:1 1 200px}
+.brief-rules{list-style:none;margin:0 0 20px;padding:0;display:flex;flex-direction:column;gap:12px}
+.brief-rules li{display:flex;align-items:flex-start;gap:12px;font-size:.9rem;line-height:1.55;color:var(--dim)}
+.brief-rules .ic{flex:none;margin-top:2px;color:var(--violet)}
+.brief-rules b{color:var(--text);font-weight:640}
+.brief-ack{display:flex;align-items:flex-start;gap:11px;padding:14px 16px;border-radius:11px;font-size:.88rem;
+  color:var(--text);cursor:pointer;background:var(--surface-2);border:1px solid var(--line);text-transform:none;letter-spacing:0;font-weight:400}
+.brief-ack input{margin-top:2px;flex:none}
+.brief-actions{margin-top:18px}
+/* Integrity note on the scorecard. */
+.iv-integrity{margin-top:12px;padding:10px 13px;border-radius:9px;font-size:.83rem;color:var(--warn);
+  background:color-mix(in srgb,var(--warn) 9%,transparent);border:1px solid color-mix(in srgb,var(--warn) 30%,transparent)}
+.iv-integrity b{color:var(--text)}
+
 /* ── Interview room ─────────────────────────────────────────────────────────
    Deliberately NOT another card stack. An interview is a session: it gets its
    own frame, its own violet identity, a live indicator, and the interviewer

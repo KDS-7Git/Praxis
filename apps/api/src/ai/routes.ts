@@ -115,8 +115,9 @@ export async function aiRoutes(app: FastifyInstance) {
   app.post('/api/interview/evaluate', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
     if (rateLimited(req, reply, 'iv-eval', 10, 60000)) return;
-    const b = (req.body ?? {}) as { problem?: any; transcript?: any[]; code?: string; hintCount?: number; submit?: { passed: number; total: number } | null };
-    return evaluateInterview({ problem: b.problem ?? {}, transcript: capTranscript(b.transcript), code: b.code ? String(b.code).slice(0, 10000) : undefined, hintCount: Number(b.hintCount) || 0, submit: b.submit || null });
+    const b = (req.body ?? {}) as { problem?: any; transcript?: any[]; code?: string; hintCount?: number; submit?: { passed: number; total: number } | null; integrity?: { away?: number; exits?: number } };
+    const integrity = { away: Math.max(0, Number(b.integrity?.away) || 0), exits: Math.max(0, Number(b.integrity?.exits) || 0) };
+    return evaluateInterview({ problem: b.problem ?? {}, transcript: capTranscript(b.transcript), code: b.code ? String(b.code).slice(0, 10000) : undefined, hintCount: Number(b.hintCount) || 0, submit: b.submit || null, integrity });
   });
 
   app.get('/api/mentor/profile', async (req, reply) => {

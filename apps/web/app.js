@@ -1656,6 +1656,77 @@ async function slugForTrack(tid) {
   const ts = await allTracks();
   return (ts.find((t) => Number(t.id) === Number(tid)) || ts[0] || {}).slug;
 }
+// ═══════════════════════ FOCUS SESSION ═════════════════════
+// A proctored, distraction-free mode for anything that should feel like a real
+// exam or interview: the app chrome (sidebar, topbar) is hidden, the browser is
+// put into fullscreen, and leaving is tracked and discouraged. A test you can
+// wander away from does not create the "I'd better think this through" pressure
+// of a real contest — that pressure is the point. It exposes an integrity count
+// (tab-switches + fullscreen exits) that the evaluator can weigh.
+let _focus = null;
+function beginFocus({ label, onLeaveAttempt } = {}) {
+  _focus = { label: label || 'Session', away: 0, exits: 0, active: true, startedAt: Date.now() };
+  document.body.classList.add('focus-on');
+  // Requires a user gesture — the Begin/Start button click is one, so this works.
+  try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); } catch { /* unsupported */ }
+  const onVis = () => {
+    if (!_focus || !_focus.active) return;
+    if (document.hidden) { _focus.away++; toast('You left the test — this is recorded on your scorecard.', 'err'); updateFocusMeter(); }
+  };
+  const onFsChange = () => {
+    if (!_focus || !_focus.active) return;
+    if (!document.fullscreenElement) { _focus.exits++; updateFocusMeter(); showFocusGuard(); }
+  };
+  const onKey = (e) => {
+    // Trap the obvious "escape the exam" keys; Esc while in the guard is handled there.
+    if (_focus && _focus.active && (e.key === 'F11')) { /* let it toggle, tracked by fschange */ }
+  };
+  _focus.onVis = onVis; _focus.onFsChange = onFsChange; _focus.onKey = onKey;
+  _focus.onLeaveAttempt = onLeaveAttempt;
+  document.addEventListener('visibilitychange', onVis);
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('keydown', onKey);
+  window.addEventListener('beforeunload', beforeUnloadGuard);
+}
+function beforeUnloadGuard(e) { if (_focus && _focus.active) { e.preventDefault(); e.returnValue = ''; return ''; } }
+function endFocus() {
+  if (!_focus) return null;
+  const summary = { away: _focus.away, exits: _focus.exits, seconds: Math.round((Date.now() - _focus.startedAt) / 1000) };
+  _focus.active = false;
+  document.removeEventListener('visibilitychange', _focus.onVis);
+  document.removeEventListener('fullscreenchange', _focus.onFsChange);
+  document.removeEventListener('keydown', _focus.onKey);
+  window.removeEventListener('beforeunload', beforeUnloadGuard);
+  document.body.classList.remove('focus-on');
+  const g = $('focusGuard'); if (g) g.remove();
+  try { if (document.fullscreenElement) document.exitFullscreen?.(); } catch { /* ignore */ }
+  _focus = null;
+  return summary;
+}
+const focusIntegrity = () => _focus ? { away: _focus.away, exits: _focus.exits } : { away: 0, exits: 0 };
+function updateFocusMeter() {
+  const m = $('focusMeter'); if (!m || !_focus) return;
+  const n = _focus.away + _focus.exits;
+  m.innerHTML = n ? `${icon('flag', 13)} ${n} integrity flag${n > 1 ? 's' : ''}` : `${icon('check', 13)} focused`;
+  m.className = 'focus-meter' + (n ? ' flagged' : '');
+}
+// When the candidate drops out of fullscreen mid-session, block the page with a
+// "resume" gate rather than letting them quietly continue outside the exam.
+function showFocusGuard() {
+  if ($('focusGuard') || !_focus || !_focus.active) return;
+  const g = document.createElement('div'); g.id = 'focusGuard'; g.className = 'focus-guard';
+  g.innerHTML = `<div class="fg-box">
+    <div class="fg-icon">${icon('cyber', 30)}</div>
+    <h2>You left full-screen</h2>
+    <p>This ${esc(_focus.label)} runs in focus mode. Leaving is logged and counts against your integrity score. Resume to continue, or end the session.</p>
+    <div class="fg-actions"><button class="btn" id="fgResume">${icon('play', 15)} Resume in full-screen</button>
+      <button class="btn ghost" id="fgEnd">End session</button></div>
+  </div>`;
+  document.body.appendChild(g);
+  $('fgResume').onclick = () => { try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); } catch { /* ignore */ } g.remove(); };
+  $('fgEnd').onclick = () => { g.remove(); if (_focus && _focus.onLeaveAttempt) _focus.onLeaveAttempt(); };
+}
+
 // ═══════════════════════ TEST ENGINE ═══════════════════════
 // One component drives every assessment surface — lesson quizzes, track quizzes
 // and practice sets. It runs in three phases (brief → running → report) and
@@ -1769,6 +1840,7 @@ function runTest(cfg, paper, limitSec, mount) {
       <header class="tx-bar">
         <div class="tx-title"><span class="kicker">${esc(cfg.kicker || 'Test')}</span><b>${esc(cfg.title)}</b></div>
         <div class="tx-spacer"></div>
+        ${limitSec ? `<span id="focusMeter" class="focus-meter">${icon('check', 13)} focused</span>` : ''}
         <div class="tx-clock ${limitSec ? '' : 'off'}" id="txClock">${limitSec ? icon('clock', 15) + '<span>' + fmtClock(limitSec) + '</span>' : icon('clock', 15) + '<span>Untimed</span>'}</div>
         <button class="btn sm" id="txSubmit">${icon('flag', 14)} Submit</button>
       </header>
@@ -1787,7 +1859,10 @@ function runTest(cfg, paper, limitSec, mount) {
     </section>`;
   paintQuestion(); paintPalette();
   $('txSubmit').onclick = () => confirmSubmit();
+  // A timed paper is a real exam: enter proctored focus mode. Untimed practice
+  // quizzes stay in the normal page — no need to lock someone into a drill.
   if (limitSec) {
+    beginFocus({ label: 'test', onLeaveAttempt: () => confirmSubmit() });
     _test.timer = setInterval(() => {
       if (!_test || _test.submitted) return;
       _test.left--;
@@ -1865,6 +1940,8 @@ async function submitTest() {
   const t = _test; if (!t || t.submitted) return;
   t.submitted = true;
   if (t.timer) { clearInterval(t.timer); t.timer = null; }
+  t.integrity = focusIntegrity();
+  if (_focus) { endFocus(); view().className = 'page'; } // leave the exam's focus mode
   const elapsed = Math.round((Date.now() - t.startedAt) / 1000);
   $('txMain') && ($('txMain').innerHTML = loading('Grading your paper…'));
 
@@ -1941,6 +2018,7 @@ function renderReport(rows, elapsed) {
         const p = Math.round(v.ok / v.n * 100);
         return `<div class="bar"><span class="n" title="${esc(k)}">${esc(k)}</span><span class="track"><i style="width:${Math.max(3, p)}%;background:${p >= 70 ? 'var(--good)' : p >= 40 ? 'var(--warn)' : 'var(--crit)'}"></i></span><span class="v">${v.ok}/${v.n}</span></div>`;
       }).join('')}</div></div></section>` : ''}
+    ${(t.integrity && (t.integrity.away || t.integrity.exits)) ? `<div class="iv-integrity" style="margin:0 0 16px">${icon('flag', 13)} <b>Integrity:</b> you left the test screen ${t.integrity.away + t.integrity.exits} time(s) during a timed paper.</div>` : ''}
     <div id="trImprove"></div>
     <div class="tr-actions">
       <button class="btn" id="trRetake">${icon('refresh', 15)} Retake — fresh questions</button>
@@ -3481,7 +3559,9 @@ function renderInterview() {
         <span class="iv-title">${esc(title)}</span>
         ${code ? `<span class="chip">${diffBadge(_iv.exercise.difficulty || 'medium')}</span>` : ''}
         <span class="grow"></span>
+        <span id="focusMeter" class="focus-meter">${icon('check', 13)} focused</span>
         <span id="ivClock" class="iv-clock">${icon('clock', 14)} ${fmtClock(_iv.seconds)}</span>
+        <button class="btn ghost sm" id="ivAbandon">End</button>
         <button class="btn sm" id="ivEval">${icon('check', 14)} Finish &amp; evaluate</button>
       </header>
       <div class="iv-body">
@@ -3527,17 +3607,22 @@ function renderInterview() {
   $('ivHint').onclick = () => send(true);
   // Enter sends, Shift+Enter breaks the line — it's a thinking-out-loud box.
   $('ivMsg').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ivSend').click(); } };
+  if ($('ivAbandon')) $('ivAbandon').onclick = () => confirmAbandonInterview();
   $('ivEval').onclick = async () => {
     _iv.done = true; if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
+    const integrity = focusIntegrity();
+    endFocus(); // leave proctored mode before showing the scorecard
+    view().className = 'page'; // restore normal page width for the report
     $('ivResult').innerHTML = loading('analyzing your interview…');
     $('ivResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    const r = await post('/api/interview/evaluate', { problem: obj, transcript: _iv.msgs, code: ivCode(), hintCount: _iv.hints || 0, submit: _iv.lastSubmit || null });
+    const r = await post('/api/interview/evaluate', { problem: obj, transcript: _iv.msgs, code: ivCode(), hintCount: _iv.hints || 0, submit: _iv.lastSubmit || null, integrity });
     if (r.error) { $('ivResult').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
     const bar = (label, v) => `<div class="score-row"><span class="s-lab">${label}</span><span class="s-track"><i style="width:${(v || 0) * 10}%;background:${(v || 0) >= 7 ? 'linear-gradient(90deg,var(--good),var(--cyan))' : (v || 0) >= 4 ? 'var(--warn)' : 'var(--crit)'}"></i></span><span class="s-num mono">${v}/10</span></div>`;
     const vcol = { strong: 'var(--good)', mixed: 'var(--warn)', weak: 'var(--crit)' }[r.verdict] || 'var(--dim)';
     const lst = (items, cls, icon) => (items && items.length) ? `<ul class="list" style="margin-top:4px">${items.map((x) => `<li style="padding:5px 4px"><span style="color:${cls}">${icon}</span><span class="grow" style="white-space:normal">${esc(x)}</span></li>`).join('')}</ul>` : '';
     $('ivResult').innerHTML = `<section class="card"><div class="card-head"><h2>Scorecard <span class="badge" style="color:${vcol};border-color:color-mix(in srgb,${vcol} 45%,transparent)">${esc(r.verdict || '')}</span></h2><span class="chip">${esc(r.provider === 'ai' ? 'AI evaluation' : 'heuristic')} · ${fmtClock(_iv.seconds)}${_iv.lastSubmit ? ' · judge ' + _iv.lastSubmit.passed + '/' + _iv.lastSubmit.total : ''}</span></div><div class="card-body">
       <div class="score-grid">${bar('Correctness', r.correctness)}${bar('Approach', r.approach)}${bar('Communication', r.communication)}${bar('Overall', r.overall)}</div>
+      ${(integrity.away || integrity.exits || _iv.hints) ? `<div class="iv-integrity">${icon('flag', 13)} <b>Session integrity:</b> ${[integrity.away ? `left the tab ${integrity.away}×` : '', integrity.exits ? `exited full-screen ${integrity.exits}×` : '', _iv.hints ? `${_iv.hints} hint${_iv.hints > 1 ? 's' : ''} taken` : ''].filter(Boolean).join(' · ')}. Real interviewers weigh this.</div>` : ''}
       <p style="margin:12px 0 0;color:var(--text)">${esc(r.feedback || '')}</p>
       ${(r.mistakes && r.mistakes.length) ? `<div style="margin-top:10px"><div class="mono faint" style="font-size:.72rem;letter-spacing:.08em">WHAT TO FIX</div>${lst(r.mistakes, 'var(--crit)', icon('x', 13))}</div>` : ''}
       ${(r.strengths && r.strengths.length) ? `<div style="margin-top:6px"><div class="mono faint" style="font-size:.72rem;letter-spacing:.08em">STRENGTHS</div>${lst(r.strengths, 'var(--good)', icon('check', 13))}</div>` : ''}
@@ -3546,33 +3631,52 @@ function renderInterview() {
     $('ivAgain').onclick = () => { _iv = null; vInterview(); };
   };
 }
+// The pre-flight briefing. A real interview/contest never drops you straight in
+// — you read the rules and commit. That commitment is what makes it feel real.
 async function vInterview() {
   _iv = null;
-  view().innerHTML = head('Interview mode', 'A mock technical interview — talk through your approach, take hints when truly stuck, and get an honest, analytical scorecard.') + `
-    <section class="card mb" id="ivSetup"><div class="card-body">
-      <div class="row" style="align-items:flex-end">
+  view().innerHTML = head('Interview mode', 'A mock technical interview — proctored, timed, and evaluated honestly. No participation trophies.') + `
+    <section class="brief-card card" id="ivBrief">
+      <div class="brief-head"><span class="brief-glyph">${icon('interview', 26)}</span>
+        <div><span class="kicker">Mock interview</span><h2>Before you begin</h2></div></div>
+      <div class="brief-grid">
         <div class="field"><label>Platform</label><select id="ivPlat"><option>codeforces</option><option>leetcode</option><option>atcoder</option><option>gfg</option></select></div>
-        <div class="field"><label>Format</label><select id="ivPad"><option value="auto">Auto — like a real interview</option><option value="code">Code playground (run + tests)</option><option value="whiteboard">Whiteboard (notes only)</option></select></div>
-        <button class="btn" id="ivStart">${icon('play', 15)} Start interview</button></div>
-      <p class="faint" style="font-size:.78rem;margin-top:8px"><b>Code playground</b> = a real judge: run against samples/your own stdin and Submit to hidden tests. <b>Whiteboard</b> = a highlighting notes pad, no run. <b>Auto</b> picks one, like real interviews. The final scorecard is honest — it names what you got wrong.</p>
-    </div></section>
+        <div class="field"><label>Format</label><select id="ivPad"><option value="auto">Auto — interviewer decides</option><option value="code">Coding round (run + judge)</option><option value="whiteboard">Whiteboard (explain, no run)</option></select></div>
+      </div>
+      <ul class="brief-rules">
+        <li>${icon('cyber', 15)} <span><b>Focus mode.</b> The interview takes over your screen in full-screen. The sidebar and everything else are hidden — like a real remote interview.</span></li>
+        <li>${icon('flag', 15)} <span><b>Leaving is recorded.</b> Switching tabs or exiting full-screen is logged and shown on your scorecard. Interviewers notice when you look things up.</span></li>
+        <li>${icon('bulb', 15)} <span><b>Hints cost you.</b> Ask for one only when genuinely stuck — every hint is counted and weighed in the score.</span></li>
+        <li>${icon('target', 15)} <span><b>The scorecard is blunt.</b> It rates correctness, approach and communication out of 10, and names exactly what you got wrong. It will not flatter you.</span></li>
+      </ul>
+      <label class="brief-ack"><input type="checkbox" id="ivAck"> I'm ready to be evaluated honestly — start the interview in full-screen.</label>
+      <div class="brief-actions"><button class="btn" id="ivStart" disabled>${icon('play', 15)} Begin interview</button></div>
+    </section>
     <div id="ivMount"></div>`;
   $('ivPad').value = localStorage.getItem('praxis_iv_pad') || 'auto';
   $('ivPad').onchange = () => localStorage.setItem('praxis_iv_pad', $('ivPad').value);
+  $('ivAck').onchange = () => { $('ivStart').disabled = !$('ivAck').checked; };
   $('ivStart').onclick = async () => {
+    if (!$('ivAck').checked) return;
     $('ivStart').disabled = true; $('ivStart').innerHTML = '<span class="spinner"></span> setting up…';
     const r = await post('/api/interview/start', { platform: $('ivPlat').value, mode: $('ivPad').value });
-    $('ivStart').disabled = false; $('ivStart').innerHTML = icon('play', 15) + ' Start interview';
-    if (r.error) return toast(r.error, 'err');
-    // Once a round is live the setup form is noise — and offering "Start
-    // interview" mid-interview invites losing the session by accident.
-    if ($('ivSetup')) $('ivSetup').style.display = 'none';
+    if (r.error) { $('ivStart').disabled = false; $('ivStart').innerHTML = icon('play', 15) + ' Begin interview'; return toast(r.error, 'err'); }
+    if ($('ivBrief')) $('ivBrief').remove();
+    // Enter proctored focus mode; leaving prompts an abandon confirmation.
+    beginFocus({ label: 'interview', onLeaveAttempt: () => confirmAbandonInterview() });
     const mode = r.mode === 'code' ? 'code' : 'whiteboard';
     _iv = { mode, problem: r.problem || null, exercise: r.exercise || null, msgs: [{ role: 'assistant', content: (r.opening && r.opening.text) || 'Let\'s begin.' }], seconds: 0, done: false, hints: 0, lastSubmit: null, lang: (r.exercise && r.exercise.language) || 'python' };
     renderInterview();
     if (pageTimer) clearInterval(pageTimer);
     pageTimer = setInterval(() => { if (!_iv || _iv.done) return; _iv.seconds++; const t = $('ivClock'); if (t) t.innerHTML = icon('clock', 14) + ' ' + fmtClock(_iv.seconds); }, 1000);
   };
+}
+function confirmAbandonInterview() {
+  openModal({
+    title: 'Abandon the interview?', body: '<p class="dim">Your session ends without a scorecard. Nothing is saved.</p>',
+    actions: [{ label: 'Keep going', ghost: true, onClick: () => { try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { /* ignore */ } } },
+      { label: 'Abandon', danger: true, onClick: () => { if (pageTimer) { clearInterval(pageTimer); pageTimer = null; } _iv = null; endFocus(); vInterview(); } }],
+  });
 }
 
 // ── sync ──
@@ -3598,6 +3702,7 @@ const ROUTE_WIDTH = {
 let pageTimer = null;
 function router() {
   if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
+  if (_focus) endFocus(); // navigating away always leaves proctored focus mode
   rpStart();
   // Split off any ?query before routing, so a deep-link like
   // #/practice?domain=dsa&n=8 routes to `practice` and the params reach the view.

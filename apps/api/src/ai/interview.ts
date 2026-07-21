@@ -70,11 +70,13 @@ STRICT RULES — follow them exactly:
 
 const clampScore = (n: any) => Math.max(0, Math.min(10, Math.round(Number(n) || 0)));
 
-export async function evaluateInterview(o: { problem: any; transcript: Msg[]; code?: string; hintCount?: number; submit?: { passed: number; total: number } | null }) {
+export async function evaluateInterview(o: { problem: any; transcript: Msg[]; code?: string; hintCount?: number; submit?: { passed: number; total: number } | null; integrity?: { away: number; exits: number } }) {
   const convo = (o.transcript || []).map((m) => `${m.role === 'user' ? 'Candidate' : 'Interviewer'}: ${m.content}`).join('\n');
   const codeCtx = o.code && o.code.trim() ? `\nCandidate's code:\n${o.code.slice(0, 3000)}` : '\nCandidate wrote NO code.';
   const judgeCtx = o.submit ? `\nAutomated judge: ${o.submit.passed}/${o.submit.total} tests passed.` : '';
   const hintCtx = o.hintCount ? `\nThe candidate asked for ${o.hintCount} hint(s).` : '';
+  const away = (o.integrity?.away || 0) + (o.integrity?.exits || 0);
+  const integCtx = away ? `\nProctoring: the candidate left the interview screen ${away} time(s) mid-session (tab-switch / exited full-screen) — treat this as a possible integrity concern and factor it into communication/overall.` : '';
   const sys = `You are a demanding but fair technical-interview evaluator. Analyze the transcript AND the candidate's code (if any) HONESTLY — never flatter. Rules:
 - Average candidates score 4-6, not 8. Reserve 8-10 for genuinely strong, near-complete solutions with sound complexity/edge-case reasoning.
 - If the candidate barely engaged, gave shallow or dismissive answers, ignored complexity/edge cases, leaned on many hints, or wrote broken/empty code, say so plainly and score LOW (1-4).
@@ -83,7 +85,7 @@ export async function evaluateInterview(o: { problem: any; transcript: Msg[]; co
 Respond ONLY as JSON:
 {"correctness":n,"approach":n,"communication":n,"overall":n,"verdict":"strong|mixed|weak","feedback":"2-4 honest sentences naming real strengths AND real weaknesses","mistakes":["..."],"strengths":["..."]}`;
   try {
-    const r = parseJSON<any>(await generate(sys, `Problem: ${probName(o.problem)}\nTranscript:\n${convo}${codeCtx}${judgeCtx}${hintCtx}`, { json: true, maxTokens: 420, temperature: 0.3 }));
+    const r = parseJSON<any>(await generate(sys, `Problem: ${probName(o.problem)}\nTranscript:\n${convo}${codeCtx}${judgeCtx}${hintCtx}${integCtx}`, { json: true, maxTokens: 420, temperature: 0.3 }));
     const overall = clampScore(r.overall ?? (Number(r.correctness) + Number(r.approach) + Number(r.communication)) / 3);
     return {
       correctness: clampScore(r.correctness), approach: clampScore(r.approach), communication: clampScore(r.communication), overall,
