@@ -381,6 +381,22 @@ function mdBlocks(src) {
     if (h) { out.push({ t: 'h', level: h[1].length, text: h[2].replace(/\s*#+\s*$/, '') }); i++; continue; }
     // horizontal rule
     if (/^\s*([-*_])\s*(\1\s*){2,}$/.test(line)) { out.push({ t: 'hr' }); i++; continue; }
+    // display math — $$…$$, \[…\], or a bare \begin{align|equation|…}. These
+    // delimiters are unambiguous (unlike a lone $, which in this corpus is
+    // currency / $MFT / bcrypt $2b$ — never math), so they compile to a figure.
+    const dm = /^\s*(\$\$|\\\[)/.exec(line) || /^\s*\\begin\{(align|alignat|gather|multline|equation|aligned|array|cases|[bBpvV]?matrix)\*?\}/.exec(line);
+    if (dm) {
+      const closeRe = line.trimStart().startsWith('$$') ? /\$\$\s*$/
+        : line.trimStart().startsWith('\\[') ? /\\\]\s*$/
+          : /\\end\{(align|alignat|gather|multline|equation|aligned|array|cases|[bBpvV]?matrix)\*?\}\s*$/;
+      const buf = [line]; let done = closeRe.test(line) && !/^\s*(\$\$|\\\[)\s*$/.test(line);
+      while (!done && i + 1 < lines.length) { i++; buf.push(lines[i]); if (closeRe.test(lines[i])) { done = true; } }
+      i++;
+      let src = buf.join('\n').trim();
+      src = src.replace(/^\$\$/, '').replace(/\$\$$/, '').replace(/^\\\[/, '').replace(/\\\]$/, '').trim();
+      out.push({ t: 'code', lang: 'math', code: src });
+      continue;
+    }
     // table: a pipe row immediately followed by a delimiter row
     if (line.includes('|') && i + 1 < lines.length && TABLE_DELIM.test(lines[i + 1])) {
       const head = splitRow(line);
