@@ -114,6 +114,28 @@ function validQuestions(qs: any): string | null {
   return null;
 }
 
+// Authoring rule shared by every MCQ generator. Without it, models write a long,
+// detailed correct answer and terse throwaway distractors — making the correct
+// option the longest ~85% of the time, so the quiz is gameable by "pick the
+// longest". This forbids that tell explicitly.
+const MCQ_BALANCE_RULE =
+  'CRITICAL: all options must be similar in length and equally specific. The correct answer must NOT be the longest or most detailed option — that is a dead giveaway. Keep every option concise and put the reasoning in "explain". Each wrong option must be a specific, plausible misconception a learner could actually hold (a reversed definition, a subtly wrong value/term, an adjacent concept), never a throwaway like "none of the above" or a one-word answer. Vary which option is correct.';
+
+// Post-generation defence in depth: shuffle each question's options (updating the
+// answer index) so the correct answer never sits at a predictable position even
+// if the model was lazy. Deterministic bias in position is removed here; the
+// length balance is enforced by MCQ_BALANCE_RULE in the prompt.
+function shuffleQuestionOptions(qs: any[]): void {
+  for (const q of qs) {
+    if (!Array.isArray(q.options) || typeof q.answer !== 'number') continue;
+    const correct = q.options[q.answer];
+    const idx = q.options.map((_: unknown, i: number) => i);
+    for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    q.options = idx.map((i: number) => q.options[i]);
+    q.answer = q.options.indexOf(correct);
+  }
+}
+
 export interface GenSpec {
   kind: 'content' | 'quiz' | 'resources' | 'resource_text' | 'practice' | 'code_exercise' | 'lab';
   domain?: string; topic?: string; difficulty?: string; count?: number;
@@ -152,12 +174,13 @@ async function genQuiz(spec: GenSpec) {
   const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'core concepts', diff = spec.difficulty ?? 'beginner';
   const n = Math.min(8, Math.max(3, spec.count ?? 5));
   const obj = await genJSON<{ title: string; questions: any[] }>(
-    `You write ${diff}-level multiple-choice quiz questions that test understanding (not trivia) for ${domain}.`,
-    `Create a quiz titled about "${topic}" with ${n} questions. JSON: {"title":"...","questions":[{"prompt":"...","options":["a","b","c","d"],"answer":<0-based index of correct option>,"explain":"why"}]}.`,
+    `You write ${diff}-level multiple-choice quiz questions that test understanding (not trivia) for ${domain}. ${MCQ_BALANCE_RULE}`,
+    `Create a quiz titled about "${topic}" with ${n} questions. JSON: {"title":"...","questions":[{"prompt":"...","options":["a","b","c","d"],"answer":<0-based index of correct option>,"explain":"why"}]}. ${MCQ_BALANCE_RULE}`,
     4000,
   );
   const err = validQuestions(obj.questions);
   if (err) throw new Error('quiz invalid: ' + err);
+  shuffleQuestionOptions(obj.questions);
   const trackId = await trackBySlugOrDomain(spec.trackSlug, domain);
   const r = await query<{ id: number }>(
     `insert into quizzes (track_id, title, questions, generated_by) values ($1,$2,$3,'generated') returning id`,
@@ -219,12 +242,13 @@ async function genPractice(spec: GenSpec) {
   const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'core concepts', diff = spec.difficulty ?? 'beginner';
   const n = Math.min(10, Math.max(3, spec.count ?? 6));
   const obj = await genJSON<{ questions: any[] }>(
-    `You write ${diff}-level practice MCQs that build real understanding for ${domain}.`,
-    `Create ${n} practice questions on "${topic}". JSON: {"questions":[{"prompt":"...","options":["a","b","c","d"],"answer":<0-based index>,"explain":"why"}]}.`,
+    `You write ${diff}-level practice MCQs that build real understanding for ${domain}. ${MCQ_BALANCE_RULE}`,
+    `Create ${n} practice questions on "${topic}". JSON: {"questions":[{"prompt":"...","options":["a","b","c","d"],"answer":<0-based index>,"explain":"why"}]}. ${MCQ_BALANCE_RULE}`,
     4000,
   );
   const err = validQuestions(obj.questions);
   if (err) throw new Error('practice invalid: ' + err);
+  shuffleQuestionOptions(obj.questions);
   let inserted = 0;
   for (const q of obj.questions) {
     const qhash = md5(domain + q.prompt);
