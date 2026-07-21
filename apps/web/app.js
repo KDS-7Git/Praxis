@@ -1232,7 +1232,7 @@ async function vMentor(presetPlatform, presetProblem) {
       </div></div></section>
     <div class="grid g2 mb">
       <section class="card"><div class="card-head"><h2>Suggested problems</h2><span class="chip" id="suggPlat">all platforms</span></div><div class="card-body" id="suggBody">${suggBodyHtml(sugg)}</div></section>
-      <section class="card"><div class="card-head"><h2>Revisions</h2><span class="hint">due for review</span></div><div class="card-body" id="revBody">${(revs.revisions || []).length ? (revs.revisions).map((r) => `<div class="row-link" style="align-items:flex-start">${r.platform ? platBadge(r.platform) : ''}<span class="badge ${REV_REASON_CLS[r.reason] || 'medium'}">${esc(REV_REASON_LABEL[r.reason] || humanize(r.reason))}</span><span class="grow" style="white-space:normal">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name || r.itemId)}</a>` : esc(r.name || r.itemId)}${r.why ? `<div class="faint" style="font-size:.78rem;margin-top:2px">${esc(r.why)}</div>` : ''}</span>${r.rating ? `<span class="diff dim">${r.rating}</span>` : ''}<span class="row" style="margin-left:auto"><button class="btn ghost sm rev" data-id="${esc(r.itemId)}" data-q="2">Again</button><button class="btn sm rev" data-id="${esc(r.itemId)}" data-q="5">Got it</button></span></div>`).join('') : '<div class="empty">Nothing due — your recent solves look genuinely earned.</div>'}</div></section>
+      <section class="card"><div class="card-head"><h2>Revisions</h2><span class="hint">due for review</span></div><div class="card-body" id="revBody">${(revs.revisions || []).length ? (revs.revisions).map((r) => `<div class="row-link" style="align-items:flex-start">${r.platform ? platBadge(r.platform) : ''}<span class="badge ${REV_REASON_CLS[r.reason] || 'medium'}">${esc(REV_REASON_LABEL[r.reason] || humanize(r.reason))}</span><span class="grow" style="white-space:normal">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name || r.itemId)}</a>` : esc(r.name || r.itemId)}${r.why ? `<div class="faint" style="font-size:.78rem;margin-top:2px">${esc(r.why)}</div>` : ''}</span>${r.rating ? `<span class="diff dim">${r.rating}</span>` : ''}<span class="rev-acts"><button class="btn ghost sm rev" data-id="${esc(r.itemId)}" data-q="2">Again</button><button class="btn sm rev" data-id="${esc(r.itemId)}" data-q="5">Got it</button></span></div>`).join('') : '<div class="empty">Nothing due — your recent solves look genuinely earned.</div>'}</div></section>
     </div>
     <section class="card"><div class="card-head"><h2>Chat history</h2><span class="hint">only chats you saved — reread, continue or delete</span></div><div class="card-body" style="padding:6px 18px" id="mhist">${mentorHistoryRows(_histCache = hist.history || [])}</div></section>`;
   view().querySelectorAll('#lv .pill').forEach((b) => b.onclick = () => { hintLevel = +b.dataset.l; view().querySelectorAll('#lv .pill').forEach((x) => x.classList.toggle('on', x === b)); $('getHint').textContent = `Get L${hintLevel} hint`; });
@@ -1481,7 +1481,7 @@ async function vTrack(slug) {
   // ~11 min a lesson is the corpus average (7–13k characters of prose + code).
   const hours = Math.max(1, Math.round(lessons.length * 11 / 60));
 
-  view().innerHTML = `
+  view().innerHTML = subbar({ back: '#/learn', backLabel: 'Learn', title: t.title }) + `
     <nav class="crumb-trail"><a href="#/learn">Learn</a>${icon('chevronRight', 13)}<span>${esc(t.title)}</span></nav>
     <section class="course-hero" style="--dcol:${dm.color}">
       <div class="ch-main">
@@ -1512,6 +1512,7 @@ async function vTrack(slug) {
         <span class="syl-go">${icon('arrowRight', 16)}</span>
       </li>`).join('')}</ol>
     <div id="trackTestMount"></div>`;
+  bindSubbar();
   view().querySelectorAll('[data-lesson]').forEach((a) => a.onclick = () => location.hash = `#/lesson/${a.dataset.lesson}`);
   if ($('trackTest')) $('trackTest').onclick = () => startTest({
     mountId: 'trackTestMount', kicker: 'Track test', title: t.title + ' — track test',
@@ -2397,7 +2398,7 @@ async function vResources() {
     const title = isText
       ? `<a data-read="${it.id}" style="cursor:pointer">${esc(it.title)}</a>`
       : it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title);
-    return `<li style="flex-wrap:wrap"><span class="chip">${esc(humanize(it.kind))}</span><span class="grow">${title}${it.note ? `<div class="faint" style="font-size:.78rem;white-space:normal">${esc(it.note)}</div>` : ''}</span>${it.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">${isText ? 'read → · ' : ''}${esc(humanize(it.level))}</span></li>`;
+    return `<li class="res-row"><span class="chip">${esc(humanize(it.kind))}</span><span class="grow"><span class="res-title">${title}</span>${it.note ? `<div class="res-note">${esc(it.note)}</div>` : ''}</span>${it.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">${isText ? 'read → · ' : ''}${esc(humanize(it.level))}</span></li>`;
   };
   const byId = {}; all.forEach((x) => byId[x.id] = x);
   const match = (x) => (!dom || x.domain === dom) &&
@@ -2588,6 +2589,7 @@ async function renderLab(slug) {
               : `<p class="dim" style="margin-top:0">The full walkthrough is hidden so you can solve it yourself. Reveal it whenever you're ready.</p><button class="btn ghost" id="revealSol">${icon('unlock', 14)} Reveal solution</button>`
           }</div></section>`
         : '');
+  bindFigures(); // lab guides are markdown too — compile any diagram they carry
 
   const doStart = async (btn) => {
     btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = '<span class="spinner"></span> provisioning…';
@@ -3645,9 +3647,14 @@ const NAV_KEY = 'praxis_nav_collapsed';
 const applyNav = (collapsed) => {
   $('shell').classList.toggle('nav-collapsed', collapsed);
   const b = $('navCollapse'); if (b) { b.innerHTML = icon(collapsed ? 'chevronRight' : 'chevronLeft'); b.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar'; }
+  // A second expand/collapse control that lives IN the rail, so you can always
+  // expand the sidebar even when the topbar chevron is out of view.
+  const rt = $('railToggle'); if (rt) { rt.innerHTML = icon(collapsed ? 'chevronRight' : 'chevronLeft', 16) + (collapsed ? '' : '<span>Collapse</span>'); rt.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar'; }
 };
+const toggleNav = () => { const c = !$('shell').classList.contains('nav-collapsed'); localStorage.setItem(NAV_KEY, c ? '1' : '0'); applyNav(c); };
 applyNav(localStorage.getItem(NAV_KEY) === '1');
-$('navCollapse').onclick = () => { const c = !$('shell').classList.contains('nav-collapsed'); localStorage.setItem(NAV_KEY, c ? '1' : '0'); applyNav(c); };
+$('navCollapse').onclick = toggleNav;
+if ($('railToggle')) $('railToggle').onclick = toggleNav;
 applyPrefs();
 api('/api/health').then((h) => { const v = $('verline'); if (v) v.textContent = `${h.profile || 'local'} · v0.3`; });
 renderUserPick();

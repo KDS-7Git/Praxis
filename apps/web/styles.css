@@ -102,6 +102,12 @@ a{color:var(--accent);text-decoration:none} a:hover{color:var(--accent-2)}
 .scrim{display:none;position:fixed;inset:0;z-index:19;background:rgba(4,7,12,.55);backdrop-filter:blur(2px)}
 .side-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px;padding:6px}
 .ver{font-family:var(--mono);font-size:.62rem;color:var(--faint);text-align:center}
+/* In-rail collapse/expand — always reachable, unlike the topbar chevron. */
+.rail-toggle{display:flex;align-items:center;gap:9px;width:100%;padding:8px 11px;border-radius:9px;border:1px solid var(--line);
+  background:var(--surface-2);color:var(--dim);font-size:.8rem;font-weight:500;cursor:pointer;transition:background .12s,color .12s,border-color .12s}
+.rail-toggle:hover{background:var(--surface-3);color:var(--text);border-color:var(--line-2)}
+.shell.nav-collapsed .rail-toggle{justify-content:center;padding:8px 0}
+@media (max-width:900px){.rail-toggle{display:none}}
 .main{min-width:0;display:flex;flex-direction:column}
 
 /* ── Top bar ── */
@@ -259,7 +265,7 @@ label{font-size:.72rem;font-weight:600;color:var(--dim);letter-spacing:.02em}
   border:1px solid var(--line);color:var(--dim);white-space:nowrap;cursor:default}
 .chip.click{cursor:pointer} .chip.click:hover{border-color:var(--line-2);color:var(--text)}
 .chip.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
-.badge{font-family:var(--mono);font-size:.64rem;font-weight:700;padding:2px 8px;border-radius:6px;border:1px solid var(--line);color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.badge{display:inline-block;font-family:var(--mono);font-size:.64rem;font-weight:700;padding:2px 8px;border-radius:6px;border:1px solid var(--line);color:var(--dim);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
 .badge.ai{color:var(--violet);border-color:color-mix(in srgb,var(--violet) 40%,transparent);background:var(--violet-soft)}
 .badge.easy{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
 .badge.medium{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
@@ -282,6 +288,9 @@ label{font-size:.72rem;font-weight:600;color:var(--dim);letter-spacing:.02em}
 .row-link{display:flex;align-items:center;gap:12px;padding:11px 4px;border-top:1px solid var(--line);cursor:pointer;transition:background .1s;border-radius:6px}
 .row-link:first-child{border-top:0}
 .row-link:hover{background:var(--surface-2)}
+/* Badges and platform chips keep their natural size in flex rows — they must
+   never be squeezed until their text wraps (that's what produced "GOING\nCOLD"). */
+.row-link>.badge,.row-link>.plat,.row-link>.chip,.list li>.badge,.list li>.plat,.list li>.chip{flex:none}
 
 /* ── Heatmap ── */
 .heatmap-wrap{position:relative;overflow-x:auto;padding:4px 2px 2px}
@@ -393,6 +402,8 @@ svg text{font-family:var(--mono)}
 .day-cell.l3{background:var(--h3)}.day-cell.l4{background:var(--h4)}
 .day-cell.l3 .dc-d,.day-cell.l4 .dc-d,.day-cell.l3 .dc-n,.day-cell.l4 .dc-n{color:#04130c}
 .day-cell.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-line)}
+/* Spaced-repetition action buttons: pinned right, never wrapping/stacking. */
+.rev-acts{margin-left:auto;display:flex;gap:6px;flex:none;flex-wrap:nowrap}
 .hintlink{font-family:var(--mono);font-size:.72rem;color:var(--violet);white-space:nowrap;padding:3px 8px;border-radius:6px;border:1px solid transparent;flex:none}
 .hintlink:hover{background:var(--violet-soft);border-color:color-mix(in srgb,var(--violet) 35%,transparent)}
 /* ── Article reader overlay ── */
@@ -991,6 +1002,14 @@ svg text{font-family:var(--mono)}
 .opt.correct{border-color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
 .opt.wrong{border-color:var(--crit);background:var(--crit-soft)}
 .explain{font-size:.82rem;color:var(--dim);margin:8px 0 0;padding:9px 12px;background:var(--surface-2);border-radius:8px;border-left:2px solid var(--accent)}
+
+/* Resource rows: title on its own line, description capped to a readable
+   measure so it doesn't run the full ultrawide width. */
+.res-row{align-items:flex-start;gap:12px;padding:13px 4px}
+.res-row .grow{white-space:normal;overflow:visible;display:flex;flex-direction:column;gap:3px}
+.res-row .res-title{font-weight:500}
+.res-row .res-note{font-size:.81rem;color:var(--faint);line-height:1.5;max-width:96ch}
+.res-row .meta{align-self:flex-start;padding-top:2px}
 
 /* ── Code editor ── */
 /* Fixed 21px line-height (not a unitless ratio) so the <textarea>, the highlight overlay, and

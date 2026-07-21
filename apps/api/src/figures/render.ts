@@ -21,15 +21,36 @@ export interface FigureOk { hash: string; url: string; cached: boolean; bytes: n
 export type FigureResult = ({ ok: true } & FigureOk) | ({ ok: false } & FigureError);
 
 // ── Cache location ───────────────────────────────────────────────────────────
-// Content-addressed: <dir>/<sha256>.svg. `data/` is already gitignored.
-const cacheDir = config.figures.dir;
-let cacheDirReady: Promise<void> | null = null;
-const ensureCacheDir = () => (cacheDirReady ??= mkdir(cacheDir, { recursive: true }).then(() => {}));
+// Content-addressed: <dir>/<sha256>.svg. The configured dir defaults to `data/
+// figures` (gitignored), but on some hosts `data/` is owned by the docker
+// volume and not writable by the app process. A cache is disposable, so rather
+// than fail an otherwise-good compile we fall back to a private temp dir. The
+// resolved dir is discovered once and used by BOTH the write and the read route.
+let resolvedDir = config.figures.dir;
+let cacheDirReady: Promise<string> | null = null;
+async function resolveWritableDir(): Promise<string> {
+  const candidates = [config.figures.dir, join(tmpdir(), 'praxis-figures')];
+  for (const dir of candidates) {
+    try {
+      await mkdir(dir, { recursive: true });
+      // Prove writability rather than trusting mkdir — a pre-existing dir owned
+      // by another user succeeds at mkdir but rejects the write.
+      const probe = join(dir, '.wtest');
+      await writeFile(probe, '');
+      await rm(probe, { force: true }).catch(() => {});
+      if (dir !== config.figures.dir) console.warn(`[figures] ${config.figures.dir} not writable — caching to ${dir}`);
+      resolvedDir = dir;
+      return dir;
+    } catch { /* try the next candidate */ }
+  }
+  throw new Error(`no writable figure cache dir (tried ${candidates.join(', ')})`);
+}
+const ensureCacheDir = () => (cacheDirReady ??= resolveWritableDir());
 
 export const figureHash = (kind: FigureKind, source: string) =>
   createHash('sha256').update(`${kind}\0${source}`).digest('hex');
 
-const svgPath = (hash: string) => join(cacheDir, `${hash}.svg`);
+const svgPath = (hash: string) => join(resolvedDir, `${hash}.svg`);
 /** Guard for the :hash route param — the hash is interpolated into a path. */
 export const isValidHash = (h: string) => /^[0-9a-f]{64}$/.test(h);
 
@@ -303,15 +324,18 @@ async function compile(kind: FigureKind, source: string, hash: string): Promise<
         return { ok: false, error: `Rendered SVG too large (${st.size} bytes, limit ${config.figures.maxSvgBytes}).` };
 
       const svg = await readFile(out);
-      // A non-writable cache dir must not surface as a 500 on an otherwise-good compile.
+      // The compile succeeded; caching is best-effort. If even the temp-dir
+      // fallback can't be written, still return the SVG inline as a data URI so
+      // the reader sees the diagram — a cache miss must never show raw source.
       try {
-        await ensureCacheDir();
-        await writeFile(svgPath(hash), svg);
+        const dir = await ensureCacheDir();
+        await writeFile(join(dir, `${hash}.svg`), svg);
+        return { ok: true, hash, url: `/api/figures/${hash}.svg`, cached: false, bytes: svg.length, ms: Date.now() - t0 };
       } catch (e: any) {
-        cacheDirReady = null; // let a later request retry (dir may be created out of band)
-        return { ok: false, error: 'Figure compiled but the cache directory is not writable.', detail: `${cacheDir}: ${e?.code ?? e}` };
+        cacheDirReady = null; // let a later request retry (dir may appear out of band)
+        const dataUri = 'data:image/svg+xml;base64,' + svg.toString('base64');
+        return { ok: true, hash, url: dataUri, cached: false, bytes: svg.length, ms: Date.now() - t0 };
       }
-      return { ok: true, hash, url: `/api/figures/${hash}.svg`, cached: false, bytes: svg.length, ms: Date.now() - t0 };
     }
 
     if (timedOut)
@@ -352,5 +376,8 @@ export async function renderFigure({ kind, source }: RenderInput): Promise<Figur
 /** Read a cached SVG by hash, or null. Used by the (unauthenticated) asset route. */
 export async function readCachedSvg(hash: string): Promise<Buffer | null> {
   if (!isValidHash(hash)) return null;
+  // Resolve the writable dir first: a GET for a cached SVG can arrive before any
+  // POST has pinned `resolvedDir`, and it must read from the same place we wrote.
+  await ensureCacheDir().catch(() => {});
   return readFile(svgPath(hash)).catch(() => null);
 }
