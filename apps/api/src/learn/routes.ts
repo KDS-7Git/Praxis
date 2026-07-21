@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { requireUser } from '../http.js';
 import { getTracks, getTrack, getLesson, getQuiz, submitQuiz, gradeQuizItems, markLessonComplete, getProgress, getTrackProgress, getLessonExercise } from './service.js';
 import { enqueueJob } from '../ai/generation.js';
-import { config } from '../config.js';
+import { getProvider } from '../ai/provider.js';
 
 export async function learnRoutes(app: FastifyInstance) {
   app.get('/api/learn/tracks', async (req, reply) => {
@@ -27,7 +27,7 @@ export async function learnRoutes(app: FastifyInstance) {
   // Generate a fresh coding exercise for this lesson's concept (local AI).
   app.post('/api/learn/lessons/:id/exercise/generate', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
-    if (config.ai.provider === 'heuristic') return reply.code(400).send({ error: 'Generation needs a real AI provider (Ollama/Claude).' });
+    if (getProvider().id === 'heuristic') return reply.code(400).send({ error: 'Generation needs a real AI provider (Ollama/Claude).' });
     const info = await getLessonExercise(Number((req.params as any).id));
     if (!info) return reply.code(404).send({ error: 'lesson not found' });
     const jobId = await enqueueJob(uid, { kind: 'code_exercise', language: info.language, topic: info.lessonTitle, difficulty: 'beginner' });

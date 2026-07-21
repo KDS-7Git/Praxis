@@ -26,6 +26,7 @@ import { seedContent } from './learn/service.js';
 import { seedLabs } from './cyber/service.js';
 import { seedPracticeAndResources } from './practice/service.js';
 import { kickWorker, resetRunningJobs } from './ai/generation.js';
+import { refreshRuntimeAi } from './ai/provider.js';
 import { startScheduler } from './scheduler.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +54,10 @@ app.setErrorHandler((err, _req, reply) => {
 app.get('/api/health', async () => ({
   ok: true, profile: config.deploymentProfile, authMode: config.authMode,
   figures: { available: toolchainSync().available },
+  // Which database this instance is actually on (no password) — so the operator
+  // is never guessing. `dialect` kept for backward compatibility with the UI.
+  dialect: config.dbInfo.dialect,
+  db: config.dbInfo,
 }));
 
 await app.register(authRoutes);
@@ -72,6 +77,9 @@ await app.register(settingsRoutes);
 async function main() {
   await waitForDb();
   await migrate();
+  // Load any settings-driven AI provider/model/endpoint overrides into the sync cache before we
+  // start serving, so the very first AI call honours what's stored (not just the boot-time env).
+  await refreshRuntimeAi();
   await seedContent((m) => app.log.info(`[learn] ${m}`));
   await seedLabs((m) => app.log.info(`[cyber] ${m}`));
   await seedPracticeAndResources((m) => app.log.info(`[practice] ${m}`));

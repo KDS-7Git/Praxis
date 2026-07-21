@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { query } from './db.js';
 import { upsert } from './dialect.js';
-import { providerStatus } from './ai/provider.js';
+import { providerStatus, refreshRuntimeAi } from './ai/provider.js';
 import { SUGGESTABLE_PLATFORMS, isSuggestable } from './ai/problemsets.js';
 
 /**
@@ -43,11 +43,27 @@ export interface AppSettings {
    * framing stops being true. `GET /api/contests/analysis?limit=` overrides it per call.
    */
   analysisContestCount: number;
+  /**
+   * Runtime AI overrides — switch provider/model/endpoint from Settings WITHOUT editing .env and
+   * restarting. Each resolves override-then-env: a non-empty value here wins over the boot-time
+   * AI_* env; '' means "inherit the env value". `provider.ts#refreshRuntimeAi` loads these into a
+   * sync cache that getProvider()/providerStatus() read.
+   */
+  /** '' (inherit AI_PROVIDER) or one of the known providers. Unknown non-empty values are rejected. */
+  aiProvider: '' | 'heuristic' | 'ollama' | 'anthropic' | 'openai-compatible';
+  /** Chat + generation model override. '' inherits AI_MODEL / AI_GEN_MODEL. */
+  aiModel: string;
+  /** Ollama / OpenAI-compatible base URL override. '' inherits AI_ENDPOINT. */
+  aiEndpoint: string;
 }
+
+/** Providers accepted for the aiProvider override ('' additionally means "inherit env"). */
+const AI_PROVIDERS = new Set(['heuristic', 'ollama', 'anthropic', 'openai-compatible']);
 
 const DEFAULTS: AppSettings = {
   llmTagCrosscheck: false, aiAskLibrary: true, aiExplainBack: true,
   suggestMode: 'equal', suggestWeights: {}, analysisContestCount: 8,
+  aiProvider: '', aiModel: '', aiEndpoint: '',
 };
 
 /** Bounds for analysisContestCount, shared with the write path and exposed to the UI. */
@@ -64,6 +80,17 @@ function coerce<K extends keyof AppSettings>(k: K, raw: unknown): AppSettings[K]
   }
   if (k === 'suggestMode') {
     return (String(raw ?? '').toLowerCase() === 'weighted' ? 'weighted' : 'equal') as AppSettings[K];
+  }
+  if (k === 'aiProvider') {
+    // '' = inherit the AI_PROVIDER env. An unknown non-empty provider is rejected by coercing it
+    // back to '' (inherit) rather than storing garbage that would resolve to nothing usable.
+    const p = String(raw ?? '').trim().toLowerCase();
+    return (p && AI_PROVIDERS.has(p) ? p : '') as AppSettings[K];
+  }
+  if (k === 'aiModel' || k === 'aiEndpoint') {
+    // Free-form string overrides; '' inherits the env. Cap length so a hand-crafted PUT can't
+    // stash an unbounded blob in the KV row.
+    return String(raw ?? '').trim().slice(0, 256) as AppSettings[K];
   }
   if (k === 'suggestWeights') {
     const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -164,6 +191,12 @@ export async function settingsRoutes(app: FastifyInstance) {
       import('./tracker/enrich.js')
         .then(({ llmCrosscheckTags }) => llmCrosscheckTags(30))
         .catch(() => {});
+    }
+    // AI override changed: reload the sync cache so getProvider()/providerStatus() reflect the new
+    // provider/model/endpoint on the very next call — no restart. Await so the response (which
+    // echoes providerStatus via aiProvider on the next GET) is already consistent.
+    if (changed.some((k) => k === 'aiProvider' || k === 'aiModel' || k === 'aiEndpoint')) {
+      await refreshRuntimeAi();
     }
     const settings = await getSettings();
     return reply.send({ ok: true, settings });

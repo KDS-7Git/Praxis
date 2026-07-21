@@ -1,15 +1,52 @@
 import { config } from '../config.js';
 
+// ── Runtime (settings-driven) AI overrides ──────────────────────────────────
+// The provider/model/endpoint are resolved override-then-env: a value set in Settings (persisted
+// in app_settings) wins over the boot-time AI_* env, so an operator can switch heuristic ↔ ollama
+// ↔ anthropic and change the model WITHOUT editing .env and restarting. Empty/unset overrides
+// inherit the env value. The overrides are cached synchronously here (getProvider/providerStatus
+// are sync and must never hit the DB); `refreshRuntimeAi()` reloads the cache from getSettings()
+// — it runs once at boot and again whenever the AI settings are written.
+const RUNTIME_PROVIDERS = new Set(['heuristic', 'ollama', 'anthropic', 'openai-compatible']);
+let runtimeAi: { provider?: string; model?: string; genModel?: string; endpoint?: string } = {};
+
+/** Reload the settings-driven AI overrides into the sync cache. Non-empty values only; a cleared
+ *  override reverts that field to the env value. Safe to call before migrate (getSettings swallows
+ *  a missing table and returns defaults, so nothing is overridden). */
+export async function refreshRuntimeAi(): Promise<void> {
+  try {
+    // Dynamic import: settings.ts statically imports this module, so importing it statically here
+    // would create a load-time cycle. The reference is only needed at call time.
+    const { getSettings } = await import('../settings.js');
+    const s = await getSettings();
+    const next: typeof runtimeAi = {};
+    const p = String(s.aiProvider ?? '').trim();
+    if (p && RUNTIME_PROVIDERS.has(p)) next.provider = p;
+    const m = String(s.aiModel ?? '').trim();
+    if (m) { next.model = m; next.genModel = m; } // one model override drives chat + generation
+    const e = String(s.aiEndpoint ?? '').trim();
+    if (e) next.endpoint = e;
+    runtimeAi = next;
+  } catch { /* settings unreachable → keep whatever the cache/env already resolves to */ }
+}
+
+// Effective (override-then-env) reads. Provider classes, getProvider() and providerStatus() all go
+// through these so a settings change takes effect on the very next call.
+const effProvider = (): string => runtimeAi.provider ?? config.ai.provider;
+const effModel = (): string => runtimeAi.model ?? config.ai.model;
+const effGenModel = (): string => runtimeAi.genModel ?? config.ai.genModel;
+const effEndpoint = (): string => runtimeAi.endpoint ?? config.ai.endpoint;
+
 // ── Per-role model registry ─────────────────────────────────────────────────
 // A single place mapping a *task* to a model id. Every call site picks a role, never a raw
-// model string, so switching models (7–9B local → a large cloud model, or vice-versa) is an
-// env-only change (AI_MODEL / AI_GEN_MODEL / AI_FAST_MODEL) with zero code edits. Combined with
-// the provider abstraction below (AI_PROVIDER swaps the whole backend), the AI layer scales
-// from a laptop model to a frontier model without touching feature code.
+// model string, so switching models (7–9B local → a large cloud model, or vice-versa) is a
+// settings/env-only change with zero code edits. Combined with the provider abstraction below
+// (AI_PROVIDER / the aiProvider override swaps the whole backend), the AI layer scales from a
+// laptop model to a frontier model without touching feature code.
 export const MODELS = {
-  get chat() { return config.ai.model; },       // conversational: mentor, interview, ask
-  get gen() { return config.ai.genModel; },     // heavy: lessons/labs/quizzes generation
-  get fast() { return config.ai.fastModel; },   // tiny: classification, one-line notes
+  get chat() { return effModel(); },            // conversational: mentor, interview, ask
+  get gen() { return effGenModel(); },          // heavy: lessons/labs/quizzes generation
+  get fast() { return config.ai.fastModel; },   // tiny: classification, one-line notes (env-only)
 };
 
 export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string; }
@@ -81,7 +118,7 @@ class AnthropicProvider implements AIProvider {
     }
     const data = await postJSON('https://api.anthropic.com/v1/messages',
       { 'x-api-key': config.ai.anthropicKey, 'anthropic-version': '2023-06-01' },
-      { model: opts.model ?? config.ai.model, max_tokens: opts.maxTokens ?? 1024, temperature: opts.temperature ?? 0.4, system, messages: rest },
+      { model: opts.model ?? effModel(), max_tokens: opts.maxTokens ?? 1024, temperature: opts.temperature ?? 0.4, system, messages: rest },
       opts.timeoutMs ?? 120000) as { content?: { type?: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number }; stop_reason?: string };
     if (data.usage) addCloudUsage((data.usage.input_tokens ?? 0) + (data.usage.output_tokens ?? 0));
     if (data.stop_reason === 'max_tokens') console.warn('[ai] Anthropic response hit max_tokens — output may be truncated');
@@ -101,8 +138,8 @@ class OllamaProvider implements AIProvider {
     if (opts.json && msgs.length && msgs[0].role === 'system') {
       msgs[0] = { ...msgs[0], content: msgs[0].content + '\n\nOutput ONLY valid JSON, nothing else.' };
     }
-    const data = await postJSON(`${config.ai.endpoint}/api/chat`, {}, {
-      model: opts.model ?? config.ai.model, messages: msgs, stream: false,
+    const data = await postJSON(`${effEndpoint()}/api/chat`, {}, {
+      model: opts.model ?? effModel(), messages: msgs, stream: false,
       ...(opts.json ? { format: 'json' } : {}),
       options: { temperature: opts.temperature ?? 0.4, ...(opts.maxTokens ? { num_predict: opts.maxTokens } : {}) },
     }, opts.timeoutMs ?? config.ai.genTimeoutMs) as { message?: { content?: string } };
@@ -118,9 +155,9 @@ class OpenAICompatProvider implements AIProvider {
     if (opts.json && msgs.length && msgs[0].role === 'system') {
       msgs[0] = { ...msgs[0], content: msgs[0].content + '\n\nOutput ONLY valid JSON, nothing else.' };
     }
-    const data = await postJSON(`${config.ai.endpoint}/v1/chat/completions`,
+    const data = await postJSON(`${effEndpoint()}/v1/chat/completions`,
       config.ai.apiKey ? { authorization: `Bearer ${config.ai.apiKey}` } : {},
-      { model: opts.model ?? config.ai.model, messages: msgs, max_tokens: opts.maxTokens ?? 1024, temperature: opts.temperature ?? 0.4,
+      { model: opts.model ?? effModel(), messages: msgs, max_tokens: opts.maxTokens ?? 1024, temperature: opts.temperature ?? 0.4,
         ...(opts.json ? { response_format: { type: 'json_object' } } : {}) },
       opts.timeoutMs ?? config.ai.genTimeoutMs) as { choices?: { message?: { content?: string } }[]; usage?: { total_tokens?: number } };
     if (data.usage?.total_tokens) addCloudUsage(data.usage.total_tokens);
@@ -140,19 +177,23 @@ class HeuristicProvider implements AIProvider {
 }
 
 let active: AIProvider | null = null;
-let activeId = '';
+let activeSig = '';
 let effectiveId = '';
-/** Resolve the configured provider, HONORING the local-only privacy policy: a self-hoster who
- *  declared local-only must never have private code/transcripts shipped to a cloud API. */
+/** Resolve the effective (override-then-env) provider, HONORING the local-only privacy policy: a
+ *  self-hoster who declared local-only must never have private code/transcripts shipped to a cloud
+ *  API. The resolved instance is cached against a signature of provider+model+endpoint, so a
+ *  Settings change to ANY of them invalidates the cache and takes effect on the next call — no
+ *  restart. Stays synchronous (never hits the DB); overrides are read from the runtimeAi cache. */
 export function getProvider(): AIProvider {
-  let want = config.ai.provider;
+  let want = effProvider();
   if (config.ai.privacy === 'local-only' && want === 'anthropic') {
     // Contradictory config (cloud provider + local-only privacy): privacy wins.
-    console.warn('[ai] AI_PRIVACY=local-only overrides AI_PROVIDER=anthropic — refusing cloud; using local/heuristic.');
+    console.warn('[ai] AI_PRIVACY=local-only overrides the anthropic provider — refusing cloud; using local/heuristic.');
     want = 'heuristic';
   }
-  if (active && activeId === want) return active;
-  activeId = want;
+  const sig = `${want}|${effModel()}|${effEndpoint()}`;
+  if (active && activeSig === sig) return active;
+  activeSig = sig;
   if (want === 'anthropic' && config.ai.anthropicKey) active = new AnthropicProvider();
   else if (want === 'ollama') active = new OllamaProvider();
   else if (want === 'openai-compatible') active = new OpenAICompatProvider();
@@ -187,7 +228,7 @@ export async function generate(system: string, user: string, opts: { json?: bool
   if (isCloud(provider.id) && cloudBudgetExceeded()) throw new Error('Daily AI token budget reached — cloud generation paused (raise AI_DAILY_TOKEN_BUDGET or use a local model).');
   return provider.chat(
     [{ role: 'system', content: system }, { role: 'user', content: user }],
-    { json: opts.json, maxTokens: opts.maxTokens ?? 4096, temperature: opts.temperature ?? 0.5, model: opts.model ?? config.ai.genModel },
+    { json: opts.json, maxTokens: opts.maxTokens ?? 4096, temperature: opts.temperature ?? 0.5, model: opts.model ?? effGenModel() },
   );
 }
 
@@ -217,14 +258,22 @@ export async function embedOne(text: string): Promise<number[] | null> {
 }
 
 export function providerStatus() {
-  getProvider(); // resolve effectiveId (honors privacy)
+  getProvider(); // resolve effectiveId (honors privacy + key availability)
+  const configuredProvider = config.ai.provider;     // raw boot-time env
+  const want = effProvider();                         // override-then-env, before privacy/key gating
+  const effective = effectiveId || want;              // what will ACTUALLY be used
+  const source: 'settings' | 'env' = runtimeAi.provider ? 'settings' : 'env';
+  const endpoint = effEndpoint();
   return {
-    provider: config.ai.provider,
-    effectiveProvider: effectiveId || config.ai.provider,
-    model: config.ai.model,
-    genModel: config.ai.genModel,
-    endpoint: config.ai.provider === 'ollama' || config.ai.provider === 'openai-compatible' ? config.ai.endpoint : undefined,
-    keyConfigured: config.ai.provider === 'anthropic' ? Boolean(config.ai.anthropicKey) : true,
+    // `provider` is the EFFECTIVE resolved id (e.g. anthropic selected but keyless → heuristic).
+    provider: effective,
+    effectiveProvider: effective,        // kept for backward compat (was already returned)
+    configuredProvider,                  // the raw AI_PROVIDER env value
+    source,                              // 'settings' when the aiProvider override is active
+    model: effModel(),
+    genModel: effGenModel(),
+    endpoint: effective === 'ollama' || effective === 'openai-compatible' ? endpoint : undefined,
+    keyConfigured: want === 'anthropic' ? Boolean(config.ai.anthropicKey) : true,
     embeddings: config.ai.embedEnabled ? config.ai.embedModel : 'disabled',
     privacy: config.ai.privacy,
     dailyTokenBudget: config.ai.dailyTokenBudget || 0,

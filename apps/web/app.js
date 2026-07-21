@@ -2924,7 +2924,23 @@ async function vSettings(section) {
       <div style="margin-top:18px">${prefRow('prefIde', 'Syntax highlighting in the editor', 'Colour keywords, strings and comments while you type in the Code Lab and interview pad.', { checked: IDE_ON() })}</div>
     </div></section>`;
 
+  // Effective vs configured provider (the backend resolves an override over env).
+  const effProv = ai.provider || 'heuristic';
+  const cfgProv = ai.configuredProvider || ai.provider || 'heuristic';
+  const provSource = ai.source === 'settings' ? 'set here' : 'from .env';
+  const AI_PROVIDERS = [['', 'Use .env default (' + cfgProv + ')'], ['heuristic', 'Heuristic (offline, no model)'], ['ollama', 'Ollama (local models)'], ['anthropic', 'Anthropic (Claude, cloud)'], ['openai-compatible', 'OpenAI-compatible endpoint']];
+  const needsEndpoint = ['ollama', 'openai-compatible'].includes(S.aiProvider || cfgProv);
   const secAi = `
+    <section class="card mb"><div class="card-head"><h2>Model configuration</h2><span class="hint">provider &amp; model — changes apply live, no restart</span></div><div class="card-body">
+      <p class="dim" style="margin-top:0">Running now: <b style="color:${effProv === 'heuristic' ? 'var(--warn)' : 'var(--good)'}">${esc(effProv)}</b>${ai.model ? ` · <span class="mono">${esc(ai.model)}</span>` : ''} <span class="faint">(${provSource})</span>. Leave a field blank to inherit your <code>.env</code>.</p>
+      <div class="row" style="align-items:flex-end;margin-top:12px">
+        <div class="field"><label>AI provider</label><select id="aiProv">${AI_PROVIDERS.map(([v, t]) => `<option value="${esc(v)}"${(S.aiProvider || '') === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+        <div class="field" style="flex:1;min-width:180px"><label>Model</label><input id="aiModel" value="${esc(S.aiModel || '')}" placeholder="${esc(ai.model || 'e.g. qwen2.5-coder:7b')}"></div>
+        <div class="field" id="aiEndpointWrap" style="flex:1;min-width:200px;display:${needsEndpoint ? '' : 'none'}"><label>Endpoint</label><input id="aiEndpoint" value="${esc(S.aiEndpoint || '')}" placeholder="${esc(ai.endpoint || 'http://localhost:11434')}"></div>
+        <button class="btn" id="aiSave">Save</button>
+      </div>
+      <p class="faint" style="font-size:.77rem;margin-top:8px">Anthropic needs <code>ANTHROPIC_API_KEY</code> in <code>.env</code>; Ollama needs the Ollama server running at the endpoint with the model pulled. If a provider can't be used it falls back to heuristic — the "Running now" line above always shows what's actually active.</p>
+    </div></section>
     <section class="card mb"><div class="card-head"><h2>AI features</h2>${!aiOn ? '<span class="hint">needs a real AI provider</span>' : ''}</div><div class="card-body">
       ${prefRow('prefAskLibrary', 'Ask the Library', 'Grounded Q&amp;A over your own lessons, labs &amp; resources with citations (in AI Studio). On by default — turn off to reduce AI usage.', { checked: S.aiAskLibrary !== false, disabled: !aiOn })}
       ${prefRow('prefExplainBack', 'Explain-Back (Feynman check)', 'On any lesson, explain the idea in your own words and get graded on gaps &amp; misconceptions. On by default — turn off to reduce AI usage.', { checked: S.aiExplainBack !== false, disabled: !aiOn })}
@@ -2936,12 +2952,21 @@ async function vSettings(section) {
       ${prefRow('prefLabsStreak', 'Count Cyber Range labs in my streak', 'Include cyber labs in your main dashboard streak &amp; heatmap. Off by default — labs are tracked separately in the Cyber Range so they don\'t mix with your DSA/CP activity.', { checked: labsInStreak() })}
     </div></section>`;
 
+  const dbInfo = health.db || {};
   const secSystem = `
-    <section class="card"><div class="card-head"><h2>System</h2></div><div class="card-body"><ul class="list">
-      <li><span class="grow">AI provider</span><span class="meta">${esc(ai.provider)} · ${esc(ai.model)} · embeddings: ${esc(ai.embeddings || '—')}</span></li>
+    <section class="card mb"><div class="card-head"><h2>System</h2></div><div class="card-body"><ul class="list">
+      <li><span class="grow">AI provider</span><span class="meta">${esc(ai.provider)}${ai.model ? ' · ' + esc(ai.model) : ''} · embeddings: ${esc(ai.embeddings || '—')}</span></li>
       <li><span class="grow">Deployment profile</span><span class="meta">${esc(health.profile)}</span></li>
-      <li><span class="grow">Database</span><span class="meta">${esc(health.dialect || 'Postgres')}</span></li>
-    </ul></div></section>`;
+      <li><span class="grow">Database</span><span class="meta">${esc(dbInfo.summary || health.dialect || 'postgres')}</span></li>
+    </ul></div></section>
+    <section class="card"><div class="card-head"><h2>Database</h2><span class="hint">which server this instance is on</span></div><div class="card-body">
+      <ul class="list">
+        <li><span class="grow">Engine</span><span class="meta">${esc((dbInfo.dialect || 'postgres') === 'mysql' ? 'MySQL / MariaDB' : 'PostgreSQL')}</span></li>
+        <li><span class="grow">Host</span><span class="meta mono">${esc(dbInfo.host || 'localhost')}:${esc(dbInfo.port || '')}</span></li>
+        <li><span class="grow">Database</span><span class="meta mono">${esc(dbInfo.database || '')}${dbInfo.user ? ' · ' + esc(dbInfo.user) : ''}</span></li>
+      </ul>
+      <p class="faint" style="font-size:.78rem;margin-top:10px">This is set by <code>DATABASE_URL</code> in <code>apps/api/.env</code> (e.g. <code>mysql://user:pass@localhost:3306/db</code> or <code>postgres://…</code>) — the engine is auto-detected from the URL. If it's unset, the app falls back to the bundled docker Postgres and logs that clearly. Changing the database needs a restart.</p>
+    </div></section>`;
 
   // Notifications is rendered async (it needs its own endpoint), so the section
   // starts as a mount point and fills in below.
@@ -3011,6 +3036,24 @@ async function vSettings(section) {
   const featToggle = (id, key, label) => { const el = $(id); if (!el) return; el.onchange = async (e) => { const on = e.target.checked; e.target.disabled = true; const r = await put('/api/settings', { [key]: on }); e.target.disabled = false; if (r.error) { e.target.checked = !on; return toast(r.error, 'err'); } toast(`${label} ${on ? 'enabled' : 'disabled'}`, 'ok'); }; };
   featToggle('prefAskLibrary', 'aiAskLibrary', 'Ask the Library');
   featToggle('prefExplainBack', 'aiExplainBack', 'Explain-Back');
+  // Model configuration: show the endpoint field only for endpoint-based
+  // providers, and save provider/model/endpoint (applied live by the backend).
+  if ($('aiProv')) $('aiProv').onchange = () => {
+    const p = $('aiProv').value;
+    const w = $('aiEndpointWrap'); if (w) w.style.display = ['ollama', 'openai-compatible'].includes(p) ? '' : 'none';
+  };
+  if ($('aiSave')) $('aiSave').onclick = async (e) => {
+    e.target.disabled = true; const old = e.target.textContent; e.target.innerHTML = '<span class="spinner"></span>';
+    const r = await put('/api/settings', {
+      aiProvider: $('aiProv').value,
+      aiModel: ($('aiModel').value || '').trim(),
+      aiEndpoint: ($('aiEndpoint') ? $('aiEndpoint').value : '').trim(),
+    });
+    e.target.disabled = false; e.target.textContent = old;
+    if (r.error) return toast(r.error, 'err');
+    toast('Model configuration saved', 'ok');
+    vSettings('ai'); // re-read /api/ai/status so "Running now" reflects the change
+  };
   const pinfo = plat.info || {};
   const syncForm = () => {
     if (!$('np')) return;

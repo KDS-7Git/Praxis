@@ -23,23 +23,22 @@ const SCHEME_PROVIDER: Record<string, DbProvider> = {
 };
 
 function resolveDb() {
-  const url = (process.env.DATABASE_URL ?? '').trim();
+  let url = (process.env.DATABASE_URL ?? '').trim();
   const declared = (process.env.DB_PROVIDER ?? '').trim().toLowerCase();
   const setup = (process.env.DB_SETUP ?? '').trim().toLowerCase() || 'docker';
 
-  const hint = setup === 'local'
-    ? 'You have DB_SETUP=local, so point DATABASE_URL at your own server.'
-    : 'You have DB_SETUP=docker, so start the bundled database with:\n'
-      + '    docker compose --profile all-in-one up -d db\n'
-      + '  and use: DATABASE_URL=postgres://praxis:praxis@localhost:5432/praxis';
-
+  // No DATABASE_URL → fall back to the bundled docker Postgres, but say so LOUDLY
+  // so the operator always knows which database they are on and can point it at
+  // their own server (set DATABASE_URL in apps/api/.env). A silent guess would be
+  // the invisible trap this whole module warns about — the loud log is the guard.
+  const DOCKER_FALLBACK = 'postgres://praxis:praxis@localhost:5432/praxis';
   if (!url) {
-    throw new Error(
-      'DATABASE_URL is not set.\n\n'
-      + '  Praxis will not guess a database — a wrong guess starts cleanly against\n'
-      + '  the wrong data, which is far worse than refusing to start.\n\n'
-      + `  ${hint}\n\n`
-      + '  Set it in apps/api/.env (copy .env.example) or in the environment.\n',
+    url = DOCKER_FALLBACK;
+    console.warn(
+      '[db] DATABASE_URL is not set — falling back to the bundled docker Postgres:\n'
+      + `      ${DOCKER_FALLBACK}\n`
+      + '      Start it with:  docker compose --profile all-in-one up -d db\n'
+      + '      To use your own database, set DATABASE_URL in apps/api/.env (e.g. mysql://user:pass@host:3306/db).',
     );
   }
   const scheme = /^([a-z]+):\/\//i.exec(url)?.[1]?.toLowerCase() ?? '';
@@ -68,6 +67,24 @@ function resolveDb() {
   return { url, provider: fromUrl, setup: setup as 'docker' | 'local' };
 }
 
+/** Password-free view of the connection, for logs and the Settings screen. */
+function describeDb(url: string, provider: DbProvider) {
+  try {
+    const u = new URL(url);
+    return {
+      dialect: provider,
+      host: u.hostname || 'localhost',
+      port: u.port || (provider === 'mysql' ? '3306' : '5432'),
+      database: u.pathname.replace(/^\//, '') || '(default)',
+      user: u.username || '',
+      // e.g. "mysql · DashUser@localhost:3306/UltDashboard"
+      summary: `${provider} · ${u.username ? u.username + '@' : ''}${u.hostname || 'localhost'}:${u.port || (provider === 'mysql' ? '3306' : '5432')}/${u.pathname.replace(/^\//, '') || '(default)'}`,
+    };
+  } catch {
+    return { dialect: provider, host: 'localhost', port: '', database: '', user: '', summary: provider };
+  }
+}
+
 const db = resolveDb();
 
 /** Central config — every knob is env-driven so deployment profiles just change env. */
@@ -76,9 +93,13 @@ export const config = {
   port: Number(process.env.PORT ?? 4000),
   host: process.env.HOST ?? '0.0.0.0',
   deploymentProfile: process.env.DEPLOYMENT_PROFILE ?? 'all-in-one',
-  // Resolved above, strictly from the environment — no fallback URL by design.
+  // Resolved above from DATABASE_URL, or the bundled docker Postgres as a
+  // clearly-logged fallback when it is unset.
   databaseUrl: db.url,
   db,
+  // A password-free descriptor of the active database, safe to show in the UI so
+  // the operator always knows exactly which server/db they are connected to.
+  dbInfo: describeDb(db.url, db.provider),
 
   // ── Auth ──
   // 'demo' = single-user, no login required (auto-connects DEMO_HANDLE). 'multi' = accounts.
