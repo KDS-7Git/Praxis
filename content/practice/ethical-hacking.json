@@ -13,106 +13,106 @@
           "Cryptography, Integrity, Accountability"
         ],
         "answer": 0,
-        "explain": "The CIA triad stands for Confidentiality (keeping data secret from unauthorized parties), Integrity (ensuring data is accurate and unaltered), and Availability (ensuring systems and data are accessible when needed). It is the core framework used to evaluate security goals and reason about threats. Note it is unrelated to the U.S. intelligence agency of the same acronym."
+        "explain": "The CIA triad is Confidentiality (data stays secret from unauthorized parties), Integrity (data is accurate and unaltered), and Availability (systems and data are accessible when needed). Distractors swap in real-sounding terms — Identification, Authentication, Accountability — that belong to access control, not the triad. It is unrelated to the intelligence agency of the same acronym."
       },
       {
         "prompt": "Which single factor most clearly distinguishes an ethical hacker from a malicious attacker performing the exact same technical actions?",
         "options": [
           "The ethical hacker uses only open-source tools",
-          "The ethical hacker has explicit, documented authorization from the system owner",
           "The ethical hacker never exploits vulnerabilities, only reports them",
-          "The ethical hacker operates only from within the target's physical building"
+          "The ethical hacker operates only from within the target's physical building",
+          "The ethical hacker has explicit, documented authorization from the system owner"
         ],
-        "answer": 1,
-        "explain": "The techniques used by ethical hackers and criminals can be identical; what makes the activity legal and ethical is prior, explicit, documented authorization (permission) from the asset owner, defined by scope and rules of engagement. Ethical hackers do actively exploit vulnerabilities to prove impact, and they use the same tools attackers use. Without authorization, the same actions constitute a crime regardless of intent."
+        "answer": 3,
+        "explain": "The techniques can be identical; what makes the activity legal and ethical is prior, explicit, documented authorization from the asset owner, bounded by scope and rules of engagement. Ethical hackers do actively exploit vulnerabilities to prove impact, and they use the same tools attackers use — so 'only reports them' and 'open-source tools only' are both false. Without authorization, the same actions are a crime regardless of intent."
       },
       {
         "prompt": "In a penetration test, what is the primary purpose of the 'Rules of Engagement' (ROE) document?",
         "options": [
-          "To list every vulnerability the tester expects to find",
-          "To define what may be tested, when, how, and what actions are prohibited",
-          "To calculate the final invoice for the client",
-          "To publicly disclose findings to the security community"
+          "To enumerate every CVE the tester predicts in advance",
+          "To fix the engagement's price and billing schedule",
+          "To set what may be tested, when, how, and what is off-limits",
+          "To record the master service agreement and liability terms"
         ],
-        "answer": 1,
-        "explain": "The Rules of Engagement define the boundaries of the test: the in-scope targets, permitted testing windows, allowed techniques, prohibited actions (such as denial-of-service or social engineering), and emergency contacts. It protects both the tester and the client legally and operationally. Scope defines what may be touched; ROE defines how and under what conditions the engagement is conducted."
+        "answer": 2,
+        "explain": "The ROE defines the operational boundaries: in-scope targets, testing windows, permitted techniques, prohibited actions (like DoS or social engineering), and emergency contacts. The trap is confusing it with the master service agreement (legal/liability terms) or the scope statement (what may be touched) — the ROE governs how and under what conditions testing happens. It is not a CVE forecast or a pricing document."
       },
       {
         "prompt": "A tester is authorized to assess 192.168.1.0/24 but notices an interesting server at 192.168.5.10 that appears connected to the target. What is the correct action?",
         "options": [
-          "Test it immediately since it is on the same internal network",
-          "Ignore it entirely and never mention it",
-          "Stop, do not test it, and confirm with the client whether scope can be expanded",
-          "Test it quietly and only report it if a vulnerability is found"
+          "Stop, document it, and ask the client to amend scope before testing",
+          "Test it now — it's on the same subnet, so it's effectively in scope",
+          "Ignore it and leave it out of the final report entirely",
+          "Test it quietly and mention it only if you find a flaw"
         ],
-        "answer": 2,
-        "explain": "Testing any system outside the authorized scope, even one that looks related, exceeds authorization and may be illegal. The correct professional response is to halt, document the observation, and consult the client to formally amend the scope before proceeding. Staying strictly within scope is a core discipline that protects the tester and respects the authorization boundary."
+        "answer": 0,
+        "explain": "Testing any system outside the authorized scope — even one that looks related — exceeds authorization and may be illegal. Halt, document the observation, and consult the client to formally amend scope before proceeding. Note 192.168.5.10 is a different subnet than 192.168.1.0/24, so 'same subnet' is also factually wrong; staying strictly within scope protects the tester and respects the authorization boundary."
       },
       {
         "prompt": "At a high level, laws such as the U.S. Computer Fraud and Abuse Act (CFAA) or the UK Computer Misuse Act primarily criminalize which of the following?",
         "options": [
-          "Owning or possessing any hacking or security tool",
-          "Accessing a computer system without authorization or exceeding authorized access",
-          "Reporting a vulnerability to a vendor",
-          "Using encryption to protect personal data"
+          "Merely possessing security or dual-use hacking tools",
+          "Responsibly reporting a discovered flaw to the affected vendor's security team",
+          "Using strong encryption to protect stored personal data",
+          "Accessing a system without authorization, or exceeding authorized access"
         ],
-        "answer": 1,
-        "explain": "Computer-crime statutes like the CFAA and the Computer Misuse Act center on unauthorized access, exceeding authorized access, and causing damage to computer systems. Merely possessing security tools or responsibly reporting a flaw is generally not the crime; accessing systems you have no permission to access is. This is why documented authorization is the legal foundation of all ethical hacking work."
+        "answer": 3,
+        "explain": "Computer-crime statutes like the CFAA and the Computer Misuse Act center on unauthorized access, exceeding authorized access, and causing damage. Merely possessing security tools, responsibly reporting a flaw, or using encryption are generally not the crime; accessing systems you have no permission to access is. This is why documented authorization is the legal foundation of all ethical hacking work."
       },
       {
         "prompt": "What best describes 'responsible' (coordinated) vulnerability disclosure?",
         "options": [
-          "Immediately posting full exploit details publicly so users can react",
-          "Privately reporting the flaw to the vendor and allowing reasonable time to fix before public details are released",
-          "Selling the vulnerability to the highest bidder",
-          "Never telling anyone about the vulnerability"
+          "Immediately publishing full exploit details and PoC code so users can react quickly",
+          "Selling the vulnerability to the highest bidder or a broker",
+          "Privately reporting to the vendor, then disclosing after a fix window",
+          "Keeping the flaw secret and never informing anyone"
         ],
-        "answer": 1,
-        "explain": "Coordinated (responsible) disclosure means privately notifying the affected vendor first and giving them a reasonable, agreed period to develop and deploy a fix before technical details are made public. This balances protecting users with eventual transparency. It contrasts with 'full disclosure' (immediate public release) and with keeping the flaw secret or selling it, both of which increase risk to users."
+        "answer": 2,
+        "explain": "Coordinated (responsible) disclosure means privately notifying the affected vendor first and giving them a reasonable, agreed period to fix before technical details go public. It balances protecting users with eventual transparency. It contrasts with 'full disclosure' (immediate public release), with selling the flaw, and with silent non-disclosure — all of which increase risk to users."
       },
       {
         "prompt": "Which sequence correctly orders the classic phases of a penetration test?",
         "options": [
-          "Exploitation, Reconnaissance, Reporting, Scanning",
-          "Reconnaissance, Scanning/Enumeration, Gaining Access (Exploitation), Maintaining Access, Reporting/Covering Tracks",
-          "Reporting, Scanning, Reconnaissance, Exploitation",
-          "Scanning, Exploitation, Reconnaissance, Enumeration"
+          "Scanning, Reconnaissance, Exploitation, Maintaining Access, Reporting",
+          "Reconnaissance, Scanning, Exploitation, Maintaining Access, Reporting",
+          "Reconnaissance, Exploitation, Scanning, Reporting, Maintaining Access",
+          "Reconnaissance, Scanning, Reporting, Exploitation, Maintaining Access"
         ],
         "answer": 1,
-        "explain": "The standard pentest methodology flows from Reconnaissance (information gathering), to Scanning and Enumeration (finding live hosts, ports, and services), to Gaining Access/Exploitation, then Maintaining Access, and finally Reporting. Reconnaissance always comes first because you must understand the target before probing it, and reporting is the deliverable that gives the engagement value. In sanctioned tests, 'covering tracks' is replaced by clean-up and honest documentation."
+        "explain": "The standard methodology flows Reconnaissance (info gathering) → Scanning/Enumeration (live hosts, ports, services) → Gaining Access/Exploitation → Maintaining Access → Reporting. Recon must come first because you profile the target before probing it, and reporting is the final deliverable. Options that put Scanning or Reporting before Reconnaissance, or Exploitation before Scanning, invert this dependency."
       },
       {
         "prompt": "The Lockheed Martin Cyber Kill Chain describes an attack as a linear sequence of stages. Which of the following is one of its stages?",
         "options": [
-          "Tactics, Techniques, and Procedures",
-          "Weaponization",
-          "Rules of Engagement",
-          "Confidentiality"
+          "Enumeration",
+          "Privilege Escalation",
+          "Lateral Movement",
+          "Weaponization"
         ],
-        "answer": 1,
-        "explain": "The Cyber Kill Chain models an intrusion as seven ordered stages: Reconnaissance, Weaponization, Delivery, Exploitation, Installation, Command and Control (C2), and Actions on Objectives. 'Weaponization' is the stage where an attacker couples an exploit with a payload (for example, embedding malware in a document). Defenders use the model to disrupt attacks at the earliest possible stage."
+        "answer": 3,
+        "explain": "The Cyber Kill Chain's seven stages are Reconnaissance, Weaponization, Delivery, Exploitation, Installation, Command and Control (C2), and Actions on Objectives. Weaponization is coupling an exploit with a payload (e.g., embedding malware in a document). Privilege Escalation and Lateral Movement are MITRE ATT&CK tactics, and Enumeration is a scanning-phase activity — none are named Cyber Kill Chain stages."
       },
       {
         "prompt": "How does MITRE ATT&CK differ from the linear Cyber Kill Chain?",
         "options": [
-          "ATT&CK is a legal statute, while the Kill Chain is a tool",
-          "ATT&CK is a knowledge base of adversary tactics and techniques based on real-world observations, organized as a matrix rather than a strict linear sequence",
-          "ATT&CK only applies to physical security, not networks",
-          "ATT&CK replaces the need for any authorization in testing"
+          "ATT&CK is a compliance statute; the Kill Chain is an audit tool",
+          "ATT&CK is an automated exploitation framework that executes the documented techniques for you",
+          "A matrix of observed adversary tactics and techniques, not a linear sequence",
+          "ATT&CK is a fixed seven-stage sequence, like the Kill Chain itself"
         ],
-        "answer": 1,
-        "explain": "MITRE ATT&CK is a continuously updated, publicly available knowledge base documenting real-world adversary Tactics (the 'why', e.g. Persistence, Privilege Escalation) and Techniques (the 'how'). Unlike the Kill Chain's fixed seven-step line, ATT&CK is a matrix where techniques can be combined and revisited in many orders. It is widely used to map detections, model threats, and assess defensive coverage."
+        "answer": 2,
+        "explain": "MITRE ATT&CK is a continuously updated, public knowledge base of real-world adversary Tactics (the 'why': Persistence, Privilege Escalation) and Techniques (the 'how'), arranged as a matrix whose entries can be combined in many orders — unlike the Kill Chain's fixed seven-step line. It documents behavior; it is not a statute, is not a fixed sequence, and does not execute anything itself."
       },
       {
         "prompt": "In common industry usage, which description best matches a 'white hat' hacker?",
         "options": [
-          "A criminal who breaks into systems for personal profit or damage",
-          "A security professional who tests systems with authorization to improve their security",
-          "Someone who operates in a legal gray area, sometimes without permission",
-          "An automated scanning tool rather than a person"
+          "An authorized professional who tests systems to improve security",
+          "A criminal who breaks in for personal profit or to cause damage",
+          "Someone who probes systems without permission but without malice",
+          "An automated vulnerability scanner rather than a person"
         ],
-        "answer": 1,
-        "explain": "A white hat is an ethical hacker who works with authorization to find and help fix vulnerabilities, strengthening defenses. A black hat acts maliciously and without permission for personal gain or harm, while a gray hat operates in between, sometimes probing systems without authorization but without malicious intent. These color labels are a common shorthand for the ethics and legality of a hacker's activity."
+        "answer": 0,
+        "explain": "A white hat is an ethical hacker who works with authorization to find and help fix vulnerabilities. A black hat acts maliciously and without permission for gain or harm; a gray hat sits between, probing without authorization but without malicious intent (the 'without permission but without malice' option). These color labels are shorthand for the ethics and legality of a hacker's activity — not tool names."
       }
     ]
   },
@@ -124,112 +124,112 @@
       {
         "prompt": "During passive reconnaissance you want to discover subdomains of target.com without sending a single packet to the target's own infrastructure. Which source best fits this requirement?",
         "options": [
-          "Running an nmap SYN scan against the target's authoritative name server",
-          "Querying crt.sh for Certificate Transparency logs matching %.target.com",
+          "Querying crt.sh Certificate Transparency logs for %.target.com",
+          "Running an nmap -sS SYN scan against the authoritative name server",
           "Performing a DNS zone transfer (AXFR) against ns1.target.com",
-          "Brute-forcing subdomains with a wordlist via a DNS resolver you control"
+          "Brute-forcing subdomains with a wordlist through a resolver you control"
         ],
-        "answer": 1,
-        "explain": "Certificate Transparency (CT) logs are public append-only ledgers of every TLS certificate issued by participating CAs, and crt.sh lets you search them for a domain. Because you are reading a third-party log, no traffic ever touches the target, keeping the activity passive. A zone transfer and DNS brute-forcing both send queries to target-associated servers (active), and nmap is active by definition."
+        "answer": 0,
+        "explain": "Certificate Transparency logs are public append-only ledgers of every TLS certificate issued by participating CAs, and crt.sh lets you search them for a domain. Reading a third-party log means no traffic touches the target, keeping the activity passive. A zone transfer and DNS brute-forcing both send queries to target-associated servers (active), and nmap is active by definition."
       },
       {
         "prompt": "A pentester runs `nmap -sS 10.0.0.5`. What primarily distinguishes this scan type from a full `-sT` connect scan?",
         "options": [
-          "It completes the full three-way handshake but immediately sends RST to close the socket",
-          "It sends a SYN and, on receiving SYN/ACK, replies with RST instead of ACK so the handshake never completes",
-          "It uses raw UDP datagrams to avoid triggering stateful firewalls",
-          "It requires no special privileges because it uses the OS connect() call"
+          "It completes the full three-way handshake, then sends RST to close the socket cleanly",
+          "It uses raw UDP datagrams to slip past stateful firewalls",
+          "It needs no root privileges because it relies on the OS connect() call",
+          "It sends SYN, and on SYN/ACK replies with RST so the handshake never completes"
         ],
-        "answer": 1,
-        "explain": "A SYN or 'half-open' scan (-sS) sends a SYN, and when it gets a SYN/ACK indicating an open port, it sends a RST to tear down the connection before the handshake finishes. This is stealthier and faster than -sT, which uses the OS connect() call to complete the full handshake. Because -sS crafts raw packets it requires root/administrator privileges, whereas -sT does not."
+        "answer": 3,
+        "explain": "A SYN or 'half-open' scan (-sS) sends a SYN and, on a SYN/ACK indicating an open port, replies RST to tear down before the handshake completes — stealthier and faster than -sT, which uses the OS connect() call to finish the full handshake. Because -sS crafts raw packets it requires root; -sT does not. It is a TCP scan, not UDP."
       },
       {
         "prompt": "In an nmap TCP scan, a port is reported as 'filtered'. What does this state most accurately indicate?",
         "options": [
-          "The port is closed and the host actively sent an RST packet",
-          "A service is running and completed the three-way handshake",
-          "A packet-filtering device (firewall) is blocking the probe, so nmap cannot determine if the port is open",
-          "The port responded with an ICMP port-unreachable message confirming it is open"
+          "The host actively returned a TCP RST packet, so the port is reported as closed",
+          "A listening service completed the three-way handshake",
+          "A firewall/filter drops the probe, so nmap can't tell open from closed",
+          "An ICMP port-unreachable reply confirmed the port is open"
         ],
         "answer": 2,
-        "explain": "'Filtered' means nmap's probes are being dropped or blocked by a firewall, filter, or router rule, so it cannot tell whether the port is open or closed—often no reply comes back at all. This differs from 'closed', where the host actively returns a TCP RST, and from 'open', where a listening service replies. Filtered results frequently appear as timeouts and slow the scan because nmap retransmits probes."
+        "explain": "'Filtered' means a firewall, filter, or router rule is dropping nmap's probes, so it cannot tell whether the port is open or closed — often no reply comes back at all. That differs from 'closed', where the host returns a TCP RST, and from 'open', where a service replies. An ICMP port-unreachable is not an 'open' confirmation; filtered results often appear as slow timeouts."
       },
       {
         "prompt": "Which nmap flag combination is designed to detect the software and version running behind open ports (e.g., 'Apache httpd 2.4.49')?",
         "options": [
-          "-sV, which sends service-specific probes and matches responses against nmap-service-probes",
-          "-sn, which performs host discovery only and skips port scanning",
+          "-sn, which does host discovery only and skips port scanning",
+          "-sV, which probes open ports and matches replies to a version database",
           "-Pn, which treats all hosts as online by skipping ping discovery",
           "-f, which fragments packets to evade intrusion detection systems"
         ],
-        "answer": 0,
-        "explain": "The -sV flag enables version detection: nmap sends a series of probes to open ports and compares the banners and responses against its nmap-service-probes database to identify the product and version. -sn does host discovery without port scanning, -Pn skips the ping stage, and -f fragments packets for evasion—none of these identify service versions. Accurate versions are the key input for mapping a service to known CVEs."
+        "answer": 1,
+        "explain": "-sV enables version detection: nmap sends service-specific probes to open ports and compares responses against its nmap-service-probes database to name the product and version. -sn does host discovery without port scanning, -Pn skips the ping stage, and -f fragments packets for evasion — none identify service versions. Accurate versions are the key input for mapping a service to known CVEs."
       },
       {
         "prompt": "You need to enumerate a target's DNS records, including its mail exchangers. Which record type identifies the mail servers responsible for accepting email for the domain?",
         "options": [
           "The A record",
           "The CNAME record",
-          "The MX record",
-          "The TXT record"
+          "The TXT record",
+          "The MX record"
         ],
-        "answer": 2,
-        "explain": "The MX (Mail eXchanger) record specifies the mail servers that accept email for a domain, along with priority values. A records map a name to an IPv4 address, CNAME records create aliases pointing one name to another, and TXT records hold arbitrary text often used for SPF/DKIM/verification. Enumerating MX records can reveal mail infrastructure and sometimes third-party providers worth further investigation."
+        "answer": 3,
+        "explain": "The MX (Mail eXchanger) record specifies the mail servers that accept email for a domain, along with priority values. A records map a name to an IPv4 address, CNAME records create aliases pointing one name to another, and TXT records hold arbitrary text (often SPF/DKIM/verification). Enumerating MX records can reveal mail infrastructure and third-party providers worth further investigation."
       },
       {
         "prompt": "Shodan is often described as a 'search engine for devices'. What core capability makes it valuable for passive reconnaissance?",
         "options": [
-          "It actively scans the target's network on demand each time you search",
-          "It indexes banners and metadata from Internet-connected hosts that it has already scanned, which you can query without touching the target",
-          "It brute-forces credentials on exposed services and stores the working logins",
-          "It only works against hosts you have explicitly registered and verified ownership of"
+          "It actively rescans the target's entire network on demand each time you run a search query",
+          "It indexes banners it already scanned, so you query it without touching the target",
+          "It brute-forces exposed services and stores the credentials that work",
+          "It only returns hosts whose ownership you have registered and verified"
         ],
         "answer": 1,
-        "explain": "Shodan continuously scans the public Internet and indexes service banners, headers, and metadata (open ports, product versions, SSL certs, etc.). An analyst queries Shodan's stored data, so information about the target is retrieved without sending packets to it—making it a passive technique. It does not brute-force credentials, and you can query any indexed host, not just ones you own."
+        "explain": "Shodan continuously scans the public Internet and indexes service banners, headers, and metadata (open ports, product versions, TLS certs). An analyst queries Shodan's stored data, so information about the target is retrieved without sending packets to it — a passive technique. It does not rescan on demand per query, does not brute-force credentials, and lets you query any indexed host, not just ones you own."
       },
       {
         "prompt": "A Google dork such as `site:target.com filetype:pdf \"confidential\"` is used during OSINT. What is the primary purpose of this search operator syntax?",
         "options": [
-          "To exploit a vulnerability in Google's search backend",
-          "To narrow search results to specific sites and file types, surfacing inadvertently exposed documents",
-          "To perform a port scan of target.com through the search engine",
-          "To bypass the target's web application firewall"
+          "To narrow results by site and file type, surfacing exposed documents",
+          "To exploit a parsing bug in Google's search backend",
+          "To port-scan target.com's hosts indirectly by routing probes through the search engine",
+          "To bypass the target's web application firewall (WAF)"
         ],
-        "answer": 1,
-        "explain": "Google dorking uses advanced search operators (site:, filetype:, intitle:, inurl:, quoted phrases) to filter results and locate content that organizations did not intend to be easily found, such as exposed documents, directory listings, or config files. It leverages the search engine's existing index, so it is passive from the target's perspective. It is not an exploit, a scan, or a WAF bypass."
+        "answer": 0,
+        "explain": "Google dorking uses advanced operators (site:, filetype:, intitle:, inurl:, quoted phrases) to filter results and locate content the organization did not intend to be easily found — exposed documents, directory listings, config files. It leverages Google's existing index, so it is passive from the target's perspective. It is not an exploit, a port scan, or a WAF bypass."
       },
       {
         "prompt": "After finding a host running 'vsftpd 2.3.4', how would an analyst most appropriately map this to a known vulnerability?",
         "options": [
-          "Assume any version with a low number is automatically exploitable",
-          "Search the NVD/CVE databases and exploit references for that exact product and version to find matching CVE identifiers",
           "Run a CVSS calculator on the version string to generate a CVE number",
-          "Immediately launch every Metasploit module to see which one connects"
+          "Assume any low version number is automatically exploitable",
+          "Search NVD/CVE and exploit databases for that exact product and version",
+          "Fire every available Metasploit module in turn to see which one successfully connects"
         ],
-        "answer": 1,
-        "explain": "The correct workflow is to take the precise product and version and search authoritative sources like the NVD, MITRE CVE list, and exploit databases (e.g., Exploit-DB) for matching CVEs—vsftpd 2.3.4, for instance, is famously associated with a backdoor CVE-2011-2523. A CVSS calculator scores a known vulnerability's severity; it does not generate CVE IDs. Blindly firing exploits is noisy and unreliable."
+        "answer": 2,
+        "explain": "Take the precise product and version and search authoritative sources — NVD, MITRE CVE, Exploit-DB — for matching CVEs; vsftpd 2.3.4 is famously the backdoor CVE-2011-2523. A CVSS calculator scores a known vulnerability's severity, it does not mint CVE identifiers. Assuming a low version is exploitable, or blindly firing every module, is noisy and unreliable."
       },
       {
         "prompt": "In CVSS v3.1, a base score of 9.8 falls into which qualitative severity rating?",
         "options": [
-          "Medium",
-          "High",
           "Critical",
+          "High",
+          "Medium",
           "Low"
         ],
-        "answer": 2,
-        "explain": "CVSS v3.1 maps base scores to qualitative ratings: 0.0 None, 0.1-3.9 Low, 4.0-6.9 Medium, 7.0-8.9 High, and 9.0-10.0 Critical. A 9.8 therefore lands in the Critical band, typically indicating a network-exploitable flaw with low complexity, no privileges, and high impact. Understanding these bands helps prioritize remediation of the most dangerous findings first."
+        "answer": 0,
+        "explain": "CVSS v3.1 maps base scores to ratings: 0.0 None, 0.1-3.9 Low, 4.0-6.9 Medium, 7.0-8.9 High, and 9.0-10.0 Critical. A 9.8 lands in the Critical band, typically a network-exploitable flaw with low complexity, no privileges, and high impact. It is above the High band, which tops out at 8.9. These bands help prioritize the most dangerous findings first."
       },
       {
         "prompt": "While enumerating a host with SMB open on TCP 445, which tool/technique is most directly aimed at listing shares, users, and OS details from that service?",
         "options": [
-          "Using enum4linux or smbclient to query the SMB service for shares and account information",
           "Running a WHOIS lookup on the host's IP address",
+          "Sending an ICMP echo request to confirm the host is alive",
           "Querying crt.sh for the host's TLS certificates",
-          "Sending an ICMP echo request to confirm the host is alive"
+          "Using enum4linux or smbclient to list SMB shares and users"
         ],
-        "answer": 0,
-        "explain": "SMB enumeration tools like enum4linux, smbclient, and nmap's smb-* NSE scripts interrogate the SMB/CIFS service to list shares, users, groups, password policy, and OS/version details—sometimes via null or anonymous sessions. WHOIS returns domain/IP registration data, crt.sh returns certificate info, and ICMP only checks reachability; none enumerate SMB internals. Per-service enumeration means using protocol-appropriate tools against each open port."
+        "answer": 3,
+        "explain": "SMB enumeration tools such as enum4linux, smbclient, and nmap's smb-* NSE scripts interrogate the SMB/CIFS service to list shares, users, groups, password policy, and OS/version — sometimes via null or anonymous sessions. WHOIS returns registration data, crt.sh returns certificates, and ICMP only checks reachability; none enumerate SMB internals. Per-service enumeration means using protocol-appropriate tools against each open port."
       }
     ]
   },
@@ -241,112 +241,112 @@
       {
         "prompt": "A target host sits behind NAT with a firewall that drops unsolicited inbound connections but permits outbound HTTPS. Which statement best explains why an operator typically chooses a reverse shell over a bind shell here?",
         "options": [
-          "A bind shell makes the attacker's machine listen and the target connect to it, which is ideal when inbound ports on the target are blocked",
-          "A reverse shell has the target initiate an outbound connection to a listener on the attacker, which usually traverses NAT and egress-permissive firewalls that would block an inbound bind port",
-          "Bind shells are encrypted by default whereas reverse shells are always cleartext, so bind shells are safer through firewalls",
-          "A reverse shell requires the attacker to already know the target's internal RFC1918 address, so it only works on flat networks"
+          "A bind shell has the target dial out to the attacker, bypassing inbound filtering",
+          "A reverse shell has the target dial out to the attacker's listener, riding egress-allowed paths",
+          "Bind shells are encrypted by default, so they pass through firewalls more safely",
+          "A reverse shell needs the target's internal RFC1918 address, so it only works on flat, unsegmented LANs"
         ],
         "answer": 1,
-        "explain": "With a bind shell the target opens a listening port and the attacker connects inbound; a firewall/NAT dropping unsolicited inbound traffic breaks that. A reverse shell inverts the direction: the target dials out to the attacker's listener (e.g., a Metasploit multi/handler or netcat), so it rides existing outbound-allowed paths. Encryption is a property of the payload/transport, not of bind-vs-reverse, and neither requires knowing the internal address."
+        "explain": "With a bind shell the target opens a listening port and the attacker connects inbound — broken by NAT/firewalls that drop unsolicited inbound traffic (so the option that has a bind shell 'dial out' is backwards). A reverse shell inverts the direction: the target dials out to the attacker's listener (netcat, a multi/handler), riding outbound-allowed paths. Encryption is a property of the payload/transport, not bind-vs-reverse, and neither requires the internal address."
       },
       {
         "prompt": "In msfvenom/Metasploit, what is the practical difference between windows/meterpreter/reverse_tcp and windows/meterpreter_reverse_tcp?",
         "options": [
-          "The '/' variant (windows/meterpreter/reverse_tcp) is staged: it delivers a small stager that pulls the larger Meterpreter stage over the established connection, while the '_' variant is stageless and packs the full payload into one self-contained artifact",
-          "The staged variant is always larger on disk than the stageless one because it embeds the whole DLL up front",
-          "Only the stageless variant needs a multi/handler; the staged variant runs without any listener",
-          "They are identical byte-for-byte and the naming is purely cosmetic with no behavioral difference"
+          "The staged variant is larger on disk because it embeds the whole DLL up front",
+          "The '/' variant is staged — a small stager pulls the full stage; '_' bundles it all",
+          "Only the stageless variant needs a multi/handler; the staged one needs no listener",
+          "They are byte-for-byte identical; the naming difference is purely cosmetic"
         ],
-        "answer": 0,
-        "explain": "A staged payload (slashes, e.g. .../reverse_tcp) ships a tiny stager that connects back and downloads the full stage in memory, keeping the initial artifact small but requiring the handler to serve the stage. A stageless payload (underscore, e.g. meterpreter_reverse_tcp) bundles the entire payload into one larger self-contained binary that needs no second-stage transfer. Both still require a matching handler (the handler must be configured stageless too for the '_' variant), and stageless is generally the larger on-disk artifact."
+        "answer": 1,
+        "explain": "A staged payload (slashes, .../reverse_tcp) ships a tiny stager that connects back and downloads the full stage in memory — small initial artifact, but the handler must serve the stage. A stageless payload (underscore, meterpreter_reverse_tcp) bundles the entire payload into one larger self-contained binary. Both still require a matching handler, and stageless is generally the LARGER on-disk artifact, so 'staged is always larger' is backwards."
       },
       {
         "prompt": "On a compromised Linux host, `sudo -l` returns `(root) NOPASSWD: /usr/bin/vim`. What is the correct escalation and why?",
         "options": [
-          "It cannot be abused because vim only edits text and never executes commands",
-          "Run `sudo vim -c ':!/bin/sh'` (or `:!/bin/sh` from within vim); because vim can shell out and it runs with EUID 0 under sudo, the spawned shell is root — a classic GTFOBins technique",
-          "The only option is to open /etc/shadow in vim and crack the root hash offline before you can proceed",
-          "You must first obtain the root password because NOPASSWD still prompts for authentication on execution"
+          "Open /etc/shadow in vim and crack the root hash offline first",
+          "You still need the root password first, since NOPASSWD still prompts for authentication on execution",
+          "Run `sudo vim -c ':!/bin/sh'` — vim shells out as EUID 0, spawning a root shell",
+          "It can't be abused; vim only edits text and never runs commands"
         ],
-        "answer": 1,
-        "explain": "GTFOBins catalogs how otherwise-benign binaries can break out to a shell or read/write files when granted elevated rights. vim's `:!cmd` executes a shell command in the context of the running process, so running it via sudo as root yields a root shell. NOPASSWD means no password is required, and no hash-cracking is needed — the misconfiguration itself is the privilege grant."
+        "answer": 2,
+        "explain": "GTFOBins catalogs how benign binaries break out to a shell when granted elevated rights. vim's `:!cmd` runs a shell command in the running process's context, so invoking it via sudo as root (`sudo vim -c ':!/bin/sh'`) yields a root shell. NOPASSWD means no password is prompted, and no hash-cracking is needed — the misconfiguration itself is the privilege grant."
       },
       {
         "prompt": "You find a custom SUID-root binary owned by root that internally calls `system(\"cat /etc/appconfig\")` using the command name without an absolute path. How can this be leveraged for privilege escalation?",
         "options": [
-          "It is safe because SUID binaries drop their effective UID to the calling user before invoking system()",
-          "Because system() inherits the caller-controlled PATH and the binary runs with EUID 0, place a malicious executable named `cat` in a writable directory, prepend it to PATH, and run the binary so your `cat` executes as root",
-          "The SUID bit only changes how ownership is displayed in `ls`, so it has no effect on execution privileges",
-          "You must set the SGID bit on the binary yourself before any escalation is possible"
+          "It's completely safe: SUID binaries automatically drop EUID to the calling user before invoking system()",
+          "The SUID bit only affects how `ls` shows ownership, not execution privileges",
+          "You must first set the SGID bit on the binary before escalation is possible",
+          "Plant a malicious `cat` in a writable dir, prepend it to PATH; system() runs it as root"
         ],
-        "answer": 1,
-        "explain": "A SUID-root binary executes with EUID 0. When it calls system() (which uses /bin/sh -c) with a relative program name, resolution follows the attacker-influenced PATH environment variable. By putting a malicious `cat` earlier in PATH, the root-privileged process runs your code — a PATH hijack. The fix is to use absolute paths and sanitize the environment (or avoid system() entirely), not to rely on the SUID bit dropping privileges, which it does not do automatically."
+        "answer": 3,
+        "explain": "A SUID-root binary runs with EUID 0. When it calls system() (which uses /bin/sh -c) with a relative program name, resolution follows the attacker-influenced PATH environment variable. Putting a malicious `cat` earlier in PATH makes the root-privileged process run your code — a PATH hijack. SUID does not automatically drop privileges; the fix is absolute paths and a sanitized environment."
       },
       {
         "prompt": "A root cron job periodically runs `cd /var/backups/data && /bin/tar czf /root/backup.tgz *` and you can write files into /var/backups/data. What technique escalates privileges?",
         "options": [
-          "Tar wildcard injection: create files whose names are tar options, e.g. `--checkpoint=1` and `--checkpoint-action=exec=sh runme.sh`, plus a `runme.sh`; the shell expands `*` into arguments and root-run tar executes your script",
-          "Nothing works, because cron jobs never execute with the privileges of the crontab owner",
-          "You must directly edit /etc/crontab, which already requires root, so the job is not exploitable",
-          "The `*` glob only matches dotfiles, so no attacker-controlled filenames can ever be passed to tar"
+          "Cron jobs never run with the crontab owner's privileges, so this backup job cannot be abused at all",
+          "Tar wildcard injection: filenames like `--checkpoint-action=exec=` make tar run your script",
+          "The `*` glob matches only dotfiles, so no attacker filenames reach tar",
+          "You'd have to edit /etc/crontab, which needs root, so the job isn't exploitable"
         ],
-        "answer": 0,
-        "explain": "When a glob like `*` is passed unquoted, the shell expands it into filenames that tar then parses as command-line arguments. By naming files as GNU tar options, an attacker smuggles `--checkpoint-action=exec=...` into a root-run command, achieving code execution as root — the wildcard-injection attack. Mitigations include quoting/anchoring paths (`./`), using `--` to end option parsing, and not running backups over attacker-writable directories."
+        "answer": 1,
+        "explain": "An unquoted `*` is expanded by the shell into filenames that tar then parses as command-line arguments. By naming files as GNU tar options (`--checkpoint=1`, `--checkpoint-action=exec=sh runme.sh`) plus a `runme.sh`, an attacker smuggles a command into the root-run tar — the wildcard-injection attack. Cron jobs DO run as the crontab owner; mitigations include anchoring paths (`./`), using `--`, and avoiding attacker-writable dirs."
       },
       {
         "prompt": "A Windows service's ImagePath is `C:\\Program Files\\Vendor App\\service.exe` (no surrounding quotes) and runs as LocalSystem. Which statement correctly describes the unquoted service path vulnerability and its exploitation prerequisites?",
         "options": [
-          "Any low-privileged user can always exploit an unquoted path regardless of directory ACLs, because Windows ignores permissions during service start",
-          "Windows tries each space-delimited prefix as an executable (C:\\Program.exe, then C:\\Program Files\\Vendor.exe); if you can write to a directory earlier in the path AND restart the service, your planted binary runs as SYSTEM",
-          "Unquoted paths only affect scheduled tasks and never Windows services",
-          "The real risk is that missing quotes cause the service account password to be written to the registry in cleartext"
+          "Any user can always exploit it regardless of ACLs; Windows ignores permissions at start",
+          "Unquoted paths affect only scheduled tasks, never Windows services",
+          "Windows tries each prefix (C:\\Program.exe ...); write to an earlier dir + restart → SYSTEM",
+          "Missing quotes write the service account password to the registry in cleartext"
         ],
-        "answer": 1,
-        "explain": "When a service path contains spaces and is unquoted, the Service Control Manager attempts each successive prefix as an executable (C:\\Program.exe, then C:\\Program Files\\Vendor.exe, etc.). Exploitation is conditional: you need write access to one of those earlier directories to plant a malicious executable, and a way to restart the service so it launches in the service's (often SYSTEM) context. Properly quoting the ImagePath eliminates the ambiguity; the vulnerability has nothing to do with password storage."
+        "answer": 2,
+        "explain": "With spaces and no quotes, the Service Control Manager tries each successive prefix as an executable (C:\\Program.exe, then C:\\Program Files\\Vendor.exe...). Exploitation is conditional: you need write access to one of those earlier directories to plant a malicious executable AND a way to restart the service so it launches in the service's (often SYSTEM) context. Properly quoting the ImagePath fixes it; it has nothing to do with password storage or scheduled tasks."
       },
       {
         "prompt": "You land as a service account (e.g., IIS/MSSQL) that holds SeImpersonatePrivilege. Which description of the escalation path is accurate?",
         "options": [
-          "SeImpersonatePrivilege lets the account impersonate the token of a client that connects to it; tools like PrintSpoofer, RoguePotato, or GodPotato coerce a SYSTEM-level authentication to a named pipe/local RPC and impersonate that token to become SYSTEM",
-          "SeImpersonatePrivilege is a harmless default that cannot lead to escalation on any supported Windows version",
-          "Token impersonation first requires knowing the local Administrator account's cleartext password",
-          "Potato-family attacks only function on domain controllers and never on member servers or workstations"
+          "It's a harmless default that can't lead to escalation on any supported Windows",
+          "Token impersonation first needs the local Administrator's cleartext password",
+          "Potato attacks work only on domain controllers, never on member servers",
+          "It impersonates a connecting client's token; PrintSpoofer coerces a SYSTEM token"
         ],
-        "answer": 0,
-        "explain": "SeImpersonatePrivilege permits a process to impersonate the security token of a client connecting to it. The 'Potato' family (JuicyPotato, RoguePotato, PrintSpoofer, GodPotato) tricks a SYSTEM-level component into authenticating to an attacker-controlled named pipe or local RPC endpoint, then impersonates the resulting SYSTEM token to spawn a SYSTEM process. This is a common web/DB service-account escalation and requires no cleartext admin password; it works broadly, not just on domain controllers."
+        "answer": 3,
+        "explain": "SeImpersonatePrivilege lets a process impersonate the security token of a client connecting to it. The 'Potato' family (JuicyPotato, RoguePotato, PrintSpoofer, GodPotato) tricks a SYSTEM-level component into authenticating to an attacker-controlled named pipe or local RPC endpoint, then impersonates the resulting SYSTEM token to spawn a SYSTEM process. It needs no cleartext admin password and works broadly, not just on domain controllers."
       },
       {
         "prompt": "After compromising a dual-homed host that bridges the DMZ and an internal 10.0.0.0/8 subnet unreachable from your attacker box, what is the standard way to reach internal-only hosts?",
         "options": [
-          "Pivoting is impossible without physical access or a VPN account on the internal network",
-          "Establish a proxy through the pivot — e.g., `ssh -D`, or Meterpreter's `autoroute` plus a `socks_proxy` module — and route your tools through it with proxychains to reach otherwise-unreachable internal hosts",
-          "Manually assign your attacker machine a 10.x.x.x address on its own interface so it is on the internal subnet directly",
-          "Port forwarding through the pivot can only tunnel ICMP, so only ping sweeps are possible across it"
+          "Pivoting is fundamentally impossible here without physical access or a dedicated internal VPN account",
+          "Assign your attacker box a 10.x.x.x address so it joins the internal subnet directly",
+          "Build a SOCKS proxy through the pivot (ssh -D / autoroute + socks_proxy) and use proxychains",
+          "Tunnels through the pivot carry only ICMP, so only ping sweeps are possible"
         ],
-        "answer": 1,
-        "explain": "Pivoting reuses the compromised host's network position to reach segments you cannot route to directly. A dynamic SOCKS proxy (ssh -D, chisel, or Meterpreter autoroute + socks_proxy) lets you tunnel arbitrary TCP tools through the pivot via proxychains. Simply assigning yourself an internal IP does nothing because there is no route/link to that subnet from your box — the pivot host is the bridge, and tunnels carry full TCP, not just ICMP."
+        "answer": 2,
+        "explain": "Pivoting reuses the compromised host's network position to reach segments you cannot route to directly. A dynamic SOCKS proxy (ssh -D, chisel, or Meterpreter autoroute + socks_proxy) tunnels arbitrary TCP tools through the pivot via proxychains. Simply assigning yourself an internal IP does nothing because there is no route/link to that subnet from your box, and tunnels carry full TCP, not just ICMP."
       },
       {
         "prompt": "During post-exploitation an operator wants durable, low-noise Linux persistence, and the blue team wants to detect it. Which technique-and-detection pairing is correct?",
         "options": [
-          "Appending an attacker public key to a user's ~/.ssh/authorized_keys; detected via file-integrity monitoring on authorized_keys files plus auth logs showing new key-based logins from unusual sources",
-          "Wiping /var/log entirely guarantees the persistence mechanism itself becomes undetectable to defenders",
-          "A cron-based backdoor is inherently undetectable because cron is a legitimate, signed system service",
-          "Systemd-unit persistence leaves no on-disk artifacts, so there is nothing for defenders to inspect or baseline"
+          "Add a key to ~/.ssh/authorized_keys; detect via file-integrity monitoring + auth logs",
+          "Wiping /var/log entirely makes the persistence mechanism itself undetectable",
+          "A cron backdoor is inherently undetectable because cron is a signed system service",
+          "Systemd-unit persistence writes no on-disk artifacts, so there's nothing to baseline"
         ],
         "answer": 0,
-        "explain": "Dropping a public key into authorized_keys grants passwordless re-entry and survives password changes, making it a favored persistence method — but it is detectable by monitoring the integrity of authorized_keys files and correlating auth logs for new keys/logins. Cron and systemd persistence both write inspectable on-disk artifacts (crontabs, unit files) that baselining and tools like auditd/Sysmon-for-Linux surface. Deleting logs is itself a detectable anomaly and does not remove the underlying persistence artifact."
+        "explain": "Dropping an attacker public key into authorized_keys grants passwordless re-entry and survives password changes, but it is detectable by monitoring the integrity of authorized_keys files and correlating auth logs for new keys/logins. Cron and systemd persistence both write inspectable on-disk artifacts (crontabs, unit files). Deleting logs is itself a detectable anomaly and does not remove the underlying persistence artifact."
       },
       {
         "prompt": "When documenting a privilege-escalation finding in a professional penetration-test report, which approach is best practice?",
         "options": [
-          "A single screenshot of `id` showing uid=0 (or `whoami` showing SYSTEM) is sufficient evidence and needs no further write-up",
-          "For each finding, document the vulnerability, reproducible proof-of-concept steps, supporting evidence, affected systems, risk/business impact, and prioritized, actionable remediation so defenders can both verify and fix it",
-          "Omit all remediation guidance to reduce the assessor's liability and keep the report shorter",
-          "Dump every command executed in raw chronological form with no analysis, deduplication, or severity ranking"
+          "A single `id`/`whoami` screenshot is enough evidence; no further write-up needed",
+          "Omit remediation guidance to reduce assessor liability and shorten the report",
+          "Dump every command run in raw order, with no analysis or severity ranking",
+          "Document each finding with reproducible PoC, evidence, impact, and prioritized fixes"
         ],
-        "answer": 1,
-        "explain": "A finding is only actionable when a reader can reproduce it and understand why it matters. Strong reports pair a clear vulnerability description and reproducible PoC with evidence, the affected asset scope, a risk rating tied to business impact, and concrete remediation. A bare uid=0 screenshot proves access but not root cause or fix; omitting remediation or dumping unanalyzed command logs fails the report's core purpose of enabling defenders to prioritize and remediate."
+        "answer": 3,
+        "explain": "A finding is only actionable when a reader can reproduce it and understand why it matters: pair a clear vulnerability description and reproducible proof-of-concept with evidence, the affected-asset scope, a risk rating tied to business impact, and concrete remediation. A bare uid=0 screenshot proves access but not root cause or fix; omitting remediation or dumping unanalyzed command logs fails the report's core purpose."
       }
     ]
   },
@@ -358,57 +358,57 @@
       {
         "prompt": "A developer stores user passwords so they can email the original password back to a user who forgets it. Which statement best describes the security problem with this design?",
         "options": [
-          "It uses hashing, which is fine because hashes are one-way and cannot be reversed",
-          "It must use reversible encryption (or plaintext), meaning a breach or insider can recover every password directly",
-          "Hashing and encryption are the same thing, so the choice does not matter for password storage",
-          "It is secure as long as the passwords are salted before being emailed"
+          "It must use reversible encryption or plaintext, so a breach exposes every password",
+          "It uses one-way hashing, which is fine because hashes can't be reversed",
+          "Hashing and encryption are effectively equivalent, so the password storage choice does not matter",
+          "It's secure as long as the passwords are salted before being emailed"
         ],
-        "answer": 1,
-        "explain": "If the system can produce the original password, it is not storing a one-way hash; it is keeping the password encrypted or in plaintext. Passwords should be stored using a slow one-way hash (bcrypt, scrypt, Argon2) so that even the operator cannot recover them. The ability to 'email your password back' is a red flag that a breach exposes usable credentials directly."
+        "answer": 0,
+        "explain": "If the system can produce the original password, it is not storing a one-way hash — it is keeping the password encrypted or in plaintext, so a breach or insider recovers every credential directly. Passwords should use a slow one-way hash (bcrypt, scrypt, Argon2). Salting aids hashing but does nothing if the value is still recoverable, and hashing and encryption are not equivalent."
       },
       {
         "prompt": "You recover the value $2y$12$R9h/cIPz0gi.URNNX3kh2O... from a database. What does this most likely represent?",
         "options": [
-          "An MD5 hash of the password",
           "A bcrypt hash, where 12 is the cost (work) factor",
-          "An AES-encrypted password blob",
-          "A SHA-256 hash with a random salt appended"
+          "An MD5 digest of the plaintext password",
+          "A SHA-256 hash with a random salt appended",
+          "An AES-256-CBC encrypted password blob"
         ],
-        "answer": 1,
-        "explain": "The $2y$ (or $2a$/$2b$) prefix is Modular Crypt Format identifying bcrypt, and the number after it (12) is the cost factor controlling how many rounds of key expansion run. Recognizing hash formats by their prefixes lets you pick the correct hashcat/john mode. bcrypt is deliberately slow, which resists offline cracking far better than fast hashes like MD5 or raw SHA-256."
+        "answer": 0,
+        "explain": "The $2y$ (or $2a$/$2b$) prefix is Modular Crypt Format identifying bcrypt, and the number after it (12) is the cost factor controlling how many rounds of key expansion run. Recognizing hash formats by their prefixes lets you pick the correct hashcat/john mode. bcrypt is deliberately slow, resisting offline cracking far better than a fast MD5 or raw SHA-256, and it is a hash, not AES ciphertext."
       },
       {
         "prompt": "Which tool and mode combination is the correct fit for cracking captured NTLM hashes offline at high speed?",
         "options": [
-          "hydra, because it is designed for GPU-accelerated hash cracking",
-          "hashcat, because it uses the GPU to test billions of candidates against the hashes",
-          "Wireshark, because it can brute-force any hash it captures on the wire",
-          "Nmap, because it decrypts hashes during a service scan"
+          "hydra, an online cracker repurposed for GPU-accelerated offline hashing",
+          "hashcat, which uses the GPU to test billions of candidates offline",
+          "Wireshark, which brute-forces any hash it captures on the wire",
+          "Nmap, which decrypts captured hashes during a version scan"
         ],
         "answer": 1,
-        "explain": "hashcat is a GPU-accelerated offline cracker: you already have the hashes and you test candidate passwords locally at very high throughput. hydra, by contrast, is an online cracker that throws guesses at a live service (SSH, RDP, HTTP login), which is far slower and noisy. Wireshark and Nmap do not crack hashes at all."
+        "explain": "hashcat is a GPU-accelerated offline cracker: you already hold the hashes and test candidate passwords locally at very high throughput. hydra, by contrast, is an online cracker that throws guesses at a live service (SSH, RDP, HTTP login) — far slower and noisier, and not an offline hash cracker. Wireshark and Nmap do not crack hashes at all."
       },
       {
         "prompt": "An attacker has one leaked username/password pair from a data breach and tries it across dozens of unrelated websites hoping the victim reused it. What is this attack called?",
         "options": [
           "Password spraying",
           "Credential stuffing",
-          "Mask attack",
-          "Rainbow table lookup"
+          "Rainbow table lookup",
+          "Mask attack"
         ],
         "answer": 1,
-        "explain": "Credential stuffing replays known username+password pairs (from prior breaches) across many sites, exploiting password reuse. Password spraying is the opposite pattern: a few common passwords tried against many different accounts to avoid lockouts. Distinguishing them matters because the defenses differ, though MFA blunts both."
+        "explain": "Credential stuffing replays known username+password pairs (from prior breaches) across many sites, exploiting password reuse. Password spraying is the opposite pattern — a few common passwords tried against many different accounts to avoid lockouts. A rainbow-table lookup and a mask attack are offline hash-cracking techniques, not reuse attacks. MFA blunts stuffing regardless."
       },
       {
         "prompt": "A password policy requires exactly 8 characters: one uppercase letter, six lowercase letters, then one digit. Which hashcat attack most efficiently targets this known structure?",
         "options": [
-          "A straight dictionary attack with no rules",
-          "A pure brute-force attack over the full keyspace of all 8-character strings",
-          "A mask attack using a mask like ?u?l?l?l?l?l?l?d",
-          "A combinator attack joining two wordlists"
+          "A straight dictionary attack with no mutation rules",
+          "A mask attack with a mask like ?u?l?l?l?l?l?l?d",
+          "A pure brute-force over the full 8-character keyspace",
+          "A combinator attack joining two wordlists together"
         ],
-        "answer": 2,
-        "explain": "A mask attack lets you encode a known character pattern position by position (?u = uppercase, ?l = lowercase, ?d = digit), drastically shrinking the keyspace compared with brute-forcing every possible 8-character string. When you know the structure a policy enforces, masks are far more efficient than blind brute force. Rules, by contrast, mutate dictionary words (e.g., capitalize, append numbers)."
+        "answer": 1,
+        "explain": "A mask attack encodes a known character pattern position by position (?u = uppercase, ?l = lowercase, ?d = digit), drastically shrinking the keyspace compared with brute-forcing every possible 8-character string. When you know the structure a policy enforces, masks are far more efficient than blind brute force. Rules instead mutate dictionary words (capitalize, append numbers), a different technique."
       },
       {
         "prompt": "During a WPA2-PSK assessment you capture the 4-way handshake and want to recover the passphrase. What is fundamentally required for this offline attack to succeed?",
@@ -419,51 +419,51 @@
           "You need the WPS PIN, since WPA2 passphrases cannot be cracked from a handshake"
         ],
         "answer": 0,
-        "explain": "The 4-way handshake does not contain the passphrase; it contains material (nonces and a MIC) that lets an attacker test candidate passphrases offline via the PBKDF2/PMK computation. Cracking therefore only succeeds if the true passphrase is in your dictionary or generated candidate space, which is why long random WPA2 passphrases resist cracking. There is no RSA private key involved in WPA2-PSK, and WPS is a separate weakness."
+        "explain": "The 4-way handshake does not contain the passphrase; it carries material (nonces and a MIC) that lets an attacker test candidate passphrases offline via the PBKDF2/PMK computation. Cracking therefore only succeeds if the true passphrase is in your dictionary or generated candidate space, which is why long random WPA2 passphrases resist cracking. There is no RSA private key in WPA2-PSK, and WPS is a separate weakness."
       },
       {
         "prompt": "On a switched LAN, an attacker sends forged ARP replies telling the victim that the attacker's MAC address belongs to the default gateway's IP. What does this achieve?",
         "options": [
-          "It encrypts the victim's traffic so no one else can read it",
-          "It positions the attacker as a man-in-the-middle, routing the victim's traffic through the attacker",
-          "It permanently disables the switch's MAC address table",
-          "It only works on wireless networks, not switched Ethernet"
+          "It encrypts the victim's traffic so no one else on the LAN can read it",
+          "It permanently wipes the switch's MAC address (CAM) table",
+          "It makes the attacker a MITM, so the victim's traffic flows through them",
+          "It only affects wireless networks, not switched Ethernet LANs"
         ],
-        "answer": 1,
-        "explain": "ARP has no authentication, so forged ARP replies poison the victim's ARP cache and make it send gateway-bound traffic to the attacker instead. The attacker then forwards it on, sitting in the middle (MITM) and able to sniff or tamper with unencrypted traffic. Dynamic ARP Inspection and static ARP entries are common defenses."
+        "answer": 2,
+        "explain": "ARP has no authentication, so forged ARP replies poison the victim's ARP cache and make it send gateway-bound traffic to the attacker, who then forwards it on — a man-in-the-middle position for sniffing or tampering. It does not encrypt traffic, does not wipe the CAM table (that is MAC flooding), and works fine on switched Ethernet. Dynamic ARP Inspection and static ARP entries are common defenses."
       },
       {
         "prompt": "An analyst opens a packet capture in Wireshark to investigate a suspected credential leak. Which capture is most likely to reveal a username and password in cleartext?",
         "options": [
           "An HTTPS (TLS) session to a banking site",
-          "An FTP or plain HTTP Basic-auth login over the network",
-          "An SSH session to a server",
-          "A WireGuard VPN tunnel"
+          "An SSH session to a remote server",
+          "A WireGuard VPN tunnel between two peers",
+          "An FTP or plain-HTTP Basic-auth login"
         ],
-        "answer": 1,
+        "answer": 3,
         "explain": "FTP and HTTP Basic authentication transmit credentials without transport encryption, so Wireshark can display the username and password directly (Basic auth is merely Base64-encoded, not encrypted). TLS (HTTPS), SSH, and WireGuard all encrypt the payload, so the credentials are not visible in the capture without the keys. This is why plaintext protocols should be replaced with encrypted equivalents."
       },
       {
         "prompt": "Which single control most directly prevents a successfully stolen or cracked password from granting an attacker access to an account?",
         "options": [
           "Enforcing a 90-day password rotation policy",
+          "Increasing the minimum password length",
           "Requiring multi-factor authentication (MFA)",
-          "Using a longer minimum password length",
           "Hiding the login page at a non-standard URL"
         ],
-        "answer": 1,
-        "explain": "MFA requires a second factor beyond the password, so even a correct (stolen or cracked) password is insufficient to log in on its own. This is why MFA is the strongest single defense against credential stuffing, spraying, and phishing of static passwords. Rotation and length raise the bar for cracking but do nothing once the current password is known; obscuring the URL is security through obscurity."
+        "answer": 2,
+        "explain": "MFA requires a second factor beyond the password, so even a correct (stolen or cracked) password is insufficient to log in on its own — the strongest single defense against credential stuffing, spraying, and phishing of static passwords. Rotation and length raise the cracking bar but do nothing once the current password is known, and obscuring the URL is security through obscurity."
       },
       {
         "prompt": "Why does using a slow, salted hash such as Argon2 or bcrypt (rather than a single unsalted SHA-256) meaningfully protect a leaked password database?",
         "options": [
           "The salt makes the hash reversible only by the server, so leaks are harmless",
-          "The slowness caps online login attempts, blocking password spraying at the login page",
-          "The per-user salt defeats precomputed rainbow tables, and the deliberate slowness drastically reduces offline guesses per second",
-          "Salting and slow hashing make the passwords impossible to crack under any circumstances"
+          "Per-user salt defeats rainbow tables, and slowness cuts offline guesses per second",
+          "The slowness caps online login attempts, stopping spraying at the login page",
+          "Salting plus slow hashing makes passwords impossible to crack under any conditions"
         ],
-        "answer": 2,
-        "explain": "A unique per-user salt means identical passwords produce different hashes, defeating precomputed rainbow tables and forcing the attacker to crack each hash separately. The deliberate computational cost of bcrypt/scrypt/Argon2 slashes how many candidates an attacker can test per second offline, buying time and making weak-password cracking expensive. It does not make cracking impossible, and it affects offline attacks, not the online login rate."
+        "answer": 1,
+        "explain": "A unique per-user salt means identical passwords produce different hashes, defeating precomputed rainbow tables and forcing the attacker to crack each hash separately. The deliberate computational cost of bcrypt/scrypt/Argon2 slashes how many candidates can be tested per second offline. It does not make cracking impossible, is not a reversible/server-only mechanism, and affects offline cracking rate — not the online login-attempt rate."
       }
     ]
   }

@@ -7,35 +7,35 @@
       {
         "prompt": "Why are networks designed as a stack of layers (OSI/TCP-IP) instead of one monolithic protocol?",
         "options": [
-          "Layering makes packets physically smaller on the wire",
-          "Each layer offers a service to the layer above and hides its implementation, so any layer can change (e.g., WiFi to Ethernet) without rewriting the others",
-          "Layers are required by law in most countries",
-          "It guarantees zero packet loss"
+          "Each layer hides its implementation, so one can change alone",
+          "Layering makes the packets physically smaller on the wire",
+          "A layered stack is legally required in most countries",
+          "It guarantees strictly zero packet loss across the network"
         ],
-        "answer": 1,
-        "explain": "Layering is separation of concerns applied to networking. HTTP does not care whether bits travel over fiber or WiFi because the layers below expose a stable service interface. Swap the link layer and the transport and application layers keep working unchanged - the same reason we use abstraction in software."
+        "answer": 0,
+        "explain": "Layering is separation of concerns applied to networking. HTTP does not care whether bits travel over fibre or WiFi because the layers below expose a stable service interface; swap the link layer and the upper layers keep working. Layering does not shrink packets, is not a legal requirement, and does not eliminate packet loss."
       },
       {
         "prompt": "A web request travels down the stack on the sender. What happens to the data at each layer on the way down?",
         "options": [
-          "Each layer encrypts the data with its own key",
-          "Each layer compresses the data further",
-          "Each layer wraps the data with its own header (encapsulation): HTTP data gets a TCP header, then an IP header, then an Ethernet frame",
-          "Each layer strips a header off"
+          "Each layer encrypts the data with its own separate key",
+          "Each layer wraps it in its own header (encapsulation)",
+          "Each layer compresses the data a little bit further",
+          "Each layer strips one existing header off the data"
         ],
-        "answer": 2,
-        "explain": "This is encapsulation: every layer treats what it receives from above as an opaque payload and prepends its own header carrying that layer's control info (ports for TCP, addresses for IP, MACs for Ethernet). The receiver reverses the process, each layer reading and removing only its own header."
+        "answer": 1,
+        "explain": "This is encapsulation: every layer treats what it receives from above as an opaque payload and prepends its own header - ports for TCP, addresses for IP, MACs for Ethernet. The receiver reverses it, each layer reading and removing only its own header. Nothing is encrypted per-layer, compressed per-layer, or stripped on the way down."
       },
       {
         "prompt": "Which pairing of device/protocol to layer is correct?",
         "options": [
-          "Switch - network layer; Router - link layer; TCP - application layer",
-          "Switch - link layer (forwards by MAC); Router - network layer (forwards by IP); TCP - transport layer",
-          "Switch - physical layer; Router - transport layer; IP - application layer",
-          "All devices operate at all layers equally"
+          "Switch: network layer; Router: link; TCP: application layer",
+          "Switch: physical; Router: transport; IP: application",
+          "Switch: link layer; Router: network layer; TCP: transport",
+          "All network devices operate at every layer equally"
         ],
-        "answer": 1,
-        "explain": "A switch forwards frames within one LAN using MAC addresses (layer 2). A router connects different networks and forwards packets using IP addresses (layer 3). TCP provides end-to-end delivery between processes (layer 4). Knowing which layer a device reads tells you what it can and cannot see."
+        "answer": 2,
+        "explain": "A switch forwards frames within one LAN using MAC addresses (layer 2). A router connects networks and forwards packets using IP addresses (layer 3). TCP provides end-to-end delivery between processes (layer 4). The other pairings swap these roles, and devices do not all operate at every layer."
       }
     ]
   },
@@ -47,35 +47,35 @@
       {
         "prompt": "The end-to-end principle says reliability should live at the endpoints (TCP), not inside the network. Why?",
         "options": [
-          "Routers are too slow to compute checksums",
-          "Even if every link were reliable, data can still be corrupted or lost at the hosts themselves, so only an end-to-end check truly guarantees delivery - per-link reliability would be redundant effort",
-          "It makes packets smaller",
-          "It was cheaper in the 1980s and never revisited"
+          "The routers are simply too slow to compute checksums",
+          "It makes each packet noticeably smaller on the wire",
+          "It was merely cheaper back in the 1980s and was never revisited since",
+          "Only an end-to-end check covers corruption at the hosts too"
         ],
-        "answer": 1,
-        "explain": "If a file can be corrupted in a host's memory after the last hop, only the endpoints can verify the whole transfer. Since the endpoints must check anyway, duplicating full reliability inside the network adds cost without removing the need for the end check. This keeps the IP core simple and pushes intelligence to the edge - a key reason the Internet scaled."
+        "answer": 3,
+        "explain": "If a file can be corrupted in a host's memory after the last hop, only the endpoints can verify the whole transfer. Since they must check anyway, duplicating full reliability inside the network adds cost without removing the end check - so IP stays simple and intelligence lives at the edge. It is not about router speed, packet size, or historical cost."
       },
       {
         "prompt": "The OSI model has 7 layers but TCP/IP is usually drawn with 4 or 5. What happened to the session and presentation layers in practice?",
         "options": [
-          "They were made illegal by IETF standards",
-          "They exist as separate protocols in every modern stack",
-          "Their functions (sessions, encoding, encryption) got absorbed into applications and libraries - e.g., TLS and JSON serialization handle them without dedicated stack layers",
-          "They were merged into the physical layer"
+          "Their functions moved into apps and libraries (TLS, JSON)",
+          "They were outright made illegal by the IETF standards",
+          "They still exist as separate protocols in every stack",
+          "They were folded down into the physical layer itself"
         ],
-        "answer": 2,
-        "explain": "OSI was a design blueprint; TCP/IP is what got deployed. Session management lives in application protocols (HTTP cookies, TLS sessions) and presentation concerns (serialization, compression, encryption) live in libraries like TLS and protobuf. The functions survive - the standalone layers did not."
+        "answer": 0,
+        "explain": "OSI was a design blueprint; TCP/IP is what got deployed. Session management lives in application protocols (HTTP cookies, TLS sessions) and presentation concerns (serialization, compression, encryption) live in libraries like TLS and protobuf. The functions survive - the standalone layers did not. They were not banned, kept separate, or merged into the physical layer."
       },
       {
         "prompt": "A middlebox (like a NAT or firewall) that inspects TCP ports is often said to 'violate layering'. Why?",
         "options": [
-          "It runs at the physical layer only",
-          "A network-layer device is reading and acting on transport-layer headers, coupling itself to protocols it should treat as opaque payload - which is why NATs break new transport protocols",
-          "It uses too much electricity",
-          "Ports are part of the IP header so no violation occurs"
+          "It operates purely at the physical layer only",
+          "A layer-3 device reads and acts on layer-4 port headers",
+          "It simply consumes far too much electricity to run",
+          "Ports are part of the IP header, so there is no violation"
         ],
         "answer": 1,
-        "explain": "Layering says IP devices should forward on IP headers and treat everything above as payload. NATs peek into TCP/UDP headers to rewrite ports, so anything that is not TCP or UDP (like new transports) often fails to traverse them. This 'ossification' is why QUIC runs over UDP instead of being a new IP protocol."
+        "explain": "Layering says IP devices should forward on IP headers and treat everything above as payload. NATs peek into TCP/UDP headers to rewrite ports, coupling a layer-3 box to layer-4 - which is why anything that is not TCP or UDP (like new transports) often fails to traverse them. Ports live in the transport header, not IP, so the violation is real."
       }
     ]
   },
@@ -87,35 +87,35 @@
       {
         "prompt": "What does the /24 in 192.168.1.0/24 mean?",
         "options": [
-          "The network allows 24 devices",
-          "The first 24 bits are the network prefix, leaving 8 bits for hosts (256 addresses, 254 usable)",
-          "The network uses port 24",
-          "Packets expire after 24 hops"
+          "The network can hold exactly 24 devices total",
+          "The network communicates only over TCP/UDP port number 24",
+          "The first 24 bits are the network prefix; 254 usable hosts",
+          "Every packet on it expires after exactly 24 hops"
         ],
-        "answer": 1,
-        "explain": "CIDR notation counts prefix bits. /24 means the top 24 bits identify the network and the remaining 32-24=8 bits identify hosts: 2^8 = 256 addresses, minus the network address (.0) and broadcast (.255) leaves 254 usable hosts. Fewer prefix bits = bigger network."
+        "answer": 2,
+        "explain": "CIDR notation counts prefix bits: /24 means the top 24 bits identify the network and the remaining 8 bits identify hosts - 2^8 = 256 addresses, minus the network (.0) and broadcast (.255), leaving 254 usable. It has nothing to do with a device count of 24, port 24, or a 24-hop limit."
       },
       {
         "prompt": "Which of these is a private IP address that will never be routed on the public Internet?",
         "options": [
           "8.8.8.8",
-          "172.20.14.5",
+          "1.1.1.1",
           "142.250.183.14",
-          "1.1.1.1"
+          "172.20.14.5"
         ],
-        "answer": 1,
-        "explain": "RFC 1918 reserves 10.0.0.0/8, 172.16.0.0/12 (172.16.x.x through 172.31.x.x) and 192.168.0.0/16 for private networks. 172.20.14.5 falls inside 172.16.0.0/12. Private addresses can repeat in millions of homes because NAT translates them before traffic reaches the Internet."
+        "answer": 3,
+        "explain": "RFC 1918 reserves 10.0.0.0/8, 172.16.0.0/12 (172.16.x.x through 172.31.x.x), and 192.168.0.0/16 for private networks. 172.20.14.5 falls inside 172.16.0.0/12. The others - 8.8.8.8, 1.1.1.1, and 142.250.183.14 - are public, routable addresses."
       },
       {
         "prompt": "Two hosts have IPs 192.168.1.10/24 and 192.168.2.20/24. Can they talk directly without a router?",
         "options": [
-          "Yes, because both start with 192.168",
-          "No - their /24 network prefixes differ (192.168.1 vs 192.168.2), so each host will send traffic for the other to its default gateway",
-          "Yes, if they use UDP instead of TCP",
-          "No, because .10 and .20 are reserved addresses"
+          "No; their /24 prefixes differ, so both use the gateway",
+          "Yes, because both addresses start with 192.168",
+          "Yes, but only if they use UDP instead of TCP",
+          "No, because .10 and .20 are reserved host addresses"
         ],
-        "answer": 1,
-        "explain": "A host ANDs the destination with its subnet mask: if the network part matches its own, it ARPs and delivers directly; otherwise it forwards to the gateway. With /24 masks, 192.168.1.x and 192.168.2.x are different networks, so a router must sit between them. This one check is how every host decides 'local or remote'."
+        "answer": 0,
+        "explain": "A host ANDs the destination with its subnet mask: if the network part matches its own it ARPs and delivers directly, otherwise it forwards to the gateway. With /24 masks, 192.168.1.x and 192.168.2.x are different networks, so a router must sit between them. The 192.168 prefix alone is not enough, the transport protocol is irrelevant, and .10/.20 are ordinary host addresses."
       }
     ]
   },
@@ -127,35 +127,35 @@
       {
         "prompt": "You need 4 subnets of at least 50 hosts each from 10.0.0.0/24. What prefix should each subnet use?",
         "options": [
-          "/25, giving 2 subnets of 126 hosts",
+          "/25, giving just 2 subnets of 126 hosts each",
           "/26, giving 4 subnets of 62 usable hosts each",
-          "/27, giving 8 subnets of 30 hosts",
-          "/28, giving 16 subnets of 14 hosts"
+          "/27, giving 8 subnets of only 30 hosts each",
+          "/28, giving 16 subnets of only 14 hosts each"
         ],
         "answer": 1,
-        "explain": "50 hosts need 6 host bits (2^6 - 2 = 62 usable; 5 bits gives only 30). 32 - 6 = /26, and borrowing 2 bits from the /24 yields exactly 2^2 = 4 subnets: 10.0.0.0/26, .64/26, .128/26, .192/26. The method: find host bits first, then check the subnet count."
+        "explain": "50 hosts need 6 host bits (2^6 - 2 = 62 usable; 5 bits gives only 30). 32 - 6 = /26, and borrowing 2 bits from the /24 yields exactly 2^2 = 4 subnets: 10.0.0.0/26, .64/26, .128/26, .192/26. /25 gives too few subnets, and /27 and /28 give too few hosts per subnet."
       },
       {
         "prompt": "A router has routes 10.1.0.0/16 via A and 10.1.2.0/24 via B. Where does a packet to 10.1.2.7 go, and why?",
         "options": [
-          "Via A, because /16 was probably installed first",
-          "Via B, by longest-prefix match: the most specific matching route wins",
-          "It is duplicated to both A and B",
-          "It is dropped because two routes conflict"
+          "Via A, because the /16 was probably installed first",
+          "It is duplicated and sent to both A and B at once",
+          "Via B, by longest-prefix match (most specific wins)",
+          "It is dropped because the two routes seem to conflict"
         ],
-        "answer": 1,
-        "explain": "Routers always use longest-prefix match: among all routes whose prefix contains the destination, the one with the most prefix bits (most specific) wins. 10.1.2.7 matches both, but /24 is longer than /16, so B wins. This rule enables aggregation (advertise one big block) with exceptions (carve out specifics)."
+        "answer": 2,
+        "explain": "Routers always use longest-prefix match: among all routes whose prefix contains the destination, the one with the most prefix bits wins. 10.1.2.7 matches both, but /24 is longer than /16, so B wins. This enables aggregation with exceptions; routers do not duplicate, drop, or prefer by install order here."
       },
       {
         "prompt": "Why did CIDR replace the old class A/B/C addressing scheme?",
         "options": [
-          "Classes were too hard to memorize",
-          "Fixed class sizes wasted addresses (a class B gave 65k hosts to orgs needing 300) and bloated routing tables; CIDR allows arbitrary prefix lengths and route aggregation",
-          "CIDR encrypts addresses for security",
-          "Classes only worked on Ethernet"
+          "The old address classes were simply far too hard to memorize",
+          "CIDR additionally encrypts the addresses for security",
+          "The old classes only ever worked over Ethernet links",
+          "Fixed classes wasted addresses and bloated routing tables"
         ],
-        "answer": 1,
-        "explain": "Classful addressing forced you into 256, 65k, or 16M host blocks - almost everyone got far more than needed, burning through IPv4 space. CIDR's variable-length prefixes let allocations fit actual need, and contiguous blocks can be aggregated into single routing entries, keeping the global routing table manageable."
+        "answer": 3,
+        "explain": "Classful addressing forced you into 256, 65k, or 16M host blocks - almost everyone got far more than needed, burning IPv4 space, and scattered allocations bloated routing tables. CIDR's variable-length prefixes fit actual need and allow aggregation into single routing entries. It is not about memorability, encryption, or Ethernet."
       }
     ]
   },
@@ -167,24 +167,24 @@
       {
         "prompt": "An ISP owns 203.0.112.0/22 and delegates 203.0.113.0/24 to a customer who later multihomes to a second ISP announcing that /24. How does traffic still reach the customer correctly?",
         "options": [
-          "The first ISP must stop announcing its /22",
-          "Longest-prefix match: the customer's /24 announced via ISP 2 is more specific than ISP 1's /22 aggregate, so the Internet prefers the /24 path automatically",
-          "The two ISPs must share a router",
-          "It cannot work; multihoming requires new addresses"
+          "Longest-prefix match: the /24 beats the covering /22",
+          "The first ISP must stop announcing its /22 aggregate",
+          "The two ISPs are required to share a single router",
+          "It cannot work; multihoming needs brand-new addresses"
         ],
-        "answer": 1,
-        "explain": "ISP 1 keeps announcing the /22 aggregate covering all its customers, while the /24 announced through ISP 2 wins by longest-prefix match for that customer's traffic. If ISP 2's link dies, the /24 announcement disappears and traffic falls back to the /22 route via ISP 1 - aggregation provides the safety net."
+        "answer": 0,
+        "explain": "ISP 1 keeps announcing the /22 aggregate covering all its customers, while the /24 announced through ISP 2 wins by longest-prefix match for that customer's traffic. If ISP 2's link dies, the /24 disappears and traffic falls back to the /22 via ISP 1 - aggregation is the safety net. ISP 1 need not stop announcing, the ISPs need not share a router, and no new addresses are required."
       },
       {
         "prompt": "Why does IPv6 (128-bit) not just fix address exhaustion but also simplify routing compared to fragmented IPv4 allocation?",
         "options": [
-          "IPv6 routers do not need routing tables",
-          "Huge address space allows strictly hierarchical allocation, so providers aggregate customers into few prefixes instead of the scattered, unaggregatable blocks common in IPv4",
-          "IPv6 packets cannot be fragmented so routing is trivial",
-          "IPv6 uses names instead of numbers"
+          "IPv6 routers no longer need any routing tables at all",
+          "Its huge space allows strict hierarchical aggregation",
+          "IPv6 packets cannot be fragmented, so routing is trivial",
+          "IPv6 uses human names in place of numeric addresses"
         ],
         "answer": 1,
-        "explain": "IPv4 scarcity forced registries to hand out small scattered blocks, which cannot be aggregated and each consume a global routing slot. With IPv6's abundance, an ISP gets one enormous prefix and carves all customers from it, announcing a single aggregate. Address plenty enables hierarchy, and hierarchy enables aggregation."
+        "explain": "IPv4 scarcity forced registries to hand out small scattered blocks that cannot be aggregated, each consuming a routing slot. IPv6's abundance lets an ISP get one enormous prefix and carve all customers from it, announcing a single aggregate: address plenty enables hierarchy, and hierarchy enables aggregation. Routers still keep tables, routing is unrelated to fragmentation, and IPv6 still uses numeric addresses."
       }
     ]
   },
@@ -196,24 +196,24 @@
       {
         "prompt": "Why does TCP need a three-way handshake (SYN, SYN-ACK, ACK) instead of just sending data immediately?",
         "options": [
-          "To encrypt the connection",
-          "Both sides must agree on starting sequence numbers and confirm the other can both send and receive, before either trusts the connection with data",
-          "To ask the router for permission",
-          "Two messages would be enough but three is tradition"
+          "To encrypt the new connection before sending data",
+          "To ask the intermediate router for its explicit permission",
+          "Both agree on starting sequence numbers, both directions",
+          "Two messages would suffice but three is just tradition"
         ],
-        "answer": 1,
-        "explain": "TCP numbers every byte, so each side must announce its initial sequence number and hear it acknowledged. SYN carries the client's number, SYN-ACK acknowledges it and carries the server's, and the final ACK confirms the server's. After three messages, both peers know the channel works in both directions and how counting starts."
+        "answer": 2,
+        "explain": "TCP numbers every byte, so each side must announce its initial sequence number and hear it acknowledged: SYN carries the client's, SYN-ACK acknowledges it and carries the server's, and the final ACK confirms the server's. After three messages both peers know the channel works both ways. Encryption is separate (TLS), routers are not asked, and two messages cannot confirm both directions."
       },
       {
         "prompt": "What problem does TCP flow control (the receive window) solve?",
         "options": [
-          "Routers in the middle running out of memory",
-          "A fast sender overwhelming a slow receiver - the receiver advertises how much buffer space it has left, and the sender never sends more than that unacknowledged",
-          "Packets taking different paths",
-          "DNS lookups being slow"
+          "Middle routers in the path running out of buffer memory",
+          "Packets ending up taking several different paths",
+          "DNS name lookups being unacceptably slow to resolve",
+          "A fast sender overwhelming a slow receiver's buffer"
         ],
-        "answer": 1,
-        "explain": "Flow control is receiver protection. Every ACK carries the receiver's current free buffer space (the window), and the sender caps its in-flight data to that. If an application stops reading, the window shrinks to zero and the sender pauses. This is separate from congestion control, which protects the network in between."
+        "answer": 3,
+        "explain": "Flow control is receiver protection: every ACK carries the receiver's current free buffer space (the window), and the sender caps in-flight data to that; if the app stops reading, the window shrinks to zero and the sender pauses. Router memory exhaustion is congestion control's concern, and multipath or DNS latency are unrelated."
       }
     ]
   },
@@ -225,35 +225,35 @@
       {
         "prompt": "In TCP slow start, the congestion window doubles every round trip. Why start small and grow exponentially rather than starting fast?",
         "options": [
-          "Old hardware could not send fast",
-          "The sender does not know the path's capacity, so it probes: start tiny to avoid instantly flooding an unknown network, but double so it finds available bandwidth in only log(N) round trips",
-          "Doubling is easier to implement than adding",
-          "Receivers reject fast initial bursts"
+          "It probes unknown capacity: start tiny, then double fast",
+          "Old network hardware simply could not send very fast",
+          "Doubling is much easier to implement than adding is",
+          "Receivers always reject any fast initial data burst"
         ],
-        "answer": 1,
-        "explain": "A new connection knows nothing about the bottleneck. Blasting at full speed could collapse a slow link; growing linearly would take thousands of RTTs to fill a fast one. Exponential growth is the compromise: cautious first packets, but capacity discovered quickly. On loss, TCP switches to cautious linear growth (congestion avoidance)."
+        "answer": 0,
+        "explain": "A new connection knows nothing about the bottleneck. Blasting at full speed could collapse a slow link; growing linearly would take thousands of RTTs to fill a fast one. Exponential growth is the compromise: cautious first packets, capacity discovered quickly. On loss, TCP switches to cautious linear growth (congestion avoidance) - it is not about old hardware, implementation ease, or receiver rejection."
       },
       {
         "prompt": "How does classic TCP (e.g., Reno) infer that the network is congested, given routers send it no explicit message?",
         "options": [
-          "It measures router CPU usage via SNMP",
-          "It treats packet loss as the congestion signal: duplicate ACKs or a retransmission timeout imply a queue overflowed somewhere, so it cuts its sending rate",
-          "It asks the DNS server",
-          "It counts hops with TTL"
+          "It measures each router's CPU usage remotely over SNMP",
+          "It treats packet loss (dup ACKs or timeout) as the signal",
+          "It simply asks the local DNS server about it",
+          "It counts the number of hops along the path using the TTL field"
         ],
         "answer": 1,
-        "explain": "When router queues fill, they drop packets, so loss is an implicit 'slow down'. Three duplicate ACKs suggest one lost segment (mild - halve the window, fast recovery); a full timeout suggests severe trouble (reset to slow start). Modern variants like BBR also use delay, since rising RTT reveals queues building before drops happen."
+        "explain": "When router queues fill they drop packets, so loss is an implicit 'slow down'. Three duplicate ACKs suggest one lost segment (halve the window, fast recovery); a full timeout suggests severe trouble (reset to slow start). Modern variants like BBR also use delay. Routers send no explicit message, so TCP never reads their CPU, asks DNS, or counts TTL hops for congestion."
       },
       {
         "prompt": "Why does closing a TCP connection involve a TIME_WAIT state where one side waits (often 60s) before fully releasing the connection?",
         "options": [
-          "To give the application time to save files",
-          "To ensure the final ACK arrived and to let stray delayed packets from this connection die out, so they cannot corrupt a new connection reusing the same ports",
-          "It is a bug never fixed for compatibility",
-          "To let the router update its tables"
+          "To give the application time to finish saving files",
+          "It is simply an old bug that was never fixed for compatibility",
+          "To confirm the final ACK and let stray old packets expire",
+          "To let the intermediate routers update their tables"
         ],
-        "answer": 1,
-        "explain": "If the last ACK is lost, the peer retransmits its FIN, and someone must still be there to re-ACK it. Also, old packets wandering the network could be misread as part of a brand-new connection on the same 4-tuple. TIME_WAIT (2x maximum segment lifetime) lets both hazards expire - correctness over fast port reuse."
+        "answer": 2,
+        "explain": "If the last ACK is lost, the peer retransmits its FIN and someone must re-ACK it. Also, old packets wandering the network could be misread as part of a new connection on the same 4-tuple. TIME_WAIT (2x maximum segment lifetime) lets both hazards expire - correctness over fast port reuse. It is not for the app, a bug, or router tables."
       }
     ]
   },
@@ -265,24 +265,24 @@
       {
         "prompt": "A SYN flood attack sends thousands of SYNs with spoofed sources and never completes the handshake. How do SYN cookies defeat it?",
         "options": [
-          "By blocking all new connections during attack",
-          "The server encodes the connection state into its SYN-ACK sequence number instead of allocating memory; only when a valid final ACK returns (proving a real client) does it create state",
-          "By requiring TLS before TCP",
-          "By tripling the SYN queue size"
+          "By blocking every new connection during the attack",
+          "By requiring a full TLS handshake before any TCP",
+          "By simply tripling the size of the SYN backlog queue",
+          "It encodes state in the SYN-ACK number, no memory yet"
         ],
-        "answer": 1,
-        "explain": "The flood works because a normal server allocates a connection slot per SYN, and spoofed clients never finish, exhausting the queue. SYN cookies make the handshake stateless: the server's initial sequence number is a cryptographic function of the connection details. A returning ACK contains that number, letting the server verify and reconstruct state only for genuine clients."
+        "answer": 3,
+        "explain": "The flood works because a normal server allocates a connection slot per SYN and spoofed clients never finish, exhausting the queue. SYN cookies make the handshake stateless: the server's initial sequence number is a cryptographic function of the connection details, so a returning ACK lets it verify and rebuild state only for genuine clients. It does not block all connections, require TLS, or just enlarge the queue."
       },
       {
         "prompt": "On a high-bandwidth, high-latency path (e.g., 1 Gbps, 100 ms RTT), a TCP connection is slow despite no loss. What is the likely limit and the fix?",
         "options": [
-          "The IP TTL is too low; increase it",
-          "Throughput is capped at window/RTT; the classic 64 KB window gives only ~5 Mbps at 100 ms, so window scaling (larger buffers) is needed to fill the bandwidth-delay product",
-          "Ethernet cannot run over long distances",
-          "The server needs more CPU cores"
+          "Throughput is capped at window/RTT; scale the window",
+          "The IP TTL value is set too low; just increase it",
+          "Ethernet simply cannot run over such long distances",
+          "The server just needs several more CPU cores added"
         ],
-        "answer": 1,
-        "explain": "TCP can have at most one window of unacknowledged data in flight per RTT, so throughput <= window/RTT. 64 KB / 0.1 s is about 5 Mbps regardless of link speed. The path can 'hold' bandwidth x delay = ~12.5 MB in flight, so the window must scale to that size (RFC 1323 window scaling plus adequate socket buffers) to use the pipe."
+        "answer": 0,
+        "explain": "TCP can have at most one window of unacknowledged data in flight per RTT, so throughput <= window/RTT. A 64 KB window over 100 ms is about 5 Mbps regardless of link speed; the path holds bandwidth x delay ~12.5 MB, so the window must scale to that (RFC 1323 window scaling plus adequate socket buffers). TTL, Ethernet distance, and CPU cores are not the limit."
       }
     ]
   },
@@ -294,35 +294,35 @@
       {
         "prompt": "What does UDP actually add on top of raw IP?",
         "options": [
-          "Reliability, ordering, and congestion control",
-          "Just port numbers (to reach the right process) and an optional checksum - nothing else",
-          "Encryption of the payload",
-          "Guaranteed delivery within 1 second"
+          "Full reliability, ordering, and congestion control",
+          "Just port numbers and an optional checksum, nothing more",
+          "Transparent encryption of the entire payload data",
+          "Guaranteed delivery of every single datagram within 1 second"
         ],
         "answer": 1,
-        "explain": "IP delivers packets host-to-host; UDP's tiny 8-byte header adds source/destination ports so the packet reaches the right application, plus a checksum for corruption detection. No handshake, no retransmission, no ordering. That minimalism is the point: you get IP's raw datagram service addressed to a process."
+        "explain": "IP delivers packets host-to-host; UDP's tiny 8-byte header adds source/destination ports so the packet reaches the right application, plus an optional checksum for corruption detection. No handshake, retransmission, ordering, encryption, or timing guarantee - that minimalism is the point. Reliability and ordering come from TCP, encryption from TLS/DTLS."
       },
       {
         "prompt": "Why do live video calls prefer UDP even though it can lose packets?",
         "options": [
-          "UDP packets travel physically faster",
-          "A retransmitted video frame arrives too late to be useful - showing a brief glitch beats TCP freezing the stream to re-deliver stale data in order",
-          "TCP does not support audio data",
-          "UDP is more secure"
+          "UDP packets simply travel physically faster over the links",
+          "TCP has no support for carrying audio or video data",
+          "A resent frame arrives too late; a glitch beats a freeze",
+          "UDP is inherently more secure than TCP connections are"
         ],
-        "answer": 1,
-        "explain": "TCP guarantees in-order delivery, so one lost packet blocks everything behind it until retransmission succeeds - a multi-hundred-ms freeze. In a live call, that old frame is worthless by the time it arrives. UDP lets the app skip the loss and keep rendering fresh frames. When data expires quickly, reliability is the wrong trade."
+        "answer": 2,
+        "explain": "TCP guarantees in-order delivery, so one lost packet blocks everything behind it until retransmission - a multi-hundred-ms freeze, and that old frame is worthless by the time it arrives. UDP lets the app skip the loss and render fresh frames. UDP is not physically faster or more secure, and TCP can carry media fine - it is just the wrong tradeoff for live streams."
       },
       {
         "prompt": "Which application would be the WORST fit for plain UDP?",
         "options": [
-          "DNS query lookups",
-          "Live game position updates",
-          "Downloading a software installer where every byte must be correct and complete",
-          "Streaming a live sports broadcast"
+          "Sending small DNS query lookups to a resolver",
+          "Sending live multiplayer game position updates",
+          "Streaming a live real-time sports broadcast video feed to viewers",
+          "Downloading an installer where every byte must be exact"
         ],
-        "answer": 2,
-        "explain": "A binary must arrive complete, correct, and in order - exactly the guarantees TCP provides and UDP omits. Using UDP would force you to reimplement acknowledgments, retransmission, and reordering yourself. DNS tolerates loss via simple retry, and live media prefers freshness over completeness."
+        "answer": 3,
+        "explain": "A binary must arrive complete, correct, and in order - exactly the guarantees TCP provides and UDP omits; using UDP would force you to reimplement acknowledgments, retransmission, and reordering yourself. DNS tolerates loss via simple retry, and live game updates and streaming prefer freshness over completeness, so they suit UDP."
       }
     ]
   },
@@ -334,24 +334,24 @@
       {
         "prompt": "QUIC (used by HTTP/3) provides reliability and ordering yet runs over UDP, not as a new transport protocol. Why?",
         "options": [
-          "UDP is faster than any possible new protocol",
-          "Middleboxes (NATs, firewalls) drop unknown transport protocols, so a new protocol on raw IP would fail across much of the Internet; UDP traverses them, letting QUIC innovate in userspace",
-          "The designers wanted packet loss",
-          "Operating systems forbid new transport protocols"
+          "Middleboxes drop unknown transports; UDP gets through",
+          "UDP is simply faster than any possible new protocol",
+          "The QUIC designers actually wanted the packet loss",
+          "Operating systems strictly forbid new transport protocols"
         ],
-        "answer": 1,
-        "explain": "Decades of middleboxes only understand TCP and UDP, so any new IP protocol number gets dropped - the Internet 'ossified'. Building on UDP gives QUIC safe passage while it implements its own reliability, streams, and encryption in userspace, where it can also fix TCP's head-of-line blocking and evolve without OS kernel updates."
+        "answer": 0,
+        "explain": "Decades of middleboxes only understand TCP and UDP, so any new IP protocol number gets dropped - the Internet 'ossified'. Building on UDP gives QUIC safe passage while it implements its own reliability, streams, and encryption in userspace, also fixing TCP's head-of-line blocking without kernel updates. UDP is not intrinsically faster, loss is unwanted, and the OS does not forbid new transports."
       },
       {
         "prompt": "A DNS server receives a small UDP query with a spoofed source IP and sends a large response to the victim at that address. What makes UDP essential to this amplification attack?",
         "options": [
-          "UDP responses are always larger than TCP ones",
-          "UDP has no handshake, so the server answers without ever verifying the source address is real - TCP's handshake would fail because the victim never sent a SYN",
-          "UDP packets cannot be traced",
-          "DNS only runs on UDP"
+          "UDP responses are always larger than TCP responses",
+          "No handshake, so the server answers the spoofed source",
+          "UDP packets simply cannot ever be traced back at all",
+          "DNS is only ever able to run over UDP, never over TCP"
         ],
         "answer": 1,
-        "explain": "With TCP, the server's SYN-ACK goes to the spoofed victim, who never replies, so no data flows. UDP's connectionless design means one spoofed packet elicits a full (often 50x larger) response straight to the victim. The attacker turns open servers into traffic amplifiers - which is why reflection attacks target UDP services."
+        "explain": "With TCP, the server's SYN-ACK goes to the spoofed victim, who never replies, so no data flows. UDP's connectionless design means one spoofed query elicits a full (often 50x larger) response straight to the victim, turning open servers into amplifiers. Response size is not always larger than TCP's, UDP is traceable, and DNS also runs over TCP - the key is the missing handshake."
       }
     ]
   },
@@ -363,35 +363,35 @@
       {
         "prompt": "What is the difference between an A record and a CNAME record?",
         "options": [
-          "A maps a name to an IPv4 address; CNAME aliases one name to another name, which is then resolved further",
-          "A is for websites, CNAME is for email",
-          "CNAME maps to IPv6, A maps to IPv4",
-          "They are identical, CNAME is just newer"
+          "A is used for websites, while CNAME is used for email",
+          "CNAME maps to an IPv6 address, and A maps to IPv4",
+          "A maps a name to an IPv4; CNAME aliases to another name",
+          "They are identical records; CNAME is merely the newer one"
         ],
-        "answer": 0,
-        "explain": "An A record is the endpoint: name -> IPv4 address (AAAA for IPv6). A CNAME says 'this name is an alias for that name' - e.g., www.shop.com CNAME shop.hosting.net - and resolution continues at the target. Aliasing lets many names track one canonical name so an IP change is made in exactly one place."
+        "answer": 2,
+        "explain": "An A record is the endpoint: name -> IPv4 address (AAAA is for IPv6). A CNAME says 'this name is an alias for that name' - e.g., www.shop.com CNAME shop.hosting.net - and resolution continues at the target. Aliasing lets many names track one canonical name. A is not website-only, CNAME does not map to IPv6, and they are not identical."
       },
       {
         "prompt": "When your laptop resolves a brand-new domain, what is the correct order of servers a recursive resolver contacts?",
         "options": [
-          "The website's server directly, then root",
-          "Root servers -> TLD servers (.com) -> the domain's authoritative server, each referral narrowing down until the authoritative answer",
-          "Random DNS servers until one knows",
-          "TLD first, then root to confirm"
+          "The website's own server directly first, then the root",
+          "Random public DNS servers queried until one just knows",
+          "The TLD servers first, then the root servers to confirm",
+          "Root servers, then TLD (.com), then authoritative"
         ],
-        "answer": 1,
-        "explain": "DNS is a delegation hierarchy read left from the right of the name: roots know who runs each TLD, the .com servers know which nameservers are authoritative for example.com, and those give the actual records. Caching at every step means the full walk is rare - roots and TLDs answers are cached for long periods."
+        "answer": 3,
+        "explain": "DNS is a delegation hierarchy read right-to-left: roots know who runs each TLD, the .com servers know which nameservers are authoritative for example.com, and those give the actual records. Caching at every step makes the full walk rare. You never contact the site's server first, query random servers, or hit the TLD before the root."
       },
       {
         "prompt": "What does a DNS record's TTL control?",
         "options": [
-          "How many hops a query may take",
-          "How long resolvers may cache the answer before re-querying - low TTL means changes propagate fast but query load rises",
-          "The time the website takes to load",
-          "How many subdomains are allowed"
+          "How long resolvers may cache the answer before re-querying",
+          "How many network hops a single query may take",
+          "The total time the website itself takes to load",
+          "How many subdomains the domain is allowed to have"
         ],
-        "answer": 1,
-        "explain": "TTL (time to live, in seconds) is the cache lease. TTL 300 means any resolver can serve the cached answer for 5 minutes without asking again. Before migrating a server, admins lower the TTL in advance so old cached IPs expire quickly - a classic ops technique trading extra query traffic for agility."
+        "answer": 0,
+        "explain": "TTL (time to live, in seconds) is the cache lease: TTL 300 lets any resolver serve the cached answer for 5 minutes without re-asking. Before migrating a server, admins lower the TTL in advance so old cached IPs expire quickly - trading extra query traffic for agility. It is not a hop count, page-load time, or subdomain limit."
       }
     ]
   },
@@ -403,35 +403,35 @@
       {
         "prompt": "Why does an MX record point to a hostname with a priority number instead of directly to an IP address?",
         "options": [
-          "IPs are not allowed in any DNS records",
-          "The hostname indirection allows the mail server's IP to change independently, and priorities let senders fail over to backup mail servers in a defined order",
-          "Email predates IP addresses",
-          "Priorities encrypt the mail route"
+          "IP addresses are simply never allowed in any kind of DNS record",
+          "The name lets the IP change; priorities give failover order",
+          "Email actually predates the invention of IP addresses",
+          "The priority numbers encrypt the outgoing mail route"
         ],
         "answer": 1,
-        "explain": "MX 10 mail1.example.com / MX 20 mail2.example.com tells senders: try mail1 first (lower = preferred), fall back to mail2. The extra name lookup means renumbering a mail server touches only its A record. It is layered indirection: service (MX) -> host (A) -> address."
+        "explain": "MX 10 mail1.example.com / MX 20 mail2.example.com tells senders: try mail1 first (lower = preferred), fall back to mail2. The name indirection means renumbering a mail server touches only its A record - service (MX) -> host (A) -> address. Other records do hold IPs, email postdates IP, and priorities do not encrypt anything."
       },
       {
         "prompt": "In a DNS cache poisoning attack, what is the attacker trying to achieve?",
         "options": [
-          "Deleting the domain from the registry",
-          "Racing the real answer with a forged response so the resolver caches a malicious IP, silently redirecting every subsequent user of that resolver",
-          "Overloading the root servers",
-          "Stealing the resolver's hard disk"
+          "Deleting the target domain from the central registry",
+          "Overloading all of the DNS root servers with traffic",
+          "Race a forged reply in so a bad IP gets cached",
+          "Physically stealing the resolver's hard disk drive"
         ],
-        "answer": 1,
-        "explain": "Classic DNS over UDP accepts the first response with a matching transaction ID. If an attacker guesses the ID and beats the authoritative reply, the lie enters the cache and poisons all users until TTL expiry. Defenses: randomized IDs and source ports raise the guessing cost, and DNSSEC cryptographically signs records so forgeries fail validation."
+        "answer": 2,
+        "explain": "Classic DNS over UDP accepts the first response with a matching transaction ID, so if an attacker guesses the ID and beats the authoritative reply, the lie enters the cache and poisons all users until TTL expiry. Defenses: randomized IDs and source ports, and DNSSEC signatures. It is not about deleting domains, flooding roots, or stealing hardware."
       },
       {
         "prompt": "How do large sites use DNS itself as a load-balancing and geo-routing layer?",
         "options": [
-          "DNS cannot influence traffic distribution",
-          "Authoritative servers return different or rotated IPs per query - choosing nearby datacenter addresses based on resolver location, with short TTLs to steer traffic dynamically",
-          "By making domain names longer",
-          "By setting TTL to infinity"
+          "DNS on its very own cannot influence traffic distribution at all",
+          "By deliberately making the domain names much longer",
+          "By setting the record TTL to effectively infinity",
+          "Return rotated or nearby IPs per query, with short TTLs"
         ],
-        "answer": 1,
-        "explain": "Since every connection starts with a lookup, the authoritative server is a control point: answer European resolvers with the Frankfurt IP, rotate among healthy servers, and drop dead ones from answers. Short TTLs keep control responsive. This is exactly how CDNs steer users to the nearest edge without touching the client."
+        "answer": 3,
+        "explain": "Since every connection starts with a lookup, the authoritative server is a control point: answer European resolvers with the Frankfurt IP, rotate among healthy servers, and drop dead ones from answers, with short TTLs keeping control responsive. This is how CDNs steer users to the nearest edge. DNS clearly can steer traffic, name length is irrelevant, and infinite TTLs would remove control."
       }
     ]
   },
@@ -443,24 +443,24 @@
       {
         "prompt": "What three guarantees does HTTPS add over plain HTTP?",
         "options": [
-          "Speed, compression, and caching",
-          "Confidentiality (encryption), integrity (tamper detection), and authentication (certificate proves the server's identity)",
-          "Only encryption - anyone can still impersonate the server",
-          "It guarantees the website contains no malware"
+          "Confidentiality, integrity, and server authentication",
+          "Faster speed, payload compression, and edge caching",
+          "Only encryption; anyone can still impersonate the server",
+          "A guarantee that the website contains no malware at all"
         ],
-        "answer": 1,
-        "explain": "TLS wraps HTTP with all three: eavesdroppers see only ciphertext, any modification in transit breaks the integrity check, and the certificate chain proves you reached the real domain owner. All three matter - encryption without authentication would happily encrypt your session to an impostor."
+        "answer": 0,
+        "explain": "TLS wraps HTTP with all three: eavesdroppers see only ciphertext, any modification breaks the integrity check, and the certificate chain proves you reached the real domain owner. Encryption without authentication would happily encrypt your session to an impostor. HTTPS is not about speed/compression/caching and cannot vouch that a site is malware-free."
       },
       {
         "prompt": "Why does a browser trust a certificate from a site it has never visited?",
         "options": [
-          "It asks the user to verify the certificate bytes",
-          "The certificate is signed by a Certificate Authority whose root certificate ships pre-installed in the browser/OS trust store - trust chains from that root",
-          "All certificates are automatically trusted",
-          "The site emails the browser vendor first"
+          "It asks the user to verify the raw certificate bytes",
+          "A pre-installed root CA signed its certificate chain",
+          "Every certificate is simply trusted automatically",
+          "The site emails the browser vendor for approval first"
         ],
         "answer": 1,
-        "explain": "Browsers ship with ~100 trusted root CA certificates. A site's certificate carries a signature from (a chain leading to) one of those roots, and the CA only signs after verifying domain control. The browser validates the signature chain, the domain name match, and the expiry date - trust is delegated, not per-site."
+        "explain": "Browsers ship with ~100 trusted root CA certificates; a site's certificate carries a signature chaining to one of those roots, and the CA only signs after verifying domain control. The browser validates the chain, the name match, and the expiry date - trust is delegated, not per-site. It does not ask the user to inspect bytes, trust every cert, or contact the vendor."
       }
     ]
   },
@@ -472,35 +472,35 @@
       {
         "prompt": "In a TLS handshake, why is asymmetric cryptography used only at the start, with symmetric encryption taking over for actual data?",
         "options": [
-          "Asymmetric crypto is insecure for large data",
-          "Asymmetric operations are thousands of times slower, so they are used once - to authenticate and agree on a shared secret - after which fast symmetric ciphers (like AES) encrypt the traffic",
-          "Symmetric keys are longer and therefore stronger",
-          "Browsers cannot do RSA more than once per session"
+          "Asymmetric crypto is simply insecure for large data",
+          "Symmetric keys are longer and therefore always stronger",
+          "Asymmetric ops are far slower; used once to agree a key",
+          "Browsers cannot perform RSA more than once per session"
         ],
-        "answer": 1,
-        "explain": "This is a hybrid system playing to each tool's strength: public-key crypto solves the 'strangers agreeing on a secret over a public channel' problem (key exchange + authentication), but is computationally heavy. Once both sides share a session key, symmetric AES encrypts gigabytes at line speed. Every TLS connection works this way."
+        "answer": 2,
+        "explain": "This is a hybrid system: public-key crypto solves the 'strangers agreeing on a secret over a public channel' problem (key exchange + authentication) but is computationally heavy, so it runs once; then fast symmetric AES encrypts gigabytes at line speed. Asymmetric crypto is not insecure for large data, longer keys are not simply stronger, and browsers can do RSA repeatedly."
       },
       {
         "prompt": "What is forward secrecy, and why do modern TLS suites use ephemeral Diffie-Hellman to get it?",
         "options": [
-          "Ability to renew certificates in advance",
-          "Even if the server's long-term private key leaks later, past recorded sessions stay undecryptable, because each session's keys came from a throwaway DH exchange never derived from that key",
-          "Encrypting traffic in both directions",
-          "Sending the key before the data"
+          "The ability to renew the certificates well in advance",
+          "Simply encrypting all of the traffic in both directions at once",
+          "Sending the session key just before the data itself",
+          "Past sessions stay safe even if the long-term key later leaks"
         ],
-        "answer": 1,
-        "explain": "With old RSA key exchange, the session key was encrypted under the server's long-term key - so anyone recording traffic could decrypt everything after a future key theft. Ephemeral DH generates fresh key material per session and discards it; the long-term key only signs the exchange. Compromise tomorrow cannot unlock yesterday."
+        "answer": 3,
+        "explain": "With old RSA key exchange the session key was encrypted under the server's long-term key, so anyone recording traffic could decrypt everything after a future key theft. Ephemeral DH generates fresh key material per session and discards it; the long-term key only signs the exchange, so a compromise tomorrow cannot unlock yesterday. It is not about cert renewal, bidirectional encryption, or key ordering."
       },
       {
         "prompt": "How does SNI (Server Name Indication) solve the problem of hosting many HTTPS sites on one IP address?",
         "options": [
-          "Each site gets its own TCP port",
-          "The client sends the target hostname in the ClientHello, letting the server pick the matching certificate before encryption starts - otherwise it wouldn't know which cert to present",
-          "One certificate is legally required per IP",
-          "The server tries certificates until one works"
+          "The client sends the target hostname in the ClientHello",
+          "Each hosted site is given its own separate TCP port",
+          "Exactly one certificate is legally required per IP address",
+          "The server just tries each certificate until one works"
         ],
-        "answer": 1,
-        "explain": "Chicken-and-egg: the server must present the right certificate during the handshake, but the HTTP Host header arrives only after encryption is established. SNI breaks the loop by putting the hostname in the very first TLS message. Since classic SNI is plaintext, Encrypted ClientHello (ECH) is the newer effort to hide it."
+        "answer": 0,
+        "explain": "Chicken-and-egg: the server must present the right certificate during the handshake, but the HTTP Host header arrives only after encryption. SNI puts the hostname in the very first TLS message so the server picks the matching cert. Since classic SNI is plaintext, Encrypted ClientHello (ECH) hides it. Sites are not given separate ports, one-cert-per-IP is not required, and servers do not guess certs."
       }
     ]
   },
@@ -512,24 +512,24 @@
       {
         "prompt": "TLS 1.3 removed static RSA key exchange, and cut the handshake to one round trip. What connects these changes?",
         "options": [
-          "RSA patents expired",
-          "By allowing only (EC)DHE key exchange, the client can send its key share immediately in the first flight - guaranteeing forward secrecy AND letting the server respond with everything needed in one round trip",
-          "TLS 1.3 no longer uses certificates",
-          "Symmetric keys are now exchanged in plaintext"
+          "The old RSA patents finally expired around then",
+          "Only (EC)DHE lets the client send its key share up front",
+          "TLS 1.3 no longer uses server certificates at all",
+          "The symmetric keys are all now exchanged fully in plaintext"
         ],
         "answer": 1,
-        "explain": "With a small fixed set of DH groups, the client optimistically includes its key share in ClientHello. The server picks a group, sends its share plus certificate, and both sides derive keys - 1-RTT instead of 2. Pruning legacy key exchanges simultaneously eliminated non-forward-secret modes and known-broken options: less choice, faster and safer."
+        "explain": "With a small fixed set of DH groups, the client optimistically includes its key share in ClientHello; the server picks a group, sends its share plus certificate, and both derive keys - 1-RTT instead of 2. Pruning legacy key exchanges also eliminated non-forward-secret modes and known-broken options. TLS 1.3 still uses certificates, keys are never sent in plaintext, and patents are irrelevant."
       },
       {
         "prompt": "A company middlebox intercepts employee HTTPS by installing a corporate root CA on all machines. Why does this work, and what is the security cost?",
         "options": [
-          "It exploits a TLS protocol bug; no cost",
-          "The box terminates TLS and re-signs sites with the corporate CA that clients now trust - a sanctioned man-in-the-middle; all security now rests on that box, which often weakens validation and becomes a single point of catastrophic compromise",
-          "It only works on HTTP sites",
-          "It slows traffic but has no security effect"
+          "It exploits an actual TLS protocol weakness, at no real cost at all",
+          "It works only on plain HTTP sites, never on HTTPS ones",
+          "It re-signs sites with a trusted corporate CA - sanctioned MITM",
+          "It only slows the traffic down but has no security effect"
         ],
-        "answer": 1,
-        "explain": "TLS authentication reduces to 'is the cert chained to a trusted root' - adding a root makes the interceptor's forged certs valid. The proxy decrypts, inspects, and re-encrypts everything. Studies found many such boxes skip revocation checks or accept weak ciphers, and one stolen corporate CA key would let attackers impersonate any site to every employee."
+        "answer": 2,
+        "explain": "TLS authentication reduces to 'is the cert chained to a trusted root', so adding a corporate root makes the interceptor's forged certs valid; the proxy then decrypts, inspects, and re-encrypts everything - a sanctioned man-in-the-middle. All security now rests on that box, which studies find often skips revocation checks or accepts weak ciphers, and one stolen CA key would impersonate any site to every employee. It exploits no bug, works on HTTPS, and has a real cost."
       }
     ]
   },
@@ -541,35 +541,35 @@
       {
         "prompt": "What do the status code classes 2xx, 3xx, 4xx, and 5xx each mean?",
         "options": [
-          "2xx success, 3xx redirection, 4xx client-side error, 5xx server-side error",
           "2xx redirect, 3xx success, 4xx server error, 5xx client error",
-          "They indicate response size categories",
-          "2xx GET, 3xx POST, 4xx PUT, 5xx DELETE"
+          "They simply indicate the response size categories",
+          "2xx GET, 3xx POST, 4xx PUT, and 5xx for DELETE",
+          "2xx success, 3xx redirect, 4xx client error, 5xx server error"
         ],
-        "answer": 0,
-        "explain": "The first digit assigns blame and meaning: 2xx the request succeeded, 3xx go elsewhere (301 moved, 304 use your cache), 4xx the client erred (400 bad request, 404 not found), 5xx the server failed (500 crash, 503 overloaded). Even an unknown code like 429 is readable from its class: client-side problem."
+        "answer": 3,
+        "explain": "The first digit assigns meaning: 2xx succeeded, 3xx go elsewhere (301 moved, 304 use your cache), 4xx client erred (400 bad request, 404 not found), 5xx server failed (500 crash, 503 overloaded). The reversed option swaps success and server-error, and the classes are neither response sizes nor tied to HTTP methods."
       },
       {
         "prompt": "Which HTTP method should a form that creates a new order use, and why not GET?",
         "options": [
-          "GET, because it is the default",
-          "POST - it changes server state; GET must be safe (no side effects) since browsers, proxies, and crawlers freely repeat, prefetch, and cache GETs",
-          "DELETE, to clear the cart",
-          "HEAD, because orders are small"
+          "POST; GET must stay safe with no side effects",
+          "GET, because it is simply the default method",
+          "DELETE, in order to clear the shopping cart",
+          "HEAD, because the orders are usually small"
         ],
-        "answer": 1,
-        "explain": "GET's contract is safety: fetching must not change anything, which lets crawlers follow links and browsers prefetch or re-issue them without fear. An order-creating GET could be triggered by a link preview or cached. POST signals 'this has side effects', so intermediaries treat it carefully and browsers warn before resubmitting."
+        "answer": 0,
+        "explain": "GET's contract is safety: fetching must not change anything, which lets crawlers follow links and browsers prefetch or re-issue them without fear. An order-creating GET could fire from a link preview or a cache. POST signals side effects, so intermediaries treat it carefully. DELETE and HEAD have their own defined semantics and do not fit creating a resource."
       },
       {
         "prompt": "What is the practical difference between 401 Unauthorized and 403 Forbidden?",
         "options": [
-          "None, they are interchangeable",
-          "401 means 'not authenticated - prove who you are (credentials missing/invalid)'; 403 means 'we know who you are, and you still may not do this'",
-          "401 is for admins, 403 for users",
-          "403 is retryable, 401 is not"
+          "None at all; the two codes are effectively interchangeable here",
+          "401 means not authenticated; 403 means forbidden despite login",
+          "401 is meant for admins, while 403 is meant for users",
+          "403 is safely retryable, whereas 401 is never retryable"
         ],
         "answer": 1,
-        "explain": "401 is an authentication failure - the fix is logging in or sending a valid token (the response invites this via WWW-Authenticate). 403 is an authorization failure - identity is established but permissions are insufficient, and retrying with the same account will not help. APIs that conflate them confuse clients about the right recovery action."
+        "explain": "401 is an authentication failure - the fix is logging in or sending a valid token (the response invites this via WWW-Authenticate). 403 is an authorization failure - identity is established but permissions are insufficient, and retrying with the same account will not help. They are not interchangeable, not split by admin/user, and 401 is the one you fix by authenticating."
       }
     ]
   },
@@ -581,24 +581,24 @@
       {
         "prompt": "PUT is idempotent but POST is not. What does that mean when a client's request times out and it retries?",
         "options": [
-          "PUT requests never time out",
-          "Retrying a PUT is safe - setting a resource to the same state twice equals doing it once - but retrying a POST may create a duplicate (e.g., double order), needing idempotency keys as protection",
-          "POST retries are automatically deduplicated by TCP",
-          "Idempotent means the request is encrypted"
+          "A PUT request will simply never time out at all",
+          "POST retries all get automatically deduplicated by the TCP layer",
+          "Retrying PUT is safe; a POST retry may create a duplicate",
+          "Idempotent just means that the request is encrypted"
         ],
-        "answer": 1,
-        "explain": "Idempotent = repeating the operation leaves the same final state. 'PUT /users/7 {name: Al}' twice is still one user named Al; 'POST /orders' twice may be two orders, because the timeout hides whether the first attempt succeeded. That is why payment APIs demand an idempotency key: it converts a naturally non-idempotent POST into a safely retryable call."
+        "answer": 2,
+        "explain": "Idempotent = repeating the operation leaves the same final state. 'PUT /users/7 {name: Al}' twice is still one user named Al; 'POST /orders' twice may be two orders, because the timeout hides whether the first succeeded. That is why payment APIs demand an idempotency key. PUT can time out, TCP does not dedupe application retries, and idempotency is unrelated to encryption."
       },
       {
         "prompt": "A browser gets 304 Not Modified with an empty body, yet the page renders fully. What happened?",
         "options": [
-          "The browser guessed the content",
-          "The browser sent a conditional request (If-None-Match with a cached ETag); 304 confirms its cached copy is still valid, saving the transfer of an unchanged body",
-          "304 means the CDN will push content later",
-          "The page was empty to begin with"
+          "The browser simply guessed the page content locally",
+          "A 304 status means the CDN is going to push the content a bit later",
+          "The page genuinely was empty to begin with anyway",
+          "A conditional request; 304 confirms the cached copy is valid"
         ],
-        "answer": 1,
-        "explain": "Conditional requests make caching cheap to verify: the server compares the client's ETag (or Last-Modified date) against the current version, and if unchanged sends only the 304 status - no body. The browser serves its cache. One small round trip replaces re-downloading, which is the backbone of efficient web revalidation."
+        "answer": 3,
+        "explain": "Conditional requests make caching cheap to verify: the browser sends If-None-Match with its cached ETag (or If-Modified-Since), and if unchanged the server returns only the 304 status with no body, so the browser serves its cache. One small round trip replaces re-downloading. The browser does not guess, 304 does not trigger a push, and the page is not actually empty."
       }
     ]
   },
@@ -610,35 +610,35 @@
       {
         "prompt": "Why does the Internet need two kinds of routing protocols - interior (like OSPF) and exterior (BGP)?",
         "options": [
-          "One handles IPv4 and the other IPv6",
-          "Inside one organization you optimize purely for fast paths; between organizations, routing must follow business policy (who pays whom), which BGP expresses and OSPF cannot",
-          "BGP is a backup when OSPF fails",
-          "OSPF is for wireless, BGP for wired"
+          "Inside you optimize paths; between orgs, policy rules (BGP)",
+          "One protocol handles IPv4 and the other handles IPv6",
+          "BGP just serves as a backup for when OSPF fails",
+          "OSPF is meant for wireless links, and BGP for wired"
         ],
-        "answer": 1,
-        "explain": "Within an AS, everyone cooperates, so OSPF simply computes shortest paths. Between ASes, the best technical path may be commercially wrong - you don't carry traffic between two peers for free. BGP's per-prefix, policy-based path selection (local preference, AS-path, filters) exists to encode those economics, at the cost of technical optimality."
+        "answer": 0,
+        "explain": "Within an AS everyone cooperates, so OSPF simply computes shortest paths. Between ASes the best technical path may be commercially wrong - you do not carry traffic between two peers for free - so BGP's per-prefix, policy-based selection (local preference, AS-path, filters) encodes the economics, at the cost of technical optimality. It is not an IPv4/IPv6 split, a backup role, or a wireless/wired split."
       },
       {
         "prompt": "OSPF is a link-state protocol: every router floods its link info and independently runs Dijkstra on the full map. What advantage does this give over distance-vector protocols like RIP?",
         "options": [
-          "It needs no CPU at all",
-          "Full topology knowledge means fast, loop-free convergence - no count-to-infinity, no slow rumor propagation of stale distances",
-          "It requires no configuration",
-          "It works without IP addresses"
+          "It needs essentially no CPU at all to run",
+          "Full topology gives fast, loop-free convergence",
+          "It requires no configuration whatsoever to work",
+          "It works entirely without any IP addresses at all"
         ],
         "answer": 1,
-        "explain": "Distance-vector routers know only neighbors' claimed distances, so bad news travels slowly and loops form while stale info circulates (count-to-infinity). Link-state routers each hold the entire verified map: when a link dies, the update floods once and everyone recomputes consistent shortest paths immediately. The trade is more memory and CPU for correctness and speed."
+        "explain": "Distance-vector routers know only neighbours' claimed distances, so bad news travels slowly and loops form while stale info circulates (count-to-infinity). Link-state routers each hold the entire verified map, so a failed link floods once and everyone recomputes consistent shortest paths immediately. The trade is more memory and CPU for correctness and speed - it is not CPU-free, config-free, or address-free."
       },
       {
         "prompt": "What is a BGP route hijack, and why is it possible?",
         "options": [
-          "Physically cutting a fiber cable",
-          "An AS announces a prefix it does not own (or a more-specific slice of it); because BGP historically trusts announcements without cryptographic proof of ownership, the Internet routes victim traffic to the hijacker",
-          "Encrypting BGP sessions",
-          "Flooding a router with pings"
+          "Physically cutting through a buried fiber-optic cable somewhere",
+          "Simply encrypting the BGP sessions between the routers",
+          "An AS announces a prefix it does not own, and BGP trusts it",
+          "Flooding a target router with a huge volume of pings"
         ],
-        "answer": 1,
-        "explain": "BGP was built on trust between operators: whatever a peer announces is believed and propagated. Announce someone else's /24 (longest-prefix match makes more-specifics win) and traffic flows to you - enabling outages, interception, or cryptocurrency theft, as in real incidents. RPKI adds signed proofs of prefix ownership to reject invalid origins."
+        "answer": 2,
+        "explain": "BGP was built on trust between operators: whatever a peer announces is believed and propagated. Announce someone else's /24 (longest-prefix match makes more-specifics win) and traffic flows to you - enabling outages, interception, or cryptocurrency theft, as in real incidents. RPKI adds signed proofs of prefix ownership to reject invalid origins. It is not a cut cable, session encryption, or a ping flood."
       }
     ]
   },
@@ -650,24 +650,24 @@
       {
         "prompt": "In BGP path selection, why does local preference (set by business policy) rank above AS-path length?",
         "options": [
-          "Shorter paths are usually congested",
-          "Economics outrank hop counts: an ISP prefers sending traffic via a customer (who pays them) or a free peer over a shorter path through a provider they must pay",
-          "AS-path length is impossible to measure",
-          "It is an arbitrary historical accident"
+          "Shorter AS paths are almost always the more congested ones anyway",
+          "The AS-path length is basically impossible to measure",
+          "It is just an arbitrary accident of BGP's history",
+          "Economics beat hop count: customer over peer over provider"
         ],
-        "answer": 1,
-        "explain": "The standard policy is customer > peer > provider, encoded as descending local preference, evaluated before path length. A 4-hop route through a paying customer beats a 2-hop route through an expensive transit provider because the first earns money and the second costs it. BGP is as much a billing instrument as a routing protocol."
+        "answer": 3,
+        "explain": "The standard policy is customer > peer > provider, encoded as descending local preference and evaluated before path length. A 4-hop route through a paying customer beats a 2-hop route through an expensive transit provider because the first earns money and the second costs it. BGP is as much a billing instrument as a routing protocol - not about congestion, unmeasurable paths, or historical accident."
       },
       {
         "prompt": "Why are large OSPF networks split into areas connected through a backbone (area 0)?",
         "options": [
-          "OSPF supports at most 50 routers total",
-          "Flooding and Dijkstra scale poorly - every link flap makes all routers recompute; areas confine detailed topology and its churn locally, exchanging only summarized routes across the backbone",
-          "Areas provide encryption boundaries",
-          "It is needed for IPv6 support"
+          "Areas confine flooding and SPF churn, sharing only summaries",
+          "OSPF supports at most about 50 routers in total",
+          "The areas mainly provide encryption boundaries",
+          "Splitting into areas is needed only for IPv6 support"
         ],
-        "answer": 1,
-        "explain": "Link-state's strength - everyone knows everything - becomes its weakness at scale: a flapping link in one corner triggers network-wide floods and SPF recomputation. Area borders stop detailed LSAs, passing summaries instead, so instability stays contained. The hub-and-spoke area-0 rule keeps inter-area routing loop-free. It is hierarchy as a scaling tool, like subnetting."
+        "answer": 0,
+        "explain": "Link-state's strength - everyone knows everything - becomes its weakness at scale: a flapping link triggers network-wide floods and SPF recomputation. Area borders stop detailed LSAs, passing summaries instead, so instability stays contained, and the area-0 backbone keeps inter-area routing loop-free. There is no ~50-router cap, areas are not encryption boundaries, and this is unrelated to IPv6."
       }
     ]
   },
@@ -679,24 +679,24 @@
       {
         "prompt": "Your home has 6 devices but the ISP gives one public IP. How does NAT make this work?",
         "options": [
-          "Devices take turns using the IP each hour",
-          "The router rewrites outgoing packets to its public IP with a unique port per connection, keeps a translation table, and maps replies back to the right internal device",
-          "The ISP secretly assigns 6 hidden IPs",
-          "It compresses six addresses into one"
+          "The devices take turns using the one IP each hour",
+          "It rewrites each connection to a unique public port and tracks it",
+          "The ISP secretly assigns six extra hidden public IP addresses to them",
+          "It somehow compresses the six addresses down into one"
         ],
         "answer": 1,
-        "explain": "NAPT multiplexes one public IP across many hosts using ports: laptop 192.168.1.5:50000 becomes publicIP:61001 on the way out, recorded in the table. The web server replies to publicIP:61001, and the router translates back. It is why IPv4 survived exhaustion - and why unsolicited inbound connections cannot find your laptop."
+        "explain": "NAPT multiplexes one public IP across many hosts using ports: laptop 192.168.1.5:50000 becomes publicIP:61001 on the way out, recorded in the table, and the reply to publicIP:61001 is translated back. It is why IPv4 survived exhaustion. Devices do not time-share the IP, the ISP assigns no hidden IPs, and addresses are not 'compressed'."
       },
       {
         "prompt": "What is the core job of a stateful firewall?",
         "options": [
-          "To scan files for viruses",
-          "To track connections and allow reply traffic for sessions initiated from inside, while blocking unsolicited inbound connections per policy",
-          "To speed up the network with caching",
-          "To assign IP addresses to devices"
+          "To scan all of the passing files for viruses and other malware types",
+          "To speed the network up with aggressive caching",
+          "It tracks connections and admits replies to inside-started ones",
+          "To assign IP addresses to all the connected devices"
         ],
-        "answer": 1,
-        "explain": "Unlike a stateless filter judging each packet alone, a stateful firewall remembers 'inside host opened a connection to X' and admits the matching replies automatically. Anything inbound with no matching state hits the policy default: usually drop. The typical stance - outbound free, unsolicited inbound blocked - falls out of this connection tracking."
+        "answer": 2,
+        "explain": "Unlike a stateless filter judging each packet alone, a stateful firewall remembers 'inside host opened a connection to X' and admits the matching replies automatically; anything inbound with no matching state hits the policy default, usually drop. That outbound-free / unsolicited-inbound-blocked stance falls out of connection tracking. It is not antivirus, a cache, or a DHCP server."
       }
     ]
   },
@@ -708,24 +708,24 @@
       {
         "prompt": "Two friends behind different NATs want a direct peer-to-peer video call. Why is this hard, and how does hole punching solve it?",
         "options": [
-          "Video cannot cross NAT at all",
-          "Neither NAT accepts unsolicited inbound packets; a rendezvous server tells each peer the other's public address, then both send outward simultaneously - each outbound packet opens its own NAT for the other's traffic",
-          "The friends must buy public IPs",
-          "They must share the same ISP"
+          "Real-time video simply cannot cross a NAT at all",
+          "Both friends must go out and each buy their own public IP addresses",
+          "The two friends have to be on the very same ISP",
+          "A server shares each peer's public address; both punch outward"
         ],
-        "answer": 1,
-        "explain": "Each NAT only admits inbound traffic matching an outbound mapping. STUN-style hole punching exploits that: both peers learn each other's public IP:port via a server, then fire packets at each other. Each outgoing packet creates the mapping that lets the counterpart's packets in. When NAT behavior is too strict (symmetric NAT), a TURN relay is the fallback."
+        "answer": 3,
+        "explain": "Each NAT only admits inbound traffic matching an outbound mapping. STUN-style hole punching exploits that: both peers learn each other's public IP:port via a rendezvous server, then fire packets at each other, and each outgoing packet creates the mapping that lets the counterpart's packets in. When NAT behavior is too strict (symmetric NAT), a TURN relay is the fallback. Video can cross NAT, no public IPs are bought, and the same ISP is not required."
       },
       {
         "prompt": "Why does almost all firewall-restricted enterprise software tunnel over port 443, and what did firewalls do in response?",
         "options": [
-          "Port 443 has the most bandwidth",
-          "Outbound 443 (HTTPS) is open everywhere, so apps disguise traffic as web traffic; firewalls escalated to deep packet inspection and TLS interception, since port numbers stopped identifying applications",
-          "It is the only port TCP supports",
-          "443 traffic is exempt from routing"
+          "Outbound 443 is always open, so apps hide there; firewalls add DPI",
+          "Port 443 simply has the most available bandwidth",
+          "443 is the only port that TCP actually supports",
+          "Traffic on 443 is entirely exempt from normal routing"
         ],
-        "answer": 1,
-        "explain": "Blocking 443 breaks the web, so it is universally open - making it the universal escape hatch for VPNs, chat, and malware alike. Port-based filtering thus lost meaning, pushing firewalls up the stack: inspecting TLS handshake metadata (SNI), fingerprinting protocols, or terminating TLS entirely. It is a standing arms race between evasion and inspection."
+        "answer": 0,
+        "explain": "Blocking 443 breaks the web, so it is universally open - the universal escape hatch for VPNs, chat, and malware alike. Port-based filtering thus lost meaning, pushing firewalls up the stack: inspecting TLS handshake metadata (SNI), fingerprinting protocols, or terminating TLS entirely. It is a standing arms race - not about bandwidth, and 443 is neither the only TCP port nor routing-exempt."
       }
     ]
   },
@@ -737,24 +737,24 @@
       {
         "prompt": "An IP address gets a packet to the right machine. What do port numbers add?",
         "options": [
-          "Extra security through obscurity",
-          "They identify which process/service on that machine should receive the data - the web server on 443, SSH on 22 - enabling many services on one host",
-          "They make routing faster",
-          "They indicate the packet's priority"
+          "They add extra security purely through obscurity",
+          "They pick which process on the host receives the data",
+          "They make the packet routing noticeably faster",
+          "They indicate the individual packet's priority level"
         ],
         "answer": 1,
-        "explain": "The OS uses the destination port to demultiplex arriving data to the right socket: one machine simultaneously runs a web server (443), SSH (22), and a database (5432) without confusion. IP answers 'which host', port answers 'which program'. Well-known ports below 1024 are conventions so clients know where to find standard services."
+        "explain": "The OS uses the destination port to demultiplex arriving data to the right socket, so one machine runs a web server (443), SSH (22), and a database (5432) at once without confusion - IP answers 'which host', port answers 'which program'. Well-known ports below 1024 are conventions. Ports are not obscurity-security, do not speed routing, and are not a priority field."
       },
       {
         "prompt": "A single web server on port 443 serves thousands of clients at once. How are their connections kept separate on one port?",
         "options": [
-          "Each client is silently moved to a different server port",
-          "Each connection is identified by the full 4-tuple (client IP, client port, server IP, server port) - differing client IP/port makes every connection unique even though the server side is identical",
-          "Clients take turns in time slices",
-          "The server clones itself per client"
+          "Each client is silently moved onto a different server port",
+          "The clients simply take turns in short time slices",
+          "Each connection is keyed by the full 4-tuple of endpoints",
+          "The server process clones itself once for every client"
         ],
-        "answer": 1,
-        "explain": "A connection is not a port - it is the 4-tuple. The listening socket on 443 accepts connections, spawning a connected socket per client, all sharing local port 443 but distinguished by the remote endpoint. That is also why one client can open many parallel connections: each uses a fresh ephemeral source port, changing the tuple."
+        "answer": 2,
+        "explain": "A connection is not a port - it is the 4-tuple (client IP, client port, server IP, server port). The listening socket on 443 accepts connections, spawning a connected socket per client, all sharing local port 443 but distinguished by the remote endpoint; that is also why one client can open many parallel connections with fresh ephemeral source ports. No port reassignment, time-slicing, or per-client cloning is needed."
       }
     ]
   },
@@ -766,24 +766,24 @@
       {
         "prompt": "In the server-side socket API, what do bind(), listen(), and accept() each do?",
         "options": [
-          "bind sends data, listen encrypts, accept closes",
-          "bind attaches the socket to a local address/port; listen marks it as accepting connections with a pending queue; accept blocks until a client completes the handshake and returns a NEW socket for that connection",
-          "All three are optional for TCP servers",
-          "bind is client-only, the rest are server-only"
+          "bind sends the actual data, listen encrypts it, and accept then closes it",
+          "All three of these calls are optional for a TCP server",
+          "bind is client-only, while the rest are server-only calls",
+          "bind claims the port; listen queues; accept returns a new socket"
         ],
-        "answer": 1,
-        "explain": "The sequence defines a server's life: bind claims 'I am port 8080 on this interface', listen turns the socket passive with a backlog queue for arriving handshakes, and each accept pops a completed connection off that queue as a separate connected socket. The listening socket never carries data - it is a connection factory."
+        "answer": 3,
+        "explain": "The sequence defines a server's life: bind claims 'I am this port on this interface', listen turns the socket passive with a backlog queue for arriving handshakes, and each accept pops a completed connection off that queue as a separate connected socket. The listening socket never carries data - it is a connection factory. The calls are not optional, are server-side, and none encrypt or close."
       },
       {
         "prompt": "You stop your server and restart it seconds later; bind() fails with 'Address already in use'. Why, and what is the standard fix?",
         "options": [
-          "Another program stole the port permanently",
-          "Old connections linger in TIME_WAIT holding the port; setting SO_REUSEADDR before bind lets the new server bind despite them - safe because TIME_WAIT only guards stale packets",
-          "The OS bans rebinding for 24 hours",
-          "You must reboot to free ports"
+          "Old connections sit in TIME_WAIT; SO_REUSEADDR fixes it",
+          "Another program has stolen the port permanently now",
+          "The OS simply bans rebinding that port for 24 hours",
+          "You have to reboot the whole machine to free the ports"
         ],
-        "answer": 1,
-        "explain": "TCP's TIME_WAIT (to let stray packets die) keeps the old connections' local port occupied for a minute or more, and by default bind refuses a port with any lingering state. SO_REUSEADDR relaxes exactly this case. Virtually every production server sets it - the alternative is a mandatory outage window after each restart."
+        "answer": 0,
+        "explain": "TCP's TIME_WAIT (letting stray packets die) keeps the old connection's local port occupied for a minute or more, and by default bind refuses a port with lingering state. SO_REUSEADDR relaxes exactly this case, which virtually every production server sets - the alternative is a mandatory outage after each restart. No other program took the port, there is no 24-hour ban, and no reboot is needed."
       }
     ]
   },
@@ -795,24 +795,24 @@
       {
         "prompt": "What does ping actually measure, and with which protocol?",
         "options": [
-          "Bandwidth, using TCP",
-          "Round-trip time and reachability, by sending ICMP Echo Request packets and timing the Echo Reply",
-          "DNS speed, using UDP",
-          "Packet size limits, using HTTP"
+          "Available bandwidth, measured using TCP segments",
+          "Round-trip time and reachability, using ICMP Echo",
+          "DNS resolution speed, as measured using repeated UDP queries",
+          "Maximum packet size limits, measured using HTTP"
         ],
         "answer": 1,
-        "explain": "Ping sends ICMP Echo Requests; the target's reply gives round-trip latency, and missing replies indicate loss or filtering. Note what it does NOT prove: many hosts drop ICMP by policy, so 'no ping' does not mean 'host down', and a fast ping says nothing about bandwidth - latency and throughput are independent."
+        "explain": "Ping sends ICMP Echo Requests; the target's reply gives round-trip latency, and missing replies indicate loss or filtering. Note what it does NOT prove: many hosts drop ICMP by policy, so 'no ping' does not mean 'host down', and a fast ping says nothing about bandwidth. It uses neither TCP, UDP, nor HTTP, and does not measure bandwidth, DNS, or packet size."
       },
       {
         "prompt": "A curl request shows the response but you want to debug by seeing status line and headers too. Which is the right approach?",
         "options": [
-          "curl cannot show headers",
-          "Use curl -i to include response headers, or -v for the full verbose exchange including the request sent and TLS details",
-          "Open the URL in a browser instead",
-          "Use ping first, then curl"
+          "curl simply cannot ever show the response headers",
+          "Just open the URL in a graphical browser instead",
+          "Use curl -i for headers, or -v for the full exchange",
+          "Run ping against the host first, and only then run curl on it"
         ],
-        "answer": 1,
-        "explain": "-i prints the status line and response headers above the body; -v goes further, showing DNS resolution, TLS handshake, the outgoing request headers, and the response. For API debugging, -v answers 'what did I actually send and what exactly came back' - usually the fastest route to the bug."
+        "answer": 2,
+        "explain": "-i prints the status line and response headers above the body; -v goes further, showing DNS resolution, the TLS handshake, the outgoing request headers, and the response. For API debugging, -v answers 'what did I actually send and what exactly came back' - usually the fastest route to the bug. curl certainly can show headers, and neither a browser nor ping is the right tool here."
       }
     ]
   },
@@ -824,24 +824,24 @@
       {
         "prompt": "How does traceroute discover every router along a path using the TTL field?",
         "options": [
-          "Routers voluntarily register with traceroute servers",
-          "It sends probes with TTL=1, 2, 3...; each router that decrements TTL to zero drops the probe and returns an ICMP Time Exceeded, revealing its address hop by hop",
-          "It reads a map from the first router",
-          "It uses GPS coordinates in packets"
+          "Routers all voluntarily register themselves with the traceroute servers",
+          "It just reads a full path map from the very first router",
+          "It relies on GPS coordinates embedded in the packets",
+          "Probes with TTL=1,2,3 each draw an ICMP Time Exceeded reply"
         ],
-        "answer": 1,
-        "explain": "TTL exists to kill looping packets: each router decrements it and, at zero, drops the packet and sends ICMP Time Exceeded back. Traceroute weaponizes this deliberately - TTL=1 exposes hop 1, TTL=2 exposes hop 2, and so on. Asterisks in output usually mean a router rate-limits or suppresses ICMP, not necessarily a dead hop."
+        "answer": 3,
+        "explain": "TTL exists to kill looping packets: each router decrements it and, at zero, drops the packet and sends ICMP Time Exceeded back. Traceroute weaponizes this deliberately - TTL=1 exposes hop 1, TTL=2 exposes hop 2, and so on. Asterisks in output usually mean a router rate-limits or suppresses ICMP, not a dead hop. Routers do not register, expose a map, or use GPS."
       },
       {
         "prompt": "During an nmap TCP scan, what does each port state - open, closed, filtered - tell you?",
         "options": [
-          "Open = vulnerable, closed = safe, filtered = slow",
-          "Open: a service answered (SYN-ACK); closed: host replied RST, nothing listening; filtered: no reply at all - a firewall likely dropped the probe silently",
-          "They describe bandwidth categories",
-          "Only open is a real state, the rest are errors"
+          "Open: SYN-ACK; closed: RST; filtered: no reply (dropped)",
+          "Open means vulnerable, closed means safe, filtered means slow",
+          "The three states describe network bandwidth categories",
+          "Only open is a real state; the other two are just errors"
         ],
-        "answer": 1,
-        "explain": "The reply type is the information: SYN-ACK means a live listener, RST means the host is up but that port has no service, and silence means something (usually a firewall) discarded the probe. Notably, 'filtered' reveals defensive posture, and a RST proves the host exists - even closed ports leak information."
+        "answer": 0,
+        "explain": "The reply type is the information: SYN-ACK means a live listener (open), RST means the host is up but nothing listens on that port (closed), and silence means something - usually a firewall - discarded the probe (filtered). Notably, 'filtered' reveals defensive posture, and even a RST proves the host exists. The states are not vulnerability/safety labels, bandwidth categories, or errors."
       }
     ]
   }

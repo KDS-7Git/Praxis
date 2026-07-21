@@ -7,112 +7,112 @@
       {
         "prompt": "In a typical feature-branch workflow, what is the main reason developers create a new branch for each feature instead of committing directly to main?",
         "options": [
-          "To isolate in-progress work so main stays stable and changes can be reviewed before merging",
-          "Because Git physically requires a new branch for every commit",
-          "To make the repository clone faster for other developers",
-          "Because branches automatically deploy the code to production"
+          "Because commits made directly on main cannot later be reverted or cherry-picked",
+          "Because Git requires a separate branch before it will compute a commit hash",
+          "To keep unfinished work off main so it stays releasable and can be reviewed first",
+          "Because only branches, not main, can be pushed to a remote repository"
         ],
-        "answer": 0,
-        "explain": "Feature branches isolate unfinished or experimental work from the shared main branch, keeping main in a releasable state. When the feature is complete, it is opened as a pull/merge request so teammates can review it before it is merged. This reduces the risk of broken code reaching everyone and enables parallel development."
+        "answer": 2,
+        "explain": "Feature branches isolate unfinished or experimental work from the shared main branch, keeping main in a releasable state and letting a pull/merge request gate review before integration. The distractor about revert/cherry-pick is false: commits on main are ordinary commits and can be reverted or cherry-picked like any other. Git also computes a hash for every commit regardless of branch, and main can be pushed to a remote just like any branch."
       },
       {
         "prompt": "What does 'merging' a feature branch back into main accomplish?",
         "options": [
-          "It integrates the commits from the feature branch into main so the changes become part of the shared history",
-          "It permanently deletes the main branch and replaces it",
-          "It uploads the code to a package registry",
-          "It reverts main to the state it had before the branch existed"
+          "It brings the feature branch's commits into main's shared line of history",
+          "It resets main back to the commit where the feature branch first diverged",
+          "It deletes the feature branch's commits and leaves main unchanged",
+          "It copies main's history onto the feature branch and leaves main as-is"
         ],
         "answer": 0,
-        "explain": "Merging combines the work done on a feature branch into the target branch (usually main), bringing those commits into the shared line of history. After a successful merge, main contains the new feature. The feature branch can then typically be deleted since its work now lives in main."
+        "explain": "Merging combines the work done on a feature branch into the target branch (usually main), bringing those commits into the shared history so main now contains the new feature. It does not reset main backward: option two describes a hard reset, the opposite of integration. Nor does it discard the feature's commits or merely update the feature branch; the changes flow into main."
       },
       {
         "prompt": "In CI/CD, what best describes a 'pipeline'?",
         "options": [
-          "An automated sequence of stages (such as build, test, and deploy) that runs when code changes",
-          "A single Git commit that contains all the project's code",
-          "A backup copy of the production database",
-          "A chat channel where developers discuss releases"
+          "A long-lived branch that only release engineers are allowed to push to",
+          "An automated, ordered sequence of stages such as build, test, and deploy",
+          "A single YAML file that stores the project's environment secrets",
+          "A queue that serializes commits so only one developer merges at a time"
         ],
-        "answer": 0,
-        "explain": "A CI/CD pipeline is an automated, ordered set of stages that code passes through, commonly build, test, and deploy. It is usually triggered by events like a push or pull request. Automating these steps gives fast, consistent feedback and reduces manual, error-prone work."
+        "answer": 1,
+        "explain": "A CI/CD pipeline is an automated, ordered set of stages (commonly build, test, deploy) triggered by events like a push or pull request, giving fast and consistent feedback. It is a process, not a branch, so the release-branch option is wrong. Secrets are configuration a pipeline consumes, not its definition, and a pipeline is not a merge-serialization queue."
       },
       {
         "prompt": "In a CI/CD pipeline, what is a build 'artifact'?",
         "options": [
-          "A packaged output of the build (like a compiled binary, JAR, or Docker image) that later stages can reuse",
-          "An error message produced when the build fails",
-          "A comment left by a reviewer on a pull request",
-          "The name of the branch being built"
+          "A cached copy of the source tree kept between successive pipeline runs",
+          "The log file a stage writes describing every command it executed",
+          "A leftover temporary file the runner deletes as soon as the job ends",
+          "A packaged build output such as a compiled binary, JAR, or container image"
         ],
-        "answer": 0,
-        "explain": "An artifact is the concrete output produced by a build stage, such as a compiled binary, a JAR file, a zipped bundle, or a container image. Storing it lets later stages (test or deploy) reuse the exact same build instead of rebuilding. This ensures the thing you tested is the same thing you ship."
+        "answer": 3,
+        "explain": "An artifact is the concrete output of a build stage — a binary, JAR, zipped bundle, or container image — that is stored so later stages (test, deploy) reuse the exact same build rather than rebuilding. A cached source tree speeds up checkouts but is not the produced output, and logs are diagnostic records, not deliverables. The whole point of an artifact is that it persists beyond the job, unlike a temp file."
       },
       {
         "prompt": "Why are pipelines often split into separate stages like 'build', 'test', and 'deploy' rather than one big step?",
         "options": [
-          "So a failure can be isolated to a specific stage and later stages only run if earlier ones succeed",
-          "Because each stage must run on a different physical continent",
-          "Because Git cannot process more than one command per stage",
-          "So that every stage produces a separate Git repository"
+          "Because each stage must run on a physically separate build server",
+          "Because a CI runner can execute only one shell command per stage",
+          "So a failure is pinned to one stage and later stages run only if earlier ones pass",
+          "So that every stage produces and versions its own completely separate, independent Git repository"
         ],
-        "answer": 0,
-        "explain": "Breaking a pipeline into stages makes failures easier to locate, since you can see exactly which stage (build, test, or deploy) broke. Stages usually run in order, and a later stage runs only if the earlier ones passed, so broken code is caught before deployment. This structure gives clearer feedback and safer releases."
+        "answer": 2,
+        "explain": "Splitting a pipeline into ordered stages localizes failures — you see exactly which stage broke — and lets later stages run only after earlier ones succeed, so broken code is caught before deploy. Stages routinely run many commands and can share one runner, so the 'separate server' and 'one command' claims are false. Stages do not create Git repositories."
       },
       {
         "prompt": "In GitHub Actions, what does a 'workflow' file (in .github/workflows/) define?",
         "options": [
-          "The automated jobs and steps to run, and the events that trigger them",
-          "The list of collaborators allowed to push to the repository",
-          "The billing plan for the GitHub organization",
-          "The default text shown on the repository's README page"
+          "The automated jobs and steps to run, plus the events that trigger them",
+          "The list of collaborators permitted to approve pull requests",
+          "The branch-protection rules enforced on the repository's default branch",
+          "The operating system image every job in the account must use"
         ],
         "answer": 0,
-        "explain": "A GitHub Actions workflow is a YAML file stored in .github/workflows/ that describes automation for a repository. It specifies the trigger events (like push or pull_request), the jobs to run, and the individual steps within each job. GitHub reads this file and runs the defined automation whenever a matching event occurs."
+        "explain": "A GitHub Actions workflow is a YAML file in .github/workflows/ describing the trigger events, the jobs to run, and the steps within each job. Collaborator permissions and branch-protection rules are repository settings configured elsewhere, not in the workflow file. The runner OS is chosen per job with runs-on, not fixed account-wide."
       },
       {
         "prompt": "In a GitHub Actions workflow, what does the 'on' key control?",
         "options": [
-          "Which events (such as push, pull_request, or schedule) trigger the workflow to run",
-          "Which operating system the whole account uses",
-          "Whether the repository is public or private",
-          "The color theme of the Actions dashboard"
+          "Which runner label and operating system the jobs execute on",
+          "Which events such as push, pull_request, or schedule trigger the run",
+          "Which environment secrets are exposed to the running steps",
+          "Which jobs are permitted to run concurrently within the workflow"
         ],
-        "answer": 0,
-        "explain": "The 'on' key in a workflow specifies the events that cause the workflow to run, for example a push to a branch, a pull_request, or a scheduled cron time. Without a matching event, the workflow stays idle. This lets you tie automation precisely to the moments you care about, like every commit or every night."
+        "answer": 1,
+        "explain": "The 'on' key specifies the events that cause a workflow to run — a push, a pull_request, a scheduled cron time, and so on — so automation fires exactly when you want. The runner OS is set by runs-on, not on. Secret exposure is governed by the secrets/environment context, and concurrency is controlled by the separate concurrency key."
       },
       {
         "prompt": "What is the defining characteristic of a blue-green deployment?",
         "options": [
-          "Two identical environments exist, and traffic is switched from the old (blue) to the new (green) all at once",
-          "The application is deployed only during nighttime hours",
-          "Each server runs a different version of the code permanently",
-          "Code is deployed directly to developers' laptops before servers"
+          "A small percentage of production users first receives the new version before a gradual wider rollout",
+          "Fleet instances are upgraded a few at a time until all are replaced",
+          "Both versions run side by side, splitting traffic by a request header",
+          "Two identical environments, with all traffic switched from blue to green at once"
         ],
-        "answer": 0,
-        "explain": "Blue-green deployment keeps two identical production environments, one live (blue) and one holding the new release (green). Once the green environment is verified, traffic is switched over to it all at once. If a problem appears, you can quickly roll back by routing traffic back to blue, minimizing downtime and risk."
+        "answer": 3,
+        "explain": "Blue-green keeps two identical production environments — live (blue) and the new release (green) — and switches all traffic over at once, with fast rollback by routing back to blue. Option one describes a canary (gradual subset rollout) and option two a rolling deployment (batch-by-batch), both distinct patterns. Header-based traffic splitting is an A/B or feature-flag technique, not blue-green's all-at-once cutover."
       },
       {
         "prompt": "How does a canary deployment differ from releasing to all users at once?",
         "options": [
-          "It sends the new version to a small subset of users first, then gradually expands if it looks healthy",
-          "It deploys only to servers named 'canary' and never to real users",
-          "It requires shutting down the entire application during release",
-          "It automatically deletes the previous version before testing the new one"
+          "It keeps two identical environments and flips all traffic at a single cutover",
+          "It replaces fleet instances in small batches until all are updated",
+          "It releases to a small subset of users first, then widens if metrics look healthy",
+          "It ships the new version only to internal staging, never reaching real users"
         ],
-        "answer": 0,
-        "explain": "A canary deployment releases the new version to a small percentage of users or servers first, acting as an early warning like a canary in a coal mine. Metrics and errors are monitored on this small group, and if everything looks healthy the rollout is gradually widened to everyone. If problems appear, only a few users were affected and rollback is easy."
+        "answer": 2,
+        "explain": "A canary releases the new version to a small percentage of real users first, monitors errors and metrics, and gradually widens the rollout if healthy — limiting blast radius. Flipping all traffic between two environments is blue-green, and updating instances batch-by-batch is a rolling deployment. Crucially a canary does reach real (production) users, which is what makes the early signal meaningful."
       },
       {
         "prompt": "What describes a rolling deployment?",
         "options": [
-          "Instances are updated to the new version a few at a time until all of them are replaced",
-          "The entire fleet is taken offline and updated simultaneously",
-          "Only the database is updated while application code stays the same",
-          "Each user must manually download the new version themselves"
+          "A small user subset receives the new version before a wider rollout",
+          "Instances are updated a few at a time until all are replaced",
+          "Two identical environments swap all traffic at a single cutover",
+          "Every instance is drained and upgraded together in one maintenance window"
         ],
-        "answer": 0,
-        "explain": "In a rolling deployment, servers or instances are updated in small batches rather than all at once. As each batch finishes and is confirmed healthy, the next batch is updated, until the whole fleet runs the new version. This avoids full downtime because some instances always keep serving traffic during the rollout."
+        "answer": 1,
+        "explain": "In a rolling deployment, instances are updated in small batches — each batch is confirmed healthy before the next — so some capacity always serves traffic and there is no full downtime. Releasing to a user subset first is a canary, and swapping two whole environments at once is blue-green. Draining and upgrading everything together is a big-bang deploy, which does cause downtime, the very thing rolling avoids."
       }
     ]
   },
@@ -124,112 +124,112 @@
       {
         "prompt": "In a Dockerfile, why does placing `COPY package.json ./` and `RUN npm install` BEFORE `COPY . .` speed up most rebuilds?",
         "options": [
-          "It compresses the node_modules directory into a single layer",
-          "Dependency layers stay cached and are reused as long as package.json is unchanged, even when source code changes",
-          "It forces npm to install packages in parallel across layers",
-          "It moves the install step into a separate build stage automatically"
+          "The dependency layer stays cached and is reused when only source code changes",
+          "It compresses node_modules into a single squashed image layer",
+          "It lets npm install run in parallel with copying the source tree",
+          "It permanently marks the npm install layer as immutable so that no later rebuild can ever touch it"
         ],
-        "answer": 1,
-        "explain": "Docker builds cache each instruction as a layer, and a layer is invalidated only when its inputs (or an earlier layer) change. By copying just the manifest and installing dependencies before copying the full source, edits to application code do not bust the expensive `npm install` layer, so it is reused from cache. Ordering instructions from least- to most-frequently-changed is a core layer-caching best practice."
+        "answer": 0,
+        "explain": "Docker caches each instruction as a layer and only invalidates it when its inputs (or an earlier layer) change. Copying the manifest and installing dependencies before copying the full source means edits to application code do not bust the expensive npm install layer, so it is reused from cache. Docker does not squash layers here, build steps run sequentially rather than in parallel, and no layer is ever 'immutable' — any changed input rebuilds it."
       },
       {
         "prompt": "What is the primary benefit of a multi-stage Dockerfile that builds in one stage and copies only the compiled artifact into a minimal final stage?",
         "options": [
-          "It lets the container run multiple processes simultaneously",
-          "It encrypts the build toolchain inside the image",
-          "It produces a smaller final image that excludes compilers and build-time dependencies",
-          "It automatically pushes each stage to the registry as a separate tag"
+          "It lets the final container run several processes at once under one PID",
+          "It signs each stage so the registry can verify build provenance",
+          "It caches the builder stage remotely so teammates skip compiling",
+          "A smaller final image that excludes compilers and build-time dependencies"
         ],
-        "answer": 2,
-        "explain": "In a multi-stage build, only the files explicitly `COPY --from=<stage>` into the final stage end up in the shipped image. Build tools, SDKs, and intermediate files stay behind in earlier stages that are discarded. The result is a smaller image with a reduced attack surface, since compilers and dev dependencies are not present at runtime."
+        "answer": 3,
+        "explain": "Only files explicitly COPY --from a builder stage land in the final image, so compilers, SDKs, and intermediate files stay behind in discarded stages — yielding a smaller image with a reduced attack surface. Multi-stage builds do not change process management, provide no cryptographic provenance signing, and do not by themselves share a remote build cache across a team."
       },
       {
         "prompt": "A Dockerfile ends with `ENV DEBUG=true` and no CMD. At runtime, which statement is TRUE about a container's writable layer?",
         "options": [
-          "Changes a container writes to its filesystem are lost when the container is removed unless stored on a volume",
-          "The writable layer is shared read-write across all containers from the same image",
-          "Writes go directly into the image's read-only layers and persist automatically",
-          "The ENV instruction makes the entire filesystem writable and persistent"
+          "The writable layer is shared read-write by every container that is started from that same image",
+          "Writes pass through to the image's read-only layers and persist there",
+          "Filesystem writes are lost when the container is removed unless a volume is mounted",
+          "The ENV instruction makes the whole root filesystem writable and persistent"
         ],
-        "answer": 0,
-        "explain": "An image is a stack of read-only layers; each running container adds a thin writable layer on top via copy-on-write. Files created or modified live only in that per-container writable layer and are discarded when the container is deleted. To persist or share data you must mount a volume or bind mount, which lives outside the container's writable layer."
+        "answer": 2,
+        "explain": "An image is read-only layers; each running container gets its own thin writable layer via copy-on-write, and files written there vanish when the container is deleted unless stored on a volume or bind mount. The writable layer is per-container, not shared, and writes never modify the underlying read-only image layers. ENV only sets an environment variable — it has no effect on filesystem persistence."
       },
       {
         "prompt": "In a docker-compose.yml with services `web` and `db`, how does `web` typically reach the database?",
         "options": [
-          "By the host machine's public IP and a manually opened firewall port",
-          "By connecting to `localhost:5432` since all services share one network namespace",
-          "By using the service name `db` as a hostname, resolved via Docker's built-in DNS on the shared network",
-          "Only after exposing the db port to the host with `ports:`"
+          "By connecting to localhost:5432, since Compose shares one network namespace",
+          "By using the service name `db` as a hostname, resolved by Docker's built-in DNS",
+          "By the host machine's public IP and a firewall port opened for 5432",
+          "Only after the db service publishes its port to the host with `ports:`"
         ],
-        "answer": 2,
-        "explain": "Compose places services on a shared user-defined bridge network by default, where Docker's embedded DNS resolves each service name to its container IP. So `web` connects to `db:5432` using the service name as a hostname; no host port publishing is required for inter-service traffic. The `ports:` mapping is only needed to reach a service from outside Docker (e.g., from the host)."
+        "answer": 1,
+        "explain": "Compose attaches services to a shared user-defined network where Docker's embedded DNS resolves each service name to its container IP, so `web` connects to `db:5432` by name. Services do not share one network namespace, so localhost points at the web container itself, not db. The `ports:` mapping is only needed to reach a service from outside Docker; inter-service traffic needs no host port and does not route via the host's public IP."
       },
       {
         "prompt": "Why is a Kubernetes Deployment usually preferred over creating bare Pods directly?",
         "options": [
-          "Pods cannot mount volumes, but Deployments can",
-          "A Deployment manages a ReplicaSet that recreates Pods on failure and enables rolling updates and rollbacks",
-          "Deployments run without a scheduler, so Pods start faster",
-          "Bare Pods cannot be assigned to a namespace"
+          "It owns a ReplicaSet that recreates dead Pods and drives rolling updates and rollbacks",
+          "Bare Pods cannot mount volumes or ConfigMaps, but Deployments can",
+          "Deployments skip the kube-scheduler entirely, so their Pods start faster",
+          "Only a Deployment's Pods, and never bare standalone Pods, can be placed into a non-default namespace"
         ],
-        "answer": 1,
-        "explain": "A Deployment is a controller that owns a ReplicaSet, which continuously reconciles the actual number of Pods to the desired replica count, recreating any that die. It also orchestrates rolling updates by shifting Pods between ReplicaSets and can roll back to a previous revision. A bare Pod has no controller, so if it is deleted or its node fails, nothing brings it back."
+        "answer": 0,
+        "explain": "A Deployment is a controller owning a ReplicaSet that continuously reconciles the actual Pod count to the desired replicas, recreating any that die, and it orchestrates rolling updates and rollbacks. Bare Pods can mount volumes and ConfigMaps perfectly well, so that distractor is false. Deployment Pods still go through the scheduler, and any Pod — bare or managed — can live in any namespace."
       },
       {
         "prompt": "A Service of type ClusterIP fronts three Pods. What does the ClusterIP provide?",
         "options": [
-          "A stable virtual IP and DNS name that load-balances to healthy backing Pods inside the cluster",
-          "A public IP reachable from the internet",
-          "A dedicated node port on every worker node",
-          "A one-to-one static mapping to a single fixed Pod IP"
+          "A public IP address reachable directly from the internet",
+          "A fixed host port opened on every worker node in the cluster",
+          "A fixed static one-to-one binding that always routes to a single chosen backing Pod IP address",
+          "A stable virtual IP and DNS name that load-balances across healthy Pods"
         ],
-        "answer": 0,
-        "explain": "ClusterIP is the default Service type and exposes a stable virtual IP plus an internal DNS name that only works inside the cluster. kube-proxy load-balances connections across the Pods selected by the Service's label selector, and unhealthy Pods (per readiness) are removed from the endpoint pool. This decouples clients from ephemeral, changing Pod IPs. For external exposure you would use NodePort, LoadBalancer, or an Ingress."
+        "answer": 3,
+        "explain": "ClusterIP, the default Service type, exposes a stable virtual IP and internal DNS name; kube-proxy load-balances across the Pods matched by the label selector, dropping unready ones from the endpoint pool so clients ignore ephemeral Pod IPs. It is cluster-internal, not internet-reachable — that would be NodePort, LoadBalancer, or Ingress. A NodePort opens a port on every node, and ClusterIP fronts many Pods, not a single fixed one."
       },
       {
         "prompt": "What is the key difference between a liveness probe and a readiness probe in Kubernetes?",
         "options": [
-          "Liveness probes only run at startup; readiness probes only run at shutdown",
-          "A failing liveness probe restarts the container; a failing readiness probe removes the Pod from Service endpoints without restarting it",
-          "Readiness probes restart the container; liveness probes just log a warning",
-          "They are aliases for the same check and behave identically"
+          "Liveness probes run only at startup; readiness probes run only at shutdown",
+          "A failed readiness probe restarts the container while a failed liveness probe only logs",
+          "Failing liveness restarts the container; failing readiness drops it from endpoints",
+          "Both probes run the same check and are interchangeable aliases"
         ],
-        "answer": 1,
-        "explain": "A liveness probe detects a broken/stuck container: when it fails, the kubelet restarts that container. A readiness probe detects whether a container is ready to serve traffic: when it fails, the Pod's endpoints are pulled from all Services so no requests are routed to it, but the container is NOT restarted. Using both lets a temporarily busy Pod stop receiving traffic without being needlessly killed."
+        "answer": 2,
+        "explain": "A failing liveness probe means the container is stuck, so the kubelet restarts it; a failing readiness probe means the container is not ready to serve, so it is pulled from Service endpoints without a restart. Option two inverts these two behaviors. Both probes run periodically throughout a Pod's life (not only at startup or shutdown), and they are distinct mechanisms, not aliases."
       },
       {
         "prompt": "An Ingress resource is defined but requests to the hostname time out, even though the Service and Pods are healthy. What is the most likely cause?",
         "options": [
-          "Ingress resources require the Pods to use hostNetwork: true",
-          "No Ingress controller (e.g., NGINX, Traefik) is running to implement the Ingress rules",
-          "Ingress cannot route to ClusterIP Services, only to NodePort Services",
-          "The Deployment is missing a liveness probe"
+          "No Ingress controller such as NGINX or Traefik is running to fulfill the rules",
+          "Ingress requires the backing Pods to set hostNetwork: true",
+          "Ingress can only route to NodePort Services, never to ClusterIP",
+          "The target Deployment is missing a readiness probe, so none of its Pods ever expose endpoints"
         ],
-        "answer": 1,
-        "explain": "An Ingress object is just a set of routing rules (host/path to Service). It does nothing on its own; a running Ingress controller must watch these resources and configure an actual load balancer/reverse proxy to fulfill them. If no controller is installed, the rules are inert and traffic is never routed, producing timeouts despite healthy backends."
+        "answer": 0,
+        "explain": "An Ingress object is only a set of routing rules; a running Ingress controller (NGINX, Traefik, etc.) must watch those objects and configure an actual reverse proxy, so with no controller installed the rules are inert and requests time out. Ingress does not require hostNetwork on Pods, routes fine to ClusterIP Services, and a missing readiness probe defaults Pods to Ready — it would not by itself blackhole all traffic."
       },
       {
         "prompt": "A HorizontalPodAutoscaler targets 50% average CPU with min 2 and max 10 replicas. Which additional configuration is REQUIRED for CPU-based autoscaling to function?",
         "options": [
-          "The Pods' containers must define CPU resource requests",
-          "The Deployment must set replicas to a fixed value first",
-          "A LoadBalancer Service must be attached to the Deployment",
-          "Cluster autoscaler must be disabled"
+          "The Deployment must first pin its replicas to a fixed number",
+          "The Pod's containers must declare CPU resource requests",
+          "A LoadBalancer Service must be attached to the target Deployment",
+          "The cluster autoscaler must be disabled while the HPA is active"
         ],
-        "answer": 0,
-        "explain": "The HPA computes utilization as current CPU usage divided by the container's CPU request. If no CPU request is set, there is no baseline to compute a percentage, so the HPA cannot scale on CPU and reports unknown metrics. It also relies on the metrics-server (or another metrics API) being installed to supply the usage figures."
+        "answer": 1,
+        "explain": "The HPA computes utilization as current CPU usage divided by the container's CPU request, so without a CPU request there is no baseline and the HPA reports unknown metrics and cannot scale. Pinning replicas would actively fight the HPA, no LoadBalancer Service is needed to autoscale, and the cluster autoscaler is complementary — it adds nodes when Pods can't be scheduled — not something to disable."
       },
       {
         "prompt": "Which practice most reduces the security risk and size of a production container image?",
         "options": [
-          "Running the container as root so it can install patches at startup",
-          "Using a minimal base image (e.g., distroless or alpine), a non-root USER, and a .dockerignore to exclude build cruft",
-          "Adding `--privileged` in the Dockerfile to speed up I/O",
-          "Baking secrets into ENV variables so they are always available"
+          "Running the container process as root so that it is able to install its own patches at startup",
+          "Adding `--privileged` in the Dockerfile to speed up disk I/O",
+          "Baking secrets into ENV variables so they are always available at runtime",
+          "A minimal base image, a non-root USER, and a .dockerignore to exclude build cruft"
         ],
-        "answer": 1,
-        "explain": "A minimal base image ships fewer packages, shrinking both size and the vulnerability surface, while a non-root USER limits the blast radius if the process is compromised. A .dockerignore keeps secrets, .git, and node_modules out of the build context so they are not accidentally copied in. Running as root, using --privileged, or baking secrets into ENV all increase risk; secrets should be injected at runtime via Kubernetes Secrets or a vault."
+        "answer": 3,
+        "explain": "A minimal base (distroless/alpine) ships fewer packages, shrinking size and vulnerability surface; a non-root USER limits blast radius; and .dockerignore keeps secrets, .git, and node_modules out of the build context. Running as root and using --privileged both widen the attack surface, and secrets in ENV are readable via image inspection or process environment — they should be injected at runtime through Kubernetes Secrets or a vault."
       }
     ]
   },
@@ -241,112 +241,112 @@
       {
         "prompt": "In Terraform, you rename a resource in your configuration from `aws_instance.web` to `aws_instance.frontend` without changing any of its arguments. If you run `terraform apply` without any other action, what happens?",
         "options": [
-          "Terraform updates the resource in place, keeping the same underlying EC2 instance",
-          "Terraform destroys the old instance and creates a new one, because the state still maps the physical resource to the old address",
-          "Terraform errors out and refuses to proceed until the state file is deleted",
-          "Terraform automatically detects the rename and only edits the state, leaving the instance untouched"
+          "Terraform updates the resource in place, keeping the same EC2 instance",
+          "Terraform detects the rename and only edits state, leaving the instance untouched",
+          "Terraform destroys the old instance and creates a replacement one",
+          "Terraform refuses to proceed until you delete and re-import the state"
         ],
-        "answer": 1,
-        "explain": "Terraform tracks resources by their configuration address in state. Renaming the address means the old address (`aws_instance.web`) is seen as removed and the new one (`aws_instance.frontend`) as added, so Terraform plans a destroy-and-create. To rename safely without recreation you use `terraform state mv` (or a `moved {}` block) to update the state mapping first."
+        "answer": 2,
+        "explain": "Terraform tracks resources by their configuration address in state, so renaming the address makes the old one (`aws_instance.web`) look removed and the new one (`aws_instance.frontend`) look added, producing a destroy-and-create plan. Terraform does not auto-detect the rename; to rename without recreation you first run `terraform state mv` or add a `moved {}` block to remap state. `terraform import` is for adopting existing resources, not renaming, so it is not required."
       },
       {
         "prompt": "Two engineers run `terraform apply` against the same remote state at nearly the same time. Which mechanism prevents them from corrupting the state by writing concurrently?",
         "options": [
-          "State encryption at rest",
-          "State locking, e.g. via a DynamoDB table with an S3 backend",
-          "The `prevent_destroy` lifecycle argument",
-          "Terraform workspaces"
+          "State locking, e.g. a DynamoDB table paired with the S3 backend",
+          "The `prevent_destroy` lifecycle argument set on each resource",
+          "Separate Terraform workspaces isolating each engineer's state",
+          "Server-side encryption of the remote state file at rest"
         ],
-        "answer": 1,
-        "explain": "Remote backends that support locking acquire an exclusive lock before mutating state; a second apply blocks or fails until the lock is released. With the S3 backend this is commonly implemented using a DynamoDB table (or S3-native lockfile in newer versions). Encryption protects confidentiality, `prevent_destroy` guards specific resources, and workspaces isolate separate states, but none of those serialize concurrent writes."
+        "answer": 0,
+        "explain": "Backends that support locking acquire an exclusive lock before mutating state, so a second apply blocks or fails until it is released; with the S3 backend this is classically a DynamoDB table (or a native S3 lockfile in newer versions). `prevent_destroy` only guards specific resources from deletion, workspaces isolate separate states rather than serialize writes to one, and encryption protects confidentiality — none of them prevent a concurrent-write race."
       },
       {
         "prompt": "An Ansible playbook task uses the `command` module to run `mkdir /opt/app` every time it runs. On the second run the task fails because the directory already exists. What is the idiomatic fix that also makes the task idempotent?",
         "options": [
-          "Add `ignore_errors: yes` to the task",
-          "Wrap the task in a `block`/`rescue`",
-          "Use the `file` module with `state: directory` instead of `command`",
-          "Set `changed_when: false` on the task"
+          "Add `ignore_errors: yes` so the repeated run stops failing",
+          "Use the `file` module with `state: directory` in place of `command`",
+          "Set `changed_when: false` so the task always reports no change",
+          "Wrap the `command` task in a `block`/`rescue` pair"
         ],
-        "answer": 2,
-        "explain": "Idempotency means running the play repeatedly converges to the same state without error. The `file` module with `state: directory` creates the directory only if absent and reports no change when it already exists, which is the declarative, idempotent approach. `ignore_errors` and `changed_when` merely hide the failure or the change status rather than making the operation genuinely repeatable."
+        "answer": 1,
+        "explain": "The declarative `file` module with `state: directory` creates the directory only if absent and reports no change when it already exists — genuinely idempotent. `ignore_errors` merely swallows the failure, `changed_when: false` only fakes the reported status while the underlying command still errors, and `block`/`rescue` handles the exception without making the operation repeatable."
       },
       {
         "prompt": "You need highly available compute across a failure boundary within a single AWS region. What is the correct way to spread instances so that one facility outage does not take down the whole application?",
         "options": [
-          "Deploy all instances in one Availability Zone but multiple subnets",
-          "Deploy instances across multiple Availability Zones within the region",
-          "Deploy instances across multiple regions only, since AZs share the same power and network",
-          "Deploy instances in a single AZ and rely on the region's automatic replication"
+          "Deploy all instances in one Availability Zone but spread over several subnets",
+          "Deploy instances across multiple regions, since AZs share power and network",
+          "Keep instances in a single AZ and rely on the region's automatic replication",
+          "Deploy instances across multiple Availability Zones within the region"
         ],
-        "answer": 1,
-        "explain": "An AWS region is composed of multiple Availability Zones, each being one or more physically isolated data centers with independent power, cooling, and networking. Spreading instances across AZs (typically behind a load balancer) survives a single-AZ failure. Multiple subnets in one AZ share that AZ's fate, and multi-region is for disaster recovery or latency, a heavier and costlier pattern than intra-region HA."
+        "answer": 3,
+        "explain": "A region is made of multiple Availability Zones — physically isolated data centers with independent power, cooling, and networking — so spreading instances across AZs behind a load balancer survives a single-AZ outage. Multiple subnets inside one AZ share that AZ's fate. AZs do not share power/network, so that reasoning is false, and multi-region is a heavier disaster-recovery pattern, not the answer for intra-region HA."
       },
       {
         "prompt": "An EC2 application must read objects from an S3 bucket. Which approach follows AWS security best practice for granting that access?",
         "options": [
-          "Store an IAM user's long-lived access key and secret in the application's config file",
-          "Attach an IAM role to the EC2 instance with a policy granting the needed S3 permissions",
-          "Make the S3 bucket public and filter by the instance's private IP",
-          "Embed the root account credentials as environment variables on the instance"
+          "Attach an IAM role to the instance granting the needed S3 permissions",
+          "Store an IAM user's long-lived access key and secret in the app's config file",
+          "Make the S3 bucket public and filter access by the instance's private IP",
+          "Set the root account's access keys as environment variables on the host"
         ],
-        "answer": 1,
-        "explain": "An IAM role attached to the instance provides temporary, automatically rotated credentials via the instance metadata service, so no long-lived secrets are stored on disk. Hard-coded access keys and root credentials are static secrets that are easily leaked and violate least privilege, and making a bucket public exposes data far beyond the intended caller. Roles are the standard mechanism for machine-to-service authorization on AWS."
+        "answer": 0,
+        "explain": "An instance role delivers temporary, auto-rotated credentials through the instance metadata service, so no long-lived secret ever sits on disk. Hard-coded user keys and (far worse) root keys are static secrets that leak easily and violate least privilege, and a public bucket exposes data well beyond the intended caller — private IP filtering does not gate S3 access. Roles are the standard machine-to-service authorization mechanism on AWS."
       },
       {
         "prompt": "Which statement best captures the pricing and operational trade-off of a serverless function (e.g. AWS Lambda) compared with an always-on EC2 instance for a workload that receives sporadic, bursty traffic?",
         "options": [
-          "Lambda bills per request and per millisecond of execution, so idle time costs nothing, but each invocation may incur cold-start latency",
-          "Lambda always costs more than EC2 because you pay a fixed hourly rate regardless of usage",
-          "Lambda guarantees zero latency because functions are kept warm indefinitely at no charge",
-          "Lambda cannot scale beyond a single concurrent execution, so it is unsuitable for bursts"
+          "It bills a fixed hourly rate, so it always costs more than an EC2 instance",
+          "It keeps every function permanently warm at no charge, guaranteeing zero latency",
+          "It bills per request and per ms, so idle is free but cold starts add latency",
+          "It caps at a single concurrent execution, so bursty traffic must queue up"
         ],
-        "answer": 0,
-        "explain": "Serverless functions charge only for actual invocations and compute time, so a sporadically used function pays nothing while idle, which suits bursty or unpredictable traffic well. The trade-off is cold starts: when no warm environment exists, the platform must initialize one, adding latency to that request. Lambda also scales out to many concurrent executions automatically, the opposite of a single-execution limit."
+        "answer": 2,
+        "explain": "Lambda charges per invocation and per millisecond of execution, so an idle function costs nothing — ideal for sporadic, bursty traffic — while the trade-off is cold-start latency when no warm environment exists. Lambda has no fixed hourly rate, does not keep functions warm for free, and scales out to many concurrent executions automatically, the opposite of a single-execution cap."
       },
       {
         "prompt": "You want an object storage class in AWS S3 for backups that are rarely accessed but must be retrievable within milliseconds when needed, while minimizing storage cost. Which is most appropriate?",
         "options": [
-          "S3 Standard",
-          "S3 Glacier Deep Archive",
+          "S3 Glacier Deep Archive, the cheapest tier to store data in",
           "S3 Standard-Infrequent Access (Standard-IA)",
-          "S3 One Zone-IA for data that cannot tolerate any loss"
+          "S3 Standard, the default general-purpose storage class",
+          "S3 One Zone-IA, a single-AZ tier to save even more"
         ],
-        "answer": 2,
-        "explain": "S3 Standard-IA offers lower per-GB storage cost than Standard in exchange for a per-GB retrieval fee, and it still provides millisecond, immediate access with multi-AZ durability, which fits infrequently accessed but latency-sensitive data. Glacier Deep Archive is far cheaper to store but has retrieval times of hours, and One Zone-IA sacrifices multi-AZ redundancy, making it unsuitable when the data must not be lost."
+        "answer": 1,
+        "explain": "Standard-IA has lower per-GB storage cost than Standard plus a per-GB retrieval fee, yet still gives millisecond, immediate access with multi-AZ durability — the right fit for rarely-read but latency-sensitive backups. Glacier Deep Archive is cheaper to store but retrieval takes hours, plain Standard is priced for frequent access, and One Zone-IA drops multi-AZ redundancy, risking loss if that zone fails."
       },
       {
         "prompt": "In a Terraform module you write `output \"db_endpoint\"` and reference it from the root module. What is the primary purpose of module outputs?",
         "options": [
-          "To store secrets encrypted so they never appear in state",
-          "To expose selected values from a child module to its caller (and to other modules or the CLI)",
+          "To declare the input parameters a caller must supply to the module",
+          "To store secret values encrypted so they never enter the state file",
           "To trigger a resource replacement whenever the output value changes",
-          "To define input parameters that the caller must supply"
+          "To expose selected values from a child module to its caller or the CLI"
         ],
-        "answer": 1,
-        "explain": "Outputs surface specific attributes of a module's resources so the calling configuration, other modules, or the `terraform output` command can consume them, which is how you pass, for example, a database endpoint into an app module. Inputs are declared with `variable` blocks, not outputs. Output values are also stored in state in plaintext, so they are not a secrecy mechanism."
+        "answer": 3,
+        "explain": "Outputs surface chosen attributes of a module's resources so the calling configuration, other modules, or `terraform output` can consume them — for example passing a database endpoint into an app module. Inputs are declared with `variable` blocks, not outputs. Outputs are stored in state in plaintext, so they are not a secrecy mechanism, and changing an output does not force resource replacement."
       },
       {
         "prompt": "A subnet in a VPC has a route table whose only route to `0.0.0.0/0` points at an internet gateway, and instances in it receive public IPs. How is this subnet classified, and what does that imply?",
         "options": [
+          "A public subnet; instances can reach the internet directly in both directions",
           "A private subnet; instances can reach the internet only through a NAT gateway",
-          "A public subnet; instances can send and receive traffic directly to and from the internet",
-          "An isolated subnet; it has no path to the internet at all",
+          "An isolated subnet; it has no route to the internet at all",
           "A transit subnet; it can only route to other VPCs via peering"
         ],
-        "answer": 1,
-        "explain": "A subnet is called public when its route table has a default route to an internet gateway, allowing instances with public IPs to communicate directly with the internet in both directions. A private subnet instead routes outbound traffic through a NAT gateway (which permits egress but blocks unsolicited inbound), and it has no direct internet gateway route. The routing configuration, not the naming, determines the subnet's reachability."
+        "answer": 0,
+        "explain": "A subnet is public precisely when its route table has a default route to an internet gateway and its instances have public IPs, allowing direct inbound and outbound internet traffic. A private subnet instead routes egress through a NAT gateway (outbound only) with no internet-gateway route; an isolated subnet has no such route at all; and a transit subnet routing only to peered VPCs is a different topology. Routing, not naming, determines reachability."
       },
       {
         "prompt": "You define an infrastructure with Terraform and separately apply configuration to the resulting servers with Ansible. Which description of the tools' complementary roles is most accurate?",
         "options": [
           "Both tools do the same thing, so using both is redundant",
-          "Terraform provisions and manages the lifecycle of infrastructure resources declaratively, while Ansible typically handles in-server configuration and application setup procedurally",
-          "Ansible provisions cloud resources and Terraform only installs packages",
-          "Terraform is push-based and agentless while Ansible requires an agent on every node"
+          "Ansible provisions the cloud resources while Terraform only installs packages",
+          "Terraform provisions infrastructure declaratively; Ansible configures the hosts",
+          "Terraform runs an agent on each node while Ansible needs a central daemon"
         ],
-        "answer": 1,
-        "explain": "Terraform excels at declaratively creating and tracking the lifecycle of infrastructure (VMs, networks, load balancers) via provider APIs and a state file. Ansible is commonly used for configuration management, installing packages and deploying app config onto existing hosts, using a largely procedural, task-based model. They are complementary layers; and notably Ansible is agentless (it connects over SSH), so the claim that it requires an agent is false."
+        "answer": 2,
+        "explain": "Terraform declaratively creates and tracks infrastructure (VMs, networks, load balancers) through provider APIs and a state file, while Ansible commonly does in-server configuration — installing packages and deploying app config on existing hosts — with a largely procedural, task-based model. The roles are reversed in the 'Ansible provisions' option. And Ansible is agentless, connecting over SSH, so the agent/daemon claim is false for both."
       }
     ]
   },
@@ -359,111 +359,111 @@
         "prompt": "A service commits to a 99.9% availability SLO measured over a rolling 30-day window. Approximately how much cumulative unavailability does the error budget permit in that window?",
         "options": [
           "4.32 minutes",
-          "43.2 minutes",
           "7.2 hours",
-          "21.6 minutes"
+          "21.6 minutes",
+          "43.2 minutes"
         ],
-        "answer": 1,
-        "explain": "An error budget is (1 - SLO) applied to total time. A 30-day window is 43,200 minutes, and 0.1% (100% - 99.9%) of that is 43.2 minutes. The error budget is what quantifies how much unreliability you can 'spend' on releases and risk before you must freeze changes and prioritize stability. Adding a 'nine' (99.99%) would shrink this budget tenfold to ~4.32 minutes."
+        "answer": 3,
+        "explain": "The error budget is (1 - SLO) of total time. A 30-day window is 43,200 minutes, and 0.1% of that is 43.2 minutes. The other figures come from different targets: 4.32 minutes is 99.99%, 21.6 minutes is 99.95%, and 7.2 hours is a 99% SLO — a useful reminder that adding a 'nine' shrinks the budget roughly tenfold."
       },
       {
         "prompt": "Why do mature SRE alerting setups pair a fast-burn window (e.g., 5m/1h) with a slow-burn window (e.g., 6h/1d) when alerting on error-budget consumption?",
         "options": [
-          "The slow window catches large, sudden outages faster than the fast window can",
-          "The fast window fires on acute spikes with low false positives, while the slow window catches gradual erosion the fast window would miss, and requiring both to breach improves precision",
-          "Two windows are required so Prometheus can deduplicate identical alerts before paging",
-          "The dual windows let you page on absolute request counts rather than on a rate of budget burn"
+          "Fast windows catch acute spikes with few false pages, while slow windows catch gradual erosion",
+          "The slow window detects sudden large outages faster than the fast window can",
+          "Two separate windows are required so that Prometheus can deduplicate identical alerts before it pages",
+          "The dual windows page on absolute request counts rather than on a rate of budget burn"
         ],
-        "answer": 1,
-        "explain": "Multi-window, multi-burn-rate alerting balances detection time against precision and reset behavior. A short window reacts quickly to severe incidents but is noisy; a long window is stable and catches slow leaks but is sluggish. Requiring a short 'confirmation' window alongside the long window keeps the alert firing only while the problem persists, so it auto-resolves and suppresses transient false pages."
+        "answer": 0,
+        "explain": "Multi-window, multi-burn-rate alerting trades detection speed against precision and reset behavior: a short window reacts fast but is noisy, a long window is stable but sluggish, and requiring a short confirmation window alongside the long one keeps the alert firing only while the problem persists so it auto-resolves. A slow window is by definition slower, not faster, at catching sudden outages; deduplication and absolute counts are unrelated to why two windows are used."
       },
       {
         "prompt": "In the SLI/SLO/SLA hierarchy, which statement is the most accurate characterization of their relationship?",
         "options": [
-          "An SLA is typically set stricter than the internal SLO so the team has margin before customers notice",
-          "An SLO is the externally guaranteed contract, while the SLA is the internal target the team monitors",
-          "An SLI is the measured metric, the SLO is the internal target on that SLI, and the SLA is the external contract usually set looser than the SLO to preserve a safety margin",
-          "SLI, SLO, and SLA all refer to the same threshold expressed for engineering, product, and legal audiences respectively"
+          "An SLA is typically set stricter than the internal SLO so the team keeps a margin",
+          "An SLI is the measured metric, the SLO the internal target, the SLA the looser external contract",
+          "An SLO is the externally guaranteed contract while the SLA is the internal target the team monitors",
+          "SLI, SLO, and SLA all name the same threshold expressed for different audiences"
         ],
-        "answer": 2,
-        "explain": "An SLI is the quantitative measurement of service behavior (e.g., the proportion of successful requests). The SLO is the target you hold that SLI to internally. The SLA is the contractual promise to customers, usually with financial penalties, and is deliberately set looser than the SLO so the team gets an early internal warning before a customer-facing breach occurs."
+        "answer": 1,
+        "explain": "The SLI is the quantitative measurement (e.g., fraction of successful requests), the SLO is the internal target held against that SLI, and the SLA is the contractual promise to customers — deliberately set looser than the SLO so the team gets an internal early warning before a customer-facing breach. That is why the 'SLA stricter than SLO' and 'SLO is the external contract' options are backwards, and the three are distinct concepts, not one threshold relabeled."
       },
       {
         "prompt": "You want the 99th-percentile request latency over the last 5 minutes from a Prometheus histogram metric http_request_duration_seconds. Which expression is correct?",
         "options": [
-          "histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[5m]))",
           "quantile(0.99, rate(http_request_duration_seconds[5m]))",
-          "histogram_quantile(0.99, http_request_duration_seconds_sum / http_request_duration_seconds_count)",
-          "rate(histogram_quantile(0.99, http_request_duration_seconds_bucket)[5m])"
+          "rate(histogram_quantile(0.99, http_request_duration_seconds_bucket)[5m])",
+          "histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[5m]))",
+          "histogram_quantile(0.99, http_request_duration_seconds_sum / http_request_duration_seconds_count)"
         ],
-        "answer": 0,
-        "explain": "histogram_quantile() operates on the per-bucket counters exposed with the _bucket suffix and the le (less-than-or-equal) label, and it needs a per-second rate of those cumulative buckets as input. Wrapping rate(..._bucket[5m]) gives the recent bucket increase, from which the 0.99 quantile is interpolated. Note the result is an estimate whose accuracy depends on bucket boundaries, and quantiles cannot be averaged across instances."
+        "answer": 2,
+        "explain": "histogram_quantile() consumes the per-bucket cumulative counters (the _bucket series with the le label) and needs their per-second rate as input, so histogram_quantile(0.99, rate(..._bucket[5m])) is correct. The aggregation quantile() does not read histogram buckets, you cannot rate() the scalar output of histogram_quantile, and feeding it _sum/_count gives an average, not buckets, so it cannot produce a quantile."
       },
       {
         "prompt": "An engineer adds a label like user_id (millions of distinct values) to a Prometheus counter. What is the primary operational risk?",
         "options": [
           "Prometheus will silently drop the label because labels must be numeric",
-          "A cardinality explosion: each label-value combination becomes a separate time series, driving up memory, TSDB size, and query cost",
           "Grafana will refuse to render any panel that references a high-cardinality metric",
-          "The scrape will succeed but rate() will always return zero for high-cardinality series"
+          "The scrape succeeds but rate() always returns zero for high-cardinality series",
+          "A cardinality explosion: each label-value combination becomes its own time series"
         ],
-        "answer": 1,
-        "explain": "Every unique combination of label values creates a distinct time series in Prometheus. Unbounded-cardinality labels such as user IDs, request IDs, or full URLs can generate millions of series, exhausting memory and ballooning storage and query latency, potentially crashing the server. High-cardinality identifying data belongs in logs or traces (or an exemplar), not in metric labels."
+        "answer": 3,
+        "explain": "Every unique label-value combination creates a distinct time series, so an unbounded label like user_id can spawn millions of series, exhausting memory and ballooning TSDB size and query latency, potentially crashing the server. Prometheus labels are strings (they are not required to be numeric and are not dropped), Grafana renders such metrics fine, and rate() computes normally per series — high-cardinality identifiers simply belong in logs or traces, not metric labels."
       },
       {
         "prompt": "For a Prometheus alerting rule that should trigger on a sustained elevated error rate, why is rate() generally preferred over irate() on the same range vector?",
         "options": [
           "irate() cannot be used inside alerting rules, only in recording rules",
-          "rate() averages the per-second increase across the whole window, smoothing spikes, whereas irate() uses only the last two samples and is too volatile for alert thresholds",
           "irate() ignores counter resets, so it produces incorrect values during pod restarts",
-          "rate() is faster to evaluate because it only inspects the first and last sample of the range"
+          "rate() averages the increase over the whole window and smooths spikes; irate() uses only two samples",
+          "rate() is faster to evaluate because it inspects only the very first and the very last sample of the range"
         ],
-        "answer": 1,
-        "explain": "rate() computes the average per-second rate over the entire range, extrapolating and accounting for counter resets, which yields a smooth signal well suited to alert thresholds. irate() uses only the final two data points, making it highly reactive and jittery, appropriate for graphing fast-moving signals but prone to flapping alerts. For volatile counters, rate() over a window several times the scrape interval gives stable alerting."
+        "answer": 2,
+        "explain": "rate() averages the per-second increase over the entire range (extrapolating and handling counter resets), giving a smooth signal suited to alert thresholds, whereas irate() uses only the final two samples and is jittery — great for graphs, prone to flapping alerts. Both functions actually account for counter resets, and there is no rule forbidding irate() in alerts; the real distinction is smoothing versus reactivity, not evaluation speed."
       },
       {
         "prompt": "A Kubernetes HorizontalPodAutoscaler keeps rapidly scaling replicas up and down as CPU oscillates around the target. Which mechanism most directly addresses this flapping?",
         "options": [
           "Lowering the target CPU utilization so the HPA reacts sooner",
-          "Configuring the HPA scale-down stabilization window (behavior policies) so recommendations are smoothed over time before acting",
-          "Switching the metric from CPU to memory, which does not oscillate",
+          "Configuring the HPA scale-down stabilization window to smooth recommendations over time",
+          "Switching the autoscaler's scaling metric from CPU to memory usage, which stays flat and never oscillates",
           "Setting maxReplicas equal to minReplicas to pin the replica count"
         ],
         "answer": 1,
-        "explain": "HPA flapping (thrashing) happens when the controller reacts to short-lived metric swings. The stabilization window and scaling policies under the HPA behavior field make the controller consider the highest recommendation over a recent period before scaling down, damping oscillation. Lowering the target would make it more aggressive, and pinning replicas defeats the purpose of autoscaling."
+        "explain": "Flapping comes from reacting to short-lived metric swings; the stabilization window and behavior policies make the HPA consider the highest recommendation over a recent period before scaling down, damping oscillation. Lowering the target makes it more aggressive (worse), memory also fluctuates under load and would not inherently stop thrashing, and pinning min=max disables autoscaling entirely rather than fixing it."
       },
       {
         "prompt": "A disaster-recovery plan specifies RPO = 15 minutes and RTO = 2 hours. What do these two targets constrain?",
         "options": [
-          "RPO caps acceptable data loss (so backups/replication must be at most 15 minutes stale); RTO caps how long full service restoration may take (at most 2 hours)",
           "RPO is the maximum downtime allowed; RTO is the maximum data loss allowed",
-          "RPO is the time to detect the incident; RTO is the time to page the on-call engineer",
-          "Both describe replication lag between the primary and standby regions"
+          "RPO is the time taken to detect the incident, while RTO is the time taken to page the on-call engineer",
+          "Both describe replication lag between the primary and standby regions",
+          "RPO caps acceptable data loss (backups at most 15 min stale); RTO caps restoration time"
         ],
-        "answer": 0,
-        "explain": "Recovery Point Objective (RPO) bounds tolerable data loss and therefore dictates backup or replication frequency: a 15-minute RPO means you may lose at most the last 15 minutes of writes. Recovery Time Objective (RTO) bounds how long recovery may take before service is restored, here 2 hours. Together they drive architecture choices such as synchronous vs. asynchronous replication and warm vs. cold standby."
+        "answer": 3,
+        "explain": "Recovery Point Objective bounds tolerable data loss and therefore backup/replication frequency (a 15-minute RPO means losing at most the last 15 minutes of writes), while Recovery Time Objective bounds how long restoration may take (here 2 hours). The first option swaps their meanings, and neither is about incident detection, paging, or replication lag specifically — together they drive choices like sync vs. async replication and warm vs. cold standby."
       },
       {
         "prompt": "What is the core principle behind a blameless postmortem, and why is it considered essential to reliability culture?",
         "options": [
-          "It identifies the individual responsible so training can be targeted at them",
-          "It assumes competent people acted reasonably given the information they had, focusing on systemic and process fixes so people report issues honestly instead of hiding them",
+          "It assumes people acted reasonably and fixes systemic causes, so engineers report honestly",
+          "It identifies the specific individual who was responsible so that future training can be aimed at them",
           "It replaces the incident timeline with a purely statistical MTTR analysis",
           "It is a legal document that assigns liability for customer-facing SLA breaches"
         ],
-        "answer": 1,
-        "explain": "A blameless postmortem treats human error as a symptom of systemic weaknesses (unclear runbooks, missing guardrails, confusing tooling) rather than the root cause. By removing fear of punishment, engineers disclose contributing factors candidly, producing accurate timelines and durable systemic fixes. This psychological safety is what lets an organization actually learn from incidents and reduce recurrence."
+        "answer": 0,
+        "explain": "A blameless postmortem treats human error as a symptom of systemic weakness (unclear runbooks, missing guardrails, confusing tooling) and, by removing fear of punishment, lets engineers disclose contributing factors candidly — producing accurate timelines and durable fixes. Naming a culprit for training defeats that psychological safety, and a postmortem is neither a statistics-only MTTR report nor a liability-assigning legal document."
       },
       {
         "prompt": "A team wants to retain distributed traces for requests that errored or exceeded a latency threshold, while sampling most normal traffic away. Which approach makes this possible, and what is its main cost?",
         "options": [
-          "Head-based sampling, because the decision is deferred until the full trace is assembled",
-          "Tail-based sampling, which decides after the trace completes so error/slow traces can be kept, at the cost of buffering all spans until the decision",
-          "Head-based sampling with a 100% rate, which is free because nothing is discarded",
+          "Head-based sampling, because the keep-or-drop decision is deferred until the entire trace has been assembled",
+          "Head-based sampling at a 100% rate, which is free because nothing is discarded",
+          "Tail-based sampling decides after the trace completes, keeping error/slow traces, but buffers spans",
           "Tail-based sampling, which decides at the first span and therefore uses no additional memory"
         ],
-        "answer": 1,
-        "explain": "Head-based sampling makes the keep/drop decision when the root span starts, so it cannot know yet whether the request will error or be slow. Tail-based sampling waits until all spans of a trace arrive, enabling policies like 'keep every trace with an error or p99 latency.' The trade-off is that the collector must buffer spans (memory and coordination overhead) for every in-flight trace until the decision is made."
+        "answer": 2,
+        "explain": "Tail-based sampling waits until all spans of a trace arrive, so it can apply policies like 'keep every trace with an error or high latency' — at the cost of buffering in-flight spans (memory and coordination overhead) until the decision. Head-based sampling decides at the root span's start and cannot yet know the outcome, so option one's reasoning is wrong, 100% head sampling discards nothing but defeats the goal of sampling away normal traffic, and tail sampling by definition cannot decide at the first span."
       }
     ]
   }

@@ -6,38 +6,58 @@
     "questions": [
       {
         "prompt": "def add(item, lst=[]):\n    lst.append(item)\n    return lst\n\nadd(1)\nprint(add(2))\n\nWhat is printed?",
-        "options": ["[2]", "[1, 2]", "[1], then it crashes", "[[1], 2]"],
-        "answer": 1,
-        "explain": "Default argument values are evaluated ONCE, at function definition time, and the same list object is shared across calls. The first call leaves [1] in it; the second appends 2. Use lst=None and create the list inside the function."
+        "options": [
+          "[2]",
+          "None",
+          "[[1], 2]",
+          "[1, 2]"
+        ],
+        "answer": 3,
+        "explain": "Default argument values are evaluated once, at definition time, so the same list persists across calls. add(1) leaves [1] in it; add(2) appends to that same list, so print shows [1, 2]. '[2]' assumes a fresh list each call. Fix: use lst=None and build the list inside the function."
       },
       {
         "prompt": "What does print(3 / 2, 3 // 2) output in Python 3?",
-        "options": ["1 1", "1.5 1", "1.5 1.5", "2 1"],
-        "answer": 1,
-        "explain": "In Python 3, / is TRUE division and always yields a float (1.5), while // is floor division and yields 1 here. This differs from Python 2, where 3 / 2 was already 1."
+        "options": [
+          "1.5 1",
+          "1 1",
+          "1.5 1.5",
+          "2 1"
+        ],
+        "answer": 0,
+        "explain": "In Python 3, / is true division and always returns a float, so 3 / 2 is 1.5; // is floor division, giving 1. '1 1' is the Python 2 behavior, where / on two ints already floored."
       },
       {
         "prompt": "a = [1, 2, 3]\nb = a\nb.append(4)\nprint(a)\n\nWhat is printed?",
-        "options": ["[1, 2, 3]", "[1, 2, 3, 4]", "[4]", "An error, because a is read-only"],
-        "answer": 1,
-        "explain": "b = a copies the REFERENCE, not the list; a and b name the same object, so mutating through b is visible through a. To get an independent copy use a[:], list(a), or copy.deepcopy for nested data."
+        "options": [
+          "[1, 2, 3]",
+          "[4]",
+          "[1, 2, 3, 4]",
+          "[[1, 2, 3], 4]"
+        ],
+        "answer": 2,
+        "explain": "b = a copies the reference, not the list, so a and b name the same object; appending through b is visible through a, giving [1, 2, 3, 4]. For an independent copy use a[:], list(a), or copy.deepcopy for nested data."
       },
       {
         "prompt": "What is the result of evaluating \"5\" + 5 in Python?",
-        "options": ["\"55\"", "10", "A TypeError is raised", "\"10\""],
-        "answer": 2,
-        "explain": "Python is strongly typed: it never implicitly converts between str and int, so str + int raises TypeError. You must convert explicitly: \"5\" + str(5) gives \"55\", int(\"5\") + 5 gives 10. (JavaScript, by contrast, would coerce.)"
+        "options": [
+          "\"55\"",
+          "TypeError",
+          "10",
+          "\"10\""
+        ],
+        "answer": 1,
+        "explain": "Python is strongly typed and never implicitly converts str and int, so \"5\" + 5 raises TypeError. Convert explicitly: \"5\" + str(5) gives \"55\", int(\"5\") + 5 gives 10. JavaScript, by contrast, would coerce to \"55\"."
       },
       {
         "prompt": "[] == [] evaluates to True, but [] is [] evaluates to False. Why?",
         "options": [
-          "It is a long-standing bug in CPython",
-          "== compares values (both lists are empty), while 'is' compares object identity (they are two distinct list objects)",
-          "'is' only works on numbers and strings",
-          "Empty lists are unhashable, so 'is' fails"
+          "== and is behave identically on empty containers; this False is just a REPL display quirk",
+          "is only checks memory for small ints and interned strings, and falls back to == for lists",
+          "== compares values (both empty); is compares object identity, and the two are distinct",
+          "Both should return True; the False comes from list mutability defeating value caching"
         ],
-        "answer": 1,
-        "explain": "Each [] literal builds a NEW list object. == calls __eq__ and compares contents; 'is' checks whether both operands are the very same object in memory. Rule of thumb: use 'is' only for singletons like None."
+        "answer": 2,
+        "explain": "Each [] literal builds a new list object. == calls __eq__ and compares contents (both empty, so True); is checks whether the operands are the very same object (they are not, so False). Use is only for singletons like None."
       }
     ]
   },
@@ -48,48 +68,58 @@
     "questions": [
       {
         "prompt": "funcs = [lambda: i for i in range(3)]\nprint([f() for f in funcs])\n\nWhat is printed?",
-        "options": ["[0, 1, 2]", "[2, 2, 2]", "[0, 0, 0]", "NameError: i is not defined"],
-        "answer": 1,
-        "explain": "Closures capture the VARIABLE, not its value at creation time (late binding). By the time the lambdas run, the comprehension's i has reached its final value 2. Fix: lambda i=i: i, which snapshots the value via a default argument."
+        "options": [
+          "[2, 2, 2]",
+          "[0, 1, 2]",
+          "[0, 0, 0]",
+          "[1, 2, 3]"
+        ],
+        "answer": 0,
+        "explain": "Closures capture the variable i, not its value at creation time (late binding). All three lambdas run after the loop, when i has reached 2, so each returns 2. Fix: lambda i=i: i to snapshot the value via a default argument."
       },
       {
         "prompt": "What does CPython's GIL (Global Interpreter Lock) actually guarantee?",
         "options": [
-          "Threads are useless in Python for any workload",
-          "Only one thread executes Python BYTECODE at a time in a process; it does not make your code race-free, and I/O-bound threads still help",
-          "All Python code is automatically thread-safe",
-          "Multiprocessing is impossible in CPython"
+          "Every Python operation, including x += 1, is made atomic across threads",
+          "Only one thread runs Python bytecode at a time; I/O-bound threads still overlap",
+          "Threads give no benefit at all in Python, for any kind of workload",
+          "It forces all parallelism through multiprocessing, which it also serializes"
         ],
         "answer": 1,
-        "explain": "The GIL serializes bytecode execution within one process, so CPU-bound threads cannot run in parallel (use multiprocessing for that). It is released during blocking I/O, so I/O-bound threading works fine. Races like x += 1 across threads are STILL possible because that is multiple bytecodes."
+        "explain": "The GIL serializes bytecode execution within one process, so CPU-bound threads cannot run in parallel (use multiprocessing). It is released during blocking I/O, so I/O-bound threads still help. It does not make code atomic: x += 1 is several bytecodes and can still race."
       },
       {
         "prompt": "x = (1, [2, 3])\nx[1] += [4]\n\nWhat happens?",
         "options": [
-          "TypeError is raised and x is unchanged",
-          "TypeError is raised, YET x is now (1, [2, 3, 4])",
-          "It succeeds silently",
-          "SyntaxError: tuples cannot appear on the left of +="
+          "TypeError is raised and x is left unchanged as (1, [2, 3])",
+          "It succeeds silently and x becomes (1, [2, 3, 4])",
+          "TypeError is raised, but x is now (1, [2, 3, 4])",
+          "SyntaxError: a tuple element cannot be the target of +="
         ],
-        "answer": 1,
-        "explain": "x[1] += [4] first calls list.__iadd__, which mutates the list in place and returns it; then Python tries x[1] = result, and THAT assignment into a tuple raises TypeError. The mutation has already happened, so you get both an exception and a changed tuple: a famous Python gotcha."
+        "answer": 2,
+        "explain": "x[1] += [4] first calls list.__iadd__, which mutates the list in place; then Python assigns the result back into x[1], and that store into a tuple raises TypeError. The mutation already happened, so you get both the exception and (1, [2, 3, 4])."
       },
       {
         "prompt": "class A:\n    def f(self): return 'A'\nclass B:\n    def f(self): return 'B'\nclass C(A, B):\n    pass\n\nprint(C().f())\n\nWhat is printed, and why?",
         "options": [
-          "'A', because the MRO (C3 linearization) searches C, then A, then B",
-          "'B', because the last base class wins",
-          "TypeError: ambiguous method resolution",
-          "'AB', because both methods run"
+          "'A' - the MRO for C(A, B) searches C, then A, then B",
+          "'B', because the last-listed base class wins",
+          "TypeError, because f is defined ambiguously in two bases",
+          "'AB', because both inherited versions of f run in order"
         ],
         "answer": 0,
-        "explain": "Python resolves attributes along the Method Resolution Order, which for C(A, B) is [C, A, B, object]: bases are searched left to right. Check it with C.__mro__. Only truly inconsistent hierarchies raise an error, and only at class CREATION time."
+        "explain": "Attribute lookup follows the MRO, which for C(A, B) is [C, A, B, object] - bases searched left to right - so A.f runs and 'A' prints. Inspect it with C.__mro__. Only genuinely inconsistent hierarchies raise, and only at class creation time."
       },
       {
         "prompt": "def g():\n    yield 1\n    yield 2\n\nx = g()\nprint(sum(x), sum(x))\n\nWhat is printed?",
-        "options": ["3 3", "3 0", "6 0", "It raises StopIteration"],
-        "answer": 1,
-        "explain": "A generator is a one-shot iterator. The first sum(x) consumes it (1 + 2 = 3); the second sum sees an exhausted iterator and returns 0. StopIteration is handled internally by sum, not raised to you. Recreate the generator (or use a list) to iterate twice."
+        "options": [
+          "3 3",
+          "6 0",
+          "StopIteration",
+          "3 0"
+        ],
+        "answer": 3,
+        "explain": "A generator is a one-shot iterator. The first sum(x) consumes it (1 + 2 = 3); the second sees an exhausted iterator and returns 0. sum handles StopIteration internally. Recreate the generator or use a list to iterate twice."
       }
     ]
   },
@@ -100,43 +130,58 @@
     "questions": [
       {
         "prompt": "What does console.log(typeof null) print?",
-        "options": ["\"null\"", "\"object\"", "\"undefined\"", "It throws a TypeError"],
-        "answer": 1,
-        "explain": "typeof null is \"object\": a bug from JavaScript's first implementation, kept forever for backward compatibility. To test for null, compare directly: value === null."
+        "options": [
+          "\"null\"",
+          "\"undefined\"",
+          "\"object\"",
+          "\"boolean\""
+        ],
+        "answer": 2,
+        "explain": "typeof null is \"object\" - a bug from JavaScript's first implementation, kept forever for backward compatibility. To test for null, compare directly: value === null."
       },
       {
         "prompt": "What does (0.1 + 0.2 === 0.3) evaluate to, and why?",
         "options": [
-          "true, because the math is exact",
-          "false, because 0.1 and 0.2 have no exact binary (IEEE 754) representation, so the sum is 0.30000000000000004",
-          "false, because === never compares numbers",
-          "It throws a RangeError"
+          "true, because floating-point addition here is exact",
+          "false, because 0.1 and 0.2 lack an exact binary form, so the sum is slightly off",
+          "false, because the strict === operator never treats two floating-point numbers as equal",
+          "It throws a RangeError caused by the rounding error"
         ],
         "answer": 1,
-        "explain": "All JS numbers are IEEE 754 doubles; 0.1 and 0.2 are repeating fractions in binary, so their sum carries rounding error. Compare with a tolerance: Math.abs(a - b) < Number.EPSILON. This afflicts most languages' floats, not just JavaScript."
+        "explain": "All JS numbers are IEEE 754 doubles; 0.1 and 0.2 are repeating fractions in binary, so their sum is 0.30000000000000004 and the comparison is false. Compare with a tolerance like Math.abs(a - b) < Number.EPSILON."
       },
       {
         "prompt": "What does console.log(\"5\" + 3, \"5\" - 3) print?",
-        "options": ["\"53 2\"", "\"8 2\"", "\"53 53\"", "\"8 NaN\""],
-        "answer": 0,
-        "explain": "With a string operand, + means concatenation: \"5\" + 3 is \"53\". But - has no string meaning, so \"5\" is coerced to the number 5 and \"5\" - 3 is 2. Asymmetric coercion like this is why linters push for explicit conversions."
+        "options": [
+          "\"8 2\"",
+          "\"53 53\"",
+          "\"8 NaN\"",
+          "\"53 2\""
+        ],
+        "answer": 3,
+        "explain": "With a string operand + concatenates, so \"5\" + 3 is \"53\". The - operator has no string meaning, so \"5\" is coerced to the number 5 and \"5\" - 3 is 2. This asymmetric coercion is why linters push for explicit conversions."
       },
       {
         "prompt": "if (true) { var a = 1; let b = 2; }\nconsole.log(typeof a, typeof b);\n\nWhat is printed?",
         "options": [
-          "\"number number\"",
           "\"number undefined\"",
+          "\"number number\"",
           "\"undefined undefined\"",
-          "It throws a ReferenceError on a"
+          "\"undefined number\""
         ],
-        "answer": 1,
-        "explain": "var is FUNCTION-scoped, so a leaks out of the if-block and typeof a is \"number\". let is BLOCK-scoped, so b does not exist outside; typeof on an undeclared name safely yields \"undefined\". This leak is a core reason let/const replaced var."
+        "answer": 0,
+        "explain": "var is function-scoped, so a leaks out of the if-block and typeof a is \"number\". let is block-scoped, so b does not exist outside; typeof on an undeclared name safely yields \"undefined\". This leak is a core reason let/const replaced var."
       },
       {
         "prompt": "What does [1, 2, 10].sort() return?",
-        "options": ["[1, 2, 10]", "[1, 10, 2]", "[10, 2, 1]", "It throws, because sort needs a comparator"],
-        "answer": 1,
-        "explain": "By default, sort converts elements to STRINGS and sorts lexicographically: \"10\" < \"2\" because \"1\" < \"2\". For numeric order you must pass a comparator: arr.sort((a, b) => a - b)."
+        "options": [
+          "[1, 2, 10]",
+          "[10, 2, 1]",
+          "[1, 10, 2]",
+          "[2, 1, 10]"
+        ],
+        "answer": 2,
+        "explain": "By default sort() converts elements to strings and orders them lexicographically, so \"10\" < \"2\" and the result is [1, 10, 2]. For numeric order pass a comparator: arr.sort((a, b) => a - b)."
       }
     ]
   },
@@ -147,53 +192,58 @@
     "questions": [
       {
         "prompt": "console.log('a');\nsetTimeout(() => console.log('b'), 0);\nPromise.resolve().then(() => console.log('c'));\nconsole.log('d');\n\nWhat is the output order?",
-        "options": ["a b c d", "a d c b", "a d b c", "a c d b"],
-        "answer": 1,
-        "explain": "Synchronous code runs first (a, d). Then the event loop drains the MICROTASK queue (promise callbacks: c) before taking the next MACROTASK (setTimeout: b). 'Timeout 0' never means 'immediately'; it means 'after the current script and all pending microtasks'."
+        "options": [
+          "a d c b",
+          "a b c d",
+          "a d b c",
+          "a c d b"
+        ],
+        "answer": 0,
+        "explain": "Synchronous code runs first (a, d). The event loop then drains the microtask queue (promise callback c) before taking the next macrotask (setTimeout b). 'Timeout 0' means 'after the current script and all pending microtasks', not 'immediately'."
       },
       {
         "prompt": "for (var i = 0; i < 3; i++) {\n    setTimeout(() => console.log(i));\n}\n\nWhat is printed, and what one-token change prints 0 1 2?",
         "options": [
-          "0 1 2 already; no change needed",
-          "3 3 3; changing var to let gives 0 1 2 because let creates a fresh binding per iteration",
-          "undefined three times; wrapping i in String() fixes it",
-          "2 2 2; changing < to <= fixes it"
+          "0 1 2 already; each setTimeout callback runs synchronously in its own turn",
+          "3 3 3; replacing var with let prints 0 1 2, one fresh binding per iteration",
+          "2 2 2; changing the condition i < 3 to i <= 3 makes it print 0 1 2",
+          "undefined three times; wrapping the log in String(i) fixes it to 0 1 2"
         ],
         "answer": 1,
-        "explain": "With var there is ONE shared i; all three callbacks run after the loop ends, when i is 3. let gives each iteration its own binding, so each closure captures its own value. (Pre-ES6 the fix was an IIFE.)"
+        "explain": "With var there is one shared i; all three callbacks run after the loop ends, when i is 3, printing 3 3 3. let gives each iteration its own binding, so each closure captures its own value and it prints 0 1 2. (Pre-ES6 the fix was an IIFE.)"
       },
       {
         "prompt": "const obj = { x: 10, getX: function () { return this.x; } };\nconst f = obj.getX;\nconsole.log(f());\n\nWhat is printed (non-strict mode)?",
         "options": [
-          "10",
-          "undefined, because 'this' is bound at CALL time; called standalone, this is the global object, which has no x",
-          "It always throws a TypeError",
-          "NaN"
+          "10, because this was permanently bound to obj at the moment the method was defined",
+          "undefined - called standalone, this is the global object, which lacks x",
+          "It throws a TypeError: cannot read property x of undefined",
+          "NaN, because this.x is coerced to a number and fails"
         ],
         "answer": 1,
-        "explain": "this depends on HOW a function is called, not where it was defined. obj.getX() sets this to obj, but the detached f() gets the global object (or undefined in strict mode, which would throw). Fix with obj.getX.bind(obj) or by calling it as a method."
+        "explain": "this depends on how a function is called, not where it was defined. The detached f() is called standalone, so (non-strict) this is the global object, which has no x, giving undefined. Fix with obj.getX.bind(obj) or by calling it as a method."
       },
       {
         "prompt": "What does JSON.stringify({ a: undefined, b: function () {}, c: 1 }) return?",
         "options": [
           "'{\"a\":null,\"b\":null,\"c\":1}'",
+          "'{\"a\":\"undefined\",\"c\":1}'",
           "'{\"c\":1}'",
-          "It throws a TypeError",
-          "'{\"a\":\"undefined\",\"c\":1}'"
+          "It throws a TypeError"
         ],
-        "answer": 1,
-        "explain": "JSON has no representation for undefined or functions, so JSON.stringify silently DROPS such properties from objects (in arrays they become null instead). Data can vanish in serialization round-trips without any error."
+        "answer": 2,
+        "explain": "JSON has no representation for undefined or functions, so JSON.stringify silently drops such object properties, leaving '{\"c\":1}'. (In arrays those slots become null instead.) Data can vanish in serialization round-trips without any error."
       },
       {
         "prompt": "function A() {}\nA.prototype.greet = () => 'hi';\nconst a = new A();\ndelete a.greet;\nconsole.log(a.greet());\n\nWhat happens?",
         "options": [
-          "TypeError: a.greet is not a function",
-          "It prints 'hi': delete only removes OWN properties, and a has none named greet, so lookup still finds it on A.prototype",
-          "It prints undefined",
-          "delete removes greet from A.prototype, breaking all instances"
+          "TypeError: a.greet is not a function after the delete",
+          "undefined, because delete replaces greet with undefined",
+          "It prints 'hi' - delete removes only own properties, so the prototype's greet still resolves",
+          "Calling delete removes greet from A.prototype, so it breaks every current and future A instance"
         ],
-        "answer": 1,
-        "explain": "Property lookup walks the prototype chain: a.greet is found on A.prototype. delete a.greet targets only a's own properties, finds nothing, and (non-strict) returns true doing nothing. To remove the method for all instances you would delete A.prototype.greet."
+        "answer": 2,
+        "explain": "Property lookup walks the prototype chain, so a.greet is found on A.prototype. delete a.greet targets only a's own properties, finds none, and (non-strict) does nothing, so a.greet() still prints 'hi'. To remove it for all instances you would delete A.prototype.greet."
       }
     ]
   },
@@ -205,52 +255,57 @@
       {
         "prompt": "std::vector<int> v = {1, 2, 3};\nint& r = v[0];\nv.push_back(4);\nstd::cout << r;\n\nWhat does this program do?",
         "options": [
-          "Always prints 1",
-          "Undefined behavior: push_back may reallocate the buffer, leaving r a dangling reference",
-          "Always prints 4",
-          "It fails to compile"
+          "Always prints 1, since r was bound before the push_back",
+          "It fails to compile: int& cannot bind to v[0]",
+          "Always prints 4, since r follows the vector's first element",
+          "Undefined behavior: push_back may reallocate, so r can dangle"
         ],
-        "answer": 1,
-        "explain": "When size == capacity, push_back allocates a bigger buffer, moves the elements, and frees the old memory; every reference, pointer, and iterator into the old buffer dangles. It might APPEAR to print 1 on some runs, which is exactly what makes UB dangerous."
+        "answer": 3,
+        "explain": "When size == capacity, push_back allocates a bigger buffer, moves the elements, and frees the old memory, so r (bound into the old buffer) dangles - undefined behavior. It may appear to print 1 on some runs, which is exactly what makes UB dangerous."
       },
       {
         "prompt": "Between void f(std::string s) and void g(const std::string& s), which signature avoids copying the argument, and what does the const buy you?",
         "options": [
-          "f avoids the copy; const is only about thread safety",
-          "g avoids the copy by taking a reference; const promises the function will not modify the caller's string and lets it accept temporaries",
-          "Both copy; references in C++ always copy",
-          "g avoids the copy but cannot be called with a string literal"
+          "g avoids the copy; const promises no modification and lets it bind temporaries",
+          "f avoids the copy; the const there only concerns thread safety",
+          "Both copy the string, since a reference is itself a copy in C++",
+          "g avoids the copy but then cannot accept a string literal like g(\"hi\")"
         ],
-        "answer": 1,
-        "explain": "Pass-by-value (f) copies; pass-by-const-reference (g) binds directly to the caller's object. const both documents immutability and allows binding to temporaries like g(\"hello\") (a non-const reference cannot bind to a temporary)."
+        "answer": 0,
+        "explain": "Pass-by-value (f) copies; pass-by-const-reference (g) binds directly to the caller's object, avoiding the copy. const both documents immutability and allows binding to temporaries like g(\"hello\") - a non-const reference cannot bind to a temporary."
       },
       {
         "prompt": "int a[] = {1, 2, 3};\nint* p = a;\nstd::cout << *p++;\nstd::cout << *p;\n\nWhat is printed?",
-        "options": ["11", "12", "22", "23"],
-        "answer": 1,
-        "explain": "Postfix ++ binds tighter than *, so *p++ dereferences the ORIGINAL pointer (yielding 1) and increments p afterwards. The second statement then reads a[1] = 2. Output: 12."
+        "options": [
+          "11",
+          "22",
+          "23",
+          "12"
+        ],
+        "answer": 3,
+        "explain": "Postfix ++ binds tighter than *, so *p++ dereferences the original pointer (yielding 1) and increments p afterwards. The second statement then reads a[1] = 2. Output: 12."
       },
       {
         "prompt": "What does std::unique_ptr do when it goes out of scope?",
         "options": [
-          "Nothing; you must still call delete manually",
-          "It automatically deletes the object it owns: RAII ties the object's lifetime to the pointer's scope, even if an exception is thrown",
-          "It moves the object onto the stack",
-          "It marks the memory for the garbage collector"
+          "Nothing happens; you must still call delete on it yourself",
+          "It deletes the owned object automatically (RAII), even if an exception is thrown",
+          "It moves the managed object from the heap onto the stack",
+          "It registers the memory with a garbage collector, which reclaims the object sometime later"
         ],
         "answer": 1,
-        "explain": "unique_ptr's destructor calls delete on the managed object. Because destructors run during stack unwinding too, the object is freed even on exceptions: this is RAII, C++'s core resource-management idiom. C++ has no garbage collector."
+        "explain": "unique_ptr's destructor calls delete on the managed object when it leaves scope. Because destructors run during stack unwinding too, the object is freed even on exceptions - this is RAII, C++'s core resource-management idiom. C++ has no garbage collector."
       },
       {
         "prompt": "Find the bug:\n\nfor (auto it = v.begin(); it != v.end(); ++it) {\n    if (*it % 2 == 0) v.erase(it);\n}",
         "options": [
-          "erase invalidates 'it', so both ++it and the loop's continued use of it are undefined behavior; write it = v.erase(it) and skip the increment in that case",
-          "The condition should be *it % 2 != 0",
-          "You cannot call erase inside any loop",
-          "v.end() should be computed once before the loop for correctness"
+          "erase invalidates it, so the following ++it is UB; use it = v.erase(it)",
+          "The condition is inverted; it should be *it % 2 != 0",
+          "erase can never be called while iterating any container",
+          "v.end() must be cached once before the loop, or the code is UB"
         ],
         "answer": 0,
-        "explain": "vector::erase invalidates the erased iterator and everything after it. The idiom is: if erasing, it = v.erase(it) (erase returns the next valid iterator); otherwise ++it. Alternatively use the erase-remove idiom or C++20 std::erase_if."
+        "explain": "vector::erase invalidates the erased iterator and everything after it, so ++it is undefined behavior. The idiom is it = v.erase(it) when erasing (erase returns the next valid iterator) and ++it otherwise; or use the erase-remove idiom or C++20 std::erase_if."
       }
     ]
   },
@@ -262,43 +317,43 @@
       {
         "prompt": "std::string a = \"hello\";\nstd::string b = std::move(a);\n\nWhat state is 'a' in afterwards?",
         "options": [
-          "Destroyed; touching a is undefined behavior",
-          "Valid but unspecified: you may assign to it or call size(), but you cannot rely on its contents",
+          "Destroyed; any further use of a is undefined behavior",
           "Guaranteed to be the empty string on every implementation",
-          "Unchanged; move never modifies the source"
+          "Unchanged from before, because std::move never actually modifies the object it is handed",
+          "Valid but unspecified: safe to reassign or query, but its value is not guaranteed"
         ],
-        "answer": 1,
-        "explain": "The standard leaves a moved-from standard-library object in a 'valid but unspecified state': its invariants hold, so destruction and reassignment are safe, but its value is not guaranteed. Empty is LIKELY for std::string (barring small-string cases) but not promised."
+        "answer": 3,
+        "explain": "The standard leaves a moved-from standard-library object in a valid but unspecified state: its invariants hold, so destruction and reassignment are safe, but its value is not guaranteed. Empty is likely for std::string (barring small-string cases) but not promised."
       },
       {
         "prompt": "What does std::move itself actually do?",
         "options": [
-          "It moves the object's bytes to a new location",
-          "Nothing at runtime: it is just a cast to an rvalue reference, which makes overload resolution pick a move constructor/assignment if one exists",
-          "It frees the source object's memory",
-          "It copies the object, then clears the source"
+          "It physically relocates the object's bytes to a new memory address and updates all references",
+          "Nothing at runtime - it is a cast to an rvalue reference, enabling move overloads",
+          "It frees the source object's underlying memory immediately",
+          "It copies the object first, then zeroes out the source"
         ],
         "answer": 1,
-        "explain": "std::move is essentially static_cast<T&&>(x). No data moves when you call it; it only changes the value category so that a move overload can be SELECTED later. If the type has no move operations, you silently get a copy."
+        "explain": "std::move is essentially static_cast<T&&>(x). No data moves when you call it; it only changes the value category so that a move overload can be selected later. If the type has no move operations, you silently get a copy."
       },
       {
         "prompt": "In C++, what does signed integer overflow (e.g. INT_MAX + 1) produce?",
         "options": [
+          "Undefined behavior - the optimizer may assume it never occurs",
           "INT_MIN, by guaranteed two's-complement wraparound",
-          "Undefined behavior: the compiler may assume it never happens and optimize accordingly, e.g. folding 'x + 1 > x' to true",
-          "Zero",
-          "An std::overflow_error exception"
+          "It wraps around to zero once it exceeds the maximum value",
+          "A std::overflow_error exception is thrown at runtime"
         ],
-        "answer": 1,
-        "explain": "Signed overflow is UB, and optimizers exploit that: checks like if (x + 1 < x) can be deleted entirely. Even though C++20 mandates two's-complement REPRESENTATION, overflow behavior remains undefined. Unsigned types, by contrast, wrap modulo 2^n by definition."
+        "answer": 0,
+        "explain": "Signed overflow is undefined behavior, and optimizers exploit that: checks like if (x + 1 < x) can be deleted entirely. Even though C++20 mandates two's-complement representation, overflow behavior remains undefined. Unsigned types, by contrast, wrap modulo 2^n by definition."
       },
       {
         "prompt": "Base* p = new Derived();\ndelete p;\n\nBase's destructor is NOT virtual. What happens?",
         "options": [
-          "Both destructors run correctly; the compiler figures it out",
-          "Undefined behavior: typically only ~Base() runs, so Derived's members leak; Base needs a virtual destructor to be deleted polymorphically",
-          "Only ~Derived() runs",
-          "It fails to compile"
+          "Both destructors run correctly; the compiler resolves the real type",
+          "Undefined behavior - typically only ~Base() runs, leaking Derived's members",
+          "Only ~Derived() runs; the base destructor is skipped",
+          "It fails to compile because the destructor is not virtual"
         ],
         "answer": 1,
         "explain": "Deleting a derived object through a base pointer whose destructor is non-virtual is UB. In practice the derived destructor is skipped, leaking anything it owns. Rule: any class intended as a polymorphic base should declare 'virtual ~Base()'."
@@ -306,13 +361,13 @@
       {
         "prompt": "struct Base { virtual std::string who() { return \"base\"; } };\nstruct Derived : Base { std::string who() override { return \"derived\"; } };\nvoid f(Base b) { std::cout << b.who(); }\n\nf(Derived{});\n\nWhat is printed?",
         "options": [
-          "\"derived\", because who() is virtual",
-          "\"base\": the parameter is passed BY VALUE, so the Derived object is sliced down to a Base copy, losing its derived part",
-          "Undefined behavior",
-          "It fails to compile because of the override"
+          "\"derived\", because who() is declared virtual",
+          "Undefined behavior results from the object slicing",
+          "It fails to compile, because the override specifier requires the parameter to be a reference",
+          "\"base\" - passing by value slices the Derived down to a Base copy"
         ],
-        "answer": 1,
-        "explain": "Object slicing: initializing a Base VALUE from a Derived copies only the Base subobject, and b's dynamic type is exactly Base, so the virtual call dispatches to Base::who. Polymorphism only works through references or pointers: void f(Base& b) would print \"derived\"."
+        "answer": 3,
+        "explain": "Object slicing: initializing a Base value from a Derived copies only the Base subobject, and b's dynamic type is exactly Base, so the virtual call dispatches to Base::who and prints \"base\". Polymorphism only works through references or pointers: void f(Base& b) would print \"derived\"."
       }
     ]
   },
@@ -323,48 +378,58 @@
     "questions": [
       {
         "prompt": "String a = new String(\"hi\");\nString b = new String(\"hi\");\n\nWhat do (a == b) and a.equals(b) evaluate to?",
-        "options": ["true and true", "false and true", "false and false", "true and false"],
-        "answer": 1,
-        "explain": "new String always creates a fresh object, and == on references compares IDENTITY, so a == b is false. equals compares character content, so it is true. (Two \"hi\" LITERALS would be == because of the string pool, which is why the rule is: always use equals for strings.)"
+        "options": [
+          "true and true",
+          "true and false",
+          "false and true",
+          "false and false"
+        ],
+        "answer": 2,
+        "explain": "new String always creates a fresh object, and == on references compares identity, so a == b is false; equals compares character content, so it is true. Two \"hi\" literals would be == because of the string pool, which is why the rule is: always compare strings with equals."
       },
       {
         "prompt": "Integer a = 127, b = 127;\nInteger c = 128, d = 128;\n\nWhat do (a == b) and (c == d) evaluate to?",
         "options": [
-          "true and true",
-          "true and false: autoboxing reuses cached Integer objects for -128..127, but 128 boxes to a new object each time",
-          "false and false",
-          "false and true"
+          "true and true, because equal int values always share one Integer",
+          "false and false, because == on wrappers always compares references",
+          "true and false - the Integer cache covers -128..127, so 128 boxes fresh",
+          "false and true, because only larger values get cached"
         ],
-        "answer": 1,
-        "explain": "Integer.valueOf caches values from -128 to 127, so both 127s are the SAME object and == is true. 128 falls outside the cache, giving distinct objects and false. == on wrapper types compares references; use equals or unbox to int."
+        "answer": 2,
+        "explain": "Integer.valueOf caches values from -128 to 127, so both 127s are the same object and == is true; 128 falls outside the cache, giving distinct objects and false. == on wrapper types compares references - use equals or unbox to int."
       },
       {
         "prompt": "Map<String, Integer> map = new HashMap<>();\nint x = map.get(\"missing\");\n\nWhat happens at the second line?",
         "options": [
-          "x becomes 0",
-          "A NullPointerException: get returns null, and unboxing null to int throws",
-          "x becomes -1",
-          "It fails to compile"
+          "x becomes 0, the default value for int",
+          "A NullPointerException - get returns null, and unboxing null to int throws",
+          "x becomes -1, because that is the sentinel value HashMap returns for any missing key",
+          "It fails to compile due to the type mismatch"
         ],
         "answer": 1,
-        "explain": "get returns the wrapper Integer, which is null for an absent key. Assigning it to a primitive int triggers auto-UNBOXING, i.e. a hidden null.intValue() call, which throws NPE at runtime. Use getOrDefault(\"missing\", 0) or keep the type as Integer and null-check."
+        "explain": "get returns the wrapper Integer, which is null for an absent key. Assigning it to a primitive int triggers auto-unboxing, i.e. a hidden null.intValue() call, which throws NPE at runtime. Use getOrDefault(\"missing\", 0) or keep the type Integer and null-check."
       },
       {
         "prompt": "void change(StringBuilder sb) {\n    sb.append(\"!\");\n    sb = new StringBuilder(\"new\");\n}\n\nStringBuilder s = new StringBuilder(\"hi\");\nchange(s);\nSystem.out.println(s);\n\nWhat is printed?",
-        "options": ["hi", "hi!", "new", "hi!new"],
-        "answer": 1,
-        "explain": "Java is ALWAYS pass-by-value; for objects, the value passed is a copy of the reference. append acts on the shared object (visible to the caller), but reassigning sb only repoints the local copy: the caller's s never changes. Output: hi!."
+        "options": [
+          "hi!",
+          "hi",
+          "new",
+          "hi!new"
+        ],
+        "answer": 0,
+        "explain": "Java is always pass-by-value; for objects, the value passed is a copy of the reference. append acts on the shared object (visible to the caller), but reassigning sb only repoints the local copy, so the caller's s never changes. Output: hi!."
       },
       {
         "prompt": "String s = \"\";\nfor (int i = 0; i < n; i++) s += \"x\";\n\nWhy is this loop O(n^2), and what is the fix?",
         "options": [
-          "Strings are mutable but slow; the fix is calling s.intern()",
-          "String is immutable, so each += allocates a brand-new string and copies all previous characters; use StringBuilder.append in the loop instead",
-          "It is O(n); the JIT always optimizes string concatenation in loops",
-          "The loop is O(n log n) due to garbage collection"
+          "Strings are mutable but slow here; the fix is calling s.intern()",
+          "String is immutable, so each += copies all prior characters; use StringBuilder",
+          "It is actually O(n), because the JIT compiler always fuses string concatenation inside loops",
+          "It is O(n log n); repeated garbage collection adds the log factor"
         ],
         "answer": 1,
-        "explain": "Each += copies the entire accumulated string (1 + 2 + ... + n character copies = O(n^2)). The compiler only optimizes SINGLE-expression concatenations, not concatenation across loop iterations. StringBuilder grows an internal buffer, making the whole loop O(n)."
+        "explain": "String is immutable, so each += allocates a new string and copies all accumulated characters: 1 + 2 + ... + n = O(n^2). The compiler only optimizes single-expression concatenations, not concatenation across loop iterations. StringBuilder grows an internal buffer, making the loop O(n)."
       }
     ]
   },
@@ -376,51 +441,56 @@
       {
         "prompt": "for (String s : list) {\n    if (s.isEmpty()) list.remove(s);\n}\n\nlist is an ArrayList. What happens?",
         "options": [
-          "It works; for-each is designed for this",
-          "A ConcurrentModificationException (fail-fast iterator detects the structural change); use Iterator.remove or removeIf instead",
-          "It silently skips some elements but never throws",
-          "It deadlocks"
+          "It works fine; for-each supports removal during iteration",
+          "It silently skips the element after each removed one, but never throws",
+          "A ConcurrentModificationException - the fail-fast iterator detects the change",
+          "It deadlocks waiting on the list's internal lock"
         ],
-        "answer": 1,
-        "explain": "for-each uses the list's Iterator, which tracks a modCount; modifying the list behind the iterator's back trips the fail-fast check and throws CME (usually on the next hasNext/next). Correct approaches: it.remove() on an explicit Iterator, list.removeIf(String::isEmpty), or collecting removals separately."
+        "answer": 2,
+        "explain": "for-each uses the list's Iterator, which tracks a modCount; modifying the list behind the iterator's back trips the fail-fast check and throws CME (usually on the next hasNext/next). Correct approaches: Iterator.remove(), list.removeIf(String::isEmpty), or collecting removals separately."
       },
       {
         "prompt": "Why does 'if (obj instanceof List<String>)' fail to compile in Java?",
         "options": [
-          "instanceof cannot be used with interfaces",
-          "Type erasure: generic type arguments are erased at compile time, so at runtime there is only List; the JVM cannot distinguish List<String> from List<Integer>",
-          "It compiles fine and works as expected",
-          "String is final, so it cannot be a type argument here"
+          "instanceof cannot be applied to interface types like List",
+          "It compiles fine and correctly checks for a List of Strings",
+          "String is final, so it cannot legally appear as a generic type argument to List here",
+          "Type erasure - at runtime only List exists, so List<String> is unverifiable"
         ],
-        "answer": 1,
-        "explain": "Java generics are compile-time only; the runtime sees the raw type List. instanceof List<String> is therefore unanswerable and rejected by the compiler (instanceof List<?> is allowed). Erasure is also why you cannot write 'new T[10]' or overload m(List<String>) and m(List<Integer>)."
+        "answer": 3,
+        "explain": "Java generics are compile-time only; the runtime sees the raw type List, so it cannot distinguish List<String> from List<Integer> and instanceof List<String> is rejected (instanceof List<?> is allowed). Erasure is also why you cannot write 'new T[10]' or overload m(List<String>) and m(List<Integer>)."
       },
       {
         "prompt": "A class overrides equals() but NOT hashCode(). What goes wrong when its instances are used in a HashSet?",
         "options": [
-          "Nothing; equals alone is sufficient",
-          "Two objects that are equals() can land in different buckets (different default hash codes), so the set can hold 'duplicates' and contains() can return false for an equal object",
-          "The HashSet throws IllegalStateException on insert",
-          "hashCode is generated automatically from equals by the JVM"
+          "Nothing goes wrong; overriding equals alone is sufficient",
+          "The HashSet throws IllegalStateException on the second insert",
+          "hashCode is automatically derived from your equals implementation by the JVM, so it just works",
+          "Two equal objects can hash to different buckets, so the set stores 'duplicates'"
         ],
-        "answer": 1,
-        "explain": "The contract requires equal objects to have equal hash codes. Default hashCode is identity-based, so two equal-by-value instances usually hash differently; HashSet/HashMap pick the bucket by hashCode FIRST and only then call equals within it. Always override both together."
+        "answer": 3,
+        "explain": "The contract requires equal objects to have equal hash codes. Default hashCode is identity-based, so two equal-by-value instances usually hash differently; HashSet/HashMap pick the bucket by hashCode first and only then call equals within it, so contains() can miss and duplicates can be stored. Always override both together."
       },
       {
         "prompt": "int f() {\n    try {\n        return 1;\n    } finally {\n        return 2;\n    }\n}\n\nWhat does f() return?",
-        "options": ["1", "2", "It fails to compile", "It throws an exception"],
-        "answer": 1,
-        "explain": "finally runs after the try's return value is computed but before the method actually returns, and a return inside finally REPLACES the pending result (it would even swallow a pending exception). f() returns 2. Returning from finally is legal but widely banned by style checkers for exactly this reason."
+        "options": [
+          "2",
+          "1",
+          "It fails to compile",
+          "It throws an exception"
+        ],
+        "answer": 0,
+        "explain": "finally runs after the try's return value is computed but before the method actually returns, and a return inside finally replaces the pending result (it would even swallow a pending exception). f() returns 2. Returning from finally is legal but widely banned by style checkers for exactly this reason."
       },
       {
         "prompt": "volatile int counter;\n// many threads run: counter++;\n\nDoes volatile make this safe?",
         "options": [
-          "Yes; volatile makes all operations on the variable atomic",
-          "No: volatile guarantees VISIBILITY (reads see the latest write) but counter++ is a read-modify-write of several steps, so increments can still be lost; use AtomicInteger or synchronization",
-          "No, because volatile only works on long and double",
-          "Yes, as long as there are fewer than 8 threads"
+          "Yes - the volatile keyword makes every read, modify, and write of the variable fully atomic",
+          "No - volatile has no effect on int, only on long and double",
+          "Yes - it is safe as long as fewer than 8 threads contend",
+          "No - volatile ensures visibility, but counter++ is a non-atomic read-modify-write"
         ],
-        "answer": 1,
+        "answer": 3,
         "explain": "counter++ compiles to read, add, write. Two threads can both read the same value and each write value+1, losing one increment; volatile does not fence that sequence into an atomic unit. It only ensures each individual read/write is visible and not reordered. AtomicInteger.incrementAndGet() (a CAS loop) or a synchronized block fixes it."
       }
     ]

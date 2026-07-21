@@ -7,57 +7,57 @@
       {
         "prompt": "Round Robin scheduling is usually preferred over First-Come-First-Served for interactive systems. What is the main reason?",
         "options": [
-          "It performs fewer context switches overall",
-          "It gives every process a time slice, so short interactive tasks get CPU time quickly and response time improves",
-          "It always produces the minimum possible average waiting time",
-          "It never needs a timer interrupt"
+          "It performs fewer context switches than FCFS does",
+          "It always yields the minimum average waiting time",
+          "It time-slices the CPU, so short tasks respond quickly",
+          "It works without any periodic timer interrupt"
         ],
-        "answer": 1,
-        "explain": "Round Robin preempts the running process after a fixed quantum and rotates through the ready queue, so an interactive task never waits behind one long CPU-bound job for its full duration. This improves response time. It actually causes MORE context switches than FCFS, and SJF (not RR) minimizes average waiting time."
+        "answer": 2,
+        "explain": "Round Robin preempts the running process after a fixed quantum and rotates through the ready queue, so an interactive task never waits behind one long CPU-bound job for its full duration; response time improves. It actually causes MORE context switches than FCFS, SJF (not RR) minimizes average waiting time, and RR fundamentally depends on a timer interrupt to enforce the quantum."
       },
       {
         "prompt": "In FCFS scheduling, several short processes arrive just after one very long CPU-bound process. What problem does this illustrate?",
         "options": [
-          "Thrashing",
-          "Priority inversion",
-          "The convoy effect, where short jobs are stuck waiting behind a long job",
-          "Deadlock"
+          "The convoy effect",
+          "A priority inversion",
+          "Thrashing behaviour",
+          "A deadlock cycle"
         ],
-        "answer": 2,
-        "explain": "This is the convoy effect: because FCFS never preempts, every short process must wait for the entire burst of the long process, inflating average waiting time dramatically. Preemptive schedulers like Round Robin avoid this by time-slicing."
+        "answer": 0,
+        "explain": "FCFS never preempts, so every short process waits for the long process's entire burst - the convoy effect - inflating average waiting time. It is not a deadlock (no circular resource wait), not thrashing (no memory paging storm), and not priority inversion (no locks or priority levels are involved here)."
       },
       {
         "prompt": "What is the key difference between a process and a thread?",
         "options": [
-          "Threads within one process share the same address space, while separate processes have isolated address spaces",
-          "A thread has its own copy of the heap, while processes share one heap",
-          "Processes are scheduled by the OS but threads never are",
-          "A process can only ever contain one thread"
+          "Each thread has a private heap; processes share one heap",
+          "Threads share one address space; separate processes are isolated",
+          "The OS schedules only whole processes and never individual threads",
+          "A process can only ever hold a single thread of control"
         ],
-        "answer": 0,
-        "explain": "Threads of the same process share code, heap, and open files, which makes communication cheap but requires synchronization. Each process gets its own protected address space, so inter-process communication needs explicit mechanisms (pipes, sockets, shared memory). Each thread still has its own stack and registers, and modern kernels schedule threads directly."
+        "answer": 1,
+        "explain": "Threads of one process share code, heap, globals, and open files, making communication cheap but requiring synchronization; each process has its own protected address space, so inter-process communication needs pipes, sockets, or shared memory. Threads still keep private stacks and registers, the heap is shared (not private), modern kernels schedule threads directly, and a process routinely holds many threads."
       },
       {
         "prompt": "During a context switch, what must the operating system save so the preempted process can resume correctly later?",
         "options": [
-          "Only the program counter",
-          "The contents of the process's files on disk",
-          "The CPU registers, program counter, and other execution state into the process control block (PCB)",
-          "Nothing; the CPU remembers the state automatically"
+          "Only the program counter needs to be saved",
+          "The contents of the process's open files on disk",
+          "Nothing; the CPU restores the state automatically",
+          "The registers and program counter, into the PCB"
         ],
-        "answer": 2,
-        "explain": "The kernel stores the CPU context (general registers, program counter, stack pointer, and scheduling/memory-management info) in the PCB, then loads the saved context of the next process. This is pure overhead: no useful user work happens during the switch, which is why quantum size matters in Round Robin."
+        "answer": 3,
+        "explain": "The kernel saves the CPU context - general registers, program counter, stack pointer, plus scheduling and memory-management info - into the process control block (PCB), then loads the next process's saved context. Saving only the PC would lose the register values the resumed process needs; the CPU does not remember state across a switch, and file contents stay on disk untouched."
       },
       {
         "prompt": "What distinguishes preemptive scheduling from non-preemptive scheduling?",
         "options": [
-          "Preemptive scheduling only applies to batch systems",
-          "Non-preemptive scheduling requires a hardware timer, preemptive does not",
-          "Preemptive schedulers can only run one process for the lifetime of the system",
-          "A preemptive scheduler can forcibly take the CPU away from a running process (e.g., when its quantum expires or a higher-priority process arrives), while a non-preemptive scheduler waits until the process blocks or finishes"
+          "A preemptive scheduler can seize the CPU from a running process",
+          "Non-preemptive scheduling needs a hardware timer; preemptive does not",
+          "Preemptive scheduling is used only in batch systems",
+          "A preemptive scheduler runs one process for the system's lifetime"
         ],
-        "answer": 3,
-        "explain": "Preemption means the OS can interrupt a running process using a timer interrupt and reschedule. Non-preemptive (cooperative) scheduling only switches when the process yields, blocks on I/O, or terminates, so one misbehaving CPU-bound process can starve everyone else. It is preemption that requires the timer, not the other way around."
+        "answer": 0,
+        "explain": "Preemption lets the OS interrupt a running process via a timer interrupt and reschedule (on quantum expiry or when a higher-priority process arrives). Non-preemptive (cooperative) scheduling only switches when the process yields, blocks, or exits. It is preemption that requires the timer - not the reverse - and preemptive scheduling dominates interactive and real-time systems, not just batch."
       }
     ]
   },
@@ -69,57 +69,57 @@
       {
         "prompt": "A process accesses a virtual address and the CPU traps to the OS because the containing page is not in physical memory. What is this event and how is it handled?",
         "options": [
-          "A page fault; the OS finds (or evicts to free) a frame, loads the page from backing store, updates the page table, and restarts the instruction",
-          "A segmentation fault; the process is always terminated immediately",
-          "A TLB hit; the translation is served from the cache",
-          "A cache miss; the hardware fetches the line from RAM with no OS involvement"
+          "A segmentation fault; the offending process is killed immediately",
+          "A page fault; the OS loads the page and restarts the instruction",
+          "A TLB hit; the translation comes straight from the cache",
+          "A cache miss; hardware fetches the line with no OS help"
         ],
-        "answer": 0,
-        "explain": "A page fault is not an error in demand paging; it is the normal mechanism for loading pages lazily. The OS brings the page in from disk, possibly evicting another page chosen by the replacement policy, then re-executes the faulting instruction. A segmentation fault only occurs when the address is genuinely invalid or the access violates permissions."
+        "answer": 1,
+        "explain": "In demand paging a page fault is normal, not an error: the OS allocates a frame (evicting one via the replacement policy if needed), reads the page from backing store, updates the page table, and re-executes the faulting instruction. A segmentation fault happens only for a genuinely invalid or permission-violating access; a TLB hit or cache miss would never trap into the OS."
       },
       {
         "prompt": "Which statement correctly contrasts internal and external fragmentation?",
         "options": [
-          "Both types are completely eliminated by using variable-sized partitions",
-          "Paging suffers internal fragmentation (unused space inside the last allocated page), while variable-size allocation like segmentation suffers external fragmentation (free memory split into scattered holes)",
-          "Paging suffers external fragmentation because pages are scattered across RAM",
-          "Internal fragmentation means memory is lost outside allocated regions"
+          "Variable-sized partitions eliminate both kinds of fragmentation",
+          "Paging suffers external fragmentation from scattered pages",
+          "Paging causes internal fragmentation; segmentation, external",
+          "Internal fragmentation is space lost outside allocations"
         ],
-        "answer": 1,
-        "explain": "With fixed-size pages, any allocation is rounded up to a whole number of pages, wasting space INSIDE the final page (internal). With variable-size segments, allocations and frees leave holes BETWEEN allocations that may individually be too small to reuse (external). Paging trades external fragmentation away in exchange for a little internal fragmentation."
+        "answer": 2,
+        "explain": "Fixed-size pages round each allocation up to a whole page, wasting space INSIDE the final page (internal). Variable-size segments leave holes BETWEEN allocations too small to reuse (external). Variable partitions cause external fragmentation rather than removing it; paging has no external fragmentation because any free frame fits any page; and internal fragmentation is waste inside an allocation, not outside."
       },
       {
         "prompt": "Two threads both execute counter++ on a shared variable without synchronization, and the final value is sometimes wrong. Why?",
         "options": [
-          "The compiler always removes shared variables",
-          "Integer increments are impossible on multicore CPUs",
-          "The variable is stored on each thread's private stack",
-          "counter++ compiles to a read-modify-write sequence, so interleaved execution can lose updates; this is a race condition on the critical section"
+          "The compiler discards the shared variables during its optimization",
+          "Integer increments are unsupported on multicore CPUs",
+          "The counter lives on each thread's private stack",
+          "counter++ is a read-modify-write, so interleavings lose updates"
         ],
         "answer": 3,
-        "explain": "counter++ is really load, add, store. If both threads load the same old value before either stores, one increment is lost. The outcome depends on timing, which is the definition of a race condition. The fix is to make the read-modify-write atomic (mutex, or an atomic instruction)."
+        "explain": "counter++ compiles to load, add, store; if both threads load the same old value before either stores, one increment is lost - a race condition on the critical section, decided by timing. The shared counter is not on any private stack, the compiler does not delete shared variables, and multicore CPUs increment integers fine; the fix is to make the read-modify-write atomic (a mutex or atomic instruction)."
       },
       {
         "prompt": "What is the essential difference between a mutex and a counting semaphore?",
         "options": [
-          "A mutex can be acquired by many threads at once, a semaphore by only one",
-          "A mutex provides exclusive ownership (locked/unlocked by the same thread), while a counting semaphore holds a count and can allow up to N threads into a resource pool, and can be signaled by a different thread",
-          "Semaphores work only between processes, mutexes only between machines",
-          "There is no difference; the two words are synonyms"
+          "A mutex has an owner; a counting semaphore holds N permits",
+          "A mutex admits many threads at once; a semaphore only one",
+          "Semaphores work only across machines; mutexes only locally",
+          "The two are exact synonyms with no real difference"
         ],
-        "answer": 1,
-        "explain": "A mutex is a binary lock with an ownership concept: the thread that locks it should unlock it. A counting semaphore generalizes this to N permits (e.g., a pool of 5 connections) and supports signaling patterns where one thread posts and another waits, which is why semaphores are also used for ordering/notification, not just mutual exclusion."
+        "answer": 0,
+        "explain": "A mutex is a binary lock with an ownership concept - ideally the locking thread unlocks it - giving exactly one holder. A counting semaphore generalizes to N permits (e.g., a pool of 5 connections), and one thread may signal while another waits, so it also serves ordering/notification, not just mutual exclusion. The admit-many/admit-one framing is exactly backwards, and the two are not synonyms."
       },
       {
         "prompt": "Shortest Job First (SJF) provably minimizes average waiting time, yet general-purpose operating systems do not use pure SJF. Why not?",
         "options": [
-          "SJF requires more memory than any real machine has",
-          "SJF causes deadlock between short jobs",
-          "The exact length of the next CPU burst is not known in advance, so the OS can only estimate it, and long jobs can starve if short jobs keep arriving",
-          "SJF is slower than FCFS in every scenario"
+          "SJF needs far more memory than any real machine could provide",
+          "SJF causes deadlock among the shorter jobs waiting",
+          "The next burst length is unknown, and long jobs can starve",
+          "SJF runs slower than FCFS in every possible scenario"
         ],
         "answer": 2,
-        "explain": "SJF is an offline ideal: it needs future knowledge of burst lengths. Real schedulers approximate it with exponential averaging of past bursts or multilevel feedback queues. Additionally, a steady stream of short jobs can postpone a long job indefinitely (starvation), which schedulers counter with aging."
+        "explain": "SJF needs the length of the next CPU burst, which is not known in advance; real schedulers estimate it via exponential averaging of past bursts or approximate it with multilevel feedback queues. A steady stream of short jobs can also starve a long one (countered by aging). SJF neither deadlocks nor needs extra memory, and it is not universally slower than FCFS - it is faster on average."
       }
     ]
   },
@@ -131,57 +131,57 @@
       {
         "prompt": "Which of the following is NOT one of the four Coffman conditions required for deadlock?",
         "options": [
-          "Mutual exclusion",
-          "Hold and wait",
-          "Priority inversion",
-          "Circular wait"
+          "Mutual exclusion of resources",
+          "Hold-and-wait on resources",
+          "Circular wait among processes",
+          "Priority inversion"
         ],
-        "answer": 2,
-        "explain": "The four necessary conditions are mutual exclusion, hold and wait, no preemption, and circular wait; all four must hold simultaneously for deadlock. Priority inversion is a different scheduling problem where a low-priority task holding a lock delays a high-priority task. Breaking any one Coffman condition (e.g., imposing a global lock ordering to prevent circular wait) prevents deadlock."
+        "answer": 3,
+        "explain": "The four necessary conditions are mutual exclusion, hold and wait, no preemption, and circular wait; all four must hold simultaneously for deadlock. Priority inversion is a different scheduling problem, where a low-priority task holding a lock delays a high-priority one - it has nothing to do with deadlock's necessary conditions. Breaking any single Coffman condition (e.g., a global lock order to kill circular wait) prevents deadlock."
       },
       {
         "prompt": "How does the Banker's algorithm avoid deadlock?",
         "options": [
-          "It detects cycles in the wait-for graph after deadlock occurs and kills a victim process",
-          "It disables interrupts while resources are held",
-          "It grants a resource request only if the resulting state is safe, i.e., there exists some order in which every process can still obtain its declared maximum and finish",
+          "It detects a wait-for cycle after deadlock and kills a victim",
+          "It grants a request only if the resulting state stays safe",
+          "It disables interrupts while any resource is held",
           "It preempts all resources from any process that blocks"
         ],
-        "answer": 2,
-        "explain": "The Banker's algorithm is avoidance, not detection: processes declare maximum needs up front, and each request is granted only if a safe sequence still exists afterward; otherwise the requester waits even though resources are physically free. Cycle detection plus victim selection describes deadlock detection and recovery, a different strategy."
+        "answer": 1,
+        "explain": "The Banker's algorithm is avoidance, not detection: processes declare maximum needs up front, and each request is granted only if a safe sequence (some order in which every process can still finish) still exists afterward, else the requester waits even though resources are physically free. Detecting a cycle and killing a victim describes deadlock detection and recovery; the Banker's neither disables interrupts nor forcibly preempts held resources."
       },
       {
         "prompt": "Increasing the number of physical frames given to a process INCREASED its page-fault count under FIFO replacement. What explains this, and why can it not happen with LRU?",
         "options": [
-          "This is Belady's anomaly; FIFO is not a stack algorithm, whereas LRU's resident set with N frames is always a subset of its resident set with N+1 frames, so more frames can never cause more faults",
-          "This is thrashing; LRU avoids it by swapping the whole process out",
-          "This is a TLB flush artifact; LRU keeps the TLB warm",
-          "The measurement must be wrong, because more memory always means fewer faults for every algorithm"
+          "Belady's anomaly; FIFO is not a stack algorithm, LRU is",
+          "Thrashing; LRU avoids it by swapping the process out",
+          "A TLB-flush artifact; LRU keeps the TLB warm",
+          "A measurement error; more memory always cuts faults"
         ],
         "answer": 0,
-        "explain": "Belady's anomaly is the counterintuitive fact that FIFO can fault MORE with MORE frames for certain reference strings, because FIFO evicts by arrival order, not usage. Stack algorithms like LRU and OPT satisfy the inclusion property: the pages kept with k frames are always a subset of those kept with k+1 frames, so extra frames can only help."
+        "explain": "Belady's anomaly is the counterintuitive fact that FIFO can fault MORE with MORE frames for certain reference strings, because it evicts by arrival order, not usage. Stack algorithms like LRU and OPT satisfy the inclusion property - the pages kept with k frames are always a subset of those kept with k+1 - so extra frames can only help. It is a real, reproducible effect, not a TLB artifact or a mistake."
       },
       {
         "prompt": "A system's CPU utilization collapses while disk I/O is saturated, and every process seems to spend its time waiting for pages. What is happening and what is the principled fix?",
         "options": [
-          "A fork bomb; the fix is a faster CPU",
-          "Thrashing: the combined working sets of runnable processes exceed physical memory, so processes continually steal each other's pages; the fix is to reduce the multiprogramming degree (suspend/swap out processes) until each remaining working set fits",
-          "Deadlock on the page table lock; the fix is the Banker's algorithm",
-          "External fragmentation; the fix is compaction"
+          "A fork bomb; the fix is installing a faster CPU",
+          "Deadlock on the page-table lock; fix it with Banker's",
+          "Thrashing; reduce the degree of multiprogramming to fix",
+          "External fragmentation; the fix is memory compaction"
         ],
-        "answer": 1,
-        "explain": "Thrashing occurs when there are too many active processes for available RAM: each fault evicts a page another process needs imminently, so the system does paging instead of work. Adding MORE processes makes it worse. The working-set model formalizes the cure: only keep a process runnable if its working set fits in memory."
+        "answer": 2,
+        "explain": "Thrashing occurs when the combined working sets of runnable processes exceed physical memory, so each fault evicts a page another process needs imminently and the system pages instead of working. The cure is to lower the multiprogramming degree (suspend/swap out processes) until each remaining working set fits - adding processes or a faster CPU makes it worse. It is neither fragmentation nor deadlock."
       },
       {
         "prompt": "On the Mars Pathfinder, a low-priority task holding a mutex was preempted by medium-priority tasks while a high-priority task blocked on that mutex, causing watchdog resets. Which mechanism fixes this class of problem?",
         "options": [
-          "Increasing the scheduler quantum",
-          "Replacing the mutex with a spinlock",
-          "Running all tasks at the same priority",
-          "Priority inheritance: while a low-priority task holds a lock that a high-priority task is waiting on, the holder temporarily runs at the waiter's priority so medium-priority tasks cannot preempt it"
+          "Increasing the scheduler's time quantum",
+          "Replacing the mutex with a busy-wait spinlock",
+          "Running every task at one equal priority level",
+          "Priority inheritance for the lock holder"
         ],
         "answer": 3,
-        "explain": "This is the classic priority inversion scenario: the high-priority task is effectively delayed by unrelated medium-priority tasks. Priority inheritance boosts the lock holder to the priority of the highest waiter until it releases the lock, bounding the inversion. A spinlock would make things worse, and equal priorities discard the real-time guarantees entirely."
+        "explain": "This is the classic priority inversion scenario: the high-priority task is delayed by unrelated medium-priority tasks preempting the low-priority lock holder. Priority inheritance temporarily boosts the holder to the priority of the highest waiter until it releases the lock, bounding the inversion. A spinlock wastes the CPU and worsens it, equal priorities discard the real-time guarantees, and a larger quantum does nothing for the inversion."
       }
     ]
   }

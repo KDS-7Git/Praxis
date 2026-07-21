@@ -6,38 +6,58 @@
     "questions": [
       {
         "prompt": "What is the time complexity of this code?\n\nfor i in range(n):\n    for j in range(i):\n        total += 1",
-        "options": ["O(n)", "O(n log n)", "O(n^2)", "O(2^n)"],
-        "answer": 2,
-        "explain": "The inner loop runs 0 + 1 + 2 + ... + (n-1) = n(n-1)/2 times in total, which is O(n^2). A dependent inner bound (j < i) still gives a quadratic sum, just with a smaller constant."
+        "options": [
+          "O(n log n)",
+          "O(2^n)",
+          "O(n)",
+          "O(n^2)"
+        ],
+        "answer": 3,
+        "explain": "The inner loop runs 0 + 1 + ... + (n-1) = n(n-1)/2 times, which is O(n^2). The dependent bound j < i only shrinks the constant, not the quadratic growth. O(n log n) and O(2^n) do not arise from two simple nested counting loops."
       },
       {
         "prompt": "Which of these functions grows the SLOWEST as n becomes very large?",
-        "options": ["O(n)", "O(log n)", "O(n log n)", "O(sqrt(n))"],
+        "options": [
+          "O(sqrt(n))",
+          "O(log n)",
+          "O(n)",
+          "O(n log n)"
+        ],
         "answer": 1,
-        "explain": "log n grows slower than sqrt(n), which grows slower than n, which grows slower than n log n. Doubling n only adds a constant to log n."
+        "explain": "log n grows slower than sqrt(n), n, and n log n. Doubling n only adds a constant to log n, whereas sqrt(n) keeps rising without bound. sqrt(n) is the tempting wrong pick because it also grows slowly."
       },
       {
         "prompt": "A function does a constant amount of work, then calls itself once on an input of size n/2. What is its time complexity?",
-        "options": ["O(n)", "O(log n)", "O(n log n)", "O(1)"],
-        "answer": 1,
-        "explain": "The recurrence is T(n) = T(n/2) + O(1). The input halves each call, so there are about log2(n) calls, each doing constant work: O(log n). This is exactly the shape of binary search."
+        "options": [
+          "O(1)",
+          "O(n)",
+          "O(log n)",
+          "O(n log n)"
+        ],
+        "answer": 2,
+        "explain": "T(n) = T(n/2) + O(1): the input halves each call, giving about log2(n) calls of constant work, so O(log n) - the shape of binary search. O(1) ignores that there are many calls; O(n) would need linear work per level."
       },
       {
         "prompt": "What is the time complexity of this code?\n\nfor i in range(n):\n    a += 1\nfor j in range(n):\n    b += 1",
-        "options": ["O(n^2), because there are two loops", "O(n), because sequential loops add rather than multiply", "O(2^n)", "O(n log n)"],
-        "answer": 1,
-        "explain": "The loops run one after the other, not nested, so the cost is n + n = 2n. Big-O drops constant factors, leaving O(n). Loops multiply only when nested."
+        "options": [
+          "O(n)",
+          "O(n^2)",
+          "O(2^n)",
+          "O(n log n)"
+        ],
+        "answer": 0,
+        "explain": "The loops run one after another, not nested, so the cost is n + n = 2n, which is O(n). Loops multiply only when nested; O(n^2) is the classic trap of assuming two loops always means quadratic."
       },
       {
         "prompt": "Which statement about Big-O notation is TRUE?",
         "options": [
-          "An O(n) algorithm is always faster than an O(n^2) algorithm on every input",
-          "Big-O describes how running time grows with input size, ignoring constant factors",
-          "An O(1) algorithm always executes exactly one machine instruction",
-          "Big-O only measures memory usage, not time"
+          "Big-O gives the exact running time in seconds for an input",
+          "An O(n) algorithm always beats an O(n^2) one on every input",
+          "Big-O describes how running time grows with n, ignoring constants",
+          "Big-O measures memory consumption rather than execution time"
         ],
-        "answer": 1,
-        "explain": "Big-O is about asymptotic growth. For small inputs an O(n^2) algorithm with a tiny constant can beat an O(n) one with a huge constant; O(1) just means the cost does not grow with n, not that it is one instruction."
+        "answer": 2,
+        "explain": "Big-O is asymptotic growth ignoring constant factors. For small n an O(n^2) routine with a tiny constant can beat an O(n) one with a huge constant, so 'always beats on every input' is false; and Big-O bounds growth of time (or space), not seconds or memory specifically."
       }
     ]
   },
@@ -48,38 +68,58 @@
     "questions": [
       {
         "prompt": "In a 0-indexed array of length n, which indices are valid?",
-        "options": ["0 through n", "1 through n", "0 through n-1", "1 through n-1"],
-        "answer": 2,
-        "explain": "With 0-based indexing the first element is at index 0 and the last is at index n-1. Accessing index n is the classic off-by-one error."
+        "options": [
+          "1 through n",
+          "0 through n-1",
+          "0 through n",
+          "1 through n-1"
+        ],
+        "answer": 1,
+        "explain": "0-based indexing puts the first element at index 0 and the last at n-1. Accessing index n is the classic off-by-one out-of-bounds error; '0 through n' wrongly includes that invalid slot."
       },
       {
         "prompt": "What does this print?\n\na = [1, 2, 3, 4]\na[1] = a[3]\nprint(a)",
-        "options": ["[1, 4, 3, 4]", "[4, 2, 3, 4]", "[1, 2, 3, 2]", "[1, 3, 3, 4]"],
-        "answer": 0,
-        "explain": "a[3] is 4 (the last element), and it is written into position 1, giving [1, 4, 3, 4]. Remember index 1 is the SECOND element."
+        "options": [
+          "[4, 2, 3, 4]",
+          "[1, 2, 3, 2]",
+          "[1, 4, 3, 4]",
+          "[1, 3, 3, 4]"
+        ],
+        "answer": 2,
+        "explain": "a[3] is 4 and it is written into index 1 (the SECOND element), giving [1, 4, 3, 4]. [1, 2, 3, 2] mistakenly assigns a[1] into a[3]; [4, 2, 3, 4] wrongly targets index 0."
       },
       {
         "prompt": "What is the time cost of inserting a new element at the FRONT of a dynamic array (e.g. Python list, C++ vector) that already holds n elements?",
-        "options": ["O(1)", "O(log n)", "O(n)", "O(n^2)"],
-        "answer": 2,
-        "explain": "Every existing element must shift one position to the right to make room at index 0, which is n moves. Only appending at the END is amortized O(1)."
+        "options": [
+          "O(1)",
+          "O(log n)",
+          "O(n^2)",
+          "O(n)"
+        ],
+        "answer": 3,
+        "explain": "Every existing element must shift one slot right to free index 0, which is n moves, so O(n). Only appending at the END is amortized O(1); inserting at the front never is."
       },
       {
         "prompt": "This code is meant to reverse an array in place. What is wrong?\n\nfor (int i = 0; i < n; i++) {\n    swap(a[i], a[n - 1 - i]);\n}",
         "options": [
-          "It reads past the end of the array",
-          "It swaps every pair twice, so the array ends up in its original order; the loop should stop at n/2",
-          "swap cannot be used on array elements",
-          "n - 1 - i is an off-by-one error"
+          "Every pair gets swapped twice, undoing the reversal; stop at n/2",
+          "It reads one element past the end, causing an out-of-bounds access",
+          "swap() cannot operate on array elements passed by reference",
+          "The bound n - 1 - i is off by one; it should be n - i"
         ],
-        "answer": 1,
-        "explain": "After i passes the midpoint, the same pairs get swapped again, undoing the first half of the work. Looping i from 0 to n/2 (exclusive) fixes it. All indices used are in range, so there is no out-of-bounds access."
+        "answer": 0,
+        "explain": "Once i passes the midpoint, the same pairs are swapped again, undoing the first half. Looping i from 0 to n/2 (exclusive) fixes it. All indices n-1-i stay in range, so there is no out-of-bounds access, and n-1-i is the correct partner index."
       },
       {
         "prompt": "a = [2, 5, 1, 3] and its prefix-sum array is p = [0, 2, 7, 8, 11], where p[i] is the sum of the first i elements. Using p, what is the sum of a[1..2] (indices 1 and 2 inclusive)?",
-        "options": ["6", "8", "5", "9"],
-        "answer": 0,
-        "explain": "Range sum a[l..r] = p[r+1] - p[l], so p[3] - p[1] = 8 - 2 = 6, matching 5 + 1 = 6. Prefix sums turn any range-sum query into O(1) work."
+        "options": [
+          "8",
+          "5",
+          "6",
+          "9"
+        ],
+        "answer": 2,
+        "explain": "Range sum a[l..r] = p[r+1] - p[l], so p[3] - p[1] = 8 - 2 = 6 (= 5 + 1). 8 is p[3] alone (sum of the first three); picking p[2]-p[1] or p[3]-p[2] gives the other traps."
       }
     ]
   },
@@ -90,43 +130,58 @@
     "questions": [
       {
         "prompt": "You push 1, then 2, then 3 onto an empty stack, then pop twice. In what order do the popped values come out?",
-        "options": ["1, then 2", "3, then 2", "2, then 3", "3, then 1"],
-        "answer": 1,
-        "explain": "A stack is LIFO: the most recently pushed element leaves first. The first pop returns 3, the second returns 2, leaving 1 on the stack."
+        "options": [
+          "3, then 2",
+          "1, then 2",
+          "2, then 3",
+          "3, then 1"
+        ],
+        "answer": 0,
+        "explain": "A stack is LIFO: pops return the most recently pushed first - 3 then 2, leaving 1. '2, then 3' and '1, then 2' describe FIFO / queue order."
       },
       {
         "prompt": "Which task is a natural fit for a QUEUE rather than a stack?",
         "options": [
           "Implementing undo in a text editor",
-          "Checking balanced parentheses",
-          "Visiting a tree level by level (BFS)",
-          "Tracking nested function calls"
+          "Checking balanced parentheses in an expression",
+          "Tracking nested function calls at runtime",
+          "Visiting a tree level by level (BFS)"
         ],
-        "answer": 2,
-        "explain": "BFS must process nodes in the order they were discovered (FIFO), which is exactly a queue. Undo, bracket matching, and call tracking all need most-recent-first behavior, i.e. a stack."
+        "answer": 3,
+        "explain": "BFS processes nodes in discovery order (FIFO), which is exactly a queue. Undo, bracket matching, and call tracking all need most-recent-first (LIFO) behavior, i.e. a stack."
       },
       {
         "prompt": "A standard stack-based balanced-parentheses checker processes the string \"(()\". What does it conclude, and why?",
         "options": [
-          "Valid, because the counts of characters are close enough",
-          "Invalid, because the stack still holds an unmatched '(' when the input ends",
-          "Invalid, because it pops from an empty stack",
-          "Valid, because it never pops from an empty stack"
+          "Valid - the counts of '(' and ')' are close enough",
+          "Valid - every ')' finds a matching '(' to pop off",
+          "Invalid - an unmatched '(' is still on the stack at end",
+          "Invalid - it pops from an empty stack partway through"
         ],
-        "answer": 1,
-        "explain": "Each '(' is pushed and each ')' pops one. After \"(()\", one '(' remains on the stack, so the string is unbalanced. Popping an empty stack is the failure mode for inputs like \"())\", not this one."
+        "answer": 2,
+        "explain": "Each '(' pushes and each ')' pops. After \"(()\" one '(' remains on the stack, so the string is unbalanced. Popping an empty stack is the failure mode for inputs like \"())\", which does not happen here."
       },
       {
         "prompt": "A queue is implemented with two stacks (push onto 'in', pop from 'out', refilling 'out' from 'in' only when 'out' is empty). What is the cost of dequeue?",
-        "options": ["Always O(n)", "O(1) amortized, because each element is moved between stacks at most once", "O(log n)", "O(n log n)"],
+        "options": [
+          "O(n) worst case and also O(n) amortized",
+          "O(1) amortized, though a single dequeue can be O(n)",
+          "O(log n) amortized because there are two stacks",
+          "O(1) worst case for every single dequeue call"
+        ],
         "answer": 1,
-        "explain": "A single dequeue can cost O(n) when 'out' must be refilled, but each element is pushed and popped at most twice over its lifetime. Averaged over any sequence of operations, that is O(1) per operation."
+        "explain": "Each element is pushed to 'in', moved to 'out' at most once, then popped - at most twice total. A refill makes one dequeue O(n), but averaged over any operation sequence it is O(1) amortized, not O(1) worst case and not O(n) amortized."
       },
       {
         "prompt": "Starting from an empty queue: enqueue A, enqueue B, enqueue C, dequeue, dequeue, enqueue D, enqueue E. Which element is now at the front?",
-        "options": ["A", "C", "D", "E"],
-        "answer": 1,
-        "explain": "A queue is FIFO. The two dequeues remove A then B, leaving C at the front, followed by D and E."
+        "options": [
+          "A",
+          "D",
+          "E",
+          "C"
+        ],
+        "answer": 3,
+        "explain": "A queue is FIFO. The two dequeues remove A then B, leaving C at the front (followed by D and E). A was already removed; D and E sit at the back."
       }
     ]
   },
@@ -137,43 +192,58 @@
     "questions": [
       {
         "prompt": "For a hash table with separate chaining, what are the average-case and worst-case lookup complexities?",
-        "options": ["O(1) average, O(1) worst", "O(1) average, O(n) worst", "O(log n) average, O(n) worst", "O(1) average, O(log n) worst"],
-        "answer": 1,
-        "explain": "With a good hash function and bounded load factor, lookups touch O(1) entries on average. In the worst case (adversarial or terrible hashing) all n keys land in one bucket and lookup degenerates to a linear scan of that chain."
+        "options": [
+          "O(1) average, O(n) worst",
+          "O(1) average, O(1) worst",
+          "O(log n) average, O(n) worst",
+          "O(1) average, O(log n) worst"
+        ],
+        "answer": 0,
+        "explain": "Good hashing with a bounded load factor gives O(1) average lookups. In the worst case all n keys collide into one bucket and lookup scans that chain linearly, so O(n). Plain chaining gives no O(log n) bound unless buckets are trees."
       },
       {
         "prompt": "Two different keys produce the same hash code and are inserted into a chaining hash map. What happens?",
         "options": [
           "The second key silently overwrites the first",
+          "Both share a bucket; an equality check separates them",
           "An error is raised because hash codes must be unique",
-          "Both are stored in the same bucket, and an equality check distinguishes them on lookup",
-          "The second key is automatically assigned a different bucket"
+          "The second key is rehashed to a different bucket"
         ],
-        "answer": 2,
-        "explain": "Collisions are expected and handled: the bucket holds multiple entries, and lookup walks the chain comparing keys with equals/==. Only a key that compares EQUAL overwrites an existing entry."
+        "answer": 1,
+        "explain": "Collisions are normal: the bucket holds several entries and lookup walks the chain comparing keys with equals/==. Only a key that compares EQUAL overwrites an existing entry; an equal hash code alone does not."
       },
       {
         "prompt": "You insert a mutable object into a hash set, then modify a field that its hash value depends on. Why is a later lookup for it likely to fail?",
         "options": [
-          "The set rehashes the object automatically, but only on the next insert",
-          "The object sits in the bucket chosen by its OLD hash, but lookup searches the bucket for its NEW hash",
-          "Hash sets forbid mutable elements at compile time",
-          "Nothing fails; hash sets track objects by memory address"
+          "The set silently rehashes the object on the next insert",
+          "Hash sets reject mutable elements at compile time",
+          "It sits in the old-hash bucket; lookup checks the new one",
+          "Nothing fails - sets track objects by memory address"
         ],
-        "answer": 1,
-        "explain": "The bucket was chosen when the object was inserted. After mutation, the recomputed hash points lookup at a different bucket, so the object is effectively lost in the structure. This is why hash keys should be immutable (or never mutated while stored)."
+        "answer": 2,
+        "explain": "The bucket was chosen from the object's hash at insertion time. After mutation the recomputed hash points lookup at a different bucket, so the object is effectively lost in the structure. This is why hash keys should be immutable while stored."
       },
       {
         "prompt": "A hash map has capacity 16 and load factor 0.75. Its resize threshold, i.e. the entry count above which the table grows, is:",
-        "options": ["8", "12", "16", "24"],
-        "answer": 1,
-        "explain": "Threshold = capacity x load factor = 16 x 0.75 = 12. Once the number of entries exceeds 12, the table doubles and all entries are rehashed, keeping chains short at the cost of an occasional O(n) resize."
+        "options": [
+          "8",
+          "16",
+          "24",
+          "12"
+        ],
+        "answer": 3,
+        "explain": "Threshold = capacity x load factor = 16 x 0.75 = 12. Above 12 entries the table doubles and rehashes, keeping chains short. 8 is 16 x 0.5 and 24 is 16 x 1.5."
       },
       {
         "prompt": "Which operation does a plain hash map NOT support efficiently?",
-        "options": ["Insert a key-value pair", "Look up a value by key", "Delete a key", "Find the minimum key"],
-        "answer": 3,
-        "explain": "Hash tables scatter keys in arbitrary order, so finding the minimum requires scanning all n entries. If you need ordered operations (min, max, range queries), use a balanced BST or a heap instead."
+        "options": [
+          "Find the minimum key",
+          "Insert a key-value pair",
+          "Look up a value by key",
+          "Delete an entry given its key"
+        ],
+        "answer": 0,
+        "explain": "Hash maps scatter keys in arbitrary order, so finding the minimum requires an O(n) scan of all entries. Insert, lookup, and delete-by-key are all O(1) average. For ordered min/max/range queries use a balanced BST or a heap."
       }
     ]
   },
@@ -184,38 +254,58 @@
     "questions": [
       {
         "prompt": "What does f(4) return?\n\ndef f(n):\n    if n == 0:\n        return 0\n    return n + f(n - 1)",
-        "options": ["10", "24", "4", "9"],
-        "answer": 0,
-        "explain": "It computes 4 + 3 + 2 + 1 + 0 = 10, the sum of the first n integers. (24 would be the factorial, a common mix-up: that uses * instead of +.)"
+        "options": [
+          "24",
+          "10",
+          "4",
+          "9"
+        ],
+        "answer": 1,
+        "explain": "It computes 4 + 3 + 2 + 1 + 0 = 10, the sum of the first n integers. 24 is 4! (the multiply version); 9 forgets one term; 4 returns only n."
       },
       {
         "prompt": "What is the bug in this function?\n\ndef fib(n):\n    return fib(n - 1) + fib(n - 2)",
         "options": [
           "It uses the wrong operator; Fibonacci needs multiplication",
-          "It has no base case, so it recurses forever (until the stack overflows)",
-          "Fibonacci cannot be written recursively",
-          "n must be converted to float first"
+          "Fibonacci cannot be expressed with simple recursion",
+          "n must be cast to a float before the recursive calls",
+          "No base case, so it recurses until the stack overflows"
         ],
-        "answer": 1,
-        "explain": "Every recursion needs a base case that stops the descent. Without 'if n < 2: return n', the calls never terminate and the program crashes with a stack overflow / RecursionError."
+        "answer": 3,
+        "explain": "Every recursion needs a base case. Without 'if n < 2: return n' the calls never bottom out and the program dies with a stack overflow / RecursionError. Fibonacci is genuinely recursive and needs no float conversion; the + operator is correct."
       },
       {
         "prompt": "What is the time complexity of naive recursive Fibonacci (with correct base cases but no memoization)?",
-        "options": ["O(n)", "O(n^2)", "Exponential, roughly O(2^n)", "O(n log n)"],
-        "answer": 2,
-        "explain": "Each call spawns two more calls and identical subproblems like fib(n-2) are recomputed many times, giving a call tree of exponential size (Theta(phi^n), phi ~ 1.618). Memoization collapses it to O(n)."
+        "options": [
+          "O(n), because each Fibonacci value is computed once",
+          "Exponential, on the order of O(2^n)",
+          "O(n^2), one pass per level of the recursion",
+          "O(n log n), as in divide and conquer"
+        ],
+        "answer": 1,
+        "explain": "Each call spawns two more and identical subproblems (fib(n-2), ...) are recomputed, so the call tree is exponential, Theta(phi^n) with phi about 1.618, loosely O(2^n). Memoization computes each value once, collapsing it to O(n)."
       },
       {
         "prompt": "What does g(3) print?\n\ndef g(n):\n    if n == 0:\n        return\n    g(n - 1)\n    print(n)",
-        "options": ["3 2 1", "1 2 3", "3 3 3", "Nothing"],
-        "answer": 1,
-        "explain": "The print happens AFTER the recursive call, so nothing is printed until the recursion bottoms out; values are then printed while the stack unwinds: 1, 2, 3. Moving print before the call would give 3, 2, 1."
+        "options": [
+          "1 2 3",
+          "3 2 1",
+          "2 3",
+          "0 1 2 3"
+        ],
+        "answer": 0,
+        "explain": "The print runs AFTER the recursive call, so nothing prints until recursion bottoms out; values print as the stack unwinds: 1, 2, 3. Printing BEFORE the call would give 3, 2, 1. The base case returns without printing, so 0 never appears."
       },
       {
         "prompt": "f(n) makes TWO recursive calls to f(n-1), and f(0) makes none. Counting the initial call, how many calls happen in total for f(3)?",
-        "options": ["7", "8", "15", "16"],
-        "answer": 2,
-        "explain": "The call tree is a full binary tree of depth 3: 1 + 2 + 4 + 8 = 15 calls, i.e. 2^(n+1) - 1. This is why unmemoized double recursion explodes exponentially."
+        "options": [
+          "7",
+          "15",
+          "8",
+          "16"
+        ],
+        "answer": 1,
+        "explain": "The call tree is a full binary tree of depth 3: 1 + 2 + 4 + 8 = 15 = 2^(3+1) - 1. 7 counts only the internal calls; 16 is 2^4. Unmemoized double recursion explodes exponentially."
       }
     ]
   },
@@ -226,43 +316,58 @@
     "questions": [
       {
         "prompt": "Which of these sorting algorithms is stable in its standard implementation?",
-        "options": ["Quicksort (in-place partitioning)", "Heapsort", "Merge sort", "Selection sort"],
-        "answer": 2,
-        "explain": "Merge sort can take from the left run on ties, preserving the original relative order of equal keys. In-place quicksort, heapsort, and selection sort all perform long-distance swaps that reorder equal elements."
+        "options": [
+          "Quicksort with in-place partitioning",
+          "Heapsort using a binary max-heap",
+          "Selection sort picking the min each pass",
+          "Merge sort with a stable merge step"
+        ],
+        "answer": 3,
+        "explain": "Merge sort takes from the left run on ties, preserving the original order of equal keys. In-place quicksort, heapsort, and selection sort all do long-distance swaps that reorder equal elements, making them unstable."
       },
       {
         "prompt": "When does quicksort with 'always pick the first element as pivot' hit its O(n^2) worst case?",
         "options": [
-          "On arrays containing negative numbers",
-          "On already-sorted (or reverse-sorted) input, because every partition is maximally unbalanced",
+          "On arrays that contain any negative numbers",
           "On arrays whose length is a power of two",
-          "Never; quicksort is always O(n log n)"
+          "On already-sorted or reverse-sorted input",
+          "On arrays where the maximum value is unique"
         ],
-        "answer": 1,
-        "explain": "If the pivot is always the smallest (or largest) remaining element, each partition splits n elements into 0 and n-1, giving n + (n-1) + ... = O(n^2) work. Randomized or median-of-three pivots make this case vanishingly unlikely."
+        "answer": 2,
+        "explain": "With first-element pivots, sorted (or reverse-sorted) input makes the pivot always the extreme value, splitting n into 0 and n-1 each time: n + (n-1) + ... = O(n^2). Signs, power-of-two lengths, and unique maxima are irrelevant; randomized or median-of-three pivots avoid it."
       },
       {
         "prompt": "Bubble sort makes one full left-to-right pass over [5, 1, 4, 2], swapping adjacent out-of-order pairs. What does the array look like after that single pass?",
-        "options": ["[1, 2, 4, 5]", "[1, 4, 2, 5]", "[5, 4, 2, 1]", "[1, 5, 4, 2]"],
-        "answer": 1,
-        "explain": "Compare (5,1) -> swap -> [1,5,4,2]; compare (5,4) -> swap -> [1,4,5,2]; compare (5,2) -> swap -> [1,4,2,5]. One pass only guarantees the LARGEST element bubbles to the end, not a fully sorted array."
+        "options": [
+          "[1, 4, 2, 5]",
+          "[1, 2, 4, 5]",
+          "[1, 5, 4, 2]",
+          "[5, 4, 2, 1]"
+        ],
+        "answer": 0,
+        "explain": "(5,1)->swap [1,5,4,2]; (5,4)->swap [1,4,5,2]; (5,2)->swap [1,4,2,5]. One pass only bubbles the LARGEST element to the end, so it is not yet the fully sorted [1,2,4,5]."
       },
       {
         "prompt": "Comparison-based sorting has an Omega(n log n) lower bound. How can counting sort run in O(n + k)?",
         "options": [
-          "It uses a faster kind of comparison",
-          "It never compares elements at all; it indexes directly by key value, so the lower bound does not apply",
-          "It only works on arrays that are already nearly sorted",
-          "The lower bound is only a myth for modern CPUs"
+          "It uses a faster kind of pairwise comparison",
+          "It never compares elements, indexing by key value",
+          "It only works on arrays that are nearly sorted",
+          "The Omega(n log n) bound is a myth on modern CPUs"
         ],
         "answer": 1,
-        "explain": "The Omega(n log n) bound counts comparisons. Counting sort sidesteps it by using keys as array indices (bucket tallies), which only works when keys are integers in a limited range k."
+        "explain": "The Omega(n log n) bound counts COMPARISONS. Counting sort makes none - it tallies elements into buckets indexed by key value, so the bound does not apply. This only works when keys are integers in a bounded range k, giving O(n + k)."
       },
       {
         "prompt": "Insertion sort runs in nearly O(n) time when the input is:",
-        "options": ["Reverse sorted", "Already sorted or nearly sorted", "Random", "Made of all distinct values"],
-        "answer": 1,
-        "explain": "Each element only shifts past the few elements bigger than it; on sorted input every inner while-loop exits immediately, giving n-1 comparisons total. This adaptivity is why hybrid sorts (e.g. Timsort) use insertion sort on small or nearly-ordered runs. Reverse-sorted input is the O(n^2) worst case."
+        "options": [
+          "Fully reverse sorted from the start",
+          "In uniformly random order each run",
+          "Made entirely of pairwise distinct values",
+          "Already sorted or nearly sorted already"
+        ],
+        "answer": 3,
+        "explain": "On sorted or nearly-sorted input each element shifts past almost nothing, so every inner loop exits early - about n-1 comparisons, near O(n). This adaptivity is why Timsort uses insertion sort on small runs. Reverse-sorted input is the O(n^2) worst case; distinctness and randomness do not help."
       }
     ]
   },
@@ -274,47 +379,57 @@
       {
         "prompt": "Find the bug:\n\nwhile (lo < hi) {\n    int mid = (lo + hi) / 2;\n    if (a[mid] < target) lo = mid;\n    else hi = mid;\n}",
         "options": [
-          "The comparison should be a[mid] > target",
-          "When hi == lo + 1 and a[lo] < target, mid == lo, so 'lo = mid' makes no progress and the loop spins forever; it must be lo = mid + 1",
-          "The loop condition should be lo <= hi",
-          "mid should be (lo + hi + 1) / 2 in all binary searches"
+          "The comparison should be a[mid] > target instead",
+          "The loop condition should be lo <= hi, not lo < hi",
+          "When two elements remain, lo=mid stalls forever; use lo=mid+1",
+          "mid should always be computed as (lo + hi + 1) / 2 here"
         ],
-        "answer": 1,
-        "explain": "Integer division rounds mid down to lo when the range has two elements. Assigning lo = mid then leaves the range unchanged: an infinite loop. Since a[mid] < target means mid cannot be the answer, lo = mid + 1 is both correct and guarantees progress."
+        "answer": 2,
+        "explain": "Integer division rounds mid down to lo when the window has two elements. Assigning lo = mid then leaves the window unchanged - an infinite loop. Since a[mid] < target rules out mid, lo = mid + 1 is correct and guarantees progress. The comparison and lo < hi condition are fine."
       },
       {
         "prompt": "Why is mid computed as lo + (hi - lo) / 2 instead of (lo + hi) / 2 in languages with fixed-width integers?",
         "options": [
-          "It is faster on modern CPUs",
-          "lo + hi can overflow the integer type when both are large, producing a garbage (or negative) mid",
-          "(lo + hi) / 2 rounds incorrectly",
-          "It makes the search work on unsorted arrays"
+          "lo + hi can overflow the int type, producing a garbage mid",
+          "It executes noticeably fewer instructions on modern CPUs",
+          "(lo + hi) / 2 rounds toward the wrong direction here",
+          "It lets binary search work on unsorted arrays too"
         ],
-        "answer": 1,
-        "explain": "If lo and hi are both near INT_MAX, lo + hi overflows before the division. hi - lo always fits, so lo + (hi - lo) / 2 computes the same midpoint safely. Both forms round identically for non-negative bounds."
+        "answer": 0,
+        "explain": "If lo and hi are both near INT_MAX, lo + hi overflows before the division. hi - lo always fits, so lo + (hi - lo) / 2 gives the same midpoint safely. Both forms round identically for non-negative bounds; it is purely about overflow, not speed or unsorted data."
       },
       {
         "prompt": "Binary search on a = [1, 3, 5, 7, 9, 11] for target 7, with inclusive bounds lo=0, hi=5 and mid = (lo+hi)/2 (integer division). Which sequence of mid indices does it inspect?",
-        "options": ["2, 4, 3", "3, 4, 5", "2, 3, 4", "3, 1, 2"],
-        "answer": 0,
-        "explain": "mid=(0+5)/2=2, a[2]=5 < 7 so lo=3; mid=(3+5)/2=4, a[4]=9 > 7 so hi=3; mid=(3+3)/2=3, a[3]=7: found. Tracing the shrinking [lo,hi] window is the quickest way to verify any binary search variant."
+        "options": [
+          "3, 4, 5",
+          "2, 3, 4",
+          "3, 1, 2",
+          "2, 4, 3"
+        ],
+        "answer": 3,
+        "explain": "mid=(0+5)/2=2, a[2]=5<7 so lo=3; mid=(3+5)/2=4, a[4]=9>7 so hi=3; mid=(3+3)/2=3, a[3]=7 found. Sequence 2, 4, 3. Tracing the shrinking [lo,hi] window verifies any binary-search variant."
       },
       {
         "prompt": "What happens if you run binary search on an UNSORTED array?",
         "options": [
-          "It still finds the element, just more slowly",
-          "It may report 'not found' even when the element is present, because the halving decisions rely on sorted order",
-          "It automatically sorts the array first",
+          "It still finds the element, only more slowly",
+          "It may report 'not found' though the value is present",
+          "It sorts the array first and then searches it",
           "It always crashes with an out-of-bounds error"
         ],
         "answer": 1,
-        "explain": "Binary search discards half the array based on a[mid] vs target, which is only a valid deduction when the array is sorted. On unsorted data it can discard the half that actually contains the target; the result is silently wrong, not an error."
+        "explain": "Binary search discards half the array from a[mid] vs target, valid only when the array is sorted. On unsorted data it can throw away the half holding the target, so the result is silently wrong (found-as-absent), not a crash, and it never sorts for you."
       },
       {
         "prompt": "Approximately how many iterations does binary search need, worst case, on a sorted array of 1,000,000 elements?",
-        "options": ["10", "20", "1000", "500000"],
-        "answer": 1,
-        "explain": "Each iteration halves the search space, so it takes ceil(log2(1,000,000)) ~ 20 steps (2^20 = 1,048,576). This is why binary search scales to enormous inputs."
+        "options": [
+          "10",
+          "1000",
+          "20",
+          "500000"
+        ],
+        "answer": 2,
+        "explain": "Each iteration halves the space, so it takes ceil(log2(1,000,000)) about 20 (2^20 = 1,048,576). 10 would suffice for about 1000 elements; 500000 is a linear-scan half. This log scaling is binary search's whole point."
       }
     ]
   },
@@ -325,48 +440,58 @@
     "questions": [
       {
         "prompt": "A binary tree has preorder [A, B, D, E, C] and inorder [D, B, E, A, C]. What is the RIGHT child of the root?",
-        "options": ["B", "C", "D", "E"],
-        "answer": 1,
-        "explain": "Preorder says the root is A. In the inorder sequence, everything left of A (D, B, E) is the left subtree and everything right of A (just C) is the right subtree, so C is the root's right child."
+        "options": [
+          "C",
+          "B",
+          "D",
+          "E"
+        ],
+        "answer": 0,
+        "explain": "Preorder's first element A is the root. In inorder [D, B, E, A, C] everything right of A is the right subtree, which is just C. So C is the root's right child; B, D, E all lie in the left subtree."
       },
       {
         "prompt": "You insert 1, then 2, then 3 into an empty AVL tree. Which rebalancing operation fires?",
         "options": [
-          "A single LEFT rotation at the root (right-right case)",
-          "A single right rotation at the root",
-          "A left-right double rotation",
-          "No rotation; the tree stays balanced"
+          "A single right rotation at the root (LL case)",
+          "A single left rotation at the root (RR case)",
+          "A left-right double rotation at the root",
+          "No rotation is needed; the tree stays balanced"
         ],
-        "answer": 0,
-        "explain": "After inserting 3, node 1 has balance factor -2 with the new node in the right child's right subtree: the RR case. One left rotation about 1 makes 2 the root with children 1 and 3."
+        "answer": 1,
+        "explain": "Inserting 1, 2, 3 makes node 1 have balance factor -2 with the new node in its right child's right subtree - the RR case, fixed by one LEFT rotation about 1, making 2 the root. A right rotation fixes the mirror LL case; LR is for a zig-zag."
       },
       {
         "prompt": "This 'is it a BST?' check compares each node only with its immediate children:\n\nok(node): node.left.val < node.val < node.right.val for every node\n\nWhy is it wrong?",
         "options": [
-          "It misses violations across levels, e.g. a left-subtree GRANDCHILD larger than the root; correct checks pass down (min, max) bounds",
-          "It is actually correct",
-          "It only fails when the tree contains duplicate values",
-          "It is correct but runs in O(n^2)"
+          "It wrongly rejects trees that contain duplicate keys",
+          "It is actually a fully correct BST check as written",
+          "It misses cross-level violations; needs (low, high) bounds",
+          "It is correct but degrades to quadratic O(n^2) time"
         ],
-        "answer": 0,
-        "explain": "The BST property constrains ENTIRE subtrees, not just direct children. Tree 5 -> left 3 -> right 7 passes the local check (3<5, 3<7) but 7 sits in 5's left subtree, violating the invariant. The fix is recursing with (low, high) bounds or verifying the inorder traversal is sorted."
+        "answer": 2,
+        "explain": "The BST property constrains ENTIRE subtrees, not just direct children. Tree 5 -> left 3 -> right 7 passes the local check (3<5, 3<7) yet 7 sits in 5's left subtree, violating it. Recurse with (low, high) bounds, or verify the inorder traversal is sorted. It is an O(n) check, and duplicates are not the issue."
       },
       {
         "prompt": "In a BST, node x has NO right child. Where is its inorder successor?",
         "options": [
-          "It is the leftmost node of x's left subtree",
-          "It is the lowest ancestor of x whose LEFT subtree contains x (the first ancestor greater than x)",
-          "x is always the maximum, so it has no successor",
-          "It is x's sibling"
+          "The lowest ancestor whose left subtree contains x",
+          "The leftmost node of x's own left subtree",
+          "x is the maximum, so it has no successor at all",
+          "It is always x's sibling node within the tree"
         ],
-        "answer": 1,
-        "explain": "With no right subtree, the next-larger key is found by walking up: climb while you are a right child; the first ancestor you reach from its left side is the successor. If you run off the root, x was the maximum, but only in that specific case."
+        "answer": 0,
+        "explain": "With no right subtree, walk UP: climb while x is a right child; the first ancestor reached from its left is the successor. The leftmost node of the left subtree is a smaller key, not the successor. x is the maximum only if the upward walk runs off the root."
       },
       {
         "prompt": "A complete binary tree is stored in a 0-indexed array, children of node i at 2i+1 and 2i+2. What is the parent index of node 12?",
-        "options": ["5", "6", "11", "24"],
-        "answer": 0,
-        "explain": "parent(i) = floor((i - 1) / 2) = floor(11 / 2) = 5. Check: children of 5 are 2*5+1 = 11 and 2*5+2 = 12. This mapping is the backbone of binary heaps."
+        "options": [
+          "6",
+          "11",
+          "24",
+          "5"
+        ],
+        "answer": 3,
+        "explain": "parent(i) = floor((i - 1) / 2) = floor(11 / 2) = 5. Check: children of 5 are 2*5+1 = 11 and 2*5+2 = 12. 6 comes from floor(12/2) (the 1-indexed formula); 24 is a child index, not a parent."
       }
     ]
   },
@@ -378,52 +503,57 @@
       {
         "prompt": "Why can Dijkstra's algorithm give WRONG answers when the graph has negative edge weights?",
         "options": [
-          "The priority queue cannot store negative numbers",
-          "It finalizes a node's distance greedily, but a path through a not-yet-processed negative edge could later be cheaper",
-          "It loops forever on any negative edge",
-          "It only fails if there is a negative cycle"
+          "The priority queue cannot store negative edge weights",
+          "It enters an infinite loop whenever an edge is negative",
+          "It fails only when the graph has a negative cycle",
+          "A finalized distance can be beaten by a later negative edge"
         ],
-        "answer": 1,
-        "explain": "Dijkstra's correctness rests on: once a node is popped with the smallest tentative distance, no future path can improve it. Negative edges break that invariant even WITHOUT negative cycles. Bellman-Ford handles negative edges by relaxing repeatedly instead of finalizing greedily."
+        "answer": 3,
+        "explain": "Dijkstra assumes that once a node is popped with the smallest tentative distance, no future path improves it. A negative edge breaks that invariant even WITHOUT a negative cycle. Bellman-Ford relaxes repeatedly instead of finalizing greedily, so it tolerates negative edges."
       },
       {
         "prompt": "During DFS on a DIRECTED graph, which observation proves there is a cycle?",
         "options": [
-          "Reaching any node that has ever been visited",
-          "Finding an edge to a node that is currently ON the recursion stack (still 'in progress')",
-          "Finding an edge to a node whose DFS has already finished",
-          "Visiting the same number of nodes as edges"
+          "Reaching any node that was ever visited before",
+          "An edge to a node still on the recursion stack",
+          "An edge to a node whose DFS has already finished",
+          "Visiting as many nodes as there are total edges"
         ],
         "answer": 1,
-        "explain": "A back edge to an in-progress (gray) node closes a directed cycle. Merely reaching an already-visited node is NOT enough in a directed graph; that can be a harmless cross or forward edge. (In an UNDIRECTED graph, any visited non-parent neighbor does indicate a cycle.)"
+        "explain": "A back edge to an in-progress (gray) node closes a directed cycle. An edge to an already-FINISHED node is a harmless cross or forward edge; merely 'visited' is not enough in a directed graph. (In an undirected graph, any visited non-parent neighbor does signal a cycle.)"
       },
       {
         "prompt": "Kahn's algorithm (topological sort via in-degrees) terminates having output fewer than V nodes. What does that tell you?",
         "options": [
-          "The graph is disconnected",
-          "The graph contains a directed cycle, so no topological order exists",
-          "The graph has multiple valid topological orders",
-          "The algorithm was given an undirected graph by mistake"
+          "The graph is disconnected into several components",
+          "The graph has several valid topological orderings",
+          "The graph has a directed cycle, so no order exists",
+          "It was mistakenly handed an undirected graph"
         ],
-        "answer": 1,
-        "explain": "Nodes on a cycle never reach in-degree 0, so they are never emitted. Outputting fewer than V nodes is precisely the cycle-detection signal of Kahn's algorithm. Disconnected DAGs still output all V nodes."
+        "answer": 2,
+        "explain": "Nodes on a cycle never reach in-degree 0, so they are never emitted; outputting fewer than V nodes is precisely Kahn's cycle-detection signal. Disconnected DAGs still emit all V nodes, and multiple valid orders still cover every node."
       },
       {
         "prompt": "BFS from a source is guaranteed to find shortest paths when:",
         "options": [
-          "The graph is a tree",
-          "All edges have equal (e.g. unit) weight",
-          "The graph has no cycles",
-          "The graph is directed"
+          "When every edge carries the same weight",
+          "When the graph forms a connected tree",
+          "When the graph is a directed acyclic graph",
+          "When the graph is directed, not undirected"
         ],
-        "answer": 1,
-        "explain": "BFS explores nodes in increasing order of EDGE COUNT from the source, which equals path cost only when every edge costs the same. With varying weights a longer-in-edges path can be cheaper, and you need Dijkstra (or 0-1 BFS for weights 0/1)."
+        "answer": 0,
+        "explain": "BFS visits nodes in increasing edge-COUNT from the source, which equals path cost only when all edges cost the same. On a weighted graph a longer-in-edges path can be cheaper (use Dijkstra, or 0-1 BFS for 0/1 weights). Tree-ness, acyclicity, or direction alone do not guarantee it."
       },
       {
         "prompt": "Adjacency lists: 1 -> [2, 3], 2 -> [4], 3 -> [4], 4 -> []. DFS starts at 1 and explores neighbors in listed order. What is the order nodes are FIRST visited?",
-        "options": ["1, 2, 4, 3", "1, 2, 3, 4", "1, 3, 2, 4", "1, 4, 2, 3"],
-        "answer": 0,
-        "explain": "DFS goes deep before wide: 1 -> 2 -> 4 (dead end), backtrack to 2, backtrack to 1, then 3, whose neighbor 4 is already visited. Order 1, 2, 3, 4 would be BFS, the classic trap."
+        "options": [
+          "1, 2, 3, 4",
+          "1, 3, 2, 4",
+          "1, 4, 2, 3",
+          "1, 2, 4, 3"
+        ],
+        "answer": 3,
+        "explain": "DFS goes deep first: 1 -> 2 -> 4 (dead end), backtrack to 1, then 3 (whose only neighbor 4 is already visited). Order 1, 2, 4, 3. '1, 2, 3, 4' is the BFS order - the classic trap."
       }
     ]
   },
@@ -435,52 +565,57 @@
       {
         "prompt": "Which PAIR of properties signals that dynamic programming is applicable?",
         "options": [
-          "Sorted input and distinct elements",
           "Overlapping subproblems and optimal substructure",
-          "Greedy-choice property and constant memory",
-          "Acyclic input and integer weights"
+          "Sorted input and distinct element values",
+          "The greedy-choice property and constant memory",
+          "Acyclic input and integer edge weights"
         ],
-        "answer": 1,
-        "explain": "Optimal substructure lets you build an optimal answer from optimal sub-answers; overlapping subproblems mean the same sub-answers recur, so caching them (memoization/tabulation) saves exponential recomputation. Without overlap, plain divide-and-conquer suffices."
+        "answer": 0,
+        "explain": "Optimal substructure lets you build an optimal answer from optimal sub-answers; overlapping subproblems mean the same sub-answers recur, so caching them saves exponential recomputation. The greedy-choice property points to greedy algorithms, not DP; without overlap, plain divide-and-conquer suffices."
       },
       {
         "prompt": "Minimum number of coins to make amount 6 with coin values {1, 3, 4} (unlimited supply)?",
-        "options": ["1", "2", "3", "4"],
+        "options": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
         "answer": 1,
-        "explain": "dp[6] = 2 via 3 + 3. Greedy 'take the largest coin first' picks 4 + 1 + 1 = 3 coins and is WRONG here; this coin system is a standard counterexample showing why coin change needs DP."
+        "explain": "dp[6] = 2 via 3 + 3. Greedy 'take the largest coin first' picks 4 + 1 + 1 = 3 coins and is WRONG here - this is the standard counterexample showing coin change needs DP, not greed."
       },
       {
         "prompt": "In space-optimized 0/1 knapsack with a single 1-D dp array, why must the capacity loop run in DESCENDING order for each item?",
         "options": [
-          "Descending order is faster due to cache effects",
-          "Ascending order would read dp values already updated with the CURRENT item, effectively allowing it to be taken multiple times",
-          "Descending order avoids integer overflow",
-          "It makes no difference to the result"
+          "Descending order is faster due to cache locality",
+          "Descending order prevents integer overflow in dp",
+          "Ascending order lets the current item be taken repeatedly",
+          "The loop direction makes no difference to the result"
         ],
-        "answer": 1,
-        "explain": "dp[w] = max(dp[w], dp[w - wt] + val) must read dp[w - wt] from the PREVIOUS item's row. Going downward guarantees dp[w - wt] is still stale (previous row); going upward turns the recurrence into UNBOUNDED knapsack, where reuse is intended."
+        "answer": 2,
+        "explain": "dp[w] = max(dp[w], dp[w-wt] + val) must read dp[w-wt] from the PREVIOUS item's row. Going downward keeps dp[w-wt] stale (previous row); going upward reads an already-updated value, turning it into UNBOUNDED knapsack where reuse is intended. It is about correctness, not speed or overflow."
       },
       {
         "prompt": "What are the time and space complexities of Fibonacci with memoization (top-down)?",
         "options": [
-          "O(2^n) time, O(n) space",
-          "O(n) time, O(n) space (cache plus recursion stack)",
-          "O(n) time, O(1) space",
-          "O(n^2) time, O(n) space"
+          "O(2^n) time with O(n) auxiliary stack space",
+          "O(n) time but only O(1) total extra space used",
+          "O(n^2) time with an O(n) memo table only",
+          "O(n) time and O(n) space, cache plus stack"
         ],
-        "answer": 1,
-        "explain": "Each of the n distinct subproblems is computed once (O(n) total) and stored (O(n) cache), with an O(n)-deep call stack on top-down evaluation. The O(1)-space version exists but is the ITERATIVE two-variable form, not memoized recursion."
+        "answer": 3,
+        "explain": "Each of the n distinct subproblems is computed once (O(n) time) and stored (O(n) cache), with an O(n)-deep recursion stack. The O(1)-space version exists but is the ITERATIVE two-variable form, not memoized recursion; naive recursion without a cache is O(2^n)."
       },
       {
         "prompt": "Longest Increasing Subsequence, O(n^2) version. Find the bug:\n\nfor i in range(n):\n    dp[i] = 1\n    for j in range(i):\n        if a[j] < a[i]:\n            dp[i] = dp[j] + 1",
         "options": [
-          "The update must be dp[i] = max(dp[i], dp[j] + 1); as written, the LAST qualifying j overwrites better earlier values",
-          "The inner loop should run from i+1 to n",
-          "The condition should be a[j] > a[i]",
-          "dp[i] should be initialized to 0"
+          "Missing max: the last valid j overwrites longer chains",
+          "The inner loop should run from i+1 to n, not 0 to i",
+          "The comparison should be a[j] > a[i], not a[j] < a[i]",
+          "dp[i] must be initialized to 0 at the start, not to 1"
         ],
         "answer": 0,
-        "explain": "Consider a = [1, 5, 2, 6]: at i=3 the loop ends by setting dp[3] = dp[2] + 1 = 3 only if 2's chain was best, but if the last qualifying j had a short chain it would clobber a longer one already recorded. Taking the max over all valid j is the essence of the recurrence; the other options break correctness in more obvious ways."
+        "explain": "The update must be dp[i] = max(dp[i], dp[j] + 1). As written, the LAST qualifying j overwrites the value, so a short chain can clobber a longer one already found (e.g. a = [1, 5, 2, 6]). Taking the max over all valid j is the essence of the recurrence. The '<', the inner range, and the dp[i] = 1 initialization are all correct."
       }
     ]
   }

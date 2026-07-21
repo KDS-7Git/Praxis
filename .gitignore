@@ -28,3 +28,4 @@ docs/report/missfont.log
 # ephemeral track-authoring build area
 .build-newtracks/
 .build-multilang/
+.build-quiz/

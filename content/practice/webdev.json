@@ -7,112 +7,112 @@
       {
         "prompt": "Which HTML5 element best represents the primary, self-contained content of a page — the main topic that a screen reader user would want to jump straight to?",
         "options": [
-          "<div id=\"content\">",
+          "<article>",
           "<section>",
-          "<main>",
-          "<article>"
+          "<div id=\"content\">",
+          "<main>"
         ],
-        "answer": 2,
-        "explain": "The <main> element represents the dominant content of the <body>, and there should be only one per page. Assistive technologies expose it as a landmark, letting users skip repeated headers and navigation to reach the core content. A <div> carries no semantic meaning, <section> groups thematic content, and <article> is for independently distributable pieces like a blog post."
+        "answer": 3,
+        "explain": "The <main> element represents the dominant content of the <body>, and there should be only one per page; assistive tech exposes it as a landmark so users can skip repeated headers and navigation. <article> marks an independently distributable item like a blog post, <section> groups thematic content under a heading, and a <div> carries no semantic meaning at all."
       },
       {
         "prompt": "You want a text input that MUST be filled in before the form submits, using only built-in HTML validation. Which attribute do you add?",
         "options": [
-          "mandatory",
           "required",
-          "validate",
-          "must"
+          "pattern",
+          "minlength",
+          "aria-required"
         ],
-        "answer": 1,
-        "explain": "The boolean 'required' attribute tells the browser to block submission and show a native validation message when the field is empty. It is part of HTML5 constraint validation, so no JavaScript is needed for the basic case. 'mandatory', 'validate', and 'must' are not real HTML attributes."
+        "answer": 0,
+        "explain": "The boolean 'required' attribute blocks submission and shows a native message when the field is empty — part of HTML5 constraint validation, so no JavaScript is needed. 'pattern' only checks the format of a value that is present (an empty field passes it), 'minlength' is likewise not violated by an empty field, and 'aria-required' only announces the field as required to screen readers without enforcing anything."
       },
       {
         "prompt": "Why should every <input> in a form be associated with a <label> (via for/id or by wrapping)?",
         "options": [
-          "It makes the input load faster",
-          "It clicking the label focuses the input and screen readers announce the field's purpose",
-          "It is required for the form to submit",
-          "It automatically validates the input value"
+          "It groups related radio buttons so only one can be chosen at a time",
+          "It is what makes the field's value get submitted with the form",
+          "Clicking it focuses the control and gives screen readers an accessible name",
+          "It sets the greyed-out placeholder text shown before the user types"
         ],
-        "answer": 1,
-        "explain": "A correctly associated label expands the clickable target (clicking the label focuses or toggles the control) and, crucially, gives assistive technology an accessible name so users know what the field is for. Without it, a screen reader may announce only 'edit text' with no context. Labels do not affect load speed, submission, or validation logic."
+        "answer": 2,
+        "explain": "A correctly associated <label> expands the clickable target (clicking it focuses or toggles the control) and, crucially, gives assistive technology an accessible name so the field's purpose is announced. Grouping controls is the job of <fieldset>/<legend>, the field's name attribute is what submits its value, and placeholder text comes from the placeholder attribute — none of those are what <label> does."
       },
       {
         "prompt": "In the standard CSS box model, an element has width: 200px, padding: 20px, and border: 5px. With the default box-sizing, how wide is the element's rendered box on screen?",
         "options": [
           "200px",
           "225px",
-          "250px",
-          "245px"
+          "245px",
+          "250px"
         ],
-        "answer": 2,
-        "explain": "With the default box-sizing: content-box, the declared width applies only to the content area, and padding and border are added on top. So the total is 200 + 20 (left padding) + 20 (right padding) + 5 (left border) + 5 (right border) = 250px. Setting box-sizing: border-box would instead make width include padding and border, keeping the box at 200px."
+        "answer": 3,
+        "explain": "With the default box-sizing: content-box, the declared width applies only to the content area, and padding and border are added on top: 200 + 20 + 20 + 5 + 5 = 250px. 225px counts only one side's padding and border, and 245px forgets one border edge. Setting box-sizing: border-box would instead keep the box at 200px by absorbing padding and border into the declared width."
       },
       {
         "prompt": "Which single declaration is the common 'reset' that makes width and height include padding and border, simplifying layout math?",
         "options": [
           "box-sizing: content-box",
-          "overflow: hidden",
           "box-sizing: border-box",
-          "display: block"
+          "box-sizing: padding-box",
+          "box-sizing: inherit"
         ],
-        "answer": 2,
-        "explain": "box-sizing: border-box tells the browser to include padding and border inside the element's declared width and height, so a width: 200px box stays 200px wide regardless of its padding or border. Developers commonly apply it to all elements to make sizing predictable. content-box is the default that excludes them, while overflow and display control clipping and layout type, not sizing math."
+        "answer": 1,
+        "explain": "box-sizing: border-box tells the browser to include padding and border inside the declared width and height, so a width: 200px box stays 200px regardless of its padding or border — commonly applied to all elements for predictable sizing. content-box is the default that excludes them, the legacy padding-box value included padding but not border, and inherit merely takes the parent's value."
       },
       {
         "prompt": "You have a flex container and want its children spread out so the first hugs the left edge, the last hugs the right edge, and equal gaps sit between them. Which value do you use?",
         "options": [
-          "justify-content: center",
           "justify-content: space-between",
-          "align-items: stretch",
-          "justify-content: space-around"
+          "justify-content: space-around",
+          "justify-content: center",
+          "align-items: stretch"
         ],
-        "answer": 1,
-        "explain": "justify-content: space-between distributes items along the main axis with the first and last items pushed to the container's edges and the remaining space divided equally between them. space-around instead puts equal space on both sides of every item, so the outer gaps are half-sized rather than zero. align-items works on the cross axis, and center bunches everything in the middle."
+        "answer": 0,
+        "explain": "justify-content: space-between distributes items along the main axis with the first and last pushed to the container's edges and the remaining space divided equally between them. space-around instead puts equal space on both sides of every item, so the outer gaps are half-sized rather than zero. center bunches everything in the middle, and align-items works on the cross axis, not the main axis."
       },
       {
         "prompt": "In CSS Grid, which property on the container creates three columns that are 1, 2, and 1 fractions of the available space?",
         "options": [
+          "grid-columns: 1fr 2fr 1fr",
+          "grid-template-columns: 1 2 1",
           "grid-template-columns: 1fr 2fr 1fr",
-          "grid-columns: 1 2 1",
-          "grid-template: 3 columns",
           "column-count: 3"
         ],
-        "answer": 0,
-        "explain": "grid-template-columns defines the track sizes of a grid, and the fr unit represents a fraction of the leftover free space. '1fr 2fr 1fr' makes the middle column twice as wide as each side column while filling the row. 'grid-columns' and 'grid-template: 3 columns' are not valid syntax, and column-count belongs to multi-column layout, not Grid."
+        "answer": 2,
+        "explain": "grid-template-columns defines the track sizes of a grid, and the fr unit represents a fraction of the leftover free space, so '1fr 2fr 1fr' makes the middle column twice as wide as each side column. 'grid-columns' is not a real property, '1 2 1' without units is invalid track sizing, and column-count belongs to multi-column layout, not Grid."
       },
       {
         "prompt": "What is the correct purpose of the viewport meta tag <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"> in responsive design?",
         "options": [
-          "It compresses images for mobile devices",
-          "It tells the browser to match the layout width to the device's screen width instead of a fixed desktop width",
-          "It enables CSS Grid on older browsers",
-          "It blocks users from zooming the page"
+          "It scales images down automatically to fit small screens",
+          "It disables pinch-to-zoom so the layout stays fixed",
+          "It raises the device pixel ratio for sharper text on retina screens",
+          "It sets the CSS viewport to the device's width so media queries work"
         ],
-        "answer": 1,
-        "explain": "Without this tag, mobile browsers assume a wide desktop viewport (often ~980px) and shrink the page, making media queries ineffective. Setting width=device-width makes the CSS viewport match the actual device width, and initial-scale=1 sets a 1:1 zoom, so responsive breakpoints behave as intended. It does not compress images, enable Grid, or (in this form) prevent zooming."
+        "answer": 3,
+        "explain": "Without this tag, mobile browsers assume a wide desktop viewport (often ~980px) and shrink the page, making breakpoints misfire; width=device-width makes the CSS viewport match the actual device width and initial-scale=1 sets a 1:1 zoom. It does not resize images, does not raise the pixel ratio, and disabling zoom would require user-scalable=no, which this tag deliberately omits."
       },
       {
         "prompt": "Which media query correctly applies styles only when the browser viewport is 600px wide or wider?",
         "options": [
           "@media screen and (min-width: 600px) { ... }",
           "@media screen and (max-width: 600px) { ... }",
-          "@media (width > 600) { ... }",
+          "@media (width >= 600) { ... }",
           "@screen (min-width: 600px) { ... }"
         ],
         "answer": 0,
-        "explain": "min-width: 600px means the styles apply when the viewport is at least 600px, which is the basis of mobile-first responsive design where you layer on styles as the screen grows. max-width: 600px would target 600px and narrower — the opposite. The other two options use invalid media-query syntax."
+        "explain": "min-width: 600px means the styles apply when the viewport is at least 600px, the basis of mobile-first responsive design where you layer on styles as the screen grows. max-width: 600px would target 600px and narrower — the opposite. '(width >= 600)' omits the required length unit (it needs 600px), and '@screen' is not a valid at-rule."
       },
       {
         "prompt": "Given these rules targeting the same element, which color wins by CSS specificity? \n#box { color: red; } \n.card p { color: blue; } \np { color: green; }",
         "options": [
-          "green (the element selector)",
-          "blue (class plus element)",
-          "red (the ID selector)",
-          "They tie, so the last one wins"
+          "green (the element selector p)",
+          "blue (class plus element, .card p)",
+          "red (the ID selector #box)",
+          "They tie, so the later rule wins"
         ],
         "answer": 2,
-        "explain": "Specificity is compared as ID, then class/attribute/pseudo-class, then element counts. The ID selector #box scores (1,0,0), which outranks '.card p' at (0,1,1) and 'p' at (0,0,1). Because the ID has the highest specificity, its red wins regardless of source order. Source order only breaks ties between rules of equal specificity."
+        "explain": "Specificity is compared as ID, then class/attribute/pseudo-class, then element counts. The ID selector #box scores (1,0,0), which outranks '.card p' at (0,1,1) and 'p' at (0,0,1). Because the ID has the highest specificity, its red wins regardless of source order. Source order only breaks ties between rules of equal specificity, which is not the case here."
       }
     ]
   },
@@ -124,111 +124,111 @@
       {
         "prompt": "What does this loop log, and why?\n\n```js\nfor (var i = 0; i < 3; i++) {\n  setTimeout(() => console.log(i), 0);\n}\n```",
         "options": [
-          "0, 1, 2 — each callback captures its own copy of i",
-          "3, 3, 3 — all callbacks share one function-scoped i, which is 3 when they run",
           "0, 0, 0 — i is reset to 0 before each timeout fires",
-          "A ReferenceError, because i is not defined inside the arrow function"
+          "0, 1, 2 — each callback captures its own copy of i",
+          "A ReferenceError is thrown, because i is not in scope inside the arrow function once the loop has completed",
+          "3, 3, 3 — all callbacks share one function-scoped i, which is 3 when they run"
         ],
-        "answer": 1,
-        "explain": "var is function-scoped, so all three arrow functions close over the same single binding of i. The synchronous loop finishes (leaving i === 3) before any setTimeout callback runs, so each logs 3. Changing var to let would create a fresh block-scoped i per iteration, producing 0, 1, 2."
+        "answer": 3,
+        "explain": "var is function-scoped, so all three arrow functions close over the same single binding of i. The synchronous loop finishes (leaving i === 3) before any setTimeout callback runs, so each logs 3. Changing var to let would create a fresh block-scoped i per iteration, producing 0, 1, 2 — which is why that option is a tempting near-miss."
       },
       {
         "prompt": "Which expression evaluates to `true` in JavaScript?",
         "options": [
           "typeof null === 'null'",
-          "NaN === NaN",
           "typeof NaN === 'number'",
+          "NaN === NaN",
           "0.1 + 0.2 === 0.3"
         ],
-        "answer": 2,
+        "answer": 1,
         "explain": "NaN is a value of the number type, so typeof NaN is 'number'. typeof null is the historical quirk 'object', not 'null'. NaN is never equal to anything including itself (use Number.isNaN), and 0.1 + 0.2 is 0.30000000000000004 due to IEEE-754 floating point, so it is not strictly equal to 0.3."
       },
       {
         "prompt": "You need to attach a handler that also works for buttons added to a list AFTER page load, using a single listener. Which approach is the idiomatic solution?",
         "options": [
-          "Attach a click listener to each button in a loop and re-run it whenever the DOM changes",
-          "Use event delegation: listen on the parent <ul> and check event.target inside the handler",
-          "Use event.stopPropagation() on the document to catch all future clicks",
-          "Set the onclick attribute in the HTML template so new elements inherit it automatically"
+          "Listen on the parent <ul> and check event.target inside the one handler",
+          "Attach a click listener to each button in a loop and re-run it on every DOM change",
+          "Call event.stopPropagation() on the document to catch all future clicks",
+          "Set the onclick attribute in the HTML template so new elements inherit it"
         ],
-        "answer": 1,
-        "explain": "Event delegation relies on bubbling: you bind one listener to a stable ancestor and inspect event.target (often with target.closest('button')) to decide whether to act. Because the listener lives on the parent, dynamically added children are handled without rebinding. stopPropagation halts bubbling rather than capturing clicks, and onclick attributes are not inherited by new elements."
+        "answer": 0,
+        "explain": "Event delegation relies on bubbling: you bind one listener to a stable ancestor and inspect event.target (often via target.closest('button')) so dynamically added children are handled without rebinding. Re-looping on every mutation is wasteful and fragile, stopPropagation halts bubbling rather than capturing clicks, and onclick attributes are not inherited by newly created elements."
       },
       {
         "prompt": "What is the key difference between `event.target` and `event.currentTarget` inside an event handler?",
         "options": [
-          "They are always identical; currentTarget is just a deprecated alias",
-          "target is the element the listener is attached to; currentTarget is the deepest element clicked",
+          "They are always identical; currentTarget is a deprecated alias for target",
+          "target is the element the listener is attached to; currentTarget is the deepest descendant element that was actually clicked",
           "target is the element that originated the event; currentTarget is the element the listener is attached to",
-          "currentTarget only exists during the capture phase, target only during bubbling"
+          "currentTarget exists only during the capture phase, target only during bubbling"
         ],
         "answer": 2,
-        "explain": "event.target is the actual element where the event originated (e.g. the inner <span> you clicked). event.currentTarget is the element whose listener is currently running — the one you called addEventListener on. This distinction is what makes event delegation work: currentTarget is the parent, while target tells you which child was interacted with."
+        "explain": "event.target is the actual element where the event originated (e.g. the inner <span> you clicked). event.currentTarget is the element whose listener is currently running — the one you called addEventListener on. The reversed option has them backwards, and both properties are available in every phase, so the capture/bubble split is false. This distinction is exactly what makes event delegation work."
       },
       {
         "prompt": "Given `fetch('/api/data')`, which statement correctly describes its error behavior?",
         "options": [
           "The returned promise rejects for any HTTP status of 400 or 500",
-          "The returned promise resolves even on 404/500; you must check response.ok yourself",
           "fetch throws synchronously on a 404, so you need a try/catch around the call",
-          "fetch automatically retries failed requests up to three times before rejecting"
+          "fetch automatically retries failed requests up to three times before rejecting",
+          "The returned promise resolves even on 404/500; you must check response.ok yourself"
         ],
-        "answer": 1,
-        "explain": "fetch only rejects on network-level failures (DNS failure, no connection, CORS block). An HTTP 404 or 500 is still a successful HTTP transaction, so the promise resolves with a Response whose ok is false. You must inspect response.ok (or response.status) and throw manually to treat those as errors."
+        "answer": 3,
+        "explain": "fetch only rejects on network-level failures (DNS failure, no connection, a CORS block). An HTTP 404 or 500 is still a completed HTTP transaction, so the promise resolves with a Response whose ok is false. You must inspect response.ok (or response.status) and throw manually to treat those as errors; fetch has no built-in retry."
       },
       {
         "prompt": "What does `await` do when applied to a non-promise value, as in `const x = await 42;`?",
         "options": [
           "It throws a TypeError because 42 is not a thenable",
-          "It wraps 42 in Promise.resolve and yields the value, resuming on a later microtask tick",
+          "It wraps 42 in Promise.resolve and yields the value on a later microtask tick",
           "It blocks the main thread for the current tick, then assigns 42 synchronously",
           "It leaves x as an unresolved Promise wrapping 42"
         ],
         "answer": 1,
-        "explain": "await coerces its operand with Promise.resolve, so a plain value becomes an already-resolved promise. Even though the value is available immediately, await always suspends the async function and resumes on a microtask, so code after it runs asynchronously. x ends up being the unwrapped value 42, not a promise."
+        "explain": "await coerces its operand with Promise.resolve, so a plain value becomes an already-resolved promise. Even though the value is available immediately, await always suspends the async function and resumes on a microtask, so code after it runs asynchronously. x ends up being the unwrapped value 42, not a promise, and non-thenables never throw."
       },
       {
         "prompt": "You want three independent API calls to run concurrently and get all results, failing fast if any one rejects. Which is correct?",
         "options": [
-          "await a; await b; await c; — each awaited in sequence",
-          "Promise.all([a, b, c]) — resolves with an array once all settle, rejects on the first rejection",
-          "Promise.race([a, b, c]) — waits for all three then returns the fastest",
-          "Promise.allSettled([a, b, c]) — rejects immediately when any promise rejects"
+          "Promise.all([a, b, c]) — resolves with an array once all fulfil, rejects on the first rejection",
+          "Promise.race([a, b, c]) — starts all three but waits for every one to finish, then resolves with only the fastest result",
+          "Promise.allSettled([a, b, c]) — rejects immediately when any promise rejects",
+          "await a; await b; await c; — each awaited in sequence"
         ],
-        "answer": 1,
-        "explain": "Promise.all takes an iterable of promises, runs them concurrently (they must already be started), and resolves with an array of results in input order once all fulfill; it rejects as soon as any one rejects (fail-fast). Sequential awaits would run them one after another, not concurrently. race settles on the first to finish, and allSettled never rejects — it reports every outcome."
+        "answer": 0,
+        "explain": "Promise.all takes an iterable of already-started promises, runs them concurrently, and resolves with an array of results in input order once all fulfil; it rejects as soon as any one rejects (fail-fast). race settles on the first to finish rather than waiting for all, allSettled never rejects — it reports every outcome — and sequential awaits run the calls one after another, not concurrently."
       },
       {
         "prompt": "What is logged?\n\n```js\nconsole.log('A');\nsetTimeout(() => console.log('B'), 0);\nPromise.resolve().then(() => console.log('C'));\nconsole.log('D');\n```",
         "options": [
           "A, B, C, D",
-          "A, D, C, B",
           "A, D, B, C",
+          "A, D, C, B",
           "A, C, D, B"
         ],
-        "answer": 1,
-        "explain": "Synchronous code runs first, logging A then D. After the current task, the microtask queue (promise callbacks) drains before the macrotask queue (timers), so C runs before B. The order is therefore A, D, C, B — a classic demonstration that microtasks have priority over setTimeout callbacks."
+        "answer": 2,
+        "explain": "Synchronous code runs first, logging A then D. After the current task, the microtask queue (promise callbacks) drains before the macrotask queue (timers), so C runs before B. The order is therefore A, D, C, B. 'A, D, B, C' is the tempting miss that runs the timer before the microtask — but microtasks always have priority over setTimeout callbacks."
       },
       {
         "prompt": "In an ES module, which statement about `import` and `export` is TRUE?",
         "options": [
+          "You can call the static import declaration conditionally inside an if-block, exactly like invoking a normal function",
           "import statements are hoisted and evaluated before the rest of the module body runs",
-          "You can conditionally call import inside an if-block like a normal function",
           "Named exports must be imported with the same syntax as default exports",
           "Modules are re-executed every time they are imported by a different file"
         ],
-        "answer": 0,
+        "answer": 1,
         "explain": "Static import declarations are hoisted: the module graph is resolved and dependencies evaluated before the importing module's body executes. Static import cannot be placed inside blocks or conditions (use the dynamic import() function for that). Named and default exports use different import syntax, and a module is evaluated only once and cached — subsequent imports reuse the same instance."
       },
       {
         "prompt": "Which DOM call inserts text WITHOUT the risk of executing embedded HTML/script markup?",
         "options": [
           "element.innerHTML = userInput",
-          "element.textContent = userInput",
           "element.insertAdjacentHTML('beforeend', userInput)",
-          "element.outerHTML = userInput"
+          "element.outerHTML = userInput",
+          "element.textContent = userInput"
         ],
-        "answer": 1,
+        "answer": 3,
         "explain": "textContent sets the element's text as a literal string, so any '<' or '>' characters are treated as text rather than parsed as markup — this prevents HTML/script injection. innerHTML, outerHTML, and insertAdjacentHTML all parse their input as HTML, so injecting untrusted user input through them creates an XSS vulnerability. Use textContent (or createTextNode) for untrusted strings."
       }
     ]
@@ -244,7 +244,7 @@
           "The request hangs and eventually times out on the client",
           "Express automatically calls next() after the function returns",
           "Express throws a synchronous error that reaches the error handler",
-          "The next matching route handler runs anyway"
+          "The next matching route handler runs for the request anyway"
         ],
         "answer": 0,
         "explain": "Express middleware is responsible for continuing the chain itself. If it neither calls next() (to pass control onward) nor terminates the request by writing a response, the request is left open and simply hangs until a client or server timeout fires. Express does not auto-advance or auto-respond, which is why forgetting next() is a classic cause of stalled requests."
@@ -252,13 +252,13 @@
       {
         "prompt": "Following REST resource-naming conventions, which endpoint best represents 'fetch all orders belonging to user 42'?",
         "options": [
-          "POST /users/orders/42",
           "GET /getUserOrders?userId=42",
-          "GET /users/42/orders",
-          "GET /orders/fetchByUser/42"
+          "POST /users/orders/42",
+          "GET /orders/fetchByUser/42",
+          "GET /users/42/orders"
         ],
-        "answer": 2,
-        "explain": "REST models resources as nouns arranged hierarchically, and it uses the HTTP method to express the action. 'GET /users/42/orders' reads as the orders sub-collection of the user resource 42, using GET for a safe read. Verb-in-URL forms like getUserOrders or fetchByUser duplicate what the HTTP method already conveys and break the resource-oriented convention."
+        "answer": 3,
+        "explain": "REST models resources as nouns arranged hierarchically, and it uses the HTTP method to express the action. 'GET /users/42/orders' reads as the orders sub-collection of the user resource 42, using GET for a safe read. Verb-in-URL forms like getUserOrders or fetchByUser duplicate what the HTTP method already conveys, and using POST for a read misuses the method."
       },
       {
         "prompt": "A POST request successfully creates a new resource on the server. Which HTTP status code is the most appropriate response?",
@@ -269,7 +269,7 @@
           "204 No Content"
         ],
         "answer": 1,
-        "explain": "201 Created specifically signals that the request succeeded and a new resource was created as a result, and the response typically includes a Location header pointing to the new resource. 200 OK is a generic success, 202 Accepted means the request was queued but not yet processed, and 204 No Content means success with no body to return."
+        "explain": "201 Created specifically signals that the request succeeded and a new resource was created as a result, and the response typically includes a Location header pointing to the new resource. 200 OK is a generic success without that semantic, 202 Accepted means the request was queued but not yet processed, and 204 No Content means success with no body to return."
       },
       {
         "prompt": "A user is logged in (their identity is verified) but tries to access an admin-only endpoint they are not allowed to use. Which status code correctly describes this?",
@@ -280,7 +280,7 @@
           "404 Not Found"
         ],
         "answer": 2,
-        "explain": "403 Forbidden means the server understood the request and knows who the caller is, but the caller lacks permission for this resource. 401 Unauthorized is about missing or invalid authentication (the client hasn't proven who they are), so it is wrong here because the user is already authenticated. The distinction is authentication (401, who are you) versus authorization (403, you're known but not allowed)."
+        "explain": "403 Forbidden means the server understood the request and knows who the caller is, but the caller lacks permission for this resource. 401 Unauthorized is about missing or invalid authentication (the client hasn't proven who they are), so it is wrong here because the user is already authenticated. 400 signals a malformed request and 404 that the resource is not found. The distinction is authentication (401) versus authorization (403)."
       },
       {
         "prompt": "Idempotency means making the same request multiple times has the same effect as making it once. Which of these HTTP methods is generally NOT idempotent?",
@@ -297,23 +297,23 @@
         "prompt": "You need to store product catalog documents whose fields vary widely between items and change frequently, without a fixed schema. Which storage choice fits most naturally?",
         "options": [
           "A document-oriented NoSQL database like MongoDB",
-          "A normalized relational schema with rigid table columns",
+          "A normalized relational schema with fixed table columns",
           "A single wide SQL table with hundreds of nullable columns",
-          "A key-value cache used as the primary store"
+          "A key-value cache such as Redis used as the primary store"
         ],
         "answer": 0,
-        "explain": "Document databases like MongoDB store schema-flexible JSON-like documents, so items with differing and evolving fields fit without altering a global schema or adding nullable columns. Relational tables enforce a fixed column structure, making highly variable records awkward and forcing sparse nullable columns. A plain key-value cache lacks the rich querying you typically need for a catalog, so a document store is the best match here."
+        "explain": "Document databases like MongoDB store schema-flexible JSON-like documents, so items with differing and evolving fields fit without altering a global schema or adding nullable columns. Relational tables enforce a fixed column structure, a wide nullable table becomes sparse and awkward, and a plain key-value cache lacks the rich querying a catalog needs — so a document store is the best match here."
       },
       {
         "prompt": "An app loads a list of 100 authors, then issues one additional query per author to fetch their books, resulting in 101 queries. What is this ORM anti-pattern called, and a common fix?",
         "options": [
-          "The N+1 query problem; fix with eager loading / a JOIN",
           "Deadlocking; fix by adding more indexes",
           "Connection pool exhaustion; fix by disabling the ORM",
-          "Query caching miss; fix by normalizing the schema"
+          "The N+1 query problem; fix with eager loading / a JOIN",
+          "A query-cache miss; fix by normalizing the schema"
         ],
-        "answer": 0,
-        "explain": "The N+1 query problem happens when code runs one query to get a list (the 1) and then one extra query per item to load related data (the N), which scales terribly. The standard remedy is eager loading, where the ORM fetches the related records up front using a JOIN or a single batched IN query. Most ORMs expose this via options like include, with, or joinedload."
+        "answer": 2,
+        "explain": "The N+1 query problem happens when code runs one query to get a list (the 1) and then one extra query per item to load related data (the N), which scales terribly. The standard remedy is eager loading, where the ORM fetches the related records up front using a JOIN or a single batched IN query. It is not a locking, pooling, or caching issue, so those fixes miss the cause."
       },
       {
         "prompt": "Given the route `app.get('/users/:id', handler)` in Express, how does the handler read the value of `id` from a request to `/users/42`?",
@@ -329,23 +329,23 @@
       {
         "prompt": "A client wants to update only the 'email' field of an existing user, leaving all other fields untouched. Which HTTP method best expresses this partial update?",
         "options": [
-          "PUT",
           "PATCH",
+          "PUT",
           "POST",
           "GET"
         ],
-        "answer": 1,
+        "answer": 0,
         "explain": "PATCH is defined for applying a partial modification to a resource, so sending just the changed field is exactly its purpose. PUT semantically replaces the entire resource with the provided representation, meaning omitted fields could be wiped, which is not the intent here. POST is for non-idempotent actions like creation, and GET is read-only, so PATCH is the correct choice for a targeted field update."
       },
       {
         "prompt": "A DELETE request successfully removes a resource, and the server has no meaningful body to send back. Which status code is the conventional choice?",
         "options": [
+          "201 Created",
           "204 No Content",
           "200 OK with an empty JSON object",
-          "201 Created",
           "304 Not Modified"
         ],
-        "answer": 0,
+        "answer": 1,
         "explain": "204 No Content indicates the request succeeded and there is deliberately no response body, which fits a successful DELETE that returns nothing. Returning 200 OK is also acceptable when you include a representation or confirmation, but when there is truly no content, 204 is the more precise convention. 201 is for creation and 304 is a caching response for conditional GETs, so neither applies to a deletion."
       }
     ]
@@ -358,112 +358,112 @@
       {
         "prompt": "A stateless JWT is used as a session token. A user logs out and the frontend deletes the token, but a copy was captured earlier. Why can that captured token still authenticate requests until it expires, and what is the standard mitigation?",
         "options": [
-          "It cannot; deleting the client copy immediately invalidates the token server-side",
-          "The server does not store JWTs, so it accepts any unexpired, correctly-signed token; mitigate with short TTLs plus a server-side revocation/denylist (or rotating refresh tokens)",
-          "Only HTTPS can revoke a JWT, so switching to TLS 1.3 fixes it",
-          "Re-signing the token with a new key on every request prevents replay"
+          "It cannot; deleting the client copy triggers a server-side session teardown, so the captured token is rejected on its very next use",
+          "The server stores no session, so it accepts any unexpired signed token; use short TTLs plus a revocation denylist",
+          "Only TLS 1.3 can revoke a JWT, so upgrading the transport closes the replay window",
+          "Re-signing the token with a fresh key on every request prevents any replay"
         ],
         "answer": 1,
-        "explain": "A core tradeoff of stateless JWTs is that the server keeps no session record, so it trusts any token whose signature verifies and whose exp claim is in the future. Client-side logout only discards the local copy and cannot recall a token already in an attacker's hands. Practical revocation requires reintroducing server state: short access-token lifetimes, a denylist of revoked jti values, or refresh-token rotation that invalidates the family on reuse."
+        "explain": "A stateless JWT keeps no server session record, so the server trusts any token whose signature verifies and whose exp claim is still in the future. Client-side logout only discards the local copy and cannot recall a token already in an attacker's hands. Practical revocation reintroduces server state: short access-token lifetimes, a denylist of revoked jti values, or refresh-token rotation that invalidates the family on reuse. TLS protects transport, not token validity, and per-request re-signing is not how JWTs work."
       },
       {
         "prompt": "In the OAuth 2.0 Authorization Code flow with PKCE, what specific attack does the code_verifier / code_challenge pair primarily defend against?",
         "options": [
-          "CSRF on the token endpoint by binding the state parameter to the session",
-          "Interception of the authorization code (e.g., on a mobile redirect) being exchanged by an attacker who lacks the original random verifier",
-          "Leakage of the access token via the browser Referer header",
-          "Replay of the ID token by validating its audience claim"
+          "CSRF on the token endpoint, defended by binding the opaque state parameter to the session and re-checking it on the redirect",
+          "Leakage of the access token through the browser's Referer header",
+          "Interception of the authorization code by an attacker who lacks the original verifier",
+          "Replay of the ID token, by validating its audience (aud) claim"
         ],
-        "answer": 1,
-        "explain": "PKCE binds the authorization code to the client that started the flow. The client sends a hashed code_challenge up front, then must present the original code_verifier when redeeming the code at the token endpoint. Even if an attacker intercepts the authorization code on a public/mobile client (which cannot safely hold a secret), they cannot exchange it because they never had the high-entropy verifier. CSRF is instead handled by the state parameter, a separate concern."
+        "answer": 2,
+        "explain": "PKCE binds the authorization code to the client that started the flow: the client sends a hashed code_challenge up front and must present the original code_verifier when redeeming the code at the token endpoint. Even if an attacker intercepts the authorization code on a public/mobile client (which cannot safely hold a secret), they cannot exchange it because they never had the high-entropy verifier. CSRF is instead handled by the state parameter, Referer leakage by redirect hygiene, and ID-token replay by audience/nonce validation — separate concerns."
       },
       {
         "prompt": "Your team stores passwords using SHA-256 with a per-user random salt. A security reviewer flags this as inadequate for advanced threats. What is the strongest reason?",
         "options": [
-          "Salts must be global (a single pepper) rather than per-user to be effective",
-          "SHA-256 is a fast general-purpose hash, so GPUs/ASICs can compute billions of guesses per second; password storage needs a deliberately slow, memory-hard KDF like Argon2id, scrypt, or bcrypt",
-          "SHA-256 is broken and produces collisions that let attackers log in without the password",
-          "The salt should be encrypted with AES before being combined with the password"
+          "SHA-256 is a fast general-purpose hash, so GPUs/ASICs try billions of guesses per second; use a slow KDF like Argon2id",
+          "Salts must be a single global pepper rather than per-user to be effective against modern attacks",
+          "SHA-256 has been cryptographically broken and now yields collisions that let an attacker forge a matching hash and log in without the password",
+          "The salt should be encrypted with AES before it is combined with the password"
         ],
-        "answer": 1,
-        "explain": "A per-user salt correctly defeats precomputed rainbow tables and makes identical passwords hash differently, so that part is fine. The real weakness is speed: SHA-256 is optimized to be fast, letting attackers brute-force stolen hashes at enormous rates on commodity GPUs and ASICs. Password hashing should use an adaptive, deliberately expensive KDF — Argon2id, scrypt, or bcrypt — with a tunable work factor (and, for Argon2/scrypt, memory hardness) so each guess is costly."
+        "answer": 0,
+        "explain": "A per-user salt correctly defeats precomputed rainbow tables and makes identical passwords hash differently, so that part is fine. The real weakness is speed: SHA-256 is optimized to be fast, letting attackers brute-force stolen hashes at enormous rates on commodity GPUs and ASICs. Password hashing should use an adaptive, deliberately expensive KDF — Argon2id, scrypt, or bcrypt — with a tunable work factor (and, for Argon2/scrypt, memory hardness). SHA-256 is not collision-broken in a way that bypasses passwords, and encrypting the salt adds nothing."
       },
       {
         "prompt": "A React app renders user-supplied Markdown by converting it to HTML and injecting it via dangerouslySetInnerHTML. Which defense most reliably prevents stored XSS here, rather than merely reducing its likelihood?",
         "options": [
           "HTML-encoding the input on the way into the database",
-          "Sanitizing the generated HTML on output with an allowlist-based sanitizer (e.g., DOMPurify) that strips scripts and dangerous attributes/URLs",
-          "Setting the HttpOnly flag on the session cookie",
-          "Escaping only < and > characters before rendering"
+          "Escaping only the < and > characters before rendering the HTML",
+          "Setting the HttpOnly and Secure flags on the session cookie so injected script cannot read it and downgrade the session",
+          "Sanitizing the generated HTML on output with an allowlist sanitizer (e.g., DOMPurify)"
         ],
-        "answer": 1,
-        "explain": "XSS is fundamentally an output-context problem: the same bytes are harmless in one context and executable in another, so encoding at input time is unreliable and can double-encode. Because Markdown intentionally produces HTML, you must sanitize the resulting HTML with an allowlist parser like DOMPurify that removes script elements, event-handler attributes, and javascript: URLs. HttpOnly cookies limit token theft impact but do not stop the script from acting as the user, and escaping only angle brackets misses attribute- and URL-context injection."
+        "answer": 3,
+        "explain": "XSS is fundamentally an output-context problem, and because Markdown intentionally produces HTML you must sanitize the resulting HTML with an allowlist parser like DOMPurify that strips <script>, event-handler attributes, and javascript: URLs. Encoding at input time is unreliable and can double-encode, escaping only angle brackets misses attribute- and URL-context injection, and HttpOnly cookies only limit token theft — they do not stop the script from acting as the user."
       },
       {
         "prompt": "An API accepts JSON via POST and is protected by a SameSite=Lax session cookie. The team wants to know if it still needs CSRF tokens. Which statement is most accurate?",
         "options": [
-          "SameSite=Lax fully eliminates CSRF, so tokens are never needed for any request",
-          "SameSite=Lax blocks the cookie on most cross-site POSTs, but gaps remain (e.g., top-level GET navigations with side effects, or older/edge-case browsers), so defense-in-depth with anti-CSRF tokens or origin checks is still recommended",
+          "SameSite=Lax fully eliminates CSRF for cookie-based sessions, so anti-CSRF tokens are redundant and safe to remove everywhere",
+          "Lax blocks most cross-site POSTs, but gaps remain (GET side effects, edge-case browsers), so keep tokens",
           "CSRF tokens are irrelevant because JSON bodies cannot be forged cross-site at all",
-          "Only SameSite=None with Secure prevents CSRF"
+          "Only SameSite=None with Secure actually prevents cross-site request forgery"
         ],
         "answer": 1,
-        "explain": "SameSite=Lax withholds the cookie on cross-site subrequests and cross-site POSTs, which stops the classic form-POST CSRF for compliant browsers. However it still sends the cookie on top-level GET navigations, so any state-changing GET remains exploitable, and reliance on browser support is not universal. Robust protection combines SameSite with an anti-CSRF token (double-submit or synchronizer pattern) or strict Origin/Referer validation, and never uses GET for mutations."
+        "explain": "SameSite=Lax withholds the cookie on cross-site subrequests and cross-site POSTs, which stops the classic form-POST CSRF for compliant browsers. However it still sends the cookie on top-level GET navigations, so any state-changing GET remains exploitable, and reliance on browser support is not universal. Robust protection combines SameSite with an anti-CSRF token (double-submit or synchronizer pattern) or strict Origin/Referer validation, and never uses GET for mutations. SameSite=None actually relaxes the protection."
       },
       {
         "prompt": "A frontend at https://app.example.com calls an API at https://api.example.com and needs to send cookies. Which server-side CORS configuration is both correct and safe?",
         "options": [
           "Access-Control-Allow-Origin: * together with Access-Control-Allow-Credentials: true",
-          "Reflect the specific requesting origin into Access-Control-Allow-Origin after validating it against an allowlist, and set Access-Control-Allow-Credentials: true",
-          "Access-Control-Allow-Origin: * alone, since cookies are sent automatically to any subdomain",
-          "Disable CORS entirely and rely on the Referer header to authorize requests"
+          "Disable CORS entirely and authorize requests using the Referer header instead",
+          "Reflect the requesting origin only after allowlist-checking it, with Allow-Credentials: true",
+          "Access-Control-Allow-Origin: * alone, since cookies are sent automatically to any subdomain"
         ],
-        "answer": 1,
-        "explain": "The CORS spec forbids the wildcard * for Access-Control-Allow-Origin when credentials are included, so option one is rejected by browsers. The correct pattern is to validate the incoming Origin against a server-side allowlist and echo back that exact origin along with Access-Control-Allow-Credentials: true. Blindly reflecting any origin would defeat the purpose, and Referer-based authorization is spoofable and unreliable."
+        "answer": 2,
+        "explain": "The CORS spec forbids the wildcard * for Access-Control-Allow-Origin when credentials are included, so the browser rejects any '*' plus credentials combination. The correct pattern is to validate the incoming Origin against a server-side allowlist and echo back that exact origin along with Access-Control-Allow-Credentials: true. Blindly reflecting any origin would defeat the purpose, and Referer-based authorization is spoofable and unreliable."
       },
       {
         "prompt": "You add HSTS with `Strict-Transport-Security: max-age=63072000; includeSubDomains`. What residual gap remains, and how is it typically closed?",
         "options": [
-          "None; HSTS on first response protects the very first connection a browser ever makes",
-          "The first-ever visit before any HSTS header is seen can still be downgraded/MITM'd (trust-on-first-use); preloading the domain into the browser HSTS preload list closes this bootstrap gap",
-          "HSTS only works with TLS 1.0, so upgrading to TLS 1.3 removes its benefit",
-          "includeSubDomains disables HSTS for the apex domain, so it must be omitted"
+          "None; HSTS on the first response protects the very first connection a browser makes",
+          "HSTS only works with TLS 1.0, so moving to TLS 1.3 removes its benefit",
+          "includeSubDomains disables HSTS for the apex domain, so it must be omitted",
+          "The first-ever visit before any header is seen can be downgraded; fix with HSTS preloading"
         ],
-        "answer": 1,
-        "explain": "HSTS instructs the browser to use HTTPS for a domain, but the browser only learns the policy after it has received the header at least once — so a user's first-ever request can still be intercepted and downgraded (an SSL-strip attack). Submitting the domain to the browser HSTS preload list ships the policy inside the browser itself, eliminating the trust-on-first-use window. Adding the `preload` directive is required to qualify for the list."
+        "answer": 3,
+        "explain": "HSTS instructs the browser to use HTTPS for a domain, but the browser only learns the policy after it has received the header at least once — so a user's first-ever request can still be intercepted and downgraded (an SSL-strip / trust-on-first-use attack). Submitting the domain to the browser HSTS preload list ships the policy inside the browser itself, eliminating that window (the `preload` directive is required to qualify). HSTS is independent of TLS version, and includeSubDomains extends the policy rather than disabling it."
       },
       {
         "prompt": "An endpoint builds a MongoDB query from JSON like { \"username\": req.body.username, \"password\": req.body.password }. An attacker sends { \"username\": \"admin\", \"password\": { \"$gt\": \"\" } }. What class of flaw is this, and what is the correct fix?",
         "options": [
-          "It is XSS; fix by HTML-encoding the username before querying",
-          "It is NoSQL operator injection from trusting object-typed input; fix by validating/coercing inputs to expected primitive types (and casting, e.g., strings) before building the query",
-          "It is a CSRF issue; fix by adding a synchronizer token",
+          "NoSQL operator injection from trusting object-typed input; fix by validating/coercing inputs to expected primitive types",
+          "It is reflected XSS from echoing the username; fix by HTML-encoding both fields on output before rendering them back to the page",
+          "It is a CSRF issue; fix by adding a synchronizer token to the login form",
           "It is a timing attack; fix by comparing password hashes in constant time"
         ],
-        "answer": 1,
-        "explain": "By passing a JSON object where a string is expected, the attacker smuggles a query operator ($gt) into the document, turning it into a matches-any comparison — classic NoSQL injection. The root cause is trusting the type and structure of client input; a strict schema (e.g., asserting password is a string, or casting it) prevents operators from ever reaching the query. This illustrates the general rule that input validation must constrain type and shape, not just characters."
+        "answer": 0,
+        "explain": "By passing a JSON object where a string is expected, the attacker smuggles a query operator ($gt) into the document, turning it into a matches-any comparison — classic NoSQL injection. The root cause is trusting the type and structure of client input; a strict schema (asserting password is a string, or casting it) prevents operators from ever reaching the query. It is not XSS, CSRF, or a timing flaw, so those fixes miss the mark entirely."
       },
       {
         "prompt": "A developer commits an AWS access key to a private GitHub repo, then removes it in a later commit and force-pushes. Why is rotating the key still mandatory?",
         "options": [
-          "Force-pushing corrupts the key so it must be regenerated to work again",
-          "The secret persists in git history, forks, clones, caches, and CI logs, and may already be exposed; the only reliable remediation is to revoke/rotate the leaked credential",
+          "Force-pushing corrupts the key, so it must be regenerated before it will work again",
+          "The secret persists in git history, forks, clones, and CI logs, so revoke/rotate the leaked credential",
           "GitHub automatically re-adds deleted secrets on the next pull, so rotation prevents that",
-          "Private repos encrypt commits, so the key is safe and rotation is merely cosmetic"
+          "Private repositories encrypt every commit object at rest, so the leaked key stays unreadable to outsiders and rotation is merely cosmetic"
         ],
         "answer": 1,
-        "explain": "Removing a secret in a new commit does not erase it — it remains reachable in prior objects, and even a history rewrite leaves copies in forks, existing clones, reflogs, PR metadata, and CI/build logs. Once a credential has touched a repository it must be treated as compromised, so revoking and rotating it is the only trustworthy fix. Going forward, secrets belong in a secrets manager or environment injection, kept out of source control entirely."
+        "explain": "Removing a secret in a new commit does not erase it — it remains reachable in prior objects, and even a history rewrite leaves copies in forks, existing clones, reflogs, PR metadata, and CI/build logs. Once a credential has touched a repository it must be treated as compromised, so revoking and rotating it is the only trustworthy fix. Force-push does not corrupt keys, GitHub does not restore deleted secrets, and private repos are not encrypted per-commit."
       },
       {
         "prompt": "For a single-page app, a colleague proposes storing the access token in localStorage for convenience. From a security standpoint, why is an HttpOnly, Secure, SameSite cookie generally preferable for holding session credentials?",
         "options": [
-          "localStorage is sent automatically with every request, causing CSRF that cookies avoid",
-          "Tokens in localStorage are readable by any JavaScript running on the page, so a single XSS flaw exfiltrates them; an HttpOnly cookie is not accessible to JavaScript, shrinking the XSS blast radius",
-          "localStorage has a strict 4KB limit that truncates JWTs and breaks auth",
-          "Cookies are encrypted at rest by the browser while localStorage is plaintext"
+          "localStorage is sent automatically with every request, causing the CSRF that cookies avoid",
+          "localStorage has a strict 4KB limit that truncates JWTs and breaks authentication",
+          "Any JavaScript on the page can read localStorage, so a single XSS exfiltrates the token",
+          "Cookies are encrypted at rest by the browser while localStorage is stored in plaintext"
         ],
-        "answer": 1,
-        "explain": "Anything in localStorage is fully accessible to page JavaScript, so if an attacker lands any XSS they can read and exfiltrate the token directly. An HttpOnly cookie is invisible to JavaScript, so the same XSS cannot simply steal it (the attacker is limited to riding the session in-page). The tradeoff is that cookies are sent automatically and thus need CSRF defenses (SameSite plus tokens), whereas the Authorization header pattern avoids CSRF but exposes the token to script — hence the layered use of HttpOnly, Secure, and SameSite attributes."
+        "answer": 2,
+        "explain": "Anything in localStorage is fully accessible to page JavaScript, so if an attacker lands any XSS they can read and exfiltrate the token directly. An HttpOnly cookie is invisible to JavaScript, so the same XSS cannot simply steal it (the attacker is limited to riding the session in-page). localStorage is not sent automatically (so it does not itself cause CSRF), its quota is megabytes rather than 4KB, and browsers do not encrypt cookies at rest — the real tradeoff is that cookies need CSRF defenses (SameSite plus tokens)."
       }
     ]
   }

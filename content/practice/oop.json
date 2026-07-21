@@ -7,57 +7,57 @@
       {
         "prompt": "What does encapsulation mean in object-oriented programming?",
         "options": [
-          "Writing every method inside a single class",
-          "Bundling data with the methods that operate on it and restricting direct outside access to the internal state",
-          "Copying an object's fields into another object",
-          "Compressing objects to save memory"
+          "Bundling data with the methods that use it, and limiting outside access to that state",
+          "Modelling a concept by its essential features while ignoring irrelevant details",
+          "Letting a single method call behave differently depending on the object's actual runtime type",
+          "Deriving a new class that reuses and extends the behaviour of an existing one"
         ],
-        "answer": 1,
-        "explain": "Encapsulation keeps an object's state private and exposes behaviour through a controlled interface. Outsiders interact via methods, so the class can enforce its invariants (e.g., balance never negative) and later change its internal representation without breaking callers. It is the foundation for the other OOP principles."
+        "answer": 0,
+        "explain": "Encapsulation bundles state with the operations on it and restricts direct access, so the class enforces its own invariants (e.g. balance never negative) and can change its internal representation without breaking callers. The distractors name the other pillars: option 1 is abstraction, option 2 is polymorphism, and option 3 is inheritance."
       },
       {
         "prompt": "Why is a private field with an accessor method better than a public field, even when the accessor just returns the value today?",
         "options": [
-          "Accessor methods always run faster than direct field access",
-          "Private fields use less memory than public ones",
-          "The class keeps the freedom to add validation, caching, or a changed internal representation later without breaking every caller, because callers depend on the method, not the storage",
-          "Public fields cannot store numbers"
+          "Accessor calls are optimized by the compiler to run faster than a direct field read",
+          "A private field occupies less memory at runtime than a public field of the same type",
+          "The class can later add validation or change its storage without breaking callers",
+          "A method call is automatically thread-safe, whereas a raw field access is not"
         ],
         "answer": 2,
-        "explain": "A public field welds every caller to one storage decision forever. Behind a method, you can later validate input, log access, compute the value on demand, or make it thread-safe, all without touching client code. The point is not the getter itself but the stable contract it creates between the class and its users."
+        "explain": "The value is the stable contract: callers depend on the method, not the storage, so the class stays free to validate, cache, compute on demand, or change its internal representation later. Options 0 and 1 are false (accessors are not faster and private fields do not save memory), and option 3 is false too — a getter is not automatically thread-safe."
       },
       {
         "prompt": "Which pair of statements correctly matches inheritance and composition to their relationships?",
         "options": [
-          "Inheritance models 'is-a' (a Dog is an Animal); composition models 'has-a' (a Car has an Engine)",
-          "Inheritance models 'has-a'; composition models 'is-a'",
-          "Both model 'is-a' relationships in different syntax",
-          "Both model 'has-a' relationships in different syntax"
+          "Inheritance is an 'is-a' bond (Dog is an Animal); composition is a 'has-a' bond (Car has an Engine)",
+          "Inheritance is a 'has-a' bond (Car has an Engine); composition is an 'is-a' bond (Dog is an Animal)",
+          "Inheritance is an 'is-a' bond (Dog is an Animal); composition is a 'uses-a' bond (Car uses Fuel)",
+          "Inheritance is a 'has-a' bond (Car has an Engine); composition is a 'uses-a' bond (Car uses Fuel)"
         ],
         "answer": 0,
-        "explain": "Inheritance says a subclass IS a special kind of its parent and can be used wherever the parent is expected. Composition says an object is built FROM other objects it holds as parts, delegating work to them. Getting this mapping right matters because using inheritance for a mere has-a relationship couples classes far more tightly than necessary."
+        "explain": "Inheritance expresses 'is-a' substitutability — a subclass can stand in wherever its parent is expected — while composition expresses 'has-a', an object built from parts it holds and delegates to. Option 1 swaps the two, and options 2 and 3 mislabel composition as 'uses-a'. Using inheritance for a mere has-a relationship couples classes far more tightly than necessary."
       },
       {
         "prompt": "What is the difference between method overloading and method overriding?",
         "options": [
-          "Overloading happens at runtime, overriding at compile time",
-          "They are two names for the same feature",
-          "Overriding requires the two methods to have different names",
-          "Overloading defines same-named methods with different parameter lists in the same scope (resolved at compile time); overriding replaces an inherited method's implementation in a subclass with the same signature (resolved at runtime)"
+          "Overloading: a subclass replaces an inherited method at runtime; overriding: reusing a method name with different parameter lists, chosen at compile time",
+          "Overloading: same name, different parameters, resolved at compile time; overriding: a subclass replaces the same signature, resolved at runtime",
+          "Both overloading and overriding are resolved at runtime from the object's actual type",
+          "Overloading changes only a method's return type; overriding changes only its parameter list"
         ],
-        "answer": 3,
-        "explain": "Overloading is a compile-time convenience: print(int) versus print(String) are picked by the argument types the compiler sees. Overriding is the heart of runtime polymorphism: a subclass supplies its own body for an inherited method with the same signature, and which body runs depends on the object's actual type at runtime."
+        "answer": 1,
+        "explain": "Overloading is a compile-time choice: print(int) versus print(String) are picked from the argument types the compiler sees. Overriding is runtime polymorphism: a subclass supplies a new body for an inherited method with the same signature, dispatched by the object's actual type. Option 0 swaps the definitions, option 2 wrongly makes both runtime, and option 3 is false — return type alone cannot distinguish an overload."
       },
       {
         "prompt": "A Shape reference variable points to a Circle object, and calling area() runs the Circle version. Which OOP concept is this?",
         "options": [
-          "Encapsulation",
-          "Polymorphism: the same call on a base-type reference dispatches to the actual object's implementation at runtime",
-          "Abstraction of data storage",
-          "Constructor chaining"
+          "Encapsulation: the object hides its internal fields behind a public method",
+          "Abstraction: the Shape type omits detail that each concrete shape fills in",
+          "Overloading: the compiler selects the right area() from the argument types passed at the call site",
+          "Polymorphism: a call on a base-type reference dispatches to the object's own version"
         ],
-        "answer": 1,
-        "explain": "This is subtype polymorphism via dynamic dispatch: code written against Shape works with any subclass, and each object answers with its own behaviour. It lets you add new shapes without editing the code that uses shapes, which is exactly the extensibility the Open/Closed Principle later formalizes."
+        "answer": 3,
+        "explain": "This is subtype polymorphism via dynamic dispatch: the Shape-typed reference resolves area() to the actual object's (Circle's) implementation at runtime, which is exactly what makes new shapes pluggable. Option 2 is overloading, which is compile-time and keyed on argument types; options 0 and 1 name different pillars that do not describe runtime method selection."
       }
     ]
   },
@@ -69,57 +69,57 @@
       {
         "prompt": "Why does the guideline 'favor composition over inheritance' exist?",
         "options": [
-          "Composition compiles faster than inheritance",
-          "Inheritance is deprecated in modern languages",
-          "Composition allows a class to have more fields",
-          "Inheritance couples the subclass to its parent's implementation details (the fragile base class problem) and fixes behaviour at compile time, while composition depends only on a component's interface and lets behaviour be assembled or even swapped at runtime"
+          "Composition compiles faster than inheritance and always yields a strictly smaller runtime memory footprint",
+          "Inheritance has been deprecated and removed from most modern object-oriented languages",
+          "Inheritance ties a subclass to its parent's implementation and fixes behaviour at compile time",
+          "Composition lets a class declare more fields than single inheritance permits"
         ],
-        "answer": 3,
-        "explain": "A subclass can silently break when its base class changes internals, because overriding wires you into the parent's implementation, not just its contract. Composition holds a reference to an interface, so the concrete part can be replaced (e.g., inject a different PaymentStrategy) and coupling stays at the contract level. Inheritance is still right for genuine is-a substitutability."
+        "answer": 2,
+        "explain": "Inheritance couples a subclass to the base class's internals (the fragile base class problem) and wires behaviour in at compile time; composition depends only on a component's interface, so the concrete part can be swapped at runtime. The others are false: composition is not inherently faster or smaller (0), inheritance is not deprecated (1), and field counts are not the issue (3). Inheritance is still right for genuine is-a substitutability."
       },
       {
         "prompt": "Base class Animal has speak(). Subclass Dog overrides it. Code runs: Animal a = new Dog(); a.speak(); Which version executes and why?",
         "options": [
-          "Dog's version, because dynamic dispatch selects the method by the runtime type of the object, not the compile-time type of the reference",
-          "Animal's version, because the variable is declared as Animal",
-          "Both versions, in sequence from base to derived",
-          "It fails to compile, since a Dog cannot be assigned to an Animal variable"
+          "Dog's version — dynamic dispatch picks the method by the object's runtime type, not the reference type",
+          "Animal's version, because the variable a is declared with the static type Animal",
+          "Both versions run in sequence, from the base class down to the derived class",
+          "It fails to compile, because assigning a Dog object to a variable declared as type Animal is not permitted"
         ],
         "answer": 0,
-        "explain": "The declared type Animal only limits WHICH methods the compiler lets you call; it does not choose the implementation. At runtime, the call goes through the object's virtual dispatch to the most-derived override, so Dog.speak() runs. The assignment is legal precisely because a Dog is-an Animal (upcasting)."
+        "explain": "The declared type Animal only limits which methods the compiler lets you call; the implementation is chosen at runtime by the object's actual type, so Dog.speak() runs. Option 1 confuses static with dynamic type, option 2 invents base-then-derived chaining, and option 3 is wrong because upcasting a Dog to Animal is legal (a Dog is-an Animal)."
       },
       {
         "prompt": "Square inherits from Rectangle, which has setWidth() and setHeight(). Square overrides both so each keeps the sides equal. Client code that sets width=4, height=5 on a Rectangle reference now computes an unexpected area of 25. What does this illustrate?",
         "options": [
-          "A memory leak caused by inheritance",
-          "A Liskov Substitution Principle violation: Square changes behaviour that clients of Rectangle legitimately rely on, so a Square is not substitutable for a Rectangle despite the mathematical is-a intuition",
-          "Correct behaviour; the client code is at fault for using setters",
-          "A failure of encapsulation because the fields were private"
+          "An Open/Closed violation: adding a new shape type forces repeated edits to the existing Rectangle code",
+          "A Liskov Substitution violation: Square breaks behaviour that Rectangle's clients rely on",
+          "A memory leak caused by the extra state the subclass inherits from Rectangle",
+          "Correct behaviour; the client is at fault for calling both setWidth and setHeight"
         ],
         "answer": 1,
-        "explain": "LSP demands that subclass objects honour the base class's behavioural contract, here 'setting width does not change height'. Square breaks that expectation, so substituting it silently corrupts client logic. The lesson: is-a must hold for the CONTRACT, not just the concept; modelling Square via composition or an immutable Shape hierarchy avoids the trap."
+        "explain": "LSP requires a subclass to honour the base class's behavioural contract — here, 'setting width does not change height'. Square breaks that expectation, so it is not substitutable for Rectangle despite the mathematical is-a. Option 0 misnames the principle, option 2 is unrelated to memory, and option 3 wrongly blames correct client code. Modelling Square via composition or an immutable Shape hierarchy avoids the trap."
       },
       {
         "prompt": "When should you define an interface rather than an abstract base class?",
         "options": [
-          "Never; abstract classes are strictly more powerful",
-          "When the implementations need shared mutable fields",
-          "When unrelated classes must agree on a capability contract (e.g., Comparable, Serializable) without sharing an implementation or being forced into one inheritance hierarchy; an abstract class fits when related classes share state and partial implementation",
-          "Only when a class must be prevented from being instantiated"
+          "When the concrete implementations all need to share mutable fields and common constructor logic",
+          "Whenever you simply want to stop a class from being instantiated on its own",
+          "When a class needs to inherit fields and state from several parents at once",
+          "When unrelated classes must share a capability contract without sharing implementation"
         ],
-        "answer": 2,
-        "explain": "An interface is a pure contract: any class, in any hierarchy, can implement it, and a class can implement many. An abstract class buys you shared fields, constructors, and common method bodies, but in single-inheritance languages it spends the only base-class slot. Rule of thumb: interface for 'can-do' capabilities, abstract class for 'is-a with shared machinery'."
+        "answer": 3,
+        "explain": "An interface is a pure contract that any class in any hierarchy can implement (and a class can implement many), ideal for cross-cutting capabilities like Comparable or Serializable. Option 0 describes exactly when an abstract class fits (shared state and code); option 1 is a goal both mechanisms achieve, so it does not distinguish them; option 2 is impossible — interfaces provide no state to inherit."
       },
       {
         "prompt": "A game gives characters different movement behaviours. Design A subclasses Character into FlyingCharacter, SwimmingCharacter, FlyingSwimmingCharacter, etc. Design B gives Character a MovementBehavior field assigned at construction or runtime. Why is B generally better?",
         "options": [
-          "Design B avoids the combinatorial explosion of subclasses and lets behaviour change at runtime (strategy via composition), while A hard-codes every combination into the type hierarchy",
-          "Design B runs faster because fields are faster than methods",
-          "Design A is invalid syntax in most languages",
-          "Design B uses less memory in every case"
+          "B runs measurably faster because reading a field is cheaper than dispatching a virtual method call",
+          "A is invalid syntax because a class cannot have that many subclasses",
+          "B avoids a combinatorial explosion of subclasses and lets behaviour change at runtime",
+          "B always uses strictly less memory than A for every character created"
         ],
-        "answer": 0,
-        "explain": "Each new behaviour axis multiplies the number of subclasses needed in Design A (fly x swim x dig...), and a character can never change category after compilation. Composing a MovementBehavior (the Strategy pattern) keeps one Character class, adds behaviours by writing one new class each, and supports swapping behaviour mid-game, e.g., losing the ability to fly."
+        "answer": 2,
+        "explain": "Each behaviour axis multiplies Design A's subclasses (fly x swim x dig ...), and a character's category is fixed at compile time. Composing a MovementBehavior (the Strategy pattern) keeps one Character class, adds each behaviour as one new class, and allows swapping behaviour mid-game. The distractors make false performance/memory claims (0, 3) or a false syntax claim (1)."
       }
     ]
   },
@@ -131,57 +131,57 @@
       {
         "prompt": "A ReportManager class computes report data, formats it as HTML, and emails it to subscribers. Which SOLID principle does this violate and what is the practical symptom?",
         "options": [
-          "Open/Closed Principle; the symptom is slow compilation",
-          "Liskov Substitution; the symptom is failed downcasts",
-          "Interface Segregation; the symptom is too many small classes",
-          "Single Responsibility Principle: the class has three distinct reasons to change (business rules, presentation, delivery), so a change to any one risks breaking the others and forces unrelated teams to touch the same code"
+          "Open/Closed Principle; the symptom is that the class recompiles slowly as it grows",
+          "Liskov Substitution; the symptom is that downcasts to ReportManager start to fail",
+          "Interface Segregation; the symptom is clients forced to implement methods they never use",
+          "Single Responsibility: three reasons to change, so one change can break the others"
         ],
         "answer": 3,
-        "explain": "SRP is about reasons to change, not about doing 'one method'. Data computation, formatting, and delivery evolve on different schedules for different stakeholders; entangling them means every change has a blast radius across all three concerns and testing requires standing up email infrastructure to test math. Splitting into calculator, formatter, and sender isolates change."
+        "explain": "SRP is about reasons to change, not method count: business rules, presentation, and delivery evolve on different schedules, so bundling them means every change has a blast radius across all three, and testing the math requires standing up email infrastructure. The other options name the wrong principle with invented symptoms. Splitting into calculator, formatter, and sender isolates each change."
       },
       {
         "prompt": "A discount calculator uses a switch on customer type, edited every time marketing invents a new tier. How would the Open/Closed Principle address this?",
         "options": [
-          "Add more cases to the switch but keep them alphabetized",
-          "Define a DiscountPolicy abstraction and implement one class per tier; new tiers are added by writing a NEW implementation and registering it, leaving existing, tested code unmodified (open for extension, closed for modification)",
-          "Make the switch statement private so only one team edits it",
-          "Delete all discounts to simplify the code"
+          "Add more cases to the switch, but keep them alphabetized for readability",
+          "Define a DiscountPolicy interface with one class per tier, added as new implementations",
+          "Make the switch statement private so that only one team is permitted to edit it",
+          "Cache each computed discount so the switch body executes only once per customer type"
         ],
         "answer": 1,
-        "explain": "OCP says recurring changes of the same KIND should be absorbed by adding code, not editing code. Polymorphism is the classic mechanism: the calculator depends on DiscountPolicy, and each tier is a plug-in. Every edit to a shared switch risks regressions in unrelated tiers and creates merge conflicts; a new class does neither. The principle targets predictable axes of change, not speculative flexibility everywhere."
+        "explain": "OCP says recurring changes of the same kind should be absorbed by adding code, not editing it: the calculator depends on a DiscountPolicy abstraction and each tier is a plug-in class, leaving existing, tested code untouched (open for extension, closed for modification). Options 0 and 2 still edit the shared switch, risking regressions in unrelated tiers, and option 3 is an unrelated performance tweak."
       },
       {
         "prompt": "Which subclass change is a Liskov Substitution violation even though the code compiles cleanly?",
         "options": [
-          "Overriding a method to use a faster algorithm with identical observable behaviour",
-          "Adding a brand-new method that the base class does not declare",
-          "Strengthening a precondition, e.g., the base accepts any positive amount but the override throws for amounts over 1000, so code written against the base contract now fails when handed the subclass",
-          "Implementing an additional unrelated interface"
+          "Strengthening a precondition — the override rejects inputs the base contract accepts",
+          "Overriding a method with a faster algorithm that keeps identical observable behaviour",
+          "Adding a brand-new public method that the base class does not itself declare",
+          "Making the subclass also implement one extra, unrelated capability interface"
         ],
-        "answer": 2,
-        "explain": "LSP is behavioural, so the compiler cannot enforce it. Substitutable subclasses may weaken preconditions and strengthen postconditions, never the reverse: they must accept at least what the base accepts and promise at least what the base promises. Throwing new exceptions, rejecting previously valid inputs, or returning weaker guarantees breaks every client that reasonably trusted the base contract."
+        "answer": 0,
+        "explain": "LSP is behavioural, so the compiler cannot catch it. A substitutable subtype may weaken preconditions and strengthen postconditions, never the reverse: rejecting inputs the base accepted (e.g. throwing for amounts over 1000 when the base takes any positive amount) breaks callers coded to the base contract. Options 1, 2, and 3 are all safe — a faster equivalent algorithm, an added method, and an extra interface leave every base-contract caller working."
       },
       {
         "prompt": "A MultiFunctionDevice interface declares print(), scan(), and fax(). A basic printer class must implement all three, stubbing scan() and fax() to throw. What does the Interface Segregation Principle prescribe?",
         "options": [
-          "Split the fat interface into role-specific ones (Printer, Scanner, Fax) so each client and implementer depends only on the methods it actually uses; classes implement just the roles they support",
-          "Keep the interface but document which methods may throw",
-          "Make all three methods return null instead of throwing",
-          "Merge the interface into a single abstract class with empty default bodies"
+          "Keep the single interface, but document which methods are allowed to throw",
+          "Have the unsupported methods return null instead of throwing an exception",
+          "Split the fat interface into role-specific ones (Printer, Scanner, Fax) that classes mix",
+          "Merge the three methods into one abstract class with empty default bodies"
         ],
-        "answer": 0,
-        "explain": "Throwing UnsupportedOperationException from a stub is a design smell: the type system claims a capability the object lacks, which surfaces as runtime failures (and is itself an LSP problem for interface clients). ISP keeps interfaces client-focused and small, so 'depends on' means 'actually uses', reducing both accidental coupling and pointless recompile/retest ripples."
+        "answer": 2,
+        "explain": "Throwing from a stub is a design smell: the type claims a capability the object lacks, which surfaces as runtime failures (and is itself an LSP problem for interface clients). ISP keeps interfaces client-focused, so each class implements only the roles it truly supports. Options 0, 1, and 3 all keep the fat contract and merely paper over the missing capabilities."
       },
       {
         "prompt": "According to the Dependency Inversion Principle, what should change in a high-level OrderService that directly instantiates a concrete MySqlOrderRepository, and what does this enable?",
         "options": [
-          "OrderService should also create a PostgresOrderRepository for redundancy",
-          "The repository should instantiate the OrderService instead",
-          "DIP requires removing all databases from the design",
-          "OrderService should depend on an OrderRepository abstraction that IT defines from its own needs, with the MySQL class implementing it and the concrete instance supplied from outside (dependency injection); this decouples business logic from infrastructure and makes the service testable with an in-memory fake"
+          "Have OrderService also create a PostgreSQL repository as a backup dependency",
+          "Invert the call direction so the MySQL repository instantiates the OrderService",
+          "Move all database access into OrderService so it directly controls storage",
+          "Depend on an OrderRepository abstraction and have the concrete class injected in"
         ],
         "answer": 3,
-        "explain": "DIP has two clauses: high-level modules and low-level modules should both depend on abstractions, and the abstraction is owned by the high-level policy, not by the database layer. Constructing MySqlOrderRepository inside the service hard-wires policy to detail. Inverting the dependency lets you swap storage, isolate unit tests with fakes, and compile business rules without any database driver present. Dependency injection is the delivery mechanism that completes the inversion."
+        "explain": "DIP: high-level policy and low-level details should both depend on an abstraction that the policy owns. OrderService should depend on an OrderRepository interface, with MySqlOrderRepository implementing it and the instance supplied from outside (dependency injection) — decoupling business logic from storage and enabling an in-memory fake in tests. Option 0 just adds redundancy, option 1 misreads 'inversion' as reversing calls, and option 2 does the opposite of DIP by hard-wiring storage into the service."
       }
     ]
   }

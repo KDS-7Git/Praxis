@@ -7,112 +7,112 @@
       {
         "prompt": "At the file-format level, what is an Android APK?",
         "options": [
-          "A proprietary, encrypted binary that must be decrypted before any inspection",
-          "A ZIP archive bundling the app's DEX bytecode, resources, manifest, and signing data",
-          "A single compiled ELF executable, like a native Linux program",
-          "A Java .jar renamed to .apk, containing raw .class files that run directly on a JVM"
+          "A ZIP archive bundling DEX bytecode, resources, the manifest, and signing data",
+          "An encrypted container that must be decrypted with the signing key before inspection",
+          "A single statically-linked ELF executable, like a native Linux binary",
+          "A JAR of raw .class files renamed to .apk, run directly on a device JVM"
         ],
-        "answer": 1,
-        "explain": "An APK is just a ZIP archive with a specific set of entries: one or more classes.dex files, resources.arsc, a res/ and lib/ folder, AndroidManifest.xml, and a META-INF signing folder. It is not encrypted, so any unzip tool can list and extract its contents. This standard, open container is the starting point for almost all APK reverse engineering."
+        "answer": 0,
+        "explain": "An APK is just a ZIP holding classes.dex, resources.arsc, res/, lib/, AndroidManifest.xml, and a META-INF signing folder, so any unzip tool can list and extract it. It is not encrypted. Android runs DEX bytecode on ART rather than a single native ELF, and it ships DEX, not JVM .class files, so those options are wrong."
       },
       {
         "prompt": "Inside a typical APK, where does the app's compiled Java/Kotlin code live?",
         "options": [
-          "In AndroidManifest.xml as inline scripts",
-          "In resources.arsc alongside the strings and images",
-          "In classes.dex (and additional classes2.dex, classes3.dex, ... for larger apps)",
-          "Only in the lib/ folder as native .so shared libraries"
+          "In res/values, compiled into resources.arsc next to the strings",
+          "In classes.dex, plus classes2.dex, classes3.dex under multidex",
+          "In AndroidManifest.xml, listed as component entry points",
+          "In lib/ as native .so libraries, one per target ABI"
         ],
-        "answer": 2,
-        "explain": "Java/Kotlin source is compiled to .class bytecode and then converted into Dalvik Executable (DEX) format, packaged as classes.dex. Apps that exceed the 64K method limit per DEX are split into multiple files (classes2.dex, classes3.dex, and so on) via multidex. Native code compiled from C/C++ lives separately as .so files under lib/, but the bulk of app logic is in the DEX files."
+        "answer": 1,
+        "explain": "Java/Kotlin compiles to .class bytecode and is then converted to Dalvik Executable (DEX) packaged as classes.dex; apps past the 64K-method limit split into classes2.dex, classes3.dex via multidex. Native C/C++ lives in lib/*.so and resources.arsc holds compiled resources, but the app's Java/Kotlin logic is in the DEX files."
       },
       {
         "prompt": "In Android reverse engineering, what is 'smali'?",
         "options": [
-          "A high-level, Kotlin-like source language that Android apps are written in",
-          "A human-readable, assembly-style textual representation of DEX bytecode",
-          "An encryption layer that protects classes.dex from being read",
-          "A packaging tool that compiles Java sources into a finished APK"
+          "A Kotlin-like source dialect that Android apps are authored in",
+          "The binary-XML encoding used inside AndroidManifest.xml",
+          "An assembly-style, human-readable representation of DEX bytecode",
+          "A build tool that compiles Java sources into a signed APK"
         ],
-        "answer": 1,
-        "explain": "Smali is the assembly-like syntax for Dalvik/DEX bytecode; baksmali disassembles a .dex into .smali text and smali reassembles it back. It is lower level than Java but still human-readable, showing registers, opcodes, methods, and string constants. Reverse engineers often edit smali directly to patch app behavior because it can be rebuilt into a working APK."
+        "answer": 2,
+        "explain": "Smali is the assembly-like syntax for Dalvik/DEX bytecode: baksmali disassembles a .dex into .smali text and smali reassembles it. It is lower level than Java but readable, showing registers, opcodes, and string constants, and reverse engineers patch it directly. It is not a source language, not the manifest's binary-XML format, and not a compiler."
       },
       {
         "prompt": "What is the role of AndroidManifest.xml inside an APK?",
         "options": [
-          "It declares the app's components, permissions, and package name, and is stored as compact binary XML",
-          "It contains the compiled bytecode that the app executes at runtime",
+          "It holds the compiled bytecode the app executes at runtime",
           "It stores the app's signing certificate and private key",
-          "It is a plain-text build log describing how the APK was assembled"
+          "It is a plain-text build log of how the APK was assembled",
+          "It declares components, permissions, and package name as binary XML"
         ],
-        "answer": 0,
-        "explain": "The manifest declares core metadata: the package name, activities/services/receivers, requested permissions, and minimum/target SDK. Inside a shipped APK it is compiled to a compact binary XML form, so opening it in a plain text editor shows garbled bytes. Tools like apktool (or aapt) decode this binary XML back into readable XML for analysis."
+        "answer": 3,
+        "explain": "The manifest declares the package name, activities/services/receivers, requested permissions, and min/target SDK, and in a shipped APK it is compiled to compact binary XML (so a text editor shows garbled bytes; apktool or aapt decode it). It never contains the private key, it is not the bytecode (that is DEX), and it is not a build log."
       },
       {
         "prompt": "Which tool decodes an APK's resources and disassembles its DEX into smali, and can also rebuild the APK afterward?",
         "options": [
-          "apktool",
           "apksigner",
-          "adb",
-          "zipalign"
+          "zipalign",
+          "apktool",
+          "adb"
         ],
-        "answer": 0,
-        "explain": "apktool decodes binary resources (including AndroidManifest.xml and resources.arsc) and disassembles classes.dex into smali, then can reassemble everything back into an APK. This decode/modify/rebuild loop is the classic workflow for patching an app. Note that a rebuilt APK loses its original signature and must be re-signed before it will install."
+        "answer": 2,
+        "explain": "apktool decodes binary resources (including AndroidManifest.xml and resources.arsc) and disassembles classes.dex into smali, then reassembles everything into an APK — the classic decode/modify/rebuild loop. apksigner only signs and verifies, zipalign only aligns ZIP entries, and adb is the device bridge; none disassemble DEX. A rebuilt APK loses its signature and must be re-signed."
       },
       {
         "prompt": "You want to read an app's logic as approximate Java source rather than raw bytecode. Which tool is designed for that?",
         "options": [
-          "apksigner",
-          "jadx (or jadx-gui), which decompiles DEX into Java-like source",
-          "apktool, which recovers the developer's original .java files exactly",
-          "keytool, which converts DEX into Java"
+          "jadx, which decompiles DEX into Java-like source",
+          "apktool, which recovers the developer's exact original .java files",
+          "keytool, which converts DEX bytecode into Java",
+          "apksigner, which prints Java from a verified signature"
         ],
-        "answer": 1,
-        "explain": "jadx decompiles DEX bytecode into readable, Java-like source and is often the fastest way to understand an app's behavior. The output is a reconstruction, not the developer's exact original files, and obfuscation or complex code can make it imperfect. apktool, by contrast, gives you smali rather than Java, so the two tools are complementary."
+        "answer": 0,
+        "explain": "jadx (or jadx-gui) decompiles DEX into readable, Java-like source and is often the fastest way to understand app behavior, though the output is a reconstruction, not the original files, and obfuscation degrades it. apktool gives smali rather than Java, keytool manages keystores, and apksigner signs and verifies — none of them decompile to Java."
       },
       {
         "prompt": "What is apksigner primarily used for?",
         "options": [
-          "Decompiling an APK into readable Java code",
-          "Signing an APK and verifying which signature schemes an APK satisfies",
+          "Decompiling an APK into readable Java source",
           "Stripping an app's signature so the APK can be freely modified",
-          "Encrypting an APK so its contents cannot be extracted"
+          "Encrypting an APK so its contents cannot be extracted",
+          "Signing an APK and verifying which signature schemes it satisfies"
         ],
-        "answer": 1,
-        "explain": "apksigner (from the Android SDK build-tools) signs APKs and verifies existing signatures, reporting which schemes (v1/v2/v3) an APK meets. After modifying and rebuilding an APK, you must re-sign it or Android will refuse to install it. Signing does not encrypt or hide the APK's contents; it only proves the file was produced by a holder of a given key and has not been tampered with."
+        "answer": 3,
+        "explain": "apksigner (from the Android SDK build-tools) signs APKs and verifies existing signatures, reporting which schemes (v1/v2/v3) a file meets; after modifying and rebuilding an APK you must re-sign it or Android refuses to install it. It does not decompile, cannot 'strip' a signature to make tampering free, and signing authenticates the file rather than encrypting it."
       },
       {
         "prompt": "Which statement about Android APK signing is correct?",
         "options": [
-          "Signing is optional; unsigned APKs install normally on stock Android",
-          "The v1 (JAR) scheme stores its signatures inside classes.dex",
-          "v1 (JAR) signing uses files in META-INF, while v2/v3 add an APK Signing Block that protects the whole archive",
-          "Signing encrypts the APK so an analyst cannot read its resources"
+          "Signing is optional, since unsigned APKs install fine on stock Android devices",
+          "v1 signs via META-INF files; v2/v3 add a Signing Block over the whole archive",
+          "The v1 JAR scheme stores its signature blocks inside the classes.dex file",
+          "Signing encrypts the archive so an analyst cannot read the app's resources"
         ],
-        "answer": 2,
-        "explain": "The original v1 scheme is JAR-style signing, using MANIFEST.MF/.SF/.RSA files under META-INF, and it protects individual entries rather than the whole file. v2 (Android 7.0+) and v3 add an APK Signing Block inserted just before the ZIP central directory that hashes the entire archive, making it tamper-evident and faster to verify. Every installable APK must be signed, but signing authenticates the file; it does not encrypt or conceal its contents."
+        "answer": 1,
+        "explain": "The original v1 scheme is JAR-style, using MANIFEST.MF/.SF/.RSA files under META-INF and protecting individual entries. v2 (Android 7.0+) and v3 add an APK Signing Block before the ZIP central directory that hashes the whole archive, making it tamper-evident. Every installable APK must be signed, and signing authenticates rather than encrypting — v1 signatures live in META-INF, not classes.dex."
       },
       {
         "prompt": "Two APKs share the same package name. Under what condition will Android allow one to update (replace) the other?",
         "options": [
-          "When both declare the same versionCode",
           "When both are signed with the same certificate (signing key)",
-          "When both request an identical set of permissions",
-          "When both were installed from the same app store"
+          "When both declare the same versionCode, marking them as identical builds",
+          "When both request an identical set of runtime and install-time permissions",
+          "When both were delivered through the same app store or update channel"
         ],
-        "answer": 1,
-        "explain": "Android identifies an app by its package name plus its signing certificate. An update is only accepted if the new APK is signed with the same key as the installed one, which is why losing a signing key means you can no longer update an app under that identity. This signature check is what stops an attacker from pushing a malicious 'update' signed with a different key over a legitimate app."
+        "answer": 0,
+        "explain": "Android identifies an app by its package name plus its signing certificate, so an update installs only if the new APK is signed with the same key as the installed one — which is why losing a signing key means you can no longer update under that identity. A matching versionCode, permission set, or store origin is neither required nor sufficient; the signature check is what blocks a differently-signed 'update'."
       },
       {
         "prompt": "A developer hardcodes an API key as a string in the app. Why can a reverse engineer typically recover it from a release APK?",
         "options": [
-          "Because the APK secretly ships the developer's original source code inside it",
-          "Because Android transmits the app's private signing key together with the APK",
-          "Because DEX bytecode and resources are not encrypted by default; string constants (in classes.dex or res/values, compiled into resources.arsc) can be read with tools like jadx, apktool, or even 'strings'",
-          "Because the key only becomes visible after the app runs and phones home"
+          "Because the APK secretly bundles the developer's original .java source files",
+          "Because Android transmits the app's private signing key alongside the APK",
+          "Because DEX and resources ship unencrypted, so string constants read out with tools",
+          "Because the key only becomes visible after the app runs and phones home to a server"
         ],
         "answer": 2,
-        "explain": "Static reverse engineering works because a shipped APK contains everything needed to run the app, stored in the clear: DEX bytecode retains method/field names and string literals, and resource strings end up in resources.arsc. Tools such as jadx, apktool, or a simple 'strings' scan will surface a hardcoded key without ever executing the app. The lesson is that client-side secrets are effectively public; sensitive keys belong on a server, not embedded in the APK."
+        "explain": "A shipped APK contains everything needed to run, stored in the clear: DEX retains string literals and resource strings land in resources.arsc, so jadx, apktool, or a plain 'strings' scan surfaces a hardcoded key without executing the app. The APK does not bundle .java source or the private signing key, and static strings are visible without running the app. Client-side secrets are effectively public."
       }
     ]
   },
@@ -124,112 +124,112 @@
       {
         "prompt": "An Android app performs its 'is this user premium?' check entirely inside a local method that returns a boolean. Why is this design fundamentally insufficient against cracking?",
         "options": [
-          "Because boolean values are too small to be encrypted safely on the device",
-          "Because any code and data shipped to the client can be inspected and modified by an attacker who controls the device",
+          "Because boolean values are too small to be encrypted safely on-device",
           "Because Android forbids storing entitlement flags in local variables",
-          "Because the JVM automatically caches booleans, leaking them to other apps"
+          "Because the ART runtime caches boolean returns and leaks them to nearby apps",
+          "Because the device owner can inspect and patch the client's code or data"
         ],
-        "answer": 1,
-        "explain": "The core principle is that the client is an untrusted environment: the user controls the device, so any bytecode, native code, or stored flag can be read and altered. A cracker can simply patch the method to always return true. Security decisions that must be enforced have to happen where the attacker cannot reach the logic, which means server-side."
+        "answer": 3,
+        "explain": "The client is an untrusted environment: the user controls the device, so bytecode, native code, or a stored flag can be read and altered, and a cracker simply patches the method to always return true. Booleans are not 'too small to encrypt', Android does allow entitlement flags in variables, and ART does not leak booleans across app sandboxes — those are fabricated mechanisms. Enforced decisions must happen server-side."
       },
       {
         "prompt": "What does 'repackaging' typically refer to in the context of app cracking?",
         "options": [
-          "Recompressing the APK to reduce its download size for redistribution",
-          "Decompiling or disassembling the app, modifying its smali/bytecode or resources, then rebuilding and re-signing it into a new APK",
-          "Bundling several legitimate apps into a single installer",
-          "Converting an APK into an App Bundle (.aab) format"
+          "Recompressing the APK's ZIP entries to shrink its download size for redistribution",
+          "Editing the app's decompiled smali or resources, then rebuilding and re-signing",
+          "Bundling several legitimate apps into one combined installer",
+          "Converting an APK into the App Bundle (.aab) publishing format"
         ],
         "answer": 1,
-        "explain": "Repackaging is the workflow of unpacking an APK (e.g., with apktool), altering the decompiled smali or resources to remove license checks or ads, then reassembling it. Because the original developer signature is invalidated by any change, the attacker must re-sign the app with their own key. The result is a functionally modified clone distributed outside official channels."
+        "explain": "Repackaging unpacks an APK (e.g., with apktool), alters the decompiled smali or resources to strip license checks or ads, then reassembles it. Because any change invalidates the developer signature, the attacker must re-sign with their own key, producing a modified clone distributed outside official channels. Recompressing, bundling apps, or converting to .aab are unrelated packaging operations."
       },
       {
         "prompt": "A cracker patches a single conditional jump in the app's bytecode so a license-validation branch is always taken. This most directly defeats which weakness?",
         "options": [
-          "Server-authoritative entitlement checks",
-          "A client-side check whose result the code trusts locally",
+          "A client-side check whose boolean result the code trusts locally",
+          "Server-authoritative entitlement checks made on the backend",
           "TLS certificate pinning on the licensing endpoint",
-          "Signed, encrypted server responses"
+          "Signed, encrypted responses returned by the licensing server"
         ],
-        "answer": 1,
-        "explain": "When the verdict of a license check lives and is trusted in client code, flipping one branch (patching an if/jump) is enough to bypass it. This is why local checks are brittle: the entire gate reduces to a value the attacker controls. Server-authoritative designs don't have a client-side verdict to flip, since the server decides what content or capability to release."
+        "answer": 0,
+        "explain": "When a license check's verdict lives and is trusted in client code, flipping one if/jump bypasses the whole gate — the classic brittleness of local checks. A server-authoritative design has no client-side verdict to flip; certificate pinning and signed server responses protect the channel and payload, not a locally-trusted boolean, so patching a jump does not defeat them."
       },
       {
         "prompt": "What is the defining property of a 'server-authoritative' entitlement model?",
         "options": [
-          "The client stores the entitlement in encrypted SharedPreferences and the server only logs it",
-          "The server is the source of truth: it verifies the purchase and only then releases the gated capability or content, never trusting a client claim",
+          "The client stores the entitlement in encrypted SharedPreferences; the server only logs it",
           "Entitlements are computed on-device but signed by the server for tamper-evidence",
-          "The app checks entitlement locally first and only contacts the server if offline"
+          "The server verifies the purchase and only then releases the gated capability",
+          "The app checks entitlement locally first, contacting the server only when offline"
         ],
-        "answer": 1,
-        "explain": "Server-authoritative means the backend independently determines and enforces what a user is entitled to, rather than accepting the client's word for it. The client may request access, but the server validates the underlying proof (e.g., a purchase token) and gates the response accordingly. This removes the value the cracker would otherwise patch, because the decision never happens on the compromised device."
+        "answer": 2,
+        "explain": "Server-authoritative means the backend is the source of truth: it validates the underlying proof (e.g., a purchase token) and gates the response, never trusting a client claim, so there is no on-device verdict for a cracker to patch. Options that compute or check entitlement on-device — even if signed or encrypted locally — still let the compromised device decide, which is exactly what this model avoids."
       },
       {
         "prompt": "With Google Play Billing, what is the correct way for a backend to confirm a purchase is genuine?",
         "options": [
-          "Trust the purchase JSON the app sends, since it comes from the Play Store on the device",
-          "Send the purchase token to Google Play's server-side Developer API (e.g., purchases.products/subscriptions.get) from your backend and verify the response",
-          "Check the SHA-256 of the APK signature against a whitelist",
-          "Decode the order ID locally and confirm it starts with 'GPA.'"
+          "Trust the purchase JSON the app sends, since it comes from the on-device Play Store",
+          "Send the purchase token to Google's Play Developer API from your backend and verify",
+          "Check the SHA-256 of the APK signature against an allowlist of builds",
+          "Decode the order ID on-device and confirm it begins with 'GPA.'"
         ],
         "answer": 1,
-        "explain": "Play Billing returns a purchase token that your backend should send to Google's Play Developer API to confirm the purchase state, product, and ownership server-to-server. This out-of-band verification cannot be forged by a tampered client. Relying on the client-supplied JSON alone is unsafe, and acknowledging/consuming should also be driven by your verified backend state."
+        "explain": "Play Billing returns a purchase token your backend sends to Google's Play Developer API (purchases.products/subscriptions.get) to confirm state, product, and ownership server-to-server — verification a tampered client cannot forge. Trusting client-supplied JSON, checking an APK-signature hash, or pattern-matching the order ID are all client-side or unrelated and are forgeable."
       },
       {
         "prompt": "Play Billing historically allowed local verification of purchase signatures using a public RSA key embedded in the app. Why is embedding that verification in the client discouraged for high-value entitlements?",
         "options": [
-          "The RSA key expires every 24 hours and cannot be refreshed on-device",
-          "The public key and verification logic ship inside the app, so a cracker can patch the verification to accept forged data",
-          "Android no longer supports RSA signatures in apps",
-          "The public key can be used to decrypt other users' purchases"
+          "The embedded RSA key expires daily and cannot be refreshed without a store update",
+          "Android has dropped support for RSA signature verification inside applications",
+          "The embedded public key can be misused to decrypt other users' purchase data",
+          "The public key and check ship in the app, so a cracker can patch it to accept forgeries"
         ],
-        "answer": 1,
-        "explain": "Because the public key and the signature-checking code are part of the shipped app, an attacker can modify that code to skip or fake the check, or feed it forged purchase data. Client-side signature verification raises the bar slightly but is not a real trust boundary. Authoritative verification belongs on your server via Google's API, where the attacker has no access to the logic."
+        "answer": 3,
+        "explain": "Because the public key and the signature-checking code are part of the shipped app, an attacker can modify that code to skip or fake the check, or feed it forged purchase data — client-side verification is not a real trust boundary. RSA keys do not expire daily, Android still supports RSA, and a public key cannot decrypt others' purchases; authoritative verification belongs on your server via Google's API."
       },
       {
         "prompt": "Which approach best protects paid, downloadable premium content (e.g., extra levels or media) from being extracted from a cracked app?",
         "options": [
-          "Ship all premium assets inside the APK but obfuscate their filenames",
-          "Keep premium assets off the device and deliver them from the server only after the server verifies entitlement",
-          "Encrypt the assets in the APK with a key also stored in the APK",
-          "Mark the asset files as hidden and read-only on the filesystem"
+          "Serve premium assets from the server only after it verifies entitlement",
+          "Ship all premium assets inside the APK but obfuscate each asset's filename",
+          "Encrypt the bundled assets with an AES key that also ships inside the APK",
+          "Mark the asset files as hidden and read-only on the device's filesystem"
         ],
-        "answer": 1,
-        "explain": "If the premium bytes are already on every device, no client-side check can stop a determined attacker from extracting them; they only had to pay the download once. The robust pattern is to withhold the content server-side and stream or serve it only after verifying the user's entitlement on the backend. This ties content delivery to the authoritative decision rather than to a bypassable local gate."
+        "answer": 0,
+        "explain": "If the premium bytes already sit on every device, no client-side trick stops a determined attacker from extracting them — they only had to pay for one download. The robust pattern withholds the content server-side and delivers it only after backend entitlement verification. Obfuscated filenames, an APK-bundled decryption key, or hidden/read-only flags are all trivially defeated because the data and any key are already on the device."
       },
       {
         "prompt": "An attacker uses a runtime hooking framework (e.g., Frida) to intercept a licensing function and force a 'valid' return value. Which defense meaningfully reduces the payoff of this attack?",
         "options": [
-          "Storing the license flag in a static final field so it cannot be hooked",
-          "Moving the entitlement decision server-side so hooking the client returns a value the server never trusts",
-          "Renaming the licensing function to a random string at build time",
-          "Running the check on a background thread to avoid interception"
+          "Store the license flag in a static final field so it can't be hooked or overridden",
+          "Rename the licensing function to a random string during the release build",
+          "Move the entitlement decision server-side so a hooked client's value is never trusted",
+          "Run the license check on a background thread to evade runtime interception"
         ],
-        "answer": 1,
-        "explain": "Runtime hooking lets an attacker override any client-side function's inputs and outputs, so any purely local verdict can be forged live. Obfuscation and threading only slow analysis; they don't change what value is trusted. When the meaningful decision is server-authoritative, a hooked client can lie to itself but cannot make the server release gated content, so the attack's payoff collapses."
+        "answer": 2,
+        "explain": "Runtime hooking lets an attacker override any client-side function's inputs and outputs, so any purely local verdict can be forged live. Making the decision server-authoritative means a hooked client can lie to itself but cannot make the server release gated content, so the attack's payoff collapses. A static final field, renaming, or threading only slow analysis; none change which value is ultimately trusted."
       },
       {
         "prompt": "Why is offline license caching a nuanced trade-off in licensing defense?",
         "options": [
-          "Caching is impossible on Android because SharedPreferences is cleared on reboot",
-          "A grace-period cache improves UX for legitimate offline users but any locally trusted cached verdict is itself patchable, so it must be time-bounded and re-verified",
-          "Offline caches are automatically encrypted by the OS and therefore fully secure",
-          "Caching entitlement makes Play Billing verification unnecessary"
+          "Caching is impossible on Android because SharedPreferences is wiped on every reboot",
+          "A grace-period cache aids offline UX, but the cached verdict stays patchable",
+          "Offline entitlement caches are automatically encrypted by the OS and are fully secure",
+          "Caching entitlement locally makes server-side Play Billing verification unnecessary"
         ],
         "answer": 1,
-        "explain": "Users legitimately go offline, so many apps cache entitlement for a bounded grace period to avoid blocking paying customers. But a cached verdict is client-side state an attacker can forge or extend, so it must be short-lived, signed/opaque where feasible, and re-validated against the server when connectivity returns. The security posture still rests on periodic server-authoritative checks, not the cache itself."
+        "explain": "Legitimate users go offline, so many apps cache entitlement for a bounded grace period to avoid blocking paying customers — but a cached verdict is client-side state an attacker can forge or extend, so it must be short-lived and re-validated against the server on reconnect. SharedPreferences is not wiped on reboot, OS storage is not automatically 'fully secure', and caching never removes the need for authoritative server checks."
       },
       {
         "prompt": "What real-world consequence follows from the fact that a repackaged app must be re-signed with the cracker's key rather than the original developer's?",
         "options": [
-          "The repackaged app cannot run on any Android device",
-          "Google Play updates and signature-based integrity checks (e.g., verifying the app's signing certificate) can detect that the installed app is not the genuine, developer-signed build",
-          "The repackaged app automatically loses network access",
-          "Android silently restores the original signature at install time"
+          "The repackaged app cannot launch on any Android device at all",
+          "The repackaged app automatically loses its network access on install",
+          "Android silently restores the developer's original signature at install time",
+          "Play updates and signature checks can flag the app as not developer-signed"
         ],
-        "answer": 1,
-        "explain": "Any modification invalidates the developer's signature, forcing the attacker to sign with a different key, which changes the app's signing certificate. This gives defenders a signal: the app can check its own signing certificate (best confirmed server-side, since a local check is patchable) and the Play Store won't offer legitimate updates to a differently-signed clone. It doesn't stop sideloading, but it distinguishes genuine installs from repackaged ones."
+        "answer": 3,
+        "explain": "Any modification invalidates the developer signature, forcing a different signing key, which changes the app's signing certificate. Defenders get a signal: the app can check its own signing certificate (best confirmed server-side, since a local check is patchable) and Play will not offer legitimate updates to a differently-signed clone. The repackaged app still runs and keeps network access, and Android never restores the original signature."
       }
     ]
   },
@@ -241,112 +241,112 @@
       {
         "prompt": "When using the Play Integrity API, where must the integrity verdict contained in the returned token be decoded and evaluated?",
         "options": [
-          "In the app, by decrypting the token with a key bundled in the APK",
-          "In Google Play Services, which blocks the app automatically when integrity fails",
-          "On your backend, after decoding/decrypting the token via Google, so the client cannot forge the result",
+          "In the app, by decrypting the token with a key that is bundled inside the APK",
+          "In Google Play Services, which blocks the app automatically on failure",
+          "On your backend, after decoding the token via Google, so it can't be forged",
           "In the app, then forwarded to the server as a simple pass/fail boolean"
         ],
         "answer": 2,
-        "explain": "The integrity token must be consumed server-side: you call Google's Play Integrity decode endpoint (or decrypt/verify with keys managed in Play Console) so a tampered client cannot fabricate a 'pass'. Any decoding or decision-making done in the app can be patched out by an attacker who controls the device. Play Services itself does not auto-enforce your policy; it only produces the signed verdict for your server to judge."
+        "explain": "The integrity token must be consumed server-side: you call Google's Play Integrity decode endpoint (or decrypt/verify with Play Console-managed keys) so a tampered client cannot fabricate a 'pass'. Any decoding or decision made in the app is patchable, forwarding a client-computed boolean just trusts the client, and Play Services does not auto-enforce your policy — it only produces the signed verdict for your server to judge."
       },
       {
         "prompt": "An app verifies at runtime that its own signing-certificate hash matches an expected value. What is the fundamental limitation of this anti-tamper technique?",
         "options": [
-          "Because the check runs on a device the attacker controls, the comparison or the expected hash can be patched or hooked out, so it adds cost but is not a trust anchor",
-          "It only works on Android 13 and newer",
-          "PackageManager cannot return the signing certificate without a special runtime permission",
+          "It runs on an attacker-controlled device, so the check or hash can be patched out",
+          "It only works on Android 13 and newer devices",
+          "PackageManager needs a special runtime permission to read the signing certificate",
           "The signing hash changes on every install, making any comparison impossible"
         ],
         "answer": 0,
-        "explain": "Any client-side integrity check executes in an environment the attacker fully owns, so they can repackage and re-sign the app and patch the comparison, or hook the API to return the original value. Such checks add friction and defense-in-depth but cannot be a root of trust; that role belongs to server-verified attestation. Signing certificates are stable across installs and are readable via PackageManager without special permission."
+        "explain": "Any client-side integrity check executes in an environment the attacker fully owns: they can repackage and re-sign, patch the comparison, or hook the API to return the original value, so it adds cost but is not a trust anchor — that role belongs to server-verified attestation. Signing certificates are stable across installs and readable via PackageManager without special permission, and this works well below Android 13."
       },
       {
         "prompt": "Which statement accurately describes the security limits of R8, Android's default shrinker/obfuscator?",
         "options": [
           "R8 encrypts all string literals and obfuscates control flow, defeating static analysis",
           "R8 output cannot be decompiled back into readable, Java-like code",
-          "Enabling R8 makes the app immune to dynamic instrumentation and hooking",
-          "R8 renames and strips unused code but leaves strings, resource names, and control flow intact, so it hinders casual reading without being an anti-reversing boundary"
+          "Enabling R8 makes the app immune to dynamic instrumentation and Frida hooking",
+          "R8 renames and strips unused code but leaves strings and control flow intact"
         ],
         "answer": 3,
-        "explain": "R8 performs identifier renaming, dead-code elimination, and inlining, which obscures symbol names but does not encrypt strings, obfuscate control flow, or stop decompilers. String constants and API calls remain plainly visible, so determined analysts still recover the logic. Meaningful string/control-flow obfuscation needs additional dedicated tooling, and none of it prevents runtime instrumentation such as Frida hooking."
+        "explain": "R8 performs identifier renaming, dead-code elimination, and inlining, which obscures symbol names but does not encrypt strings, obfuscate control flow, or stop decompilers, so determined analysts still recover the logic. Meaningful string and control-flow obfuscation needs dedicated tooling, and none of it prevents runtime instrumentation such as Frida — the other options overstate R8's protection."
       },
       {
         "prompt": "A team detects Frida by scanning for a listening TCP port 27042 and for the string 'frida' in /proc/self/maps. Why is this insufficient?",
         "options": [
-          "Frida cannot be detected by any technique, so the effort is wasted",
-          "Frida Gadget can be injected into the process without opening the default port, and its library/thread artifacts can be renamed, so port and string signatures are easily evaded",
-          "Port 27042 is reserved by Android and cannot be used by Frida",
-          "/proc/self/maps is unreadable by an app without root"
+          "Frida cannot be detected by any technique at all, so the detection effort is wasted",
+          "Gadget mode injects Frida with no default port, and its artifacts can be renamed to evade",
+          "TCP port 27042 is reserved by the Android platform and cannot be used by Frida",
+          "/proc/self/maps is unreadable by an app process unless the device is fully rooted"
         ],
         "answer": 1,
-        "explain": "The default frida-server listens on 27042, but Gadget mode links Frida directly into the target process with no such port, and attackers rebuild it with renamed libraries and threads. So static signature and port checks catch only lazy setups. Robust detection needs layered behavioral signals, and even then it remains a cat-and-mouse game on a device the attacker controls."
+        "explain": "The default frida-server listens on 27042, but Gadget mode links Frida directly into the target process with no such port, and attackers rebuild it with renamed libraries and threads, so port and string signatures catch only lazy setups. Frida is detectable via layered behavioral signals; the port is not OS-reserved, and any app can read its own /proc/self/maps without root."
       },
       {
         "prompt": "What is the realistic limit of local root-detection checks (looking for su, Magisk, or busybox)?",
         "options": [
-          "They provide cryptographic proof that the device is unrooted",
+          "They provide cryptographic proof that the device is genuinely unrooted",
           "Rooted devices cannot install or run Play Store apps at all",
-          "Root-hiding tools such as Magisk DenyList / Zygisk conceal su and package artifacts from the app, so local checks are bypassable and must not be the sole gate",
-          "Root detection is enforced by the Linux kernel on the app's behalf"
+          "Root-hiding tools like Magisk DenyList/Zygisk conceal su, so checks are bypassable",
+          "Root detection is reliably enforced for the app by the Android Linux kernel itself"
         ],
         "answer": 2,
-        "explain": "Root-hiding frameworks (Magisk DenyList, Shamiko, Zygisk modules) actively hide su binaries, mounts, and process artifacts from targeted apps, defeating naive filesystem and package checks. Local detection is therefore a signal, not proof, and is evadable on a determined attacker's device. A server-verified Play Integrity device verdict is a stronger, harder-to-forge indicator."
+        "explain": "Root-hiding frameworks (Magisk DenyList, Shamiko, Zygisk modules) actively hide su binaries, mounts, and process artifacts from targeted apps, defeating naive filesystem and package checks, so local detection is a signal, not proof. It gives no cryptographic guarantee, the kernel does not enforce it for the app, and rooted devices can still run Play apps — a server-verified Play Integrity verdict is stronger."
       },
       {
         "prompt": "In Android Key Attestation, how does a server gain assurance that a private key genuinely resides in hardware-backed keystore (TEE or StrongBox)?",
         "options": [
-          "The app sends a boolean 'isHardwareBacked' flag that the server trusts",
-          "The server validates the key's X.509 certificate chain up to a Google hardware attestation root and parses the attestation extension for the security level and key properties",
-          "The server pings the device's TEE directly over the network to confirm",
+          "The server validates the key's X.509 chain to a Google root and reads its extension",
+          "The app sends an 'isHardwareBacked' boolean that the server trusts",
+          "The server pings the device's TEE directly over the network to confirm hardware backing",
           "Hardware backing is guaranteed simply by calling KeyGenParameterSpec"
         ],
-        "answer": 1,
-        "explain": "Key Attestation produces an X.509 certificate chain that terminates in a Google-signed hardware attestation root, whose leaf carries an attestation extension describing the key's security level (Software/TEE/StrongBox), origin, and authorizations. The server verifies the chain (including revocation) and inspects that extension; trust comes from the chain, not from any client-asserted flag. Requesting a KeyGenParameterSpec does not by itself prove where the key material ended up."
+        "answer": 0,
+        "explain": "Key Attestation produces an X.509 certificate chain terminating in a Google-signed hardware attestation root, whose leaf carries an attestation extension describing the key's security level (Software/TEE/StrongBox), origin, and authorizations. The server verifies the chain (including revocation) and inspects that extension; trust comes from the chain, not a client-asserted flag, a network 'ping' to the TEE, or merely requesting a KeyGenParameterSpec."
       },
       {
         "prompt": "A developer stores sensitive data and assumes the Android Keystore 'encrypts my data.' What is the correct understanding?",
         "options": [
           "Keystore transparently encrypts all of the app's files at rest",
-          "Keystore keys can be exported as raw bytes for backup and migration",
-          "Keystore is only available on rooted devices",
-          "Keystore protects key material (keys are non-exportable and used inside secure hardware); you must still encrypt your data with those keys and gate their use, e.g., with user-auth binding"
+          "Keystore keys can be exported as raw bytes for secure backup and device migration",
+          "Keystore is only available on rooted Android devices",
+          "Keystore protects key material; you still encrypt data with the keys yourself"
         ],
         "answer": 3,
-        "explain": "The Android Keystore safeguards the key so its raw bytes never leave secure hardware and can be bound to user authentication or StrongBox. It does not automatically encrypt your files; you must perform the cryptographic operations with those keys and design the usage controls. Keys are deliberately non-exportable, and Keystore is a standard platform feature, not a root-only one."
+        "explain": "The Android Keystore safeguards a key so its raw bytes never leave secure hardware (keys are non-exportable) and can be bound to user authentication or StrongBox. It does not automatically encrypt your files — you must perform the cryptographic operations with those keys and design the usage controls yourself. Keys are deliberately non-exportable, and Keystore is a standard platform feature, not a root-only one."
       },
       {
         "prompt": "Certificate/public-key pinning has been deployed. Which is an accurate limitation to communicate to stakeholders?",
         "options": [
-          "On a device the attacker controls, pinning logic can be hooked or patched, and pinning adds outage risk if certificates rotate without an app update",
-          "Pinning makes the app immune to all attacks, even on a rooted device",
-          "Pinning removes the need for TLS entirely",
-          "Pinning prevents the app binary from being decompiled"
+          "Pinning makes the app immune to all network and runtime attacks, even on a rooted phone",
+          "On a controlled device pinning is hookable, and it risks outages on cert rotation",
+          "Pinning removes the need for TLS on the pinned connection entirely",
+          "Pinning prevents the app binary from being decompiled or reversed"
         ],
-        "answer": 0,
+        "answer": 1,
         "explain": "Pinning defends against man-in-the-middle attacks that rely on rogue or mis-issued CAs, but the check runs client-side, so on a compromised device an attacker can bypass it by hooking or patching. It also creates availability risk: rotating to an unpinned certificate or key can break connectivity until users update, which is why backup pins and rotation planning matter. Pinning neither replaces TLS nor protects the binary from reverse engineering."
       },
       {
         "prompt": "Compared with local anti-emulator heuristics (checking build props like 'goldfish' or missing sensors), why is the Play Integrity device verdict generally a stronger anti-tamper signal?",
         "options": [
-          "Local emulator checks are cryptographically signed by Google",
-          "Emulators are undetectable, so any local check is equivalent and pointless",
-          "Local heuristics run on the attacker's device and are easily spoofed, whereas Play Integrity device verdicts are produced in Google's backend from signals the app cannot forge",
-          "Play Integrity runs entirely inside the emulator too, so there is no real difference"
+          "Local emulator build-prop checks are cryptographically signed by Google before use",
+          "Emulators are fundamentally undetectable, so any local check is equivalent and pointless",
+          "Local heuristics run on the attacker's device and are spoofable, unlike Google's backend verdict",
+          "Play Integrity itself runs inside the emulator too, so there is no real difference in trust"
         ],
         "answer": 2,
-        "explain": "Build-property and sensor checks are trivially patched or faked on a controlled or hardened emulator or cloud device, yielding an easily spoofed local boolean. Play Integrity evaluates device signals within Google's infrastructure and returns a signed verdict your backend verifies, which an on-device attacker cannot fabricate. Local heuristics can still add layered signal, but they should not be the authority."
+        "explain": "Build-property and sensor checks are trivially patched or faked on a controlled or hardened emulator, yielding an easily spoofed local boolean. Play Integrity evaluates device signals within Google's infrastructure and returns a signed verdict your backend verifies, which an on-device attacker cannot fabricate. Local checks are not Google-signed, emulators are not undetectable, and Play Integrity is not computed inside the emulator."
       },
       {
         "prompt": "To prevent an attacker from capturing and replaying a valid Play Integrity token, what must the integration do?",
         "options": [
-          "Cache one token and reuse it across requests to conserve API quota",
-          "Bind each request to a fresh, server-generated nonce included when requesting the token, then verify that nonce and the token's freshness server-side",
-          "Trust the token indefinitely because Google signed it",
-          "Send the token over plain HTTP to avoid TLS overhead"
+          "Bind each request to a fresh server-issued nonce and check it and freshness",
+          "Cache a single valid token and reuse it across requests to conserve API quota",
+          "Trust the token indefinitely because Google has signed it",
+          "Send the token over plain HTTP to avoid the TLS handshake overhead"
         ],
-        "answer": 1,
-        "explain": "The client should incorporate a unique, server-issued nonce tied to the specific action into the integrity request, and the backend then confirms the returned token contains that exact nonce and is recent, defeating replay and relay attacks. Tokens are short-lived and meant for single use, so caching or trusting them indefinitely reopens replay windows. Tokens must always travel over TLS, never plaintext HTTP."
+        "answer": 0,
+        "explain": "The client should fold a unique, server-issued nonce tied to the specific action into the integrity request, and the backend then confirms the returned token contains that exact nonce and is recent, defeating replay and relay attacks. Tokens are short-lived and meant for single use, so caching or trusting them indefinitely reopens the replay window, and tokens must always travel over TLS, never plaintext HTTP."
       }
     ]
   }
