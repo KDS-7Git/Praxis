@@ -1656,6 +1656,33 @@ async function slugForTrack(tid) {
   const ts = await allTracks();
   return (ts.find((t) => Number(t.id) === Number(tid)) || ts[0] || {}).slug;
 }
+// ═══════════════════════ SESSION PERSISTENCE ═══════════════
+// A live interview or timed test must survive a page refresh — otherwise the
+// "I can't back out" pressure is fake: F5 would escape it. The session is
+// mirrored to localStorage and resumed on load, and the wall clock keeps
+// running across the refresh (you cannot buy time by reloading). It ends ONLY
+// when the candidate explicitly finishes, evaluates, or abandons.
+const SESSION_KEY = 'praxis_active_session';
+function saveSession(kind, data) {
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ kind, data, savedAt: Date.now() })); } catch { /* quota */ }
+}
+function clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ } }
+function loadSession() {
+  try { const raw = localStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+// Serialise the parts of _iv / _test that matter (never DOM refs or timers).
+function persistInterview() {
+  if (!_iv || _iv.done) return;
+  saveSession('interview', { mode: _iv.mode, problem: _iv.problem, exercise: _iv.exercise, msgs: _iv.msgs,
+    startedAt: _iv.startedAt, hints: _iv.hints, lastSubmit: _iv.lastSubmit, lang: _iv.lang, code: ($('ivCode') ? $('ivCode').value : _iv.code) });
+}
+function persistTest() {
+  if (!_test || _test.submitted) return;
+  const t = _test;
+  saveSession('test', { cfg: t.cfg, paper: t.paper, answers: t.answers, marked: [...t.marked], visited: [...t.visited],
+    cur: t.cur, limitSec: t.limitSec, startedAt: t.startedAt });
+}
+
 // ═══════════════════════ FOCUS SESSION ═════════════════════
 // A proctored, distraction-free mode for anything that should feel like a real
 // exam or interview: the app chrome (sidebar, topbar) is hidden, the browser is
@@ -1833,9 +1860,13 @@ function startTest(cfg) {
 }
 
 // Phase 2 — the paper itself.
-function runTest(cfg, paper, limitSec, mount) {
-  _test = { cfg, paper, mount, answers: {}, marked: new Set(), visited: new Set([0]), cur: 0,
-    limitSec, left: limitSec, startedAt: Date.now(), timer: null, submitted: false };
+function runTest(cfg, paper, limitSec, mount, restore) {
+  _test = { cfg, paper, mount,
+    answers: restore ? restore.answers : {},
+    marked: new Set(restore ? restore.marked : []),
+    visited: new Set(restore ? restore.visited : [0]),
+    cur: restore ? restore.cur : 0,
+    limitSec, left: limitSec, startedAt: restore ? restore.startedAt : Date.now(), timer: null, submitted: false };
   mount.innerHTML = `<section class="testx" id="testx">
       <header class="tx-bar">
         <div class="tx-title"><span class="kicker">${esc(cfg.kicker || 'Test')}</span><b>${esc(cfg.title)}</b></div>
@@ -1865,14 +1896,18 @@ function runTest(cfg, paper, limitSec, mount) {
     beginFocus({ label: 'test', onLeaveAttempt: () => confirmSubmit() });
     _test.timer = setInterval(() => {
       if (!_test || _test.submitted) return;
-      _test.left--;
+      // Wall-clock: derive remaining from startedAt so a refresh cannot reset or
+      // pause the clock (you can't buy time by reloading a timed paper).
+      _test.left = _test.limitSec - Math.round((Date.now() - _test.startedAt) / 1000);
       const c = $('txClock'); if (!c) { clearInterval(_test.timer); return; }
       c.querySelector('span').textContent = fmtClock(Math.max(0, _test.left));
       c.classList.toggle('warn', _test.left <= Math.max(30, limitSec * 0.15));
+      persistTest();
       if (_test.left <= 0) { toast('Time is up — submitting your paper.'); submitTest(); }
     }, 1000);
     pageTimer = _test.timer;
   }
+  persistTest();
 }
 
 function paintQuestion() {
@@ -1919,6 +1954,7 @@ function paintPalette() {
   const answered = Object.keys(t.answers).length;
   $('txTally').innerHTML = `<div class="tx-tallyrow"><span>Answered</span><b>${answered}/${t.paper.length}</b></div>
     <div class="tx-tallyrow"><span>Flagged</span><b>${t.marked.size}</b></div>`;
+  persistTest(); // palette repaints after every answer/flag/nav — mirror to storage
 }
 
 function confirmSubmit() {
@@ -1938,7 +1974,7 @@ function confirmSubmit() {
 // practice questions grade through the practice endpoint.
 async function submitTest() {
   const t = _test; if (!t || t.submitted) return;
-  t.submitted = true;
+  t.submitted = true; clearSession();
   if (t.timer) { clearInterval(t.timer); t.timer = null; }
   t.integrity = focusIntegrity();
   if (_focus) { endFocus(); view().className = 'page'; } // leave the exam's focus mode
@@ -3602,6 +3638,7 @@ function renderInterview() {
     const r = await post('/api/interview/turn', { problem: obj, transcript: _iv.msgs, message: text || '(asks for a hint)', wantHint: !!wantHint, code: ivCode() });
     _iv.msgs.push({ role: 'assistant', content: r.text || '…' }); drawIvChat();
     if ($('ivHintN')) $('ivHintN').textContent = _iv.hints || 0;
+    persistInterview();
   };
   $('ivSend').onclick = () => send(false);
   $('ivHint').onclick = () => send(true);
@@ -3609,7 +3646,7 @@ function renderInterview() {
   $('ivMsg').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ivSend').click(); } };
   if ($('ivAbandon')) $('ivAbandon').onclick = () => confirmAbandonInterview();
   $('ivEval').onclick = async () => {
-    _iv.done = true; if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
+    _iv.done = true; clearSession(); if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
     const integrity = focusIntegrity();
     endFocus(); // leave proctored mode before showing the scorecard
     view().className = 'page'; // restore normal page width for the report
@@ -3620,7 +3657,8 @@ function renderInterview() {
     const bar = (label, v) => `<div class="score-row"><span class="s-lab">${label}</span><span class="s-track"><i style="width:${(v || 0) * 10}%;background:${(v || 0) >= 7 ? 'linear-gradient(90deg,var(--good),var(--cyan))' : (v || 0) >= 4 ? 'var(--warn)' : 'var(--crit)'}"></i></span><span class="s-num mono">${v}/10</span></div>`;
     const vcol = { strong: 'var(--good)', mixed: 'var(--warn)', weak: 'var(--crit)' }[r.verdict] || 'var(--dim)';
     const lst = (items, cls, icon) => (items && items.length) ? `<ul class="list" style="margin-top:4px">${items.map((x) => `<li style="padding:5px 4px"><span style="color:${cls}">${icon}</span><span class="grow" style="white-space:normal">${esc(x)}</span></li>`).join('')}</ul>` : '';
-    $('ivResult').innerHTML = `<section class="card"><div class="card-head"><h2>Scorecard <span class="badge" style="color:${vcol};border-color:color-mix(in srgb,${vcol} 45%,transparent)">${esc(r.verdict || '')}</span></h2><span class="chip">${esc(r.provider === 'ai' ? 'AI evaluation' : 'heuristic')} · ${fmtClock(_iv.seconds)}${_iv.lastSubmit ? ' · judge ' + _iv.lastSubmit.passed + '/' + _iv.lastSubmit.total : ''}</span></div><div class="card-body">
+    $('ivResult').innerHTML = `<section class="card"><div class="card-head"><h2>Scorecard <span class="badge" style="color:${vcol};border-color:color-mix(in srgb,${vcol} 45%,transparent)">${esc(r.verdict || '')}</span></h2><span class="chip">${esc(r.provider === 'ai' ? 'AI evaluation' : 'offline heuristic')} · ${fmtClock(_iv.seconds)}${_iv.lastSubmit ? ' · judge ' + _iv.lastSubmit.passed + '/' + _iv.lastSubmit.total : ''}</span></div><div class="card-body">
+      ${r.provider !== 'ai' ? `<div class="banner warn" style="margin-bottom:12px">${icon('bulb', 14)} <span style="white-space:normal">This was scored by the <b>offline heuristic</b> — it reads your transcript for complexity/edge-case/data-structure discussion and penalises low effort (so an empty attempt scores ~2). Connect a real model (<code>AI_PROVIDER=ollama</code> or <code>anthropic</code>) for a nuanced, AI-written evaluation.</span></div>` : ''}
       <div class="score-grid">${bar('Correctness', r.correctness)}${bar('Approach', r.approach)}${bar('Communication', r.communication)}${bar('Overall', r.overall)}</div>
       ${(integrity.away || integrity.exits || _iv.hints) ? `<div class="iv-integrity">${icon('flag', 13)} <b>Session integrity:</b> ${[integrity.away ? `left the tab ${integrity.away}×` : '', integrity.exits ? `exited full-screen ${integrity.exits}×` : '', _iv.hints ? `${_iv.hints} hint${_iv.hints > 1 ? 's' : ''} taken` : ''].filter(Boolean).join(' · ')}. Real interviewers weigh this.</div>` : ''}
       <p style="margin:12px 0 0;color:var(--text)">${esc(r.feedback || '')}</p>
@@ -3665,18 +3703,71 @@ async function vInterview() {
     // Enter proctored focus mode; leaving prompts an abandon confirmation.
     beginFocus({ label: 'interview', onLeaveAttempt: () => confirmAbandonInterview() });
     const mode = r.mode === 'code' ? 'code' : 'whiteboard';
-    _iv = { mode, problem: r.problem || null, exercise: r.exercise || null, msgs: [{ role: 'assistant', content: (r.opening && r.opening.text) || 'Let\'s begin.' }], seconds: 0, done: false, hints: 0, lastSubmit: null, lang: (r.exercise && r.exercise.language) || 'python' };
+    _iv = { mode, problem: r.problem || null, exercise: r.exercise || null, msgs: [{ role: 'assistant', content: (r.opening && r.opening.text) || 'Let\'s begin.' }], seconds: 0, done: false, hints: 0, lastSubmit: null, lang: (r.exercise && r.exercise.language) || 'python', startedAt: Date.now() };
     renderInterview();
-    if (pageTimer) clearInterval(pageTimer);
-    pageTimer = setInterval(() => { if (!_iv || _iv.done) return; _iv.seconds++; const t = $('ivClock'); if (t) t.innerHTML = icon('clock', 14) + ' ' + fmtClock(_iv.seconds); }, 1000);
+    persistInterview();
+    startInterviewClock();
   };
+}
+// Wall-clock interview timer: seconds derive from startedAt, so a refresh never
+// resets or pauses it. Persists once a second so a reload loses nothing.
+function startInterviewClock() {
+  if (pageTimer) clearInterval(pageTimer);
+  pageTimer = setInterval(() => {
+    if (!_iv || _iv.done) return;
+    _iv.seconds = Math.round((Date.now() - _iv.startedAt) / 1000);
+    const t = $('ivClock'); if (t) t.innerHTML = icon('clock', 14) + ' ' + fmtClock(_iv.seconds);
+    persistInterview();
+  }, 1000);
 }
 function confirmAbandonInterview() {
   openModal({
     title: 'Abandon the interview?', body: '<p class="dim">Your session ends without a scorecard. Nothing is saved.</p>',
     actions: [{ label: 'Keep going', ghost: true, onClick: () => { try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { /* ignore */ } } },
-      { label: 'Abandon', danger: true, onClick: () => { if (pageTimer) { clearInterval(pageTimer); pageTimer = null; } _iv = null; endFocus(); vInterview(); } }],
+      { label: 'Abandon', danger: true, onClick: () => { clearSession(); if (pageTimer) { clearInterval(pageTimer); pageTimer = null; } _iv = null; endFocus(); vInterview(); } }],
   });
+}
+// Rebuild a live timed test from persisted state after a refresh.
+function resumeTest(data) {
+  view().innerHTML = '<div id="testHost"></div>';
+  const limit = data.limitSec || 0;
+  runTest(data.cfg, data.paper, limit, $('testHost'),
+    { answers: data.answers || {}, marked: data.marked || [], visited: data.visited || [0], cur: data.cur || 0, startedAt: data.startedAt });
+}
+// Resume gate: on load, if a live session was interrupted (refresh/crash), block
+// the app with a "resume" prompt — it can't be escaped by reloading. The button
+// click is the user gesture that re-enters full-screen.
+function resumeActiveSession() {
+  const s = loadSession(); if (!s) return false;
+  const g = document.createElement('div'); g.id = 'focusGuard'; g.className = 'focus-guard';
+  const label = s.kind === 'interview' ? 'interview' : 'timed test';
+  g.innerHTML = `<div class="fg-box">
+    <div class="fg-icon">${icon('clock', 30)}</div>
+    <h2>You have a ${esc(label)} in progress</h2>
+    <p>Your ${esc(label)} is still running — the clock kept going. Resume to continue where you left off, or discard it.</p>
+    <div class="fg-actions"><button class="btn" id="fgResumeSession">${icon('play', 15)} Resume ${esc(label)}</button>
+      <button class="btn ghost" id="fgDiscardSession">Discard</button></div>
+  </div>`;
+  document.body.appendChild(g);
+  $('fgResumeSession').onclick = () => { g.remove(); if (s.kind === 'interview') resumeInterview(s.data); else resumeTest(s.data); };
+  $('fgDiscardSession').onclick = () => { clearSession(); g.remove(); };
+  return true;
+}
+// Rebuild a live interview from persisted state after a refresh — same focus
+// mode, same transcript, the clock continued across the reload.
+function resumeInterview(data) {
+  _iv = { mode: data.mode, problem: data.problem || null, exercise: data.exercise || null, msgs: data.msgs || [],
+    seconds: Math.round((Date.now() - data.startedAt) / 1000), done: false, hints: data.hints || 0,
+    lastSubmit: data.lastSubmit || null, lang: data.lang || 'python', startedAt: data.startedAt, code: data.code };
+  // Render the room directly over the current view — don't touch the hash (that
+  // would fire the router and clobber this with a fresh briefing screen). Focus
+  // mode hides the chrome, so the underlying route is irrelevant.
+  view().className = 'page w-full';
+  view().innerHTML = head('Interview mode', 'A mock technical interview — proctored, timed, and evaluated honestly.') + '<div id="ivMount"></div>';
+  beginFocus({ label: 'interview', onLeaveAttempt: () => confirmAbandonInterview() });
+  renderInterview();
+  if (_iv.code && $('ivCode')) { $('ivCode').value = _iv.code; refreshEditor($('ivCode')); }
+  startInterviewClock();
 }
 
 // ── sync ──
@@ -3765,3 +3856,6 @@ api('/api/health').then((h) => { const v = $('verline'); if (v) v.textContent = 
 renderUserPick();
 if (!location.hash) location.hash = '#/dashboard';
 router();
+// If a live interview/test was interrupted (e.g. a refresh), offer to resume it
+// on top of whatever route loaded — you can't shed a session by reloading.
+resumeActiveSession();

@@ -429,7 +429,21 @@ body.focus-on .topbar,
 body.focus-on .scrim{display:none!important}
 body.focus-on .shell{grid-template-columns:1fr}
 body.focus-on .main::before,body.focus-on .main::after{display:none}
-body.focus-on .page{max-width:none;padding:16px clamp(12px,2vw,28px) 28px}
+body.focus-on .page{max-width:none;padding:14px clamp(12px,2vw,26px) 20px;min-height:100vh;display:flex;flex-direction:column}
+/* In focus mode ONLY the live session is shown — the page masthead, the build
+   form, everything else is hidden so nothing competes with the exam. */
+body.focus-on .page>.page-head,
+body.focus-on .page>*:not(:has(.testx)):not(:has(.iv-room)):not(.testx):not(.iv-room){display:none}
+body.focus-on .page>*:has(.testx),body.focus-on .page>*:has(.iv-room){display:flex;flex-direction:column;flex:1;min-height:0}
+/* The interview room and the exam fill the whole viewport instead of a half-page. */
+body.focus-on .iv-room{flex:1;display:flex;flex-direction:column;min-height:0}
+body.focus-on .iv-body{flex:1;min-height:0}
+body.focus-on .iv-panel,body.focus-on .iv-work{min-height:0}
+body.focus-on .iv-board,body.focus-on .iv-board textarea{flex:1;min-height:0}
+body.focus-on .iv-work .iv-ide{flex:1;min-height:0}
+body.focus-on .testx{flex:1;display:flex;flex-direction:column;min-height:0;margin-top:0}
+body.focus-on .tx-body{flex:1;min-height:0}
+body.focus-on .tx-main,body.focus-on .tx-side{overflow:auto}
 /* The integrity meter in the session header. */
 .focus-meter{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:.72rem;font-weight:600;
   padding:5px 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--good) 40%,transparent);
@@ -1213,6 +1227,19 @@ table{border-collapse:collapse;width:100%;font-size:.85rem;min-width:520px}
 th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line)}
 thead th{font-family:var(--mono);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);background:var(--surface-2)}
 tbody tr:last-child td{border-bottom:0} tbody tr:hover{background:var(--surface-2)}
+
+/* ── Modal / confirmation dialog ─────────────────────────────────────────────
+   Used by every confirm (submit a paper, abandon an interview). Sits above the
+   proctored focus layer (z 400) so its buttons are always reachable. */
+.modal-overlay{position:fixed;inset:0;z-index:500;display:grid;place-items:center;padding:22px;
+  background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(6px);animation:fadeIn .16s ease}
+.modal{width:min(440px,100%);background:var(--surface);border:1px solid var(--line-2);border-radius:16px;
+  box-shadow:var(--elev-3);overflow:hidden;animation:rise .22s cubic-bezier(.2,.7,.3,1)}
+.modal-h{padding:18px 22px 0}
+.modal-h h3{font-size:1.14rem}
+.modal-b{padding:10px 22px 4px;color:var(--dim);font-size:.9rem;line-height:1.6}
+.modal-b p{margin:8px 0}
+.modal-f{display:flex;justify-content:flex-end;gap:10px;padding:16px 22px 20px;flex-wrap:wrap}
 
 /* ── Toast ── */
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--surface-3);
