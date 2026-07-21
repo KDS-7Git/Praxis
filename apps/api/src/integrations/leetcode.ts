@@ -1,9 +1,11 @@
 import type {
   ActivityDay, AuthCredential, CanonicalSubmission, FetchLimit, PagedFetchOpts, PlatformAdapter,
-  ProblemMeta, Profile, RatingPoint, SubmissionPage, UpcomingContest,
+  ProblemMeta, Profile, RatingPoint, SubmissionPage, SubmissionRef, UpcomingContest,
 } from './adapter.js';
 
 const ENDPOINT = 'https://leetcode.com/graphql';
+/** Cookied GraphQL endpoint (trailing slash) — what leetcode.com's own pages POST to. */
+const LC_GRAPHQL = 'https://leetcode.com/graphql/';
 
 /**
  * GraphQL helper. Returns null on failure, but NEVER silently — a Cloudflare 403 or a
@@ -58,7 +60,17 @@ function cookieHeaders(token: string): Record<string, string> {
 
 interface LcDump {
   id: number; title: string; title_slug: string; status_display: string;
-  lang: string; timestamp: number; runtime: string; memory: string; code: string;
+  lang: string; timestamp: number; runtime: string; memory: string;
+  // Optional: the REST dump serves source inline, but the GraphQL submissionList path
+  // (which reuses toCanonical) carries no code — it is filled later by fetchSubmissionCode.
+  code?: string | null;
+}
+
+/** One row of GraphQL `submissionList.submissions` — same fields, camelCase, and NO code. */
+interface LcGqlSubmission {
+  id: number | string; title: string; titleSlug: string; status?: number | null;
+  statusDisplay: string; lang: string; timestamp: number | string;
+  url?: string | null; runtime?: string; memory?: string;
 }
 
 /** LeetCode's authed dump serves a fixed 20 rows per page. */
@@ -87,15 +99,186 @@ function toCanonical(s: LcDump): CanonicalSubmission {
   };
 }
 
+/** Map a GraphQL submissionList row onto the same canonical shape the REST dump produces.
+ *  timestamp is epoch-seconds (string); titleSlug is the problem id; code is null here. */
+function gqlRowToCanonical(s: LcGqlSubmission): CanonicalSubmission {
+  return toCanonical({
+    id: Number(s.id), title: s.title, title_slug: s.titleSlug,
+    status_display: s.statusDisplay, lang: s.lang, timestamp: Number(s.timestamp),
+    runtime: s.runtime ?? '', memory: s.memory ?? '',
+    code: null, // submissionList never returns source — fetchSubmissionCode backfills it
+  });
+}
+
+/** POST a GraphQL operation with the session cookie (mirrors leetcode.com's own pages). */
+function postCookiedGraphQL(
+  fetchImpl: typeof fetch,
+  headers: Record<string, string>,
+  query: string,
+  variables: Record<string, unknown>,
+): Promise<Response> {
+  return fetchImpl(LC_GRAPHQL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ query, variables }),
+  });
+}
+
 /**
- * Page the authenticated submissions dump — the FULL history with source code.
+ * Page the FULL authenticated history via the GraphQL `submissionList` endpoint — the one
+ * leetcode.com's own /submissions page uses.
  *
- * Previously this stopped dead at the caller's `max` (the UI sends 300 on connect, 500 on
- * sync-all) and threw away the fact that `has_next` was still true, so an account with 393
- * solved problems parked forever at exactly 300 stored rows with nothing to explain why.
- * Now `max` is only a per-run budget: the offset reached is returned as `nextOffset` so the
- * next run RESUMES instead of re-walking from the top, and `complete` is set only when
- * LeetCode itself says there is nothing older. Auth failures are reported, never swallowed.
+ * WHY THIS OVER THE REST DUMP: the REST dump (`/api/submissions/`) reports `has_next=false`
+ * before the whole logged-in history is reached, so a cookied account sees "history complete"
+ * with fewer rows than actually exist. `submissionList` pages the entire authenticated history
+ * (offset += limit while hasNext), which is exactly what the website shows when logged in.
+ *
+ * WHAT IT DOESN'T CARRY: `submissionList` returns NO source code. The REST dump served `code`
+ * inline; here `code` is null and each accepted submission's source is filled lazily and
+ * separately by `fetchSubmissionCode` (the GraphQL `submissionDetails` query) via the existing
+ * code-backfill machinery. Rows are otherwise mapped through the same `toCanonical`/`LC_VERDICT`
+ * path as the REST dump (statusDisplay → verdict, epoch-seconds timestamp → submittedAt,
+ * titleSlug → problem id/slug), so downstream code cannot tell the two sources apart.
+ *
+ * FALLBACK CONTRACT: this returns the same `{ submissions, nextOffset, complete, error }` shape
+ * as the REST pager and honours the identical per-run `max` budget, `startOffset` cursor,
+ * `stopOnKnown`/`isKnown` incremental-stop, and `LC_MAX_PAGES` safety bound. Any failure is
+ * reported in `error` (never thrown for the expected HTTP cases) so the caller can degrade to
+ * the REST dump — see `fetchAuthedSubmissionsPaged`, which tries THIS first and falls back to
+ * REST on error/throw/zero-rows, guaranteeing the change is never worse than before.
+ *
+ * Exported so the pagination contract is unit-testable against a stubbed fetch — the live
+ * full-history path needs a session cookie we can't assume in CI.
+ */
+export async function fetchAuthedSubmissionsViaGraphQL(
+  token: string,
+  opts: PagedFetchOpts = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<SubmissionPage> {
+  const headers = cookieHeaders(token);
+  const budget = opts.max && opts.max > 0 ? opts.max : Number.POSITIVE_INFINITY;
+  const isKnown = opts.isKnown ?? (() => false);
+  const log = opts.log ?? (() => {});
+  const out: CanonicalSubmission[] = [];
+  const seen = new Set<string>();          // dedupe within the run (offsets shift as new rows land)
+  let offset = Math.max(0, Math.floor(opts.startOffset ?? 0));
+  let lastKey: string | null = null;       // opaque cursor the API may hand back; passed forward
+  let complete = false;
+  let error: string | null = null;
+  let stalePages = 0;
+  let softFails = 0;
+
+  const QUERY =
+    `query submissionList($offset:Int!,$limit:Int!,$lastKey:String,$questionSlug:String){
+       submissionList(offset:$offset,limit:$limit,lastKey:$lastKey,questionSlug:$questionSlug){
+         lastKey hasNext
+         submissions{ id title titleSlug status statusDisplay lang timestamp url runtime memory }
+       }
+     }`;
+
+  for (let page = 0; page < LC_MAX_PAGES; page++) {
+    if (out.length >= budget) {
+      log(`[leetcode] submissionList: per-run budget of ${budget} reached at offset ${offset} — will resume here next run`);
+      break;
+    }
+    let rows: LcGqlSubmission[] = [];
+    let hasNext = false;
+    try {
+      const res = await postCookiedGraphQL(fetchImpl, headers, QUERY,
+        { offset, limit: LC_PAGE_SIZE, lastKey, questionSlug: null });
+      if (res.status === 401 || res.status === 403) {
+        // Same distinction the REST pager draws: a refusal mid-run is throttling (back off and
+        // resume), a refusal on the first page is a bad/expired cookie. Either way `error` is
+        // set (not thrown) so the caller degrades to the REST dump instead of trusting a short
+        // result. See fetchAuthedSubmissionsPaged.
+        const midRun = out.length > 0;
+        if (midRun && ++softFails <= LC_MAX_THROTTLE_RETRIES) {
+          log(`[leetcode] submissionList throttled (HTTP ${res.status}) at offset ${offset} — backing off (${softFails}/${LC_MAX_THROTTLE_RETRIES})`);
+          await sleep(Math.min(5000 * softFails, 15000));
+          continue;
+        }
+        error = midRun
+          ? `LeetCode throttled submissionList (HTTP ${res.status}) after ${out.length} rows — fetched up to offset ${offset}.`
+          : `LeetCode refused submissionList (HTTP ${res.status} — invalid/expired cookie or bot check).`;
+        break;
+      }
+      if (res.status === 429) {
+        if (++softFails >= LC_MAX_SOFT_FAILS) { error = 'LeetCode rate-limited submissionList (HTTP 429).'; break; }
+        await sleep(5000);
+        continue;
+      }
+      if (!res.ok) {
+        if (++softFails >= LC_MAX_SOFT_FAILS) { error = `submissionList failed with HTTP ${res.status}.`; break; }
+        await sleep(1500);
+        continue;
+      }
+      const body = (await res.json()) as {
+        data?: { submissionList?: { lastKey: string | null; hasNext: boolean; submissions: LcGqlSubmission[] } | null };
+        errors?: unknown;
+      };
+      const list = body.data?.submissionList;
+      if (!list) {
+        // No submissionList payload — GraphQL errors, an unexpected shape, or an endpoint that
+        // simply isn't serving it. Signal "unavailable" so the caller falls back to REST rather
+        // than treating this as an empty history.
+        error = body.errors
+          ? `submissionList GraphQL error ${JSON.stringify(body.errors).slice(0, 160)}`
+          : 'submissionList returned no data';
+        break;
+      }
+      rows = list.submissions ?? [];
+      hasNext = Boolean(list.hasNext);
+      lastKey = list.lastKey ?? lastKey; // carry the cursor forward when the API returns one
+      softFails = 0;
+    } catch (e) {
+      if (++softFails >= LC_MAX_SOFT_FAILS) {
+        error = `submissionList unreachable — ${e instanceof Error ? e.message : String(e)}`;
+        break;
+      }
+      await sleep(1500);
+      continue;
+    }
+
+    if (!rows.length) { complete = true; log(`[leetcode] submissionList: end of history at offset ${offset}`); break; }
+
+    let fresh = 0;
+    for (const s of rows) {
+      const id = String(s.id);
+      if (seen.has(id)) continue;         // same row served twice (offset drift) — count once
+      seen.add(id);
+      if (!isKnown(id)) fresh++;
+      out.push(gqlRowToCanonical(s));
+    }
+    offset += rows.length;
+    log(`[leetcode] submissionList page ${page + 1}: ${rows.length} rows (${fresh} new) · offset=${offset} · run total=${out.length}`);
+
+    if (!hasNext) { complete = true; log(`[leetcode] submissionList: reached end of history (hasNext=false) at offset ${offset}`); break; }
+    if (opts.stopOnKnown && fresh === 0) {
+      if (++stalePages >= LC_STALE_PAGES) {
+        complete = true;
+        log(`[leetcode] submissionList: ${LC_STALE_PAGES} consecutive pages already stored — history is up to date`);
+        break;
+      }
+    } else {
+      stalePages = 0;
+    }
+    await sleep(LC_PAGE_DELAY_MS);
+  }
+
+  return { submissions: out, nextOffset: complete ? 0 : offset, complete, error };
+}
+
+/**
+ * Resumable Tier-3 history pager. Tries the GraphQL `submissionList` path FIRST (the full
+ * logged-in history — see fetchAuthedSubmissionsViaGraphQL) and falls back to the REST
+ * `/api/submissions/` dump below on any failure, so behaviour is never worse than REST.
+ *
+ * The REST dump serves the source code inline but reports `has_next=false` before the whole
+ * logged-in history is reached (which is the reported truncation bug). It stays here as the
+ * safe fallback: `max` is only a per-run budget — the offset reached is returned as
+ * `nextOffset` so the next run RESUMES instead of re-walking from the top, and `complete` is
+ * set only when LeetCode itself says there is nothing older. Auth failures are reported,
+ * never swallowed.
  *
  * Exported (rather than inlined) so the pagination contract is unit-testable against a
  * stubbed fetch — the live full-history path needs a session cookie we can't assume in CI.
@@ -105,6 +288,22 @@ export async function fetchAuthedSubmissionsPaged(
   opts: PagedFetchOpts = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<SubmissionPage> {
+  // ── Primary Tier-3 path: GraphQL submissionList (the FULL logged-in history) ──────────────
+  // Try it first; fall back to the REST dump on ANY failure (throw, reported error, or zero
+  // rows). This guarantees the change is never worse than before: best case we get the fuller
+  // history submissionList exposes, worst case identical behaviour to the REST dump. The path
+  // used and its row count are logged so the outcome is visible in the server log.
+  try {
+    const viaGql = await fetchAuthedSubmissionsViaGraphQL(token, opts, fetchImpl);
+    if (!viaGql.error && viaGql.submissions.length > 0) {
+      console.log(`[leetcode] history via submissionList (GraphQL): ${viaGql.submissions.length} rows, complete=${viaGql.complete}`);
+      return viaGql;
+    }
+    console.log(`[leetcode] submissionList unavailable (${viaGql.error ? `error: ${viaGql.error}` : 'zero rows'}) — falling back to the REST submissions dump`);
+  } catch (e) {
+    console.log(`[leetcode] submissionList threw (${e instanceof Error ? e.message : String(e)}) — falling back to the REST submissions dump`);
+  }
+
   const headers = cookieHeaders(token);
   const budget = opts.max && opts.max > 0 ? opts.max : Number.POSITIVE_INFINITY;
   const isKnown = opts.isKnown ?? (() => false);
@@ -202,6 +401,7 @@ export async function fetchAuthedSubmissionsPaged(
   }
 
   // Once complete, the next run should start fresh at the top to pick up NEW submissions.
+  console.log(`[leetcode] history via REST submissions dump: ${out.length} rows, complete=${complete}`);
   return { submissions: out, nextOffset: complete ? 0 : offset, complete, error };
 }
 
@@ -343,6 +543,29 @@ export const leetcodeAdapter: PlatformAdapter = {
     const submissions = await leetcodeAdapter.fetchSubmissions(cred, LC_PAGE_SIZE);
     (opts.log ?? (() => {}))(`[leetcode] public tier: ${submissions.length} recent submissions (LeetCode serves no more without a session cookie)`);
     return { submissions, nextOffset: 0, complete: true, error: null };
+  },
+
+  /**
+   * Fetch ONE accepted submission's source code (for the AI mentor). The GraphQL submissionList
+   * path that now drives the full history carries NO code, so the code-backfill machinery calls
+   * this to fill it in lazily over subsequent passes. Uses the GraphQL `submissionDetails` query
+   * with the account's session cookie — the only way to read another endpoint's source. Needs a
+   * Tier-3 cookie; returns null (never throws) whenever the code can't be read, which is exactly
+   * what the backfill loop expects.
+   */
+  async fetchSubmissionCode(cred: AuthCredential, ref: SubmissionRef): Promise<string | null> {
+    if (!cred.token) return null; // no session cookie → nothing to fetch
+    const id = Number(ref.submissionId);
+    if (!Number.isFinite(id)) return null;
+    try {
+      const res = await postCookiedGraphQL(fetch, cookieHeaders(cred.token),
+        `query submissionDetails($submissionId:Int!){ submissionDetails(submissionId:$submissionId){ code lang{ name } } }`,
+        { submissionId: id });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { data?: { submissionDetails?: { code?: string | null } | null } };
+      const code = body.data?.submissionDetails?.code ?? null;
+      return code && code.trim() ? code : null;
+    } catch { return null; }
   },
 
   /**

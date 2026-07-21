@@ -138,6 +138,13 @@ export async function computeAuthenticity(userId: number): Promise<number> {
     else if (lev >= 3) reason = 'assisted_solve'; // solved only after deep hints / bug-spotting
     else if (firstTryAC && gap != null && gap > 400) reason = 'suspected_peek';
     else if (firstTryAC && gap != null && gap > 250 && skill < 0.25) reason = 'suspected_peek'; // above level AND weak topic
+    // A problem you got accepted only after several failed submissions is a
+    // genuine weakness you fought through — a first-solve-after-a-struggle. The
+    // user asked for exactly this: these MUST come back as a revision, because a
+    // hard-won solve is the most likely to slip. (Problems you never solved stay
+    // out of the revision queue by design — you can't revise what you can't yet
+    // do; they surface as weaknesses/suggestions instead.)
+    else if (!firstTryAC && Number(r.attempts) >= 3) reason = 'hard_won';
     if (!reason) continue;
 
     await query(
@@ -1157,6 +1164,7 @@ const DUE_REASON_TEXT: Record<string, string> = {
   revealed_solution: 'you unlocked the full solution for this one',
   assisted_solve: 'you only got this after deep hints',
   suspected_peek: 'this went down first-try well above your level',
+  hard_won: 'you solved this only after several failed attempts',
   decay_review: 'you put this into the review ladder',
 };
 

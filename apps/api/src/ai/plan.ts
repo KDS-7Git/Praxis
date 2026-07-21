@@ -359,6 +359,27 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
   const drillSample = await getPracticeSet({ domain: 'dsa', difficulty: drill.difficulty, n: 5 }).catch(() => []);
   const drillKey = planKey.drill(drill.domain, drill.difficulty);
 
+  // Unfinished business: problems you ATTEMPTED but never got accepted. The user
+  // asked for these to be visible as weaknesses — they're not "revisions" (you
+  // can't revise what you never solved), but they're the clearest signal of what
+  // to go finish. Once one is solved after a struggle it becomes a 'hard_won'
+  // revision (see computeAuthenticity). At least 2 attempts, worst first.
+  const unfinished = (await query<{ platform: string; pid: string; attempts: number; name: string | null; url: string | null; rating: number | null; last_at: string }>(
+    `select s.platform, s.platform_problem_id as pid, count(*) as attempts,
+            p.name, p.url, p.rating, max(s.submitted_at) as last_at
+       from submissions s
+       join problems p on p.platform=s.platform and p.platform_problem_id=s.platform_problem_id
+      where s.user_id=$1
+      group by s.platform, s.platform_problem_id, p.name, p.url, p.rating
+     having max(case when s.verdict='OK' then 1 else 0 end)=0 and count(*) >= 2
+      order by count(*) desc, max(s.submitted_at) desc
+      limit 6`,
+    [userId],
+  ).catch(() => ({ rows: [] as any[] }))).rows.map((r) => ({
+    platform: r.platform, id: r.pid, name: r.name || r.pid, url: r.url,
+    rating: r.rating, attempts: Number(r.attempts), lastAt: r.last_at,
+  }));
+
   // Topics quietly slipping — the plan's own reason to revise today, not just "SRS says so".
   const decayTop = decay.slice(0, 3).map((t) => ({
     slug: t.slug, label: t.label, verdict: t.verdict,
@@ -441,6 +462,7 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
     revise,
     reviseReasons,
     decay: decayTop,
+    unfinished,
     read,
     learnTrack: dsaTrack ? { slug: dsaTrack.slug, title: dsaTrack.title } : null,
     drill: { ...drill, sample: (drillSample as any[]).length, key: drillKey, done: progress[drillKey] === true },

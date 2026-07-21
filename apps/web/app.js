@@ -1406,9 +1406,9 @@ async function aiFeatures() {
 // printing the raw enum at the user.
 const REV_REASON_LABEL = {
   decay: 'Going cold', decay_review: 'In review', revealed_solution: 'Solution revealed',
-  assisted_solve: 'Solved with help', suspected_peek: 'Suspiciously fast',
+  assisted_solve: 'Solved with help', suspected_peek: 'Suspiciously fast', hard_won: 'Hard-won',
 };
-const REV_REASON_CLS = { decay: 'medium', decay_review: '', revealed_solution: 'hard', assisted_solve: 'medium', suspected_peek: 'hard' };
+const REV_REASON_CLS = { decay: 'medium', decay_review: '', revealed_solution: 'hard', assisted_solve: 'medium', suspected_peek: 'hard', hard_won: 'medium' };
 
 // ── Learn ──
 // The Learn index is a course catalogue, not a list of links: what you have in
@@ -3501,11 +3501,23 @@ async function vPlan(dateArg) {
   // decaying — showing those under "Slipping away" contradicts their own badge.
   const decaying = (p.decay || []).filter((d) => d.verdict !== 'fresh');
   const decayCard = decaying.length ? `
-    <section class="card mb decay-card"><div class="card-head"><h2>${icon('trending', 16)} Slipping away</h2><span class="hint">topics going cold</span></div>
+    <section class="card decay-card"><div class="card-head"><h2>${icon('trending', 16)} Slipping away</h2><span class="hint">topics going cold</span></div>
       <div class="card-body"><ul class="list">${decaying.map((d) => `<li>
         <span class="badge ${d.verdict === 'stale' ? 'hard' : 'medium'}">${esc(d.verdict)}</span>
         <span class="grow" style="white-space:normal"><b>${esc(d.label)}</b><div class="faint" style="font-size:.79rem">${esc(d.why)}</div></span>
         <a class="btn ghost sm" href="#/practice?domain=dsa">Revise now</a></li>`).join('')}</ul></div></section>` : '';
+
+  // Unfinished business — problems you attempted but never solved. These are your
+  // clearest weaknesses; solving one after a struggle promotes it to a revision.
+  const unfinished = p.unfinished || [];
+  const unfinishedCard = unfinished.length ? `
+    <section class="card unfinished-card"><div class="card-head"><h2>${icon('flag', 16)} Unfinished business</h2><span class="hint">attempted, never solved</span></div>
+      <div class="card-body" style="padding:6px 18px"><ul class="list">${unfinished.map((u) => `<li>
+        <span class="badge medium">${u.attempts}× tried</span>
+        <span class="grow">${u.url ? `<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.name)}</a>` : esc(u.name)}</span>
+        ${u.rating ? `<span class="diff dim">${u.rating}</span>` : ''}${platBadge(u.platform)}
+        <a class="hintlink" href="#/mentor/${esc(u.platform)}/${encodeURIComponent(u.id)}" title="Get a hint to finally crack this">${icon('bulb', 13)} hint</a></li>`).join('')}</ul>
+        <p class="faint" style="font-size:.76rem;margin:8px 2px 0">Finish one of these and — because you fought for it — it goes straight into your revision ladder.</p></div></section>` : '';
 
   view().innerHTML = head(past ? shortDate(D) : 'Today',
     past ? `What you actually did on ${esc(D)}.` : `Your plan for ${esc(shortDate(D))} — one focused rep across solve · revise · read · drill.`,
@@ -3521,7 +3533,7 @@ async function vPlan(dateArg) {
             ${(p.focus.also || []).length ? `<div class="pills" style="margin-top:9px">${p.focus.also.map((a) => `<span class="chip">${esc(a.label)}${a.untouched ? ' · new' : ''}</span>`).join('')}</div>` : ''}</div>
         </div>${focusChain}</div></section>` : ''}
     <div class="plan-prog mb"><div class="plan-prog-bar"><i id="planBar"></i></div><span class="mono faint" id="planProg"></span></div>
-    ${decayCard}
+    ${(decayCard || unfinishedCard) ? `<div class="weakness-grid mb">${decayCard}${unfinishedCard}</div>` : ''}
     <div class="plan-grid">
       <section class="card"><div class="card-head"><h2>${icon('code', 16)} Solve</h2><span class="hint">${solve.length} at your level</span></div>
         <div class="card-body" style="padding:6px 18px"><ul class="list">${solve.map((s) => `<li>${planChk(s)}<span class="diff dim">${s.rating || s.difficulty || ''}</span><span class="grow"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></span>${platBadge(s.platform)}<a class="hintlink" href="#/mentor/${esc(s.platform)}/${encodeURIComponent(s.id)}" title="Get a hint for this exact problem">${icon('bulb', 13)} hint</a></li>`).join('') || '<div class="empty">Connect a platform for picks.</div>'}</ul></div></section>

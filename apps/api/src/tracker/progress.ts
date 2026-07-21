@@ -77,7 +77,8 @@ export async function getPlatformProgress(userId: number): Promise<PlatformProgr
       a.platform === 'atcoder' ? true
       : (a.platform === 'codeforces' || a.platform === 'gfg' || a.platform === 'leetcode') ? a.auth_tier >= 3
       : false;
-    // Only AtCoder/Codeforces are filled by the async code-backfill; LeetCode comes with sync.
+    // Filled by the async code-backfill when the adapter exposes fetchSubmissionCode. LeetCode's
+    // GraphQL submissionList history carries no code, so its accepted rows are backfilled too.
     const adapter = getAdapter(a.platform);
     const viaBackfill = codeCapable && typeof adapter.fetchSubmissionCode === 'function';
 

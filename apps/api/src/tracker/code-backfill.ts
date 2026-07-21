@@ -22,7 +22,7 @@ export async function codeBackfillPending(): Promise<number> {
        join platform_accounts a on a.user_id=s.user_id and a.platform=s.platform
       where s.verdict='OK' and s.code is null
         and s.platform in (${platforms.map((_, i) => '$' + (i + 1)).join(',')})
-        and (s.platform not in ('codeforces','gfg') or a.auth_tier >= 3)`,
+        and (s.platform not in ('codeforces','gfg','leetcode') or a.auth_tier >= 3)`,
     platforms);
   return Number(res.rows[0]?.n ?? 0);
 }
@@ -45,7 +45,7 @@ export async function backfillSubmissionCode(max = 20, log: (s: string) => void 
        left join problems p on p.platform=s.platform and p.platform_problem_id=s.platform_problem_id
       where s.verdict='OK' and s.code is null
         and s.platform in (${platforms.map((_, i) => '$' + (i + 1)).join(',')})
-        and (s.platform not in ('codeforces','gfg') or a.auth_tier >= 3)
+        and (s.platform not in ('codeforces','gfg','leetcode') or a.auth_tier >= 3)
       order by ${D.rand} limit ${Math.max(1, Math.floor(max))}`,
     platforms);
   if (!res.rows.length) return 0;

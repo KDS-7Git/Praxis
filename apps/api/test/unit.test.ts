@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { hashPassword, verifyPassword, encryptSecret, decryptSecret } from '../src/crypto.js';
 import { parseJSON } from '../src/ai/generation.js';
 import { LANGS, supportedLanguages } from '../src/code/runner.js';
-import { fetchAuthedSubmissionsPaged, leetcodeAdapter } from '../src/integrations/leetcode.js';
+import { fetchAuthedSubmissionsPaged, fetchAuthedSubmissionsViaGraphQL, leetcodeAdapter } from '../src/integrations/leetcode.js';
 import { generateKeyPairSync, createVerify } from 'node:crypto';
 import { config } from '../src/config.js';
 import { validateNotifyPatch } from '../src/notify/routes.js';
@@ -50,9 +50,15 @@ test('runner exposes the expected languages', () => {
 // CONTRACT is pinned here against a stubbed fetch. These are the guarantees that make the
 // "393 solved / 300 stored" mismatch converge instead of parking forever at the caller's max.
 
-/** A fake LeetCode authed dump of `total` submissions, served 20 per page. */
+/** A fake LeetCode authed REST dump of `total` submissions, served 20 per page.
+ *  fetchAuthedSubmissionsPaged now probes the GraphQL submissionList endpoint FIRST; this stub
+ *  only serves the REST url, and answers the GraphQL probe with an empty submissionList so the
+ *  pager cleanly falls back to this REST path (the behaviour these REST-contract tests pin). */
 function stubDump(total: number, onCall?: (offset: number) => void) {
   return async (url: any): Promise<any> => {
+    if (!String(url).includes('/api/submissions')) {
+      return { ok: true, status: 200, json: async () => ({ data: { submissionList: { lastKey: null, hasNext: false, submissions: [] } } }) };
+    }
     const offset = Number(/offset=(\d+)/.exec(String(url))?.[1] ?? 0);
     onCall?.(offset);
     const rows = Array.from({ length: Math.max(0, Math.min(20, total - offset)) }, (_, i) => ({
@@ -61,6 +67,26 @@ function stubDump(total: number, onCall?: (offset: number) => void) {
       runtime: '8 ms', memory: '17.1 MB', code: 'print(1)',
     }));
     return { ok: true, status: 200, json: async () => ({ submissions_dump: rows, has_next: offset + 20 < total }) };
+  };
+}
+
+/** A fake GraphQL submissionList of `total` submissions, served 20 per page. Reads the offset
+ *  from the POST body (not the url). Non-graphql urls get an empty REST dump. */
+function stubSubmissionList(total: number, onCall?: (offset: number) => void) {
+  return async (url: any, init?: any): Promise<any> => {
+    if (!String(url).includes('/graphql')) {
+      return { ok: true, status: 200, json: async () => ({ submissions_dump: [], has_next: false }) };
+    }
+    const vars = (JSON.parse(String(init?.body ?? '{}')).variables ?? {}) as { offset?: number };
+    const offset = Number(vars.offset ?? 0);
+    onCall?.(offset);
+    const submissions = Array.from({ length: Math.max(0, Math.min(20, total - offset)) }, (_, i) => ({
+      id: offset + i, title: `P${offset + i}`, titleSlug: `p-${offset + i}`,
+      status: 10, statusDisplay: 'Accepted', lang: 'python3',
+      timestamp: String(1700000000 + offset + i), url: `/submissions/detail/${offset + i}/`,
+      runtime: '8 ms', memory: '17.1 MB',
+    }));
+    return { ok: true, status: 200, json: async () => ({ data: { submissionList: { lastKey: null, hasNext: offset + 20 < total, submissions } } }) };
   };
 }
 
@@ -117,6 +143,86 @@ test('leetcode explains its cookie-free cap and drops it once a cookie is presen
   const uncapped = leetcodeAdapter.submissionFetchLimit!(3, 393);
   assert.equal(uncapped.fetchable, null, 'a session cookie exposes the full history');
   assert.equal(uncapped.capReason, null, 'nothing to explain when nothing is capped');
+});
+
+// ── LeetCode GraphQL submissionList (full history) + REST fallback ────────────
+// submissionList pages the FULL authenticated history (what leetcode.com's own page uses),
+// where the REST dump stopped short. It is now the primary path, with the REST dump as a
+// never-worse fallback. These pin the pager contract and the fallback, against a stubbed fetch.
+
+test('leetcode submissionList pager walks the whole history and maps rows canonically', async () => {
+  const page = await fetchAuthedSubmissionsViaGraphQL('sess', {}, stubSubmissionList(93) as any);
+  assert.equal(page.submissions.length, 93, 'every submission is paged via submissionList');
+  assert.equal(page.complete, true, 'hasNext=false marks the history complete');
+  assert.equal(page.nextOffset, 0, 'a completed pass restarts from the top next time');
+  assert.equal(page.error, null);
+  assert.equal(new Set(page.submissions.map((s) => s.platformSubmissionId)).size, 93, 'no double-counting');
+  const s = page.submissions[0];
+  assert.equal(s.platform, 'leetcode');
+  assert.equal(s.platformProblemId, 'p-0', 'titleSlug becomes the problem id');
+  assert.equal(s.verdict, 'OK', 'statusDisplay Accepted normalises to OK');
+  assert.equal(s.submittedAt, new Date(1700000000 * 1000).toISOString(), 'epoch-seconds timestamp → submittedAt');
+  assert.equal(s.code ?? null, null, 'submissionList carries no source code');
+});
+
+test('leetcode submissionList pager is resumable and respects the per-run budget', async () => {
+  const first = await fetchAuthedSubmissionsViaGraphQL('sess', { max: 40 }, stubSubmissionList(93) as any);
+  assert.equal(first.submissions.length, 40, 'the per-run budget is honoured');
+  assert.equal(first.complete, false, 'and the history is not falsely claimed complete');
+  assert.equal(first.nextOffset, 40, 'it records where to resume');
+  const seen: number[] = [];
+  const second = await fetchAuthedSubmissionsViaGraphQL(
+    'sess', { startOffset: first.nextOffset }, stubSubmissionList(93, (o) => seen.push(o)) as any);
+  assert.equal(second.submissions.length, 53, 'the remainder is fetched');
+  assert.equal(second.complete, true);
+  assert.ok(Math.min(...seen) >= 40, 'the resumed run never re-requests earlier pages');
+});
+
+test('leetcode prefers submissionList over the REST dump when both are available', async () => {
+  // Serve DIFFERENT data on each endpoint; the result must come from submissionList (g-*),
+  // proving GraphQL is the primary path — not the REST dump (p-*).
+  const fetchImpl = async (url: any, init?: any): Promise<any> => {
+    if (String(url).includes('/graphql')) {
+      const offset = Number((JSON.parse(String(init?.body ?? '{}')).variables ?? {}).offset ?? 0);
+      const submissions = Array.from({ length: Math.max(0, Math.min(20, 3 - offset)) }, (_, i) => ({
+        id: 900 + offset + i, title: `G${offset + i}`, titleSlug: `g-${offset + i}`,
+        status: 10, statusDisplay: 'Accepted', lang: 'python3', timestamp: String(1700000000 + i),
+        url: '', runtime: '8 ms', memory: '17 MB',
+      }));
+      return { ok: true, status: 200, json: async () => ({ data: { submissionList: { lastKey: null, hasNext: offset + 20 < 3, submissions } } }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ submissions_dump: [{ id: 1, title: 'P', title_slug: 'p-0', status_display: 'Accepted', lang: 'python3', timestamp: 1700000000, runtime: '', memory: '', code: 'x' }], has_next: false }) };
+  };
+  const page = await fetchAuthedSubmissionsPaged('sess', {}, fetchImpl as any);
+  assert.equal(page.submissions.length, 3, 'the submissionList rows are used');
+  assert.ok(page.submissions.every((s) => s.platformProblemId.startsWith('g-')), 'not the REST dump rows');
+});
+
+test('leetcode falls back to the REST dump when submissionList throws', async () => {
+  let restHits = 0;
+  const restStub = stubDump(5);
+  const fetchImpl = async (url: any, init?: any): Promise<any> => {
+    if (String(url).includes('/graphql')) throw new Error('graphql exploded');
+    restHits++;
+    return restStub(url);
+  };
+  const page = await fetchAuthedSubmissionsPaged('sess', {}, fetchImpl as any);
+  assert.ok(restHits > 0, 'the REST dump was used as a fallback');
+  assert.equal(page.submissions.length, 5, 'the full REST history is returned');
+  assert.equal(page.complete, true);
+  assert.equal(page.error, null);
+  assert.ok(page.submissions.every((s) => s.platformProblemId.startsWith('p-')), 'rows came from the REST dump');
+});
+
+test('leetcode falls back to the REST dump when submissionList reports an error', async () => {
+  // A 403 on the GraphQL endpoint must not surface as an empty history — the REST dump answers.
+  const fetchImpl = async (url: any): Promise<any> => {
+    if (String(url).includes('/graphql')) return { ok: false, status: 403, json: async () => ({}) };
+    return (stubDump(7) as any)(url);
+  };
+  const page = await fetchAuthedSubmissionsPaged('sess', {}, fetchImpl as any);
+  assert.equal(page.submissions.length, 7, 'the REST dump supplies the history');
+  assert.equal(page.complete, true);
 });
 
 // ── Notifications: settings validation ───────────────────────────────────────
