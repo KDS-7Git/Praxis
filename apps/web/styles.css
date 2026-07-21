@@ -963,7 +963,25 @@ svg text{font-family:var(--mono)}
 .tr-tag{font-family:var(--mono);font-size:.7rem;color:var(--faint)}
 .tr-prompt{font-size:.94rem;line-height:1.6;margin-bottom:11px;color:var(--text)}
 .tr-opts{display:flex;flex-direction:column;gap:7px}
-.tr-explain{margin-top:11px}
+.tr-opt{display:flex;align-items:flex-start;gap:12px;padding:10px 13px;border-radius:10px;border:1px solid var(--line);
+  background:var(--surface-2);font-size:.9rem;line-height:1.5}
+.tr-opt .tx-key{width:24px;height:24px;font-size:.72rem}
+.tr-opt .tx-otext{flex:1;min-width:0;padding-top:2px}
+.tr-opt .tr-mark{flex:none;align-self:center;white-space:nowrap}
+.tr-opt.correct{border-color:color-mix(in srgb,var(--good) 48%,transparent);background:color-mix(in srgb,var(--good) 10%,var(--surface))}
+.tr-opt.correct .tx-key{background:var(--good);border-color:var(--good);color:#04130c}
+.tr-opt.wrong{border-color:color-mix(in srgb,var(--crit) 48%,transparent);background:var(--crit-soft)}
+.tr-opt.wrong .tx-key{background:var(--crit);border-color:var(--crit);color:#fff}
+/* An answer-review card, one per question, banked with a status stripe. */
+.tr-review{display:flex;flex-direction:column;gap:14px;margin-top:2px}
+.tr-review article{padding:16px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);
+  position:relative;overflow:hidden}
+.tr-review article::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--good);opacity:.6}
+.tr-review article.bad::before{background:var(--crit)}
+.tr-review article.skip::before{background:var(--faint)}
+.tr-explain{margin-top:13px;padding:11px 14px;border-radius:9px;background:var(--surface-2);border-left:2px solid var(--accent);
+  font-size:.86rem;line-height:1.6;color:var(--dim)}
+.tr-explain b{display:inline-flex;align-items:center;gap:6px;color:var(--text);margin-right:6px}
 
 /* ── Quiz / practice ── */
 .q{padding:15px 0;border-top:1px solid var(--line)} .q:first-child{border-top:0}

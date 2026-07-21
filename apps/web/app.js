@@ -2334,27 +2334,32 @@ async function vExercise(slug) {
 }
 
 // ── Practice ──
-async function vPractice() {
+async function vPractice(query) {
   view().innerHTML = loading();
   const c = await api('/api/practice/counts'); const counts = c.counts || [];
   const domains = [...new Set(counts.map((x) => x.domain))]; const total = counts.reduce((s, x) => s + x.count, 0);
   const domTotal = (d) => counts.filter((x) => x.domain === d).reduce((s, x) => s + Number(x.count), 0);
+  // A deep-link from the daily plan's drill can pre-fill (and auto-start) a paper.
+  const q = query || new URLSearchParams();
+  const qDom = q.get('domain'), qDiff = q.get('difficulty'), qN = q.get('n'), qAuto = q.get('start') === '1' || !!qDom;
   view().innerHTML = head('Practice tests', `Timed, exam-style sets drawn from a bank of ${total} questions — a fresh paper every attempt.`) + `
     <section class="card mb"><div class="card-head"><h2>${icon('practice', 16)} Build a paper</h2><span class="hint">sampled and shuffled per attempt</span></div><div class="card-body">
       <div class="row" style="align-items:flex-end">
-        <div class="field"><label>Subject</label><select id="prDom"><option value="">All subjects</option>${domains.map((d) => `<option value="${esc(d)}">${esc(dmeta(d).label)} · ${domTotal(d)}</option>`).join('')}</select></div>
-        <div class="field"><label>Difficulty</label><select id="prDiff"><option value="">Mixed</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></div>
-        <div class="field"><label>Questions</label><select id="prN"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select></div>
+        <div class="field"><label>Subject</label><select id="prDom"><option value="">All subjects</option>${domains.map((d) => `<option value="${esc(d)}"${d === qDom ? ' selected' : ''}>${esc(dmeta(d).label)} · ${domTotal(d)}</option>`).join('')}</select></div>
+        <div class="field"><label>Difficulty</label><select id="prDiff">${[['', 'Mixed'], ['beginner', 'Beginner'], ['intermediate', 'Intermediate'], ['advanced', 'Advanced']].map(([v, t]) => `<option value="${v}"${v === (qDiff || '') ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="field"><label>Questions</label><select id="prN">${[5, 10, 15, 20, 30].map((n) => `<option${String(n) === (qN || '10') ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
         <button class="btn" id="prStart">${icon('play', 15)} Start test</button></div>
       <p class="faint" style="font-size:.78rem;margin:10px 0 0">You get a countdown sized to the paper (60s/90s/120s per question by difficulty), a question palette and flags for review. Answers stay hidden until you submit.</p>
       </div></section>
     <div id="prMount"></div>`;
-  $('prStart').onclick = () => startTest({
+  const launch = () => startTest({
     mountId: 'prMount', kicker: 'Practice test',
     title: ($('prDom').value ? dmeta($('prDom').value).label : 'Mixed subjects') + ' — ' + $('prN').value + ' questions',
     domain: $('prDom').value || undefined, difficulty: $('prDiff').value || undefined,
     practiceCount: +$('prN').value, max: +$('prN').value,
   });
+  $('prStart').onclick = launch;
+  if (qAuto && qDom) launch();
 }
 // After a test: point at resources for the topics that were actually missed.
 async function renderImprove(wrongQs) {
@@ -3592,7 +3597,13 @@ let pageTimer = null;
 function router() {
   if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
   rpStart();
-  const hash = location.hash || '#/dashboard'; const parts = hash.slice(2).split('/'); const v = parts[0] || 'dashboard';
+  // Split off any ?query before routing, so a deep-link like
+  // #/practice?domain=dsa&n=8 routes to `practice` and the params reach the view.
+  const raw = (location.hash || '#/dashboard').slice(2);
+  const qi = raw.indexOf('?');
+  const path = qi >= 0 ? raw.slice(0, qi) : raw;
+  const routeQuery = new URLSearchParams(qi >= 0 ? raw.slice(qi + 1) : '');
+  const parts = path.split('/'); const v = parts[0] || 'dashboard';
   markActiveNav();
   $('crumbs').innerHTML = `<span class="mono faint">~/</span><b>${(CRUMB[v] || 'Dashboard').toLowerCase()}</b>`;
   // Detail routes (a specific exercise/lab) get the workspace treatment; the
@@ -3606,7 +3617,7 @@ function router() {
     roadmap: () => (parts[1] === 'week' ? vRoadmapWeek(parts[2]) : vRoadmap(parts[1])),
     plan: () => vPlan(parts[1]), coverage: vCoverage, activity: vActivity, contests: () => (!parts[1] ? vContests()
       : parts[1] === 'analysis' ? vContestAnalysis()
-      : vContestDetail(parts[1], decodeURIComponent(parts.slice(2).join('/')))), mentor: () => vMentor(parts[1], parts.slice(2).join('/')), interview: vInterview, practice: vPractice, resources: vResources, generate: vGenerate, settings: () => vSettings(parts[1]),
+      : vContestDetail(parts[1], decodeURIComponent(parts.slice(2).join('/')))), mentor: () => vMentor(parts[1], parts.slice(2).join('/')), interview: vInterview, practice: () => vPractice(routeQuery), resources: vResources, generate: vGenerate, settings: () => vSettings(parts[1]),
     learn: () => parts[1] ? vTrack(parts[1]) : vLearn(), lesson: () => vLesson(parts[1]),
     code: () => parts[1] ? vExercise(parts[1]) : vCode(), cyber: () => parts[1] ? vLab(parts[1]) : vCyber(),
   };
