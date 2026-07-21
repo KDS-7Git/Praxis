@@ -140,62 +140,62 @@
             "p^(a-2) mod a"
           ],
           "answer": 0,
-          "explain": "Fermat's Little Theorem states that a^(p-1) ≡ 1 (mod p) whenever gcd(a, p) = 1. Dividing both sides by a gives a^(p-2) ≡ a^(-1) (mod p), so the inverse is a^(p-2) computed with fast exponentiation. Note a^(p-1) is just 1, not the inverse."
+          "explain": "Fermat's Little Theorem gives a^(p-1) ≡ 1 (mod p) when gcd(a, p) = 1; dividing by a yields a^(p-2) ≡ a^(-1) (mod p), computed with fast exponentiation. a^(p-1) is just 1, not the inverse."
         },
         {
           "prompt": "The modular inverse of a modulo m exists if and only if which condition holds?",
           "options": [
+            "m is a prime number",
             "gcd(a, m) = 1",
-            "m is prime",
-            "a < m",
-            "a is prime"
+            "a is less than m",
+            "a is a prime number"
           ],
-          "answer": 0,
-          "explain": "An inverse a^(-1) satisfies a·x ≡ 1 (mod m), which is solvable exactly when gcd(a, m) = 1. Primality of m is a sufficient special case (every nonzero residue is then coprime to m) but not necessary, and the sizes or primality of a alone are irrelevant."
+          "answer": 1,
+          "explain": "a·x ≡ 1 (mod m) is solvable exactly when gcd(a, m) = 1. m being prime is a sufficient special case (then every nonzero residue is coprime to m) but not necessary; the size or primality of a alone is irrelevant."
         },
         {
           "prompt": "Using binary (fast) exponentiation, how many modular multiplications are needed to compute a^n mod m?",
           "options": [
-            "O(log n)",
             "O(n)",
             "O(sqrt(n))",
+            "O(log n)",
             "O(n log n)"
           ],
-          "answer": 0,
-          "explain": "Fast exponentiation repeatedly squares the base and multiplies in the current bit of the exponent, so it performs O(log n) squarings and at most O(log n) additional multiplications. The naive approach of multiplying a by itself n times is O(n), exponentially slower for large exponents."
+          "answer": 2,
+          "explain": "Fast exponentiation squares the base and multiplies in each set bit of the exponent, so it performs O(log n) multiplications. Naively multiplying a by itself n times is O(n), exponentially slower for large exponents."
         },
         {
           "prompt": "Given the system x ≡ a1 (mod n1) and x ≡ a2 (mod n2) with gcd(n1, n2) = 1, what does the Chinese Remainder Theorem guarantee?",
           "options": [
-            "A unique solution modulo n1·n2",
-            "No solution exists in general",
             "Exactly n1·n2 distinct solutions modulo n1·n2",
-            "Exactly gcd(n1, n2) solutions"
+            "No solution exists in general",
+            "Exactly gcd(n1, n2) solutions",
+            "A unique solution modulo n1·n2"
           ],
-          "answer": 0,
-          "explain": "When the moduli are pairwise coprime, CRT guarantees exactly one solution modulo the product n1·n2. If gcd(n1, n2) > 1, a solution exists only when a1 ≡ a2 modulo that gcd, so the coprimality condition is what makes the unique-solution guarantee hold."
+          "answer": 3,
+          "explain": "With pairwise coprime moduli, CRT guarantees exactly one solution modulo the product n1·n2. If gcd(n1, n2) > 1, a solution exists only when a1 ≡ a2 modulo that gcd, so coprimality is what makes the unique-solution guarantee hold."
         },
         {
           "prompt": "In C++, with a and b both in [0, m), evaluating (a - b) % m can produce a negative result. Which expression reliably yields the correct non-negative residue?",
           "options": [
             "((a - b) % m + m) % m",
-            "(a - b) % m",
+            "((a % m) - (b % m)) % m",
             "abs((a - b) % m)",
             "(a - b + m)"
           ],
           "answer": 0,
-          "explain": "C++ integer % keeps the sign of the dividend, so a - b being negative gives a negative remainder. Adding m and taking % m again maps it back into [0, m). Using abs would flip the sign incorrectly (giving the wrong residue), and (a - b + m) omits the final reduction so it can still exceed m."
+          "explain": "C++ integer % keeps the sign of the dividend, so a - b being negative gives a negative remainder. Adding m and taking % m again maps it back into [0, m). Reducing the two terms first still leaves a negative intermediate, abs flips the sign to the wrong residue, and (a - b + m) omits the final reduction."
         },
         {
           "prompt": "When the modulus m is composite (not prime) but gcd(a, m) = 1, which method correctly computes a^(-1) mod m?",
           "options": [
-            "The Extended Euclidean Algorithm on a and m",
             "a^(m-2) mod m, directly by Fermat's Little Theorem",
-            "a^(m-1) mod m",
-            "m^(a-2) mod a"
+            "The Extended Euclidean Algorithm on a and m",
+            "a^(m-1) mod m, since that equals 1",
+            "m^(a-2) mod a, by symmetry of inverses"
           ],
-          "answer": 0,
-          "explain": "The Extended Euclidean Algorithm finds integers x, y with a·x + m·y = gcd(a, m) = 1, so x mod m is the inverse and this works for any modulus. Fermat's Little Theorem (a^(m-2)) requires m to be prime; for composite m one would instead need Euler's theorem with a^(φ(m)-1), where φ is the totient."
+          "answer": 1,
+          "explain": "The Extended Euclidean Algorithm finds x, y with a·x + m·y = gcd(a, m) = 1, so x mod m is the inverse for any modulus. Fermat's a^(m-2) requires m prime; for composite m you'd need Euler's a^(φ(m)-1). And a^(m-1) is not 1 for composite m."
         }
       ]
     },
@@ -206,68 +206,68 @@
         {
           "prompt": "In the priority-queue Dijkstra implementation, why is the line `if (d > dist[u]) continue;` used before relaxing u's edges?",
           "options": [
-            "It detects negative-weight edges and aborts before producing a wrong answer",
-            "It skips stale heap entries left over from a superseded, larger tentative distance, since keys are never decreased in place",
-            "It prevents integer overflow when computing dist[u] + w",
-            "It guarantees each vertex is pushed onto the heap at most once"
+            "It detects a negative edge and aborts before a wrong answer",
+            "It prevents overflow in computing dist[u] + w",
+            "It skips stale heap entries with an outdated distance",
+            "It ensures each vertex is pushed at most once"
           ],
-          "answer": 1,
-          "explain": "Dijkstra here uses lazy deletion: instead of decreasing a key inside the heap, a new, better (distance, vertex) pair is pushed and the old one is left behind. When an outdated pair surfaces, `d` exceeds the already-finalized `dist[u]`, so it is skipped. A vertex can still be pushed multiple times; the guard just discards obsolete pops, keeping the total work O(m log n)."
+          "answer": 2,
+          "explain": "Dijkstra here uses lazy deletion: instead of decreasing a key, a better (distance, vertex) pair is pushed and the stale one left behind. When an outdated pair pops, d > dist[u], so it is skipped. Vertices can still be pushed multiple times, so 'at most once' is false; total work stays O(m log n)."
         },
         {
           "prompt": "A single-source shortest-path problem has edge weights that can be negative, and you must also report whether any reachable negative cycle exists. Which algorithm fits, and what is its time complexity?",
           "options": [
             "Dijkstra, O(m log n)",
             "0-1 BFS with a deque, O(n + m)",
-            "Bellman-Ford, O(n·m)",
-            "Floyd-Warshall, O(n^3)"
+            "Floyd-Warshall, O(n^3)",
+            "Bellman-Ford, O(n·m)"
           ],
-          "answer": 2,
-          "explain": "Dijkstra is unsafe with negative edges because a finalized vertex can later be improved. Bellman-Ford relaxes every edge n-1 times (O(n·m)) and, crucially, if any edge still relaxes on an n-th round, a reachable negative cycle is detected. 0-1 BFS only handles weights in {0,1}; Floyd-Warshall solves all-pairs and detects negative cycles via dist[i][i] < 0, but it is O(n^3) and not single-source-oriented."
+          "answer": 3,
+          "explain": "Dijkstra is unsafe with negative edges because a finalized vertex can later improve. Bellman-Ford relaxes every edge n-1 times (O(n·m)); if any edge still relaxes on an n-th round, a reachable negative cycle is detected. 0-1 BFS needs weights in {0,1}; Floyd-Warshall is all-pairs O(n^3)."
         },
         {
           "prompt": "In 0-1 BFS with a deque, an edge of weight 0 is pushed to the FRONT and an edge of weight 1 to the BACK. What property of the deque does this maintain, and why is it correct?",
           "options": [
-            "The deque holds at most two distinct tentative distances (some value d and d+1), so front-first processing finalizes vertices in nondecreasing distance order",
-            "The deque is a max-heap in disguise, so the largest distance is always processed first",
-            "Each vertex appears in the deque exactly once, eliminating the need for a stale-entry check",
-            "Pushing 0-edges to the front guarantees O(log n) per operation like a Fibonacci heap"
+            "It holds only two levels d and d+1, so front pops are nondecreasing",
+            "It behaves as a max-heap in disguise, so the largest distance pops first",
+            "Each vertex appears exactly once, eliminating any stale-entry check",
+            "Pushing 0-edges to the front gives O(log n) per op, like a Fibonacci heap"
           ],
           "answer": 0,
-          "explain": "During 0-1 BFS the deque only ever contains vertices at two consecutive distance levels, d (front region) and d+1 (back region). A 0-edge keeps the distance the same, so it belongs with the current front; a 1-edge increments it, so it goes to the back. Processing front-first therefore finalizes vertices in nondecreasing distance order in O(n + m), and a stale-entry guard is still needed because a vertex can be enqueued more than once."
+          "explain": "During 0-1 BFS the deque only ever spans two consecutive levels, d (front) and d+1 (back). A 0-edge keeps the distance, so it joins the front; a 1-edge increments it, so it goes to the back. Front-first processing finalizes vertices in nondecreasing order in O(n + m); a stale-entry guard is still needed since a vertex can be enqueued more than once."
         },
         {
           "prompt": "Why must the vertex index k be the OUTERMOST of the three nested loops in Floyd-Warshall?",
           "options": [
-            "It minimizes cache misses on the dist matrix",
-            "It ensures the inner loops relax edges in sorted order of weight",
-            "It maintains the invariant that after iteration k, dist[i][j] is the shortest path using only intermediate vertices from {1..k}; otherwise dist[i][k] and dist[k][j] would be incomplete when used",
-            "It lets the algorithm terminate early once no distance changes"
+            "It minimizes cache misses when scanning the dist matrix",
+            "After pass k, dist[i][j] uses only intermediates in {1..k}",
+            "It relaxes edges in nondecreasing order of weight",
+            "It lets the algorithm stop early when nothing changes"
           ],
-          "answer": 2,
-          "explain": "Floyd-Warshall is a DP whose invariant after the k-th outer iteration is that dist[i][j] uses only intermediate vertices in {1..k}. Placing k outermost guarantees dist[i][k] and dist[k][j] already account for all needed intermediates before pair (i,j) routes through k. If k were an inner loop, those two subpaths would not yet be finalized and the recurrence would be wrong."
+          "answer": 1,
+          "explain": "Floyd-Warshall's DP invariant is that after the k-th outer pass, dist[i][j] uses only intermediate vertices in {1..k}. Placing k outermost guarantees dist[i][k] and dist[k][j] are already final before pair (i,j) routes through k. As an inner loop, those subpaths wouldn't be ready and the recurrence would be wrong."
         },
         {
           "prompt": "For distances in this lesson, INF is set to 0x3f3f3f3f3f3f3f3f (about 4.6e18) in a long long rather than to LLONG_MAX. What is the main reason?",
           "options": [
             "It is the largest value that fits in a 32-bit int",
-            "LLONG_MAX is not a valid initializer for arrays",
-            "Adding a weight to INF (INF + w, even INF + INF) stays within long long range and does not overflow, and the byte pattern 0x3f fills cleanly with memset",
-            "It makes comparisons faster because it is a power of two"
+            "LLONG_MAX is not a valid initializer for such arrays",
+            "INF + w won't overflow, and 0x3f fills via memset",
+            "It compares faster because it is a power of two"
           ],
           "answer": 2,
-          "explain": "Relaxations compute dist[u] + w, so INF must survive additions without overflowing. 0x3f3f3f3f3f3f3f3f is huge yet leaves ample headroom (even INF + INF stays below 2^63), unlike LLONG_MAX which overflows on any addition. Its repeating byte 0x3f also lets memset(dist, 0x3f, sizeof dist) fill the array in one call."
+          "explain": "Relaxations compute dist[u] + w, so INF must survive additions. 0x3f3f3f3f3f3f3f3f is huge yet even INF + INF stays below 2^63, unlike LLONG_MAX which overflows on any addition. Its repeating byte 0x3f also lets memset(dist, 0x3f, sizeof dist) fill the array in one call."
         },
         {
           "prompt": "You must find the cheapest route where you may halve the cost of exactly one edge. The lesson models this by running Dijkstra over nodes (city, coupon_used) with coupon_used in {0,1}. Why does plain Dijkstra remain valid on this expanded graph?",
           "options": [
-            "The coupon edges have negative weight, which Dijkstra handles as long as there is only one",
-            "Halving a cost never makes an edge weight negative, so all transitions stay non-negative and Dijkstra's finalization argument still holds",
-            "The state space is small enough that correctness no longer depends on non-negativity",
-            "Dijkstra is only valid because the graph is guaranteed to be a DAG after layering"
+            "The coupon creates a negative edge, which Dijkstra allows if there's just one",
+            "The state space is small, so non-negativity no longer matters",
+            "The layered graph is a DAG, which is why Dijkstra is valid",
+            "Half a non-negative cost stays non-negative, so finalization holds"
           ],
-          "answer": 1,
-          "explain": "Layering the state into (city, coupon_used) turns the coupon into an edge that crosses from layer 0 to layer 1 at half the original cost. Since half of a non-negative even cost is still non-negative, every transition in the expanded graph is non-negative, so Dijkstra's guarantee (a popped minimum is final) is preserved. This 2-layer-graph trick generalizes to (vertex, parity), (vertex, fuel), and at-most-k-free-edges as a (k+1)-layer graph."
+          "answer": 3,
+          "explain": "Layering into (city, coupon_used) turns the coupon into an edge that crosses layers at half the original cost. Half of a non-negative cost is still non-negative, so every transition stays non-negative and Dijkstra's guarantee (a popped minimum is final) holds. Dijkstra does NOT tolerate even a single negative edge, so option one is false."
         }
       ]
     }

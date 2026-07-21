@@ -104,57 +104,57 @@
         {
           "prompt": "Two threads of the same process each need to modify a large shared in-memory graph. Why are threads a better fit than separate processes here?",
           "options": [
-            "Threads share the same address space, so both see the graph with no copying or serialization",
-            "Threads always run on more cores than processes",
-            "Threads cannot have race conditions",
-            "Processes cannot access the heap"
+            "Threads always get scheduled on more cores than processes",
+            "They share one address space and see the graph directly",
+            "Threads are immune to data races on shared state",
+            "Processes are forbidden from allocating heap memory"
           ],
-          "answer": 0,
-          "explain": "Threads of one process share the heap and globals, so they can both work on the same in-memory structure directly. The cost is that you must synchronize access. Separate processes would need IPC or shared-memory copies."
+          "answer": 1,
+          "explain": "Threads of one process share the heap and globals, so both can work on the same in-memory structure directly — the cost is that you must synchronize access. They aren't guaranteed more cores, aren't immune to races, and separate processes can certainly use the heap (just not each other's)."
         },
         {
           "prompt": "A CPython program is CPU-bound and you want it to use all 4 cores. What actually helps?",
           "options": [
             "Spawn more threads; the GIL parallelizes them",
-            "Use multiple processes (e.g. multiprocessing), since the GIL serializes Python bytecode across threads",
-            "Raise the thread priority with renice",
-            "Nothing can use more than one core in Python"
+            "Raise thread priority with renice to force cores",
+            "Use multiple processes, since each has its own GIL",
+            "Nothing in Python can ever use a second core"
           ],
-          "answer": 1,
-          "explain": "The Global Interpreter Lock lets only one thread execute Python bytecode at a time, so threads don't give CPU parallelism in CPython. Separate processes each have their own interpreter and GIL, achieving true multi-core parallelism."
+          "answer": 2,
+          "explain": "The Global Interpreter Lock lets only one thread execute Python bytecode at a time, so threads don't give CPU parallelism in CPython. Separate processes each have their own interpreter and GIL, achieving true multi-core parallelism. Priority/renice does not lift the GIL, and the 'impossible' claim is false."
         },
         {
           "prompt": "In `ps`, a process shows state 'D' (uninterruptible sleep) and is using ~0% CPU. What is most likely happening?",
           "options": [
-            "The scheduler has a bug and won't run it",
-            "It is spinning in a busy loop",
-            "It is blocked waiting on I/O and is not runnable, so the scheduler correctly isn't giving it CPU",
-            "It is deadlocked on a mutex"
+            "The scheduler is buggy and refuses to run it",
+            "It is spinning in a tight busy loop",
+            "It is deadlocked waiting on a userspace mutex lock",
+            "It is blocked in the kernel on I/O, not runnable"
           ],
-          "answer": 2,
-          "explain": "State D means blocked in the kernel on I/O (often disk). It is not runnable, so consuming no CPU is expected — the fix is faster/less I/O, not the scheduler. Don't blame scheduling for time spent waiting on I/O."
+          "answer": 3,
+          "explain": "State D means blocked in the kernel on I/O (often disk); the process is not runnable, so consuming no CPU is expected — the fix is faster/less I/O, not the scheduler. Busy-spinning would burn CPU, and a userspace mutex wait shows as 'S' (interruptible), not 'D'."
         },
         {
           "prompt": "Why does a multi-level feedback queue keep an interactive editor responsive while a compiler saturates the CPU?",
           "options": [
-            "It runs the editor on a dedicated core",
-            "CPU-bound jobs that use their whole slice sink to lower-priority queues, while I/O-bound jobs that yield early stay near the top",
-            "It gives every process an identical fixed time slice",
-            "It uses shortest-job-first with known job lengths"
+            "Jobs burning their full slice sink to lower queues",
+            "It pins the editor to its own dedicated core",
+            "It gives every process one identical fixed slice",
+            "It runs shortest-job-first from known job lengths ahead"
           ],
-          "answer": 1,
-          "explain": "MLFQ demotes jobs that consistently consume their full time slice (CPU-bound like a compile) and keeps jobs that block early for I/O (interactive) at high priority, so the editor is scheduled quickly when it wakes."
+          "answer": 0,
+          "explain": "MLFQ demotes jobs that consistently consume their full time slice (CPU-bound, like a compile) and keeps jobs that block early for I/O (interactive) near the top, so the editor is scheduled quickly when it wakes. It uses neither dedicated cores, equal fixed slices, nor known job lengths."
         },
         {
           "prompt": "A high-priority thread stalls because it needs a lock held by a low-priority thread that never gets scheduled. What is this and a standard fix?",
           "options": [
-            "Deadlock; break the circular wait",
+            "Deadlock; break the circular wait among the threads",
+            "Priority inversion; boost the holder by inheritance",
             "Starvation; lower the high-priority thread",
-            "Priority inversion; use priority inheritance to temporarily boost the lock holder",
-            "Thrashing; add more RAM"
+            "Thrashing; add more physical RAM"
           ],
-          "answer": 2,
-          "explain": "This is priority inversion. Priority inheritance temporarily raises the low-priority lock holder to the waiter's priority so it can finish and release the lock, unblocking the high-priority thread."
+          "answer": 1,
+          "explain": "This is priority inversion: a high-priority thread waits on a lock held by a low-priority thread that can't get scheduled. Priority inheritance temporarily raises the holder to the waiter's priority so it finishes and releases the lock. It isn't deadlock (no cycle), plain starvation, or thrashing."
         }
       ]
     },
@@ -165,57 +165,57 @@
         {
           "prompt": "Two threads run 1,000,000 `counter++` operations each on a shared unlocked counter, and the final value is less than 2,000,000. Why?",
           "options": [
-            "The compiler dropped some increments as dead code",
-            "`counter++` is read-modify-write; threads interleave between the read and the write and lose updates",
-            "Integer overflow reset the counter",
-            "The scheduler skipped some iterations"
+            "The compiler removed some increments as dead code",
+            "Signed integer overflow reset the counter to zero",
+            "Interleaved read-modify-write loses some updates",
+            "The scheduler silently skipped some loop iterations"
           ],
-          "answer": 1,
-          "explain": "`counter++` is three steps (read, add, write). If both threads read the same value before either writes back, one increment is lost. Protecting it with a mutex or using an atomic fixes it."
+          "answer": 2,
+          "explain": "`counter++` is three steps — read, add, write. If both threads read the same value before either writes back, one increment is lost. Protecting it with a mutex or using an atomic fixes it. It's not dead-code elimination, overflow (values stay far below the limit), or skipped iterations."
         },
         {
           "prompt": "You have a connection pool of exactly 5 reusable connections and many worker threads. Which primitive expresses this most directly?",
           "options": [
-            "A single mutex",
-            "A counting semaphore initialized to 5",
-            "A condition variable with no lock",
-            "A spinlock"
+            "A single mutex guarding the pool",
+            "A lock-free condition variable",
+            "A spinlock wrapped around each connection",
+            "A counting semaphore initialized to 5"
           ],
-          "answer": 1,
-          "explain": "A counting semaphore holds a number of permits. Initialized to 5, `sem_wait` blocks a thread when all connections are in use and `sem_post` returns one. A mutex only models a single exclusive resource."
+          "answer": 3,
+          "explain": "A counting semaphore holds a number of permits; initialized to 5, `sem_wait` blocks a thread when all connections are in use and `sem_post` returns one. A single mutex models just one exclusive resource, and a condition variable needs an associated lock plus its own counter."
         },
         {
           "prompt": "Thread 1 does lock(A); lock(B). Thread 2 does lock(B); lock(A). They hang. Which single change reliably prevents this deadlock?",
           "options": [
-            "Make both mutexes recursive",
-            "Enforce a global lock order so every thread acquires A before B",
-            "Increase thread priorities",
-            "Add more CPU cores"
+            "Impose one lock order: always A before B",
+            "Make both mutexes recursive and reentrant",
+            "Raise both threads' scheduling priority",
+            "Add more CPU cores to the machine"
           ],
-          "answer": 1,
-          "explain": "The hang is a circular wait. A consistent global lock ordering (always A before B) breaks the circular-wait Coffman condition, making the cycle impossible. Recursive mutexes and priorities don't address it."
+          "answer": 0,
+          "explain": "The hang is a circular wait. A consistent global lock ordering (always A before B) breaks the circular-wait Coffman condition, making the cycle impossible. Recursive mutexes, higher priority, and more cores don't remove the cycle."
         },
         {
           "prompt": "Which set of conditions must ALL hold simultaneously for a deadlock to be possible?",
           "options": [
-            "Mutual exclusion, hold-and-wait, no preemption, circular wait",
-            "Starvation, livelock, aging, priority inversion",
-            "Paging, swapping, thrashing, faulting",
-            "Fork, exec, wait, exit"
+            "Mutual exclusion, preemption, aging, and bounded waiting",
+            "Hold-and-wait, starvation, livelock, and circular wait",
+            "Mutual exclusion, hold-and-wait, full preemption, and no cycle",
+            "Mutual exclusion, hold-and-wait, no preemption, circular wait"
           ],
-          "answer": 0,
-          "explain": "These are the four Coffman conditions. Because all four are necessary, breaking any single one (e.g. lock ordering breaks circular wait) prevents deadlock entirely."
+          "answer": 3,
+          "explain": "These are the four Coffman conditions — mutual exclusion, hold-and-wait, no preemption, and circular wait. Because all four are necessary, breaking any single one (e.g. lock ordering breaks circular wait) prevents deadlock. Sets that include starvation, livelock, or preemption misstate them."
         },
         {
           "prompt": "Two threads are burning CPU, constantly changing state in response to each other, but no work completes. What is this?",
           "options": [
             "Deadlock",
-            "Starvation",
             "Livelock",
+            "Starvation",
             "A race condition"
           ],
-          "answer": 2,
-          "explain": "In livelock threads remain active and keep reacting to each other (like two people repeatedly stepping aside in a hallway) but make no progress. Unlike deadlock, CPU is busy; unlike a race, the issue is lack of forward progress."
+          "answer": 1,
+          "explain": "In livelock threads remain active and keep reacting to each other (like two people repeatedly stepping aside in a hallway) but make no progress. Unlike deadlock the CPU is busy; unlike starvation some threads aren't merely denied resources; unlike a race the defect is lack of forward progress, not a data hazard."
         }
       ]
     },
@@ -226,57 +226,57 @@
         {
           "prompt": "In `top`, a JVM shows VIRT of 20 GB but RES of 200 MB on a machine with 8 GB RAM. Is this a problem?",
           "options": [
-            "Yes, it is using 20 GB of RAM and will crash",
-            "No — VIRT is reserved virtual address space; RES (RSS) is the actual physical RAM in use, here only 200 MB",
-            "Yes, VIRT must always be smaller than RAM",
-            "No, because swap is unlimited"
+            "Yes, it uses 20 GB of RAM and will soon crash",
+            "Yes, VIRT must always stay smaller than RAM",
+            "No, because swap space here is effectively unlimited",
+            "No — VIRT is reserved address space, RSS real RAM"
           ],
-          "answer": 1,
-          "explain": "Virtual size is address space reserved, much of it never backed by RAM. RES/RSS is the physical memory actually used. 20 GB VIRT with 200 MB RSS is normal and not a memory problem."
+          "answer": 3,
+          "explain": "Virtual size is address space reserved, much of it never backed by RAM; RES/RSS is the physical memory actually used. 20 GB VIRT with 200 MB RSS is normal, not a crash risk. VIRT routinely exceeds RAM, and it has nothing to do with swap being 'unlimited'."
         },
         {
           "prompt": "Your program slows to a crawl and `/usr/bin/time -v` reports many 'major page faults.' What does a major fault cost and imply?",
           "options": [
-            "It is free; just a mapping update",
-            "It requires reading the page from disk/swap, costing milliseconds — roughly 100,000x a RAM access",
-            "It means the CPU is overheating",
-            "It indicates a deadlock"
+            "It reads the page from disk/swap, taking ms",
+            "It's free — merely a page-table mapping update",
+            "It signals the CPU is overheating and throttling down",
+            "It indicates two threads are deadlocked"
           ],
-          "answer": 1,
-          "explain": "A major fault must fetch the page from disk or swap, taking milliseconds versus nanoseconds for RAM. Many per second means the working set exceeds RAM (thrashing), and throughput collapses while the CPU waits on I/O."
+          "answer": 0,
+          "explain": "A major fault must fetch the page from disk or swap, taking milliseconds versus nanoseconds for RAM — roughly a 100,000x gap. Many per second means the working set exceeds RAM (thrashing). A minor fault is the cheap mapping update; the cause is unrelated to CPU temperature or deadlock."
         },
         {
           "prompt": "`df -h` shows plenty of free space, but creating new files fails with 'No space left on device.' What is the likely cause?",
           "options": [
-            "The disk is physically full despite what df says",
-            "The file system has run out of inodes (check `df -i`), often from millions of tiny files",
-            "The page cache is full",
-            "Journaling is disabled"
+            "The disk is physically full despite df output",
+            "The page cache filled up and blocks writes",
+            "The filesystem is out of inodes — check `df -i`",
+            "Journaling is disabled on the filesystem"
           ],
-          "answer": 1,
-          "explain": "Each file needs an inode, and the inode table is finite. Millions of tiny files can exhaust inodes while data blocks remain free. `df -i` shows inode usage; that's the real limit here."
+          "answer": 2,
+          "explain": "Each file needs an inode, and the inode table is finite; millions of tiny files can exhaust inodes while data blocks remain free. `df -i` shows inode usage — that's the real limit here. The page cache and journaling settings don't produce ENOSPC on create."
         },
         {
           "prompt": "You call `write(fd, buf, n)` and it returns success, then the machine loses power and the data is gone. Why?",
           "options": [
-            "write() corrupts data on power loss",
-            "write() only places data in the kernel page cache; it isn't durable until flushed — call fsync(fd) to force it to disk",
-            "The file system was not journaled",
-            "The disk was full"
+            "write() corrupts the file when power is lost",
+            "write() only fills the page cache; fsync flushes it",
+            "The filesystem was not mounted with journaling on",
+            "The underlying disk had silently filled up"
           ],
           "answer": 1,
-          "explain": "A successful write() means the data reached the kernel's buffered page cache, not necessarily the physical disk. `fsync(fd)` forces the flush so the data survives a crash. Buffering is why writes are fast but not immediately durable."
+          "explain": "A successful write() means the data reached the kernel's buffered page cache, not necessarily the physical disk. `fsync(fd)` forces the flush so the data survives a crash. Buffering is why writes are fast but not immediately durable — journaling and disk-full aren't the issue."
         },
         {
           "prompt": "Profiling shows your I/O-heavy program spends most time in kernel/system CPU, and `strace -c` reveals millions of tiny `write` calls. What is the fix?",
           "options": [
-            "Increase the process priority with nice",
-            "Buffer output so many small writes become a few large syscalls, reducing user/kernel boundary crossings",
-            "Add more RAM",
-            "Switch to a faster CPU"
+            "Raise the process priority with nice",
+            "Add much more physical RAM to the machine",
+            "Buffer output into a few large writes",
+            "Switch to a faster single-core CPU"
           ],
-          "answer": 1,
-          "explain": "Each syscall crosses the user/kernel boundary at a fixed cost. Doing one write per byte or line multiplies that cost. Buffering (e.g. large writes or stdio) collapses thousands of syscalls into a few, usually the biggest I/O win."
+          "answer": 2,
+          "explain": "Each syscall crosses the user/kernel boundary at a fixed cost, so one write per byte or line multiplies that cost. Buffering (large writes or stdio) collapses thousands of syscalls into a few — usually the biggest I/O win. Priority, RAM, and CPU speed don't reduce the syscall count."
         }
       ]
     }

@@ -98,57 +98,57 @@
         {
           "prompt": "What is the strongest sign that something genuinely deserves to be a class rather than a plain function or record?",
           "options": [
-            "It appears in more than one file",
-            "It has both meaningful state and behavior that operates on that state",
-            "It has more than five methods",
-            "It needs a constructor"
+            "It is referenced from more than one module",
+            "It defines more than five public methods",
+            "It bundles state with the behavior that guards it",
+            "It requires an explicit constructor to build"
           ],
-          "answer": 1,
-          "explain": "A class earns its place when it bundles state with the behavior that enforces rules on that state. Pure transformations with no persistent state are clearer as functions."
+          "answer": 2,
+          "explain": "A class earns its place when it bundles state with the behavior that enforces rules on that state. Being used in several modules, having many methods, or needing a constructor are all incidental — a pure, stateless transformation is clearer as a function."
         },
         {
           "prompt": "A team writes a getter and a setter for every field, and each one only reads or assigns the field with no other logic. What is the problem?",
           "options": [
-            "It is perfect encapsulation and should always be done",
-            "It is bureaucratic boilerplate that mimics encapsulation without giving any of its benefits",
-            "It makes the class impossible to test",
+            "It mimics encapsulation but guards no invariant",
+            "It is textbook encapsulation, always worth doing",
+            "It makes the class impossible to unit-test",
             "It violates the Liskov Substitution Principle"
           ],
-          "answer": 1,
-          "explain": "Encapsulation pays off when a boundary enforces an invariant or hides a changeable implementation. Trivial pass-through accessors add noise while protecting nothing; a public field would be equivalent."
+          "answer": 0,
+          "explain": "Encapsulation pays off only when a boundary enforces an invariant or hides a changeable implementation. Trivial pass-through accessors add noise while protecting nothing — a public field would behave identically. They don't block testing, and LSP concerns subtype substitutability, not accessors."
         },
         {
           "prompt": "The Penguin-extends-Bird example (where Penguin inherits an unusable fly method) best illustrates why you should:",
           "options": [
-            "Never use classes at all",
-            "Favor composition over inheritance for reusing behavior",
-            "Always make fields private",
-            "Add more levels to the inheritance hierarchy"
+            "Avoid classes and use only free functions",
+            "Make every field strictly private by default",
+            "Deepen the inheritance hierarchy further",
+            "Compose the behavior instead of inheriting it"
           ],
-          "answer": 1,
-          "explain": "Inheritance forced an inapplicable method onto Penguin. Composing behavior (a 'movement' strategy the object has-a) avoids inheriting decisions you did not want."
+          "answer": 3,
+          "explain": "Inheritance forced an inapplicable fly() onto Penguin. Composing behavior (a 'movement' strategy the object has-a) lets you avoid inheriting decisions you did not want. Making fields private or deepening the hierarchy would not remove the bad fly() method."
         },
         {
           "prompt": "Which situation is a legitimate use of inheritance rather than composition?",
           "options": [
-            "You want to reuse a few convenient methods from an unrelated class",
-            "You keep overriding parent methods just to disable them",
-            "You implement a framework's base class in a genuine, stable is-a relationship",
-            "Your hierarchy is already five levels deep and you need one more"
+            "Grabbing a few handy methods from an unrelated class",
+            "A stable is-a relationship with a framework base class",
+            "Repeatedly overriding parent methods to disable them",
+            "Extending a hierarchy that is already five levels deep"
           ],
-          "answer": 2,
-          "explain": "Inheritance suits genuine, stable is-a relationships with a shared unchanging contract, like implementing a framework base class. Grabbing methods, disabling parent behavior, and deep hierarchies all signal you wanted composition."
+          "answer": 1,
+          "explain": "Inheritance suits genuine, stable is-a relationships with a shared, unchanging contract, like implementing a framework base class. Grabbing convenient methods, disabling parent behavior, or piling onto a deep hierarchy are all signs you actually wanted composition."
         },
         {
           "prompt": "What core benefit does encapsulation give you when you hide a field behind a computed property, as in the Temperature class storing only Celsius?",
           "options": [
-            "It makes the program run faster",
-            "It lets you change the internal implementation later without breaking any calling code",
+            "It makes arithmetic on the class run measurably faster",
             "It prevents the class from ever being subclassed",
-            "It guarantees thread safety automatically"
+            "It makes the class automatically thread-safe",
+            "You can change the internals later without breaking callers"
           ],
-          "answer": 1,
-          "explain": "The payoff of encapsulation is freedom to change internals. Because callers depend only on the celsius/fahrenheit interface, you could switch to storing Kelvin and no caller would notice."
+          "answer": 3,
+          "explain": "The payoff of encapsulation is freedom to change internals. Because callers depend only on the celsius/fahrenheit interface, you could switch to storing Kelvin and no caller would notice. It gives no speed, subclassing, or thread-safety guarantee by itself."
         }
       ]
     },
@@ -159,57 +159,57 @@
         {
           "prompt": "In the totalArea(List<Shape>) example, why does adding a new Triangle class require no changes to totalArea?",
           "options": [
-            "Because totalArea uses reflection to inspect each type",
-            "Because every Shape supplies its own area() and the caller depends only on that contract",
-            "Because Java automatically rewrites the method at runtime",
-            "Because Triangle secretly extends Circle"
+            "totalArea uses reflection to inspect each object's runtime type",
+            "The JVM rewrites totalArea at run time for Triangle",
+            "Each Shape defines area(); the caller uses that contract",
+            "Triangle inherits area() from Circle behind the scenes"
           ],
-          "answer": 1,
-          "explain": "Polymorphism means the caller relies on the shared Shape contract, not concrete types. New variants are added by writing a class, not by editing the existing loop, which is the Open/Closed idea."
+          "answer": 2,
+          "explain": "Polymorphism means the caller relies on the shared Shape contract (area()), not concrete types, so a new variant is added by writing a class rather than editing the loop — the Open/Closed idea. No reflection, runtime rewriting, or hidden Circle inheritance is involved."
         },
         {
           "prompt": "Python's 'if it has an area() method, just call it' style, with no formal interface declaration, is called:",
           "options": [
             "Static typing",
+            "Method overloading",
             "Duck typing",
-            "Multiple inheritance",
-            "Method overloading"
+            "Multiple inheritance"
           ],
-          "answer": 1,
-          "explain": "Duck typing checks the contract at call time by whether the object has the needed method, reaching the same polymorphic goal as a formal compile-time interface."
+          "answer": 2,
+          "explain": "Duck typing checks the contract at call time by whether the object has the needed method, reaching the same polymorphic goal as a formal compile-time interface. Static typing checks at compile time, overloading picks by argument types, and multiple inheritance is about base classes — none names this pattern."
         },
         {
           "prompt": "What is the difference between abstraction and encapsulation as described in the four-pillars lesson?",
           "options": [
-            "They are exactly the same thing with two names",
-            "Abstraction is about ignoring detail (essential contract); encapsulation is about hiding detail (internal storage)",
-            "Abstraction only applies to functions and encapsulation only to classes",
-            "Encapsulation is about performance; abstraction is about memory"
+            "They are two names for exactly the same concept",
+            "Abstraction ignores detail; encapsulation hides it",
+            "Abstraction is for functions, encapsulation for classes",
+            "Encapsulation targets speed; abstraction targets memory"
           ],
           "answer": 1,
-          "explain": "Abstraction reduces a concept to its essence so callers can ignore how it works; encapsulation hides the concrete internals. They are cousins: one ignores detail, the other hides it."
+          "explain": "Abstraction reduces a concept to its essence so callers can ignore how it works; encapsulation hides the concrete internals. They are cousins — one ignores detail, the other hides it — not synonyms, and neither is restricted to functions or about performance."
         },
         {
           "prompt": "When is it appropriate to introduce an interface for a family of behaviors?",
           "options": [
-            "Always, for every single class you ever write",
-            "Only after you are certain there will be exactly one implementation forever",
-            "When a real second variant appears (or is clearly imminent), so the abstraction earns its indirection",
-            "Never; interfaces are outdated"
+            "Always, for every class you write, on principle",
+            "Only once you're sure a single implementation will exist",
+            "Never — interfaces are an outdated construct",
+            "When a real second implementation appears or is imminent"
           ],
-          "answer": 2,
-          "explain": "A one-implementation interface adds indirection with no flexibility gained. Introduce the abstraction when the second variant actually shows up, not speculatively."
+          "answer": 3,
+          "explain": "A one-implementation interface adds indirection with no flexibility gained. Introduce the abstraction when a genuine second variant actually shows up, not speculatively for every class, and not never — interfaces remain a standard tool."
         },
         {
           "prompt": "For a short script that reads a CSV and prints a sum, the lesson recommends:",
           "options": [
-            "Building an abstract base class and a full inheritance hierarchy for safety",
-            "Using none of the four pillars, since straight-line procedural code is clearer",
-            "Adding at least one interface to look professional",
-            "Wrapping every value in a getter and setter"
+            "An abstract base class with a full inheritance tree",
+            "Plain procedural code, none of the four pillars",
+            "At least one interface, to look more professional",
+            "A getter and setter wrapping every single value"
           ],
           "answer": 1,
-          "explain": "The pillars are load-bearing structure. On a straight-line task with no families of types or hidden invariants, forcing them in produces 'enterprise' code harder to read than plain procedural logic."
+          "explain": "The pillars are load-bearing structure. On a straight-line task with no families of types or hidden invariants, forcing them in produces 'enterprise' code harder to read than plain procedural logic. Base classes, interfaces, and blanket accessors all add ceremony without payoff here."
         }
       ]
     },
@@ -226,7 +226,7 @@
             "Dependency Inversion Principle"
           ],
           "answer": 0,
-          "explain": "The class has two reasons to change: report logic and storage logic. Splitting into Report and ReportSaver gives each a single responsibility."
+          "explain": "The class has two reasons to change — report logic and storage logic — so it breaks the Single Responsibility Principle. Splitting into Report and ReportSaver gives each a single responsibility. The other three principles concern substitutability, fat interfaces, and abstraction of dependencies respectively."
         },
         {
           "prompt": "A Square subclass overrides set_width to also change the height, breaking code that sets width and height independently on a Rectangle. Which principle is violated?",
@@ -237,40 +237,40 @@
             "Interface Segregation Principle"
           ],
           "answer": 1,
-          "explain": "A subtype must be substitutable for its base without surprises. Square breaks Rectangle's contract, so it should not inherit from it; a shared Shape abstraction is the fix."
+          "explain": "A subtype must be substitutable for its base without surprises. Square breaks Rectangle's contract, violating the Liskov Substitution Principle, so it should not inherit from it; a shared Shape abstraction is the fix. Open/Closed, SRP, and ISP address extension, cohesion, and interface size instead."
         },
         {
           "prompt": "A Worker interface forces a Robot to implement eat(), which is meaningless for a robot. The best fix demonstrates which principle?",
           "options": [
-            "Dependency Inversion: inject eat() from outside",
-            "Interface Segregation: split into smaller Workable and Eatable interfaces",
-            "Open/Closed: add an if-check for robots",
-            "Single Responsibility: give Robot two responsibilities"
+            "Dependency Inversion: inject the eat() behavior externally",
+            "Open/Closed: add an if-check to skip robots",
+            "Interface Segregation: split Workable from Eatable",
+            "Single Responsibility: give Robot both duties"
           ],
-          "answer": 1,
-          "explain": "No client should depend on methods it does not use. Splitting the fat interface into Workable and Eatable lets Robot implement only what applies to it."
+          "answer": 2,
+          "explain": "No client should depend on methods it does not use. Splitting the fat Worker interface into Workable and Eatable lets Robot implement only what applies — the Interface Segregation Principle. Injecting eat() or adding robot if-checks just paper over the wrong-shaped interface."
         },
         {
           "prompt": "A high-level Service class does self.db = MySqlDatabase() directly in its constructor. Which SOLID principle does this violate, and what is the fix?",
           "options": [
             "Liskov; make MySqlDatabase a subclass of Service",
             "Single Responsibility; move db creation to a getter",
-            "Dependency Inversion; inject the database abstraction into the constructor",
-            "Open/Closed; add a second constructor for each database"
+            "Open/Closed; add a constructor per database type",
+            "Dependency Inversion; inject a database abstraction"
           ],
-          "answer": 2,
-          "explain": "High-level code should depend on abstractions, not a hard-wired concrete class. Injecting the db lets you swap Postgres or a fake for tests without editing Service."
+          "answer": 3,
+          "explain": "High-level code should depend on abstractions, not a hard-wired concrete class — the Dependency Inversion Principle. Injecting the db lets you swap Postgres or a fake for tests without editing Service. Subclassing, a getter, or per-database constructors all keep the concrete dependency baked in."
         },
         {
           "prompt": "According to the lesson, what is the correct overall attitude toward SOLID?",
           "options": [
-            "Apply all five maximally to every class from the very first line of code",
-            "Treat them as pressure-relief valves: apply each one when its specific smell actually appears",
-            "Ignore them entirely; they are outdated",
-            "Only ever apply Single Responsibility and skip the rest"
+            "Apply each one when its specific smell appears",
+            "Apply all five maximally to every class you write",
+            "Ignore them entirely as outdated dogma",
+            "Use only Single Responsibility, skip the other four"
           ],
-          "answer": 1,
-          "explain": "SOLID makes change cheap in code that changes often. Applied preemptively to tiny, stable scripts it produces a maze of needless classes and interfaces, so apply each when its pain shows up."
+          "answer": 0,
+          "explain": "SOLID makes change cheap in code that changes often. Applied preemptively to tiny, stable scripts it produces a maze of needless classes and interfaces, so apply each principle when its pain shows up — not all at once, not never, and not just one of them."
         }
       ]
     }

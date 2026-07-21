@@ -146,68 +146,68 @@
         {
           "prompt": "A model achieves 2% error on its training set but 24% error on its validation set, with both curves showing a large, persistent gap that does not close as you add more training data plateaus. What is the most accurate diagnosis and a sound remedy?",
           "options": [
-            "High variance (overfitting); reduce model capacity or add regularization/more data",
+            "High variance (overfitting); regularize or add data",
             "High bias (underfitting); increase model capacity",
-            "Irreducible noise dominates; nothing can be done",
-            "Test-set leakage; re-split the data and retrain"
+            "Irreducible noise; the gap cannot be reduced at all",
+            "Data leakage; re-split and retrain from scratch"
           ],
           "answer": 0,
-          "explain": "Low training error with a much higher validation error and a large gap is the numeric signature of overfitting, i.e. high variance: the model memorized specifics of the training sample. The fixes for variance are to lower capacity, add regularization, or gather more data. Underfitting would instead show both errors high and roughly equal."
+          "explain": "Low training error with a much higher validation error and a large persistent gap is the numeric signature of overfitting, i.e. high variance: the model memorized specifics of the training sample. The fixes are to lower capacity, add regularization, or gather more data. Underfitting (option 1) would instead show both errors high and roughly equal."
         },
         {
           "prompt": "In the squared-error bias-variance decomposition, Total error = Bias^2 + Variance + Irreducible noise. What does the irreducible noise term represent?",
           "options": [
-            "Error introduced by choosing too simple a model class",
-            "The floor of randomness inherent in the data that no model can remove",
-            "Sensitivity of the model to the particular training sample drawn",
-            "The gap between training error and validation error"
+            "Error from choosing too simple a model class",
+            "Sensitivity to the particular training sample drawn",
+            "The gap between training and validation error",
+            "Intrinsic data randomness no model can remove"
           ],
-          "answer": 1,
-          "explain": "Irreducible noise is the randomness intrinsic to the data-generating process itself, so it sets a lower bound on error that no model, however good, can drive below. Bias^2 captures error from overly simple or wrong assumptions, and variance captures sensitivity to the specific training sample. Only bias and variance are under the modeler's control."
+          "answer": 3,
+          "explain": "Irreducible noise is the randomness intrinsic to the data-generating process itself, so it sets a lower bound on error that no model can drive below. Bias^2 captures error from overly simple assumptions (option 0) and variance captures sensitivity to the specific training sample (option 1); only those two are under the modeler's control."
         },
         {
           "prompt": "Why is the test set described as something you should 'touch once,' at the very end?",
           "options": [
-            "The test set is smaller than the validation set, so repeated use wears out its statistical power",
-            "Test sets must be drawn from a different distribution than training data, so reuse mixes distributions",
-            "Once the test score has informed any modeling decision, it is no longer an unbiased estimate of unseen performance",
-            "scikit-learn caches the first test evaluation, so later calls return stale numbers"
+            "It is smaller than validation, so reuse wears out its power",
+            "It must come from a different distribution than training",
+            "Using its score for any decision makes it a biased estimate",
+            "scikit-learn caches the first evaluation and returns stale numbers"
           ],
           "answer": 2,
-          "explain": "The test set's single job is to give a final, unbiased estimate of real-world performance on unseen data. The moment you tune, select features, or choose a model based on its score, that information leaks into your choices and the estimate becomes optimistically inflated. Hyperparameter tuning and model selection are exactly what the validation set exists for, so the test set stays sealed."
+          "explain": "The test set's single job is a final, unbiased estimate of performance on unseen data. The moment you tune, select features, or pick a model based on its score, that information leaks into your choices and the estimate becomes optimistically inflated. Tuning and model selection are what the validation set exists for. The test set does not need a different distribution (option 1); that would defeat the estimate."
         },
         {
           "prompt": "In k-Nearest Neighbors, how does the choice of k relate to model capacity, and what does k=1 imply?",
           "options": [
-            "Larger k means higher capacity; k=1 heavily oversmooths the decision boundary",
-            "Smaller k means higher capacity; k=1 essentially memorizes the training set (high variance)",
-            "k has no effect on capacity; it only changes training speed",
-            "k=1 maximizes bias because it ignores most neighbors"
+            "Larger k means higher capacity; k=1 oversmooths the boundary",
+            "Smaller k means higher capacity; k=1 memorizes the data",
+            "k does not affect capacity; it only changes training speed",
+            "k=1 maximizes bias by ignoring most neighbors"
           ],
           "answer": 1,
-          "explain": "In k-NN the capacity knob runs opposite to intuition: smaller k gives a more flexible, higher-capacity model. At k=1 each prediction copies its single nearest training point, so the model memorizes the training data and has very high variance. Large k averages over many neighbors, oversmoothing the boundary and raising bias."
+          "explain": "In k-NN the capacity knob runs opposite to intuition: smaller k gives a more flexible, higher-capacity model. At k=1 each prediction copies its single nearest training point, so the model memorizes the training data and has very high variance. Large k averages over many neighbors, oversmoothing the boundary and raising bias — the reverse of option 0."
         },
         {
           "prompt": "You want a 60/20/20 train/validation/test split using two calls to train_test_split. After the first call carves off 20% as the test set, what test_size should the second call use on the remaining data to yield a 20%-of-original validation set?",
           "options": [
-            "0.20, because the validation set should be 20% of the original data",
-            "0.40, to balance the remaining 80% evenly",
-            "0.25, because 0.25 * 0.80 = 0.20 of the original",
-            "0.60, since the training set should be 60%"
+            "0.20, matching the 20% validation share of the original",
+            "0.40, to split the remaining 80% evenly in two",
+            "0.25, since 0.25 * 0.80 = 0.20 of the original",
+            "0.60, mirroring the 60% training share"
           ],
           "answer": 2,
-          "explain": "After removing 20% for the test set, 80% of the original data remains. To make the validation set equal 20% of the original, you take 0.25 of that remaining 80%, since 0.25 * 0.80 = 0.20. The leftover 0.75 * 0.80 = 0.60 becomes the training set, giving the desired 60/20/20 split."
+          "explain": "After removing 20% for the test set, 80% of the original data remains. To make the validation set equal 20% of the original you take 0.25 of that remaining 80%, since 0.25 * 0.80 = 0.20. Using 0.20 (option 0) would carve only 0.20 * 0.80 = 16% of the original, not 20%."
         },
         {
           "prompt": "Learning curves plot training and validation error against training-set size. Both curves converge to a high error and flatten out as more data is added. What does this indicate, and will collecting more data help?",
           "options": [
-            "High variance; more data will close the gap and help substantially",
-            "High bias; the model is too simple, so more data will not help—increase capacity instead",
-            "A good fit; the flat, converged curves are the ideal outcome",
-            "Test-set leakage; the flattening is an artifact of peeking"
+            "A good fit; converged flat curves are ideal",
+            "High variance; more data will close the gap",
+            "Data leakage; the flattening is a peeking artifact",
+            "High bias; too simple, so add capacity not data"
           ],
-          "answer": 1,
-          "explain": "When both curves plateau together at a high error, the model lacks the capacity to capture the signal—the classic high-bias signature. Adding data cannot fix a model that is fundamentally too simple; the curves will simply stay high. The remedy is to increase capacity (more features, higher polynomial degree, a richer model), whereas a large persistent gap between low training and high validation error would instead point to high variance."
+          "answer": 3,
+          "explain": "When both curves plateau together at a high error, the model lacks the capacity to capture the signal — the classic high-bias signature. Adding data cannot fix a model that is fundamentally too simple; the curves just stay high. The remedy is more capacity. A large persistent gap between low training and high validation error (option 1) would instead point to high variance."
         }
       ]
     },
@@ -218,68 +218,68 @@
         {
           "prompt": "A fraud-detection model is trained on data where 2% of transactions are fraudulent. It reports 98% accuracy. What is the most likely explanation, and what should you check?",
           "options": [
-            "The model is excellent; accuracy near the base rate confirms strong performance",
-            "The model may be predicting 'not fraud' for nearly everything — check recall and the confusion matrix, since 98% accuracy matches the majority-class baseline",
-            "Accuracy is always reliable on binary problems, so no further check is needed",
-            "The model is overfitting; you should lower the classification threshold to raise accuracy"
+            "It may always predict 'not fraud'; check its recall",
+            "It is excellent; accuracy near the base rate confirms it",
+            "Accuracy is reliable on any binary task; skip further checks",
+            "It is overfitting; lower the threshold to raise accuracy"
           ],
-          "answer": 1,
-          "explain": "With 98% negatives, a model that always predicts 'not fraud' scores 98% accuracy while catching zero fraud — the accuracy paradox on imbalanced data. Accuracy alone hides this, so you must inspect recall and the confusion matrix, where a huge false-negative cell reveals the missed fraud. On imbalanced problems, never report accuracy alone."
+          "answer": 0,
+          "explain": "With 98% negatives, a model that always predicts 'not fraud' scores 98% accuracy while catching zero fraud — the accuracy paradox on imbalanced data. Accuracy alone hides this, so inspect recall and the confusion matrix, where a huge false-negative cell reveals the missed fraud. Accuracy near the base rate is a red flag, not a success (option 1)."
         },
         {
           "prompt": "A cancer-screening classifier will flag patients for a cheap confirmatory test. A miss (undetected cancer) can be fatal; a false alarm just triggers one extra test. Which metric should you primarily optimize?",
           "options": [
-            "Precision, because false alarms waste resources",
-            "Recall, because missing a true positive is far more costly than a false alarm",
-            "Overall accuracy, because it balances both error types",
-            "Specificity, because correctly identifying healthy patients matters most"
+            "Precision, since false alarms waste resources",
+            "Overall accuracy, since it balances both errors",
+            "Specificity, since identifying healthy patients matters most",
+            "Recall, since a miss is far costlier than a false alarm"
           ],
-          "answer": 1,
-          "explain": "Recall = TP/(TP+FN) measures how many real positives you catch; low recall means many misses. Here a miss (false negative) is potentially fatal while a false positive only costs a cheap follow-up test, so you optimize recall — often via an F-beta with beta>1 (F2). Precision-oriented tuning would instead reduce false alarms at the cost of more dangerous misses."
+          "answer": 3,
+          "explain": "Recall = TP/(TP+FN) measures how many real positives you catch; low recall means many misses. Here a miss (false negative) is potentially fatal while a false alarm only costs a cheap follow-up, so you optimize recall — often via F-beta with beta>1 (F2). Precision-oriented tuning (option 0) would cut false alarms at the cost of more dangerous misses."
         },
         {
           "prompt": "A classifier has precision 0.9 and recall 0.1. Why is its F1 score approximately 0.18 rather than 0.5?",
           "options": [
             "F1 is the arithmetic mean, which rounds down for small values",
-            "F1 is the harmonic mean of precision and recall, which is dominated by the smaller value and punishes imbalance",
-            "F1 weights recall twice as heavily as precision by definition",
-            "F1 multiplies precision and recall, giving 0.9 x 0.1 = 0.09, then doubles it"
+            "F1 is the harmonic mean, dominated by the smaller value",
+            "F1 weights recall twice as heavily as precision",
+            "F1 multiplies precision and recall, giving 0.09, then doubles it"
           ],
           "answer": 1,
-          "explain": "F1 = 2·(P·R)/(P+R) is the harmonic mean, which is pulled toward the smaller of the two numbers. With P=0.9 and R=0.1: 2·(0.09)/(1.0) = 0.18. Unlike the arithmetic mean (0.5), the harmonic mean penalizes a large gap between precision and recall, so you can't hide a terrible recall behind a high precision."
+          "explain": "F1 = 2*(P*R)/(P+R) is the harmonic mean, pulled toward the smaller of the two numbers. With P=0.9 and R=0.1: 2*(0.09)/(1.0) = 0.18. Unlike the arithmetic mean (0.5, option 0), the harmonic mean penalizes a large gap, so a terrible recall can't hide behind a high precision."
         },
         {
           "prompt": "On a heavily imbalanced dataset (rare positives), why is the Precision-Recall curve (average precision) often more informative than ROC-AUC?",
           "options": [
-            "PR curves require fewer data points to estimate reliably",
-            "ROC-AUC can only be computed for balanced datasets",
-            "ROC-AUC uses FPR = FP/(TN+FP); the huge TN count shrinks FPR and makes ROC-AUC look optimistically high, while the PR curve ignores TN and focuses on the rare positive class",
-            "The PR curve is threshold-independent whereas ROC-AUC depends on a fixed 0.5 threshold"
+            "PR curves need fewer data points to estimate reliably",
+            "ROC-AUC can only be computed on balanced datasets",
+            "Large TN shrinks FPR, making ROC-AUC look high",
+            "The PR curve is threshold-independent, unlike ROC-AUC"
           ],
           "answer": 2,
-          "explain": "FPR = FP/(TN+FP). When negatives dominate, TN is enormous, so even many false positives barely move FPR, keeping ROC-AUC deceptively high. The PR curve uses precision = TP/(TP+FP), which never involves TN, so it stays sensitive to false alarms on the rare class. Both ROC and PR sweep all thresholds — neither is fixed at 0.5 — so the real distinction is TN sensitivity."
+          "explain": "FPR = FP/(TN+FP). When negatives dominate, TN is enormous, so even many false positives barely move FPR, keeping ROC-AUC deceptively high. Precision = TP/(TP+FP) never involves TN, so the PR curve stays sensitive to false alarms on the rare class. Both curves sweep all thresholds, so neither is uniquely threshold-independent (option 3)."
         },
         {
           "prompt": "You standardize features by fitting a StandardScaler on the entire dataset and then run 5-fold cross-validation. Why does this bias your reported score, and what fixes it?",
           "options": [
-            "It doesn't bias anything; scaling before splitting is standard practice",
-            "Scaling on all data leaks test-fold statistics (mean/std) into training, inflating the score — wrap preprocessing in a Pipeline so it refits on training rows inside each fold",
-            "The bias comes from using only 5 folds; increasing to 10 folds removes the leakage",
-            "StandardScaler should be replaced with MinMaxScaler to avoid leakage"
+            "Scaling on all data leaks fold statistics; use a Pipeline",
+            "It doesn't bias anything; scaling before splitting is standard",
+            "The bias is from only 5 folds; use 10 folds instead",
+            "Replace StandardScaler with MinMaxScaler to remove it"
           ],
-          "answer": 1,
-          "explain": "Fitting the scaler on the full dataset lets each fold's mean and standard deviation influence the training data it's later validated against — data leakage that optimistically inflates the estimate. Preprocessing must be fit inside each fold on training rows only. Wrapping steps in a Pipeline and passing that to cross-validation makes each fold refit the scaler correctly; the number of folds and the scaler choice are irrelevant to this bug."
+          "answer": 0,
+          "explain": "Fitting the scaler on the full dataset lets each fold's mean and standard deviation influence the training data it is later validated against — data leakage that inflates the estimate. Preprocessing must be fit inside each fold on training rows only; wrapping steps in a Pipeline handles that. The fold count and scaler choice are irrelevant to this bug (options 2, 3)."
         },
         {
           "prompt": "You have a dataset with multiple records per patient and want to cross-validate a classifier. Which splitter is appropriate, and why?",
           "options": [
-            "StratifiedKFold, because it preserves class balance and that is always sufficient",
-            "TimeSeriesSplit, because patient records are inherently temporal",
-            "GroupKFold, because it keeps all of a patient's records in a single fold so the model never trains and tests on the same subject",
-            "Plain KFold with shuffling, because shuffling guarantees each patient is spread evenly across folds"
+            "StratifiedKFold, since preserving class balance suffices",
+            "GroupKFold, so each patient stays within one fold",
+            "TimeSeriesSplit, since patient records are temporal",
+            "KFold with shuffling, which spreads patients evenly"
           ],
-          "answer": 2,
-          "explain": "When rows cluster by group (multiple records per patient), you must prevent the same patient appearing in both training and validation, which would leak subject-specific information and inflate the score. GroupKFold keeps each group entirely within one fold. StratifiedKFold only preserves class balance and would still split a patient across folds; shuffling makes the leakage worse, not better."
+          "answer": 1,
+          "explain": "When rows cluster by group (multiple records per patient), the same patient in both training and validation leaks subject-specific information and inflates the score. GroupKFold keeps each group entirely within one fold. StratifiedKFold only preserves class balance and would still split a patient across folds (option 0); shuffling makes the leakage worse."
         }
       ]
     }

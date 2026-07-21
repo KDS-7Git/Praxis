@@ -134,68 +134,68 @@
         {
           "prompt": "On classic 4-level x86-64, a 48-bit virtual address is split into four 9-bit indices plus a 12-bit offset. Why is each index exactly 9 bits wide?",
           "options": [
-            "Because a 4 KiB page table holds 512 = 2^9 eight-byte entries, so one 9-bit index selects exactly one entry per table",
-            "Because the CPU can only decode 9 address bits per clock cycle during a page walk",
-            "Because 9 bits is the maximum an inverted page table hash function accepts",
-            "Because the offset must be 12 bits, and 48 minus 12 must divide evenly into bytes"
+            "The CPU decodes only 9 address bits per clock during a page walk",
+            "A 4 KiB table holds 512 = 2^9 eight-byte entries, so 9 bits index one",
+            "9 bits is the maximum an inverted page table's hash accepts",
+            "48 minus the 12-bit offset must divide evenly into bytes"
           ],
-          "answer": 0,
-          "explain": "Each level's table is one 4 KiB page containing 512 entries of 8 bytes each (512 * 8 = 4096). Selecting one of 512 entries needs exactly log2(512) = 9 index bits. Four such 9-bit indices (36 bits) plus the 12-bit intra-page offset account for all 48 bits."
+          "answer": 1,
+          "explain": "Each level's table is one 4 KiB page containing 512 entries of 8 bytes each (512 * 8 = 4096). Selecting one of 512 entries needs exactly log2(512) = 9 index bits. Four such 9-bit indices (36 bits) plus the 12-bit intra-page offset account for all 48 bits. The width follows from entry count, not clock decoding or hashing."
         },
         {
           "prompt": "A flat single-level page table mapping the full 48-bit virtual space at 4 KiB granularity would need 2^36 entries of 8 bytes each. What is the key property of the multi-level (hierarchical) table that makes it practical instead?",
           "options": [
-            "It is sparse: lower-level tables are allocated only for regions actually mapped, so an unused 512 GiB PGD-sized hole costs a single absent top-level entry",
-            "It compresses each entry to a single bit, shrinking the 512 GiB table by a factor of 64",
-            "It stores the table in the TLB instead of in DRAM, eliminating the memory cost entirely",
-            "It shares one global table across all processes, so the 512 GiB cost is paid only once system-wide"
+            "It compresses each entry to a single bit, shrinking the table 64x",
+            "It stores the table in the TLB instead of DRAM, removing the cost",
+            "It is sparse: lower-level tables exist only for regions actually mapped",
+            "It shares one global table across all processes, paid once system-wide"
           ],
-          "answer": 0,
-          "explain": "A flat table would cost about 512 GiB per process regardless of how little memory the process uses. The tree is sparse: you only allocate a table at each level along paths that are populated, so a typical process needs just a handful of 4 KiB tables. Large unmapped regions simply have an absent upper-level entry and cost nothing below it."
+          "answer": 2,
+          "explain": "A flat table would cost about 512 GiB per process regardless of how little memory it uses. The tree is sparse: you allocate a table at each level only along populated paths, so a typical process needs a handful of 4 KiB tables. Large unmapped regions simply have an absent upper-level entry and cost nothing below it — the entries are not bit-compressed, TLB-resident, or globally shared."
         },
         {
           "prompt": "Using the lesson's model EAT = hit*(TLB+mem) + miss*(TLB+walk+mem) with TLB=1 ns, mem=100 ns, walk=300 ns, and a 99% TLB hit rate, what is the effective access time?",
           "options": [
-            "104 ns",
             "101 ns",
             "401 ns",
-            "140 ns"
+            "140 ns",
+            "104 ns"
           ],
-          "answer": 0,
+          "answer": 3,
           "explain": "A hit costs TLB+mem = 101 ns; a miss costs TLB+walk+mem = 401 ns. EAT = 0.99*101 + 0.01*401 = 99.99 + 4.01 = 104 ns. The 1% miss rate adds only 3 ns over the ideal 101 ns, which is exactly why the TLB makes paging fast despite the 4-read walk."
         },
         {
           "prompt": "The hardware sets the Dirty (D) bit in a PTE on a write. How does the OS use this bit during page reclaim?",
           "options": [
-            "A clean page (D=0) can be dropped without I/O since a valid copy exists in its backing store, while a dirty page must first be written back before its frame is reused",
-            "It marks the page read-only so future writes trap for copy-on-write",
-            "It records that the page was recently accessed, feeding the LRU approximation",
-            "It indicates the page is present in RAM; if D=0 the access faults into the OS"
+            "A clean page can be dropped; a dirty page must be written back first",
+            "It marks the page read-only so a later write traps for copy-on-write",
+            "It records that the page was recently accessed, feeding LRU",
+            "It indicates the page is present in RAM; if D=0 the access faults"
           ],
           "answer": 0,
-          "explain": "The Dirty bit tells the OS whether a frame's contents differ from its backing store. A clean page can be evicted immediately by just discarding it, but a dirty page must be written back first, or its modifications are lost. The Accessed (A) bit, not D, feeds LRU-style reclaim, and the Present (P) bit governs faulting."
+          "explain": "The Dirty bit tells the OS whether a frame's contents differ from its backing store. A clean page (D=0) can be evicted immediately by discarding it, but a dirty page must be written back first or its modifications are lost. The Accessed (A) bit, not D, feeds LRU-style reclaim, and the Present (P) bit governs faulting."
         },
         {
           "prompt": "Inverted page tables (IPTs) keep one entry per physical frame rather than per virtual page. What is their fixed advantage, and the structural problem that keeps mainstream x86 on hierarchical tables?",
           "options": [
-            "Advantage: table size scales with physical RAM, not per-process address space; problem: one entry per frame makes shared pages mapped at different virtual addresses across processes awkward, and lookups need hashing over collision chains",
-            "Advantage: translation needs zero memory reads; problem: it cannot support the NX bit",
-            "Advantage: it eliminates the TLB entirely; problem: it doubles external fragmentation",
-            "Advantage: each process gets its own copy for isolation; problem: it wastes 512 GiB per process"
+            "Advantage: translation needs zero memory reads; problem: no NX bit",
+            "Advantage: it eliminates the TLB; problem: it doubles fragmentation",
+            "Advantage: each process gets its own copy; problem: 512 GiB each",
+            "Size scales with RAM, not per-process; but shared pages and hash chains hurt"
           ],
-          "answer": 0,
-          "explain": "An IPT has one entry per frame, so its size depends only on installed RAM (e.g. ~2M entries for 8 GiB) regardless of process count, a real space win. But because it is indexed by frame, translation must hash (PID, virtual page) and walk collision chains, adding latency, and the one-entry-per-frame model does not cleanly represent a single frame shared at different virtual addresses in different processes."
+          "answer": 3,
+          "explain": "An IPT has one entry per frame, so its size depends only on installed RAM (e.g. ~2M entries for 8 GiB) regardless of process count — a real space win. But because it is indexed by frame, translation must hash (PID, virtual page) and walk collision chains, adding latency, and the one-entry-per-frame model does not cleanly represent a single frame shared at different virtual addresses across processes."
         },
         {
           "prompt": "Compared with base+bounds and segmentation, why does fixed-size paging eliminate external fragmentation of physical memory?",
           "options": [
-            "Because any virtual page can map to any free physical frame of the same fixed size, so allocation is just \"find a free frame\" and freed frames never leave unusable variable-sized holes",
-            "Because pages are never freed once allocated, so no holes can ever form",
-            "Because the TLB compacts physical memory by relocating frames on every miss",
-            "Because paging allocates one large contiguous physical region per process, like base+bounds but bigger"
+            "Because pages are never freed once allocated, so no holes form",
+            "Because the TLB continuously compacts physical memory by relocating frames on each miss",
+            "Any virtual page can map to any free frame of the same size, leaving no unusable holes",
+            "Because paging allocates one large contiguous physical region per process"
           ],
-          "answer": 0,
-          "explain": "Base+bounds and segmentation allocate variable-length contiguous physical regions, so freeing processes leaves oddly-sized gaps that may be individually too small to reuse: external fragmentation. Paging carves physical memory into uniform fixed-size frames; since any page fits in any free frame, allocation never needs contiguity and freed frames are always reusable. The tradeoff is internal fragmentation within the last partially-used page."
+          "answer": 2,
+          "explain": "Base+bounds and segmentation allocate variable-length contiguous regions, so freeing processes leaves oddly-sized gaps too small to reuse: external fragmentation. Paging carves memory into uniform fixed-size frames; since any page fits any free frame, allocation never needs contiguity and freed frames are always reusable. The tradeoff is internal fragmentation within the last partially-used page."
         }
       ]
     },
@@ -206,68 +206,68 @@
         {
           "prompt": "How does the classic Completely Fair Scheduler (CFS) decide which normal (SCHED_OTHER) task to run next?",
           "options": [
-            "It time-slices tasks in fixed quanta whose length is set directly by the nice value.",
-            "It maintains strict fixed priority levels and always runs the highest-priority runnable task to completion.",
-            "It tracks a per-task virtual runtime (vruntime) and always dispatches the runnable task with the smallest vruntime, indexed in a red-black tree.",
-            "It uses multilevel feedback queues, demoting CPU-bound tasks to progressively lower queues over time."
+            "It runs the task with the smallest vruntime, kept in a red-black tree",
+            "It time-slices tasks in fixed quanta whose length is set directly by the nice value",
+            "It uses strict fixed priorities, running the highest runnable task to completion",
+            "It uses multilevel feedback queues, demoting CPU-bound tasks over time"
           ],
-          "answer": 2,
-          "explain": "CFS approximates an ideal fair processor by tracking each task's virtual runtime, which increases as the task uses the CPU. It keeps runnable tasks in a red-black tree keyed by vruntime and always dispatches the leftmost node (smallest vruntime), so the task that has run 'least' relative to its fair share goes next. It is not fixed-quantum, strict-priority, or an MLFQ; those are the classic policies CFS deliberately replaced."
+          "answer": 0,
+          "explain": "CFS approximates an ideal fair processor by tracking each task's virtual runtime, which rises as the task uses the CPU. It keeps runnable tasks in a red-black tree keyed by vruntime and dispatches the leftmost node (smallest vruntime), so the task that has run 'least' relative to its fair share goes next. It is not fixed-quantum, strict-priority, or an MLFQ — those are the policies CFS replaced."
         },
         {
           "prompt": "What changed in the Linux mainline scheduler as of kernel 6.6 (2023)?",
           "options": [
-            "EEVDF became a real-time-only policy that replaced SCHED_DEADLINE for hard-deadline tasks.",
-            "EEVDF replaced CFS's picking logic: among tasks whose lag is non-negative (eligible), it runs the one with the earliest virtual deadline.",
-            "EEVDF abandoned virtual time entirely and now schedules purely by measured wall-clock CPU usage.",
-            "EEVDF is a userspace cooperative scheduler layered on top of the kernel's CFS."
+            "EEVDF became a real-time-only policy that replaced SCHED_DEADLINE",
+            "EEVDF replaced CFS's picking logic: among eligible tasks it runs the earliest virtual deadline",
+            "EEVDF abandoned virtual time and now schedules purely by wall-clock usage",
+            "EEVDF is a userspace cooperative scheduler layered on top of CFS"
           ],
           "answer": 1,
-          "explain": "Linux 6.6 replaced CFS's 'smallest vruntime' heuristic with EEVDF (Earliest Eligible Virtual Deadline First) for the fair class. EEVDF still uses virtual time, but each task gets a virtual deadline (roughly eligible-time plus its requested slice scaled by weight), and only 'eligible' tasks — those whose lag, the gap between fair-share and actual service, is non-negative — are candidates; among those it picks the earliest virtual deadline. This improves latency for tasks that ask for short slices while preserving long-run fairness."
+          "explain": "Linux 6.6 replaced CFS's 'smallest vruntime' heuristic with EEVDF (Earliest Eligible Virtual Deadline First) for the fair class. EEVDF still uses virtual time, but each task gets a virtual deadline, and only 'eligible' tasks — those whose lag (fair-share minus actual service) is non-negative — are candidates; among those it picks the earliest deadline. This improves latency for tasks asking for short slices while preserving fairness."
         },
         {
           "prompt": "Which statement about SCHED_DEADLINE is correct?",
           "options": [
-            "SCHED_DEADLINE runs below SCHED_OTHER (normal) tasks in priority, filling only idle time.",
-            "SCHED_DEADLINE is an alias for SCHED_FIFO with a fixed 100 ms time slice.",
-            "SCHED_DEADLINE schedules tasks by static nice value using CFS's red-black tree.",
-            "SCHED_DEADLINE implements Earliest Deadline First with a Constant Bandwidth Server; each task declares a runtime, deadline, and period, and it outranks SCHED_FIFO/RR."
+            "It runs below normal SCHED_OTHER tasks, filling only idle time",
+            "It is an alias for SCHED_FIFO with a fixed 100 ms time slice",
+            "EDF with a Constant Bandwidth Server; it outranks SCHED_FIFO/RR",
+            "It schedules tasks by static nice value using CFS's red-black tree"
           ],
-          "answer": 3,
-          "explain": "SCHED_DEADLINE is Linux's deadline class: each task specifies a runtime budget, a relative deadline, and a period, and the scheduler runs the ready task with the earliest absolute deadline (EDF). A Constant Bandwidth Server (CBS) enforces each task's declared runtime so a misbehaving task cannot steal bandwidth from others. It sits at the top of the scheduling hierarchy, above SCHED_FIFO and SCHED_RR, not below normal tasks."
+          "answer": 2,
+          "explain": "SCHED_DEADLINE is Linux's deadline class: each task specifies a runtime budget, a relative deadline, and a period, and the scheduler runs the ready task with the earliest absolute deadline (EDF). A Constant Bandwidth Server enforces each task's declared runtime so a misbehaving task cannot steal bandwidth. It sits at the top of the hierarchy, above SCHED_FIFO and SCHED_RR, not below normal tasks."
         },
         {
           "prompt": "In CFS/EEVDF, how do nice values interact with a task's vruntime accounting?",
           "options": [
-            "A task's vruntime advances inversely to its weight, so a low-nice (high-weight) task accumulates vruntime slowly and therefore runs more often.",
-            "A lower nice value directly sets a longer fixed time slice in milliseconds, independent of other runnable tasks.",
-            "Higher-weight tasks accumulate vruntime faster, causing them to be scheduled less often.",
-            "Nice values only influence SCHED_FIFO and SCHED_RR tasks, not normal fair-class tasks."
+            "A lower nice value sets a fixed longer slice in ms, ignoring other runnable tasks",
+            "Higher-weight tasks accumulate vruntime faster, so they are scheduled less often",
+            "Nice values influence only SCHED_FIFO and SCHED_RR, not the fair class",
+            "vruntime advances inversely to weight, so a low-nice task runs more often"
           ],
-          "answer": 0,
-          "explain": "Nice values map to per-task weights via a kernel table where each nice level changes weight by roughly a factor of 1.25 (about a 10% shift in relative CPU share per level). Actual runtime is scaled by weight when charged to vruntime, so a high-weight (low-nice) task's vruntime rises more slowly for the same real CPU time, keeping it 'leftmost' longer and giving it more CPU. Nice affects the fair class, not the real-time classes, and it does not set an absolute millisecond slice."
+          "answer": 3,
+          "explain": "Nice values map to per-task weights (each level shifts weight ~1.25x, about a 10% CPU-share change). Actual runtime is scaled by weight when charged to vruntime, so a high-weight (low-nice) task's vruntime rises more slowly for the same real CPU time, keeping it leftmost longer and giving it more CPU. Nice affects the fair class — not the RT classes — and does not set an absolute millisecond slice."
         },
         {
           "prompt": "How does the Linux scheduler handle scheduling across multiple CPUs?",
           "options": [
-            "It uses a single global runqueue guarded by one spinlock, so task migration is never needed.",
-            "Once a task is assigned to a CPU it is pinned there permanently; only an explicit affinity call can move it.",
-            "Each CPU has its own runqueue, and periodic load balancing migrates tasks across a hierarchy of scheduling domains that mirror cache and NUMA topology.",
-            "Load balancing distributes tasks uniformly by PID and deliberately ignores cache and NUMA locality."
+            "One global runqueue under a single spinlock, so migration is never needed",
+            "Per-CPU runqueues; periodic load balancing migrates across scheduling domains",
+            "Once assigned, a task is pinned to that CPU forever unless an explicit affinity call moves it",
+            "Load balancing spreads tasks by PID and deliberately ignores cache and NUMA"
           ],
-          "answer": 2,
-          "explain": "To avoid a single contended lock, Linux keeps a per-CPU runqueue so each core schedules mostly independently. A periodic (and idle-triggered) load balancer moves tasks between CPUs to even out load, walking a hierarchy of scheduling domains built from the SMT/cache/NUMA topology so migrations prefer to stay 'close' and preserve cache and memory locality. Tasks are therefore neither globally locked nor permanently pinned."
+          "answer": 1,
+          "explain": "To avoid a single contended lock, Linux keeps a per-CPU runqueue so each core schedules mostly independently. A periodic (and idle-triggered) load balancer moves tasks between CPUs to even out load, walking a hierarchy of scheduling domains built from SMT/cache/NUMA topology so migrations prefer to stay 'close' and preserve locality. Tasks are neither globally locked nor permanently pinned."
         },
         {
           "prompt": "What is the key behavioral difference between SCHED_FIFO and SCHED_RR (both fixed-priority real-time policies)?",
           "options": [
-            "SCHED_FIFO round-robins among equal-priority tasks with a default quantum, while SCHED_RR runs each task to completion.",
-            "A running SCHED_FIFO task keeps the CPU until it blocks, yields, or is preempted by a higher-priority RT task, and equal-priority FIFO tasks are not time-sliced, whereas SCHED_RR does time-slice among equal-priority tasks.",
-            "Both SCHED_FIFO and SCHED_RR are subordinate to normal CFS tasks and run only when the system is otherwise idle.",
-            "SCHED_FIFO tasks can never starve the system because the kernel automatically demotes them to CFS after one tick."
+            "FIFO holds the CPU until it blocks/yields/is preempted; RR time-slices equal priorities",
+            "SCHED_FIFO round-robins equal priorities with a quantum; SCHED_RR runs each to completion",
+            "Both are subordinate to normal CFS tasks and run only when the system is idle",
+            "SCHED_FIFO can never starve the system; the kernel demotes it to CFS after one tick"
           ],
-          "answer": 1,
-          "explain": "Under SCHED_FIFO a task runs until it voluntarily blocks or yields, or a strictly higher-priority real-time task preempts it; two equal-priority FIFO tasks do not share the CPU by time-slicing. SCHED_RR is identical except that equal-priority tasks are round-robined with a time quantum. Real-time tasks outrank normal tasks, so a runaway RT task can starve the system — which is exactly why Linux provides RT throttling (by default reserving ~5% of the period, e.g. 950 ms of every 1000 ms) as a safety valve, not automatic demotion to CFS."
+          "answer": 0,
+          "explain": "Under SCHED_FIFO a task runs until it voluntarily blocks or yields, or a strictly higher-priority RT task preempts it; two equal-priority FIFO tasks are not time-sliced. SCHED_RR is identical except that equal-priority tasks are round-robined with a time quantum. RT tasks outrank normal tasks, so a runaway RT task can starve the system — which is why Linux provides RT throttling (by default ~5% reserved) rather than automatic demotion."
         }
       ]
     }

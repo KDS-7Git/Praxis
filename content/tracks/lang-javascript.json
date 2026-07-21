@@ -140,57 +140,57 @@
         {
           "prompt": "What does `'5' + 1` evaluate to, and why?",
           "options": [
-            "6, because JavaScript converts '5' to a number",
-            "'51', because + with a string operand concatenates",
-            "NaN, because you cannot add a string and number",
-            "TypeError"
+            "'51', because + concatenates when either side is a string",
+            "6, because '5' is coerced to a number for the addition",
+            "NaN, because a string and a number cannot be added",
+            "TypeError, since the operands have different types"
           ],
-          "answer": 1,
-          "explain": "The + operator is overloaded: if either side is a string, it concatenates, so 1 is converted to '1' and glued on. Note the asymmetry: '5' - 1 is 4, because - only has a numeric meaning. This is the root of countless 'my total looks like 1015' bugs."
+          "answer": 0,
+          "explain": "The + operator is overloaded: if either side is a string it concatenates, so 1 is converted to '1' and glued on to give '51'. Note the asymmetry — '5' - 1 is 4, because - has only a numeric meaning. + never throws or yields NaN just because one operand is a string; it joins them."
         },
         {
           "prompt": "After `const b = a` where `a` is an object, `b.name = 'x'` changes `a.name` too. Why?",
           "options": [
-            "const made them linked",
-            "Objects are copied by reference, so a and b point at the same object",
-            "JavaScript always deep-copies objects",
-            "It's a bug in the engine"
+            "`const` linked the two variables together",
+            "JavaScript automatically deep-copies objects when assigned",
+            "Assignment copies the reference; a and b share one object",
+            "It is a bug in the JavaScript engine"
           ],
-          "answer": 1,
-          "explain": "Assignment of an object copies the REFERENCE, not the object. Both names point at one object in memory, so a mutation through either is visible through both. Primitives (numbers, strings, booleans) copy by value and don't behave this way. Spread ({...a}) makes a shallow copy when you need independence."
+          "answer": 2,
+          "explain": "Assigning an object copies the REFERENCE, not the object, so both names point at one object in memory and a mutation through either is visible through both. `const` only forbids reassigning the binding, not mutating the object. Primitives copy by value; use spread ({...a}) for a shallow copy when you need independence."
         },
         {
           "prompt": "Which of these values is TRUTHY?",
           "options": [
             "''",
             "0",
-            "[]",
-            "NaN"
+            "NaN",
+            "[]"
           ],
-          "answer": 2,
-          "explain": "The falsy list is short and fixed: false, 0, -0, '', null, undefined, NaN, 0n. An empty array is an object, and ALL objects are truthy, even empty ones. This surprises people because [] == false is true under loose coercion, one more reason to avoid ==."
+          "answer": 3,
+          "explain": "The falsy list is short and fixed: false, 0, -0, '', null, undefined, NaN, 0n. An empty array is an object, and ALL objects are truthy, even empty ones. This surprises people because [] == false is true under loose coercion — one more reason to avoid ==."
         },
         {
           "prompt": "When should you reach for `??` instead of `||` for a fallback value?",
           "options": [
-            "Never, they are identical",
-            "When 0 or '' are legitimate values that should NOT trigger the fallback",
-            "When working with strings only",
-            "When the left side is always null"
+            "Never; ?? and || behave identically",
+            "When 0 or '' are valid values that must not hit the fallback",
+            "Only when you are comparing two string operands",
+            "Only when the left operand is guaranteed to always be null or undefined"
           ],
           "answer": 1,
-          "explain": "|| falls back on ANY falsy value, so config.port || 8080 wrongly replaces a legitimate port 0, and text || 'default' wrongly replaces an intentional empty string. ?? falls back ONLY on null or undefined, which is almost always the intent for 'use a default when the value is missing'."
+          "explain": "|| falls back on ANY falsy value, so `config.port || 8080` wrongly replaces a legitimate port 0. ?? falls back ONLY on null or undefined, which is almost always the intent for 'use a default when the value is missing'. It is not string-specific, and it exists precisely for cases where the left side is sometimes a valid falsy value."
         },
         {
           "prompt": "Why is `===` recommended over `==`?",
           "options": [
-            "=== is faster in all engines, that is the main reason",
-            "== only works on numbers",
-            "== applies implicit coercion rules ('' == 0 is true), while === compares type and value predictably",
-            "=== can compare objects by contents"
+            "=== is faster in every engine; that is the main reason",
+            "== only works when both operands are numbers",
+            "=== can compare two objects by their contents",
+            "== coerces types ('' == 0 is true); === checks type and value"
           ],
-          "answer": 2,
-          "explain": "Loose == runs both operands through coercion rules that produce surprises like '' == 0 and '0' == false being true. Strict === never coerces: different types are simply not equal. Predictability is the win. (Neither compares object CONTENTS, both compare object references.)"
+          "answer": 3,
+          "explain": "Loose == runs both operands through coercion rules that produce surprises like '' == 0 and '0' == false being true. Strict === never coerces: different types are simply not equal, which is the predictability win. Neither operator compares object CONTENTS — both compare object references."
         }
       ]
     },
@@ -201,57 +201,57 @@
         {
           "prompt": "In `makeCounter`, why can `count` still be updated after `makeCounter` has returned?",
           "options": [
-            "count was declared globally",
-            "The returned functions form a closure that keeps the variable alive and accessible",
-            "JavaScript never garbage-collects numbers",
-            "setInterval keeps it alive"
+            "The returned functions close over `count`",
+            "`count` was secretly hoisted into the global scope",
+            "JavaScript never garbage-collects numeric values",
+            "A background setInterval timer keeps a reference to it"
           ],
-          "answer": 1,
-          "explain": "A closure is a function plus the environment it was created in. The returned increment/current functions still reference count, so the engine keeps that variable alive. Nothing else can reach it, giving you genuinely private state, the same mechanism behind React's useState."
+          "answer": 0,
+          "explain": "A closure is a function plus the environment it was created in. The returned increment/current functions still reference `count`, so the engine keeps that variable alive — and since nothing else can reach it, you get genuinely private state, the same mechanism behind React's useState. `count` is not global and no timer is involved."
         },
         {
           "prompt": "Which array method call transforms `[1, 2, 3]` into `[2, 4, 6]`?",
           "options": [
             "nums.filter(n => n * 2)",
+            "nums.forEach(n => n * 2)",
             "nums.map(n => n * 2)",
-            "nums.reduce(n => n * 2)",
-            "nums.forEach(n => n * 2)"
+            "nums.reduce(n => n * 2)"
           ],
-          "answer": 1,
-          "explain": "map applies the function to each element and collects the results into a NEW array, exactly one-in one-out transformation. filter would keep all three (nonzero results are truthy), forEach returns undefined and is for side effects, and reduce with that callback misuses the accumulator."
+          "answer": 2,
+          "explain": "map applies the function to each element and collects the results into a NEW array — exactly a one-in one-out transformation. filter would keep all three (nonzero results are truthy), forEach returns undefined and is for side effects, and reduce with that callback misuses the accumulator."
         },
         {
           "prompt": "What does this print? `console.log('a'); setTimeout(() => console.log('b'), 0); console.log('c');`",
           "options": [
             "a b c",
-            "a c b",
             "b a c",
-            "c a b"
+            "c a b",
+            "a c b"
           ],
-          "answer": 1,
-          "explain": "Even with a 0ms delay, setTimeout queues its callback in the event loop, and queued callbacks only run after the current synchronous code finishes. So 'a' and 'c' print first, then 'b'. This is THE test of whether you understand that async means 'later', never 'now'."
+          "answer": 3,
+          "explain": "Even with a 0 ms delay, setTimeout queues its callback in the event loop, and queued callbacks run only after the current synchronous code finishes. So 'a' and 'c' print first, then 'b'. This is THE test of whether you understand that async means 'later', never 'now'."
         },
         {
           "prompt": "`const user = loadUser(7)` (an async function) then `user.name` gives undefined. What went wrong?",
           "options": [
-            "The user has no name field",
-            "loadUser must be rewritten with callbacks",
-            "The await keyword is missing, so user holds a pending Promise, not the resolved value",
-            "Async functions cannot return objects"
+            "The user record genuinely has no `name` field",
+            "`await` is missing, so user holds a pending Promise, not the value",
+            "loadUser must be rewritten to use old-style callbacks rather than promises",
+            "Async functions are not allowed to return plain objects"
           ],
-          "answer": 2,
-          "explain": "Calling an async function ALWAYS returns a promise immediately. Without await (or .then), you are reading .name off a Promise object, which is undefined. The fix is `const user = await loadUser(7)` inside an async context. Forgetting await is arguably the most common async bug in real code."
+          "answer": 1,
+          "explain": "Calling an async function ALWAYS returns a promise immediately. Without await (or .then), you are reading .name off a Promise object, which is undefined. The fix is `const user = await loadUser(7)` inside an async context — no callback rewrite needed, and async functions can return any value. Forgetting await is the most common async bug."
         },
         {
           "prompt": "You need to fetch three INDEPENDENT resources as fast as possible. Which approach is best?",
           "options": [
             "await fetchA(); await fetchB(); await fetchC(); in sequence",
-            "Promise.all([fetchA(), fetchB(), fetchC()]) and await the result",
-            "Nest them in .then chains",
-            "Use forEach with an async callback"
+            "Nest each fetch inside the previous one's .then chain",
+            "await Promise.all([fetchA(), fetchB(), fetchC()])",
+            "Call forEach with an async callback over the three"
           ],
-          "answer": 1,
-          "explain": "Sequential awaits make each request wait for the previous one, tripling the total wait for no reason. Promise.all starts all three immediately and resolves when all finish, total time equals the SLOWEST request, not the sum. forEach ignores promises entirely and gives you no way to know when the work finished."
+          "answer": 2,
+          "explain": "Sequential awaits make each request wait for the previous one, tripling the total wait for no reason; nesting .then does the same. Promise.all starts all three immediately and resolves when all finish — total time equals the SLOWEST request, not the sum. forEach ignores the returned promises entirely."
         }
       ]
     },
@@ -262,57 +262,57 @@
         {
           "prompt": "Inside `setInterval(function () { this.seconds++ }, 1000)` in a method, why doesn't `this` refer to the object?",
           "options": [
-            "setInterval deletes this",
-            "this is determined by HOW a function is called, and setInterval invokes it as a plain function, not as a method",
-            "Objects cannot be accessed from callbacks",
-            "seconds is private"
+            "`this` binds by how it's called; setInterval invokes it plainly",
+            "setInterval deletes the object's `this` binding",
+            "Objects cannot be reached from inside callbacks",
+            "The `seconds` property is private to the object"
           ],
-          "answer": 1,
-          "explain": "this binds at CALL time: obj.method() binds this to obj, but setInterval calls your callback as a bare function, so this is undefined (strict mode) or the global object. An arrow function fixes it because arrows have no own this, they inherit it lexically from the enclosing method."
+          "answer": 0,
+          "explain": "`this` binds at CALL time: obj.method() binds this to obj, but setInterval calls your callback as a bare function, so this is undefined (strict mode) or the global object. An arrow function fixes it — arrows have no own this and inherit it lexically from the enclosing method."
         },
         {
           "prompt": "What does `for (var i = 0; i < 3; i++) setTimeout(() => console.log(i));` print, and what is the fix?",
           "options": [
-            "0 1 2, no fix needed",
-            "3 3 3, fix by using let, which creates a fresh binding per iteration",
-            "undefined three times, fix with const",
-            "It throws a ReferenceError"
+            "0 1 2 in order, so no fix is actually needed",
+            "3 3 3; fix with `let`, which rebinds i each iteration",
+            "undefined printed three times; the fix is to switch var to const",
+            "It throws a ReferenceError before anything prints"
           ],
           "answer": 1,
-          "explain": "var is function-scoped, so all three callbacks close over the SAME i, which is 3 by the time the timers fire. let is block-scoped and gives each loop iteration its own i, so the closures capture 0, 1, 2 respectively. This one bug is why 'const by default, let when needed, var never' became the standard advice."
+          "explain": "var is function-scoped, so all three callbacks close over the SAME i, which is 3 by the time the timers fire. let is block-scoped and gives each iteration its own i, so the closures capture 0, 1, 2. This one bug is why 'const by default, let when needed, var never' became the standard advice."
         },
         {
           "prompt": "What is the difference between accessing a `var` variable and a `let` variable before its declaration line?",
           "options": [
-            "Both throw ReferenceError",
-            "Both give undefined",
-            "var silently gives undefined; let throws a ReferenceError (temporal dead zone)",
-            "var throws; let gives undefined"
+            "Both throw a ReferenceError when read too early",
+            "Both quietly evaluate to undefined",
+            "var yields undefined; let throws (temporal dead zone)",
+            "var throws a ReferenceError; let quietly gives undefined"
           ],
           "answer": 2,
-          "explain": "var hoists its name pre-initialized to undefined, so early reads quietly succeed with a wrong value, a silent trap. let and const also hoist, but stay uninitialized in the temporal dead zone, so early access fails loudly. A loud immediate error is far easier to debug than a quiet undefined propagating through your code."
+          "explain": "var hoists its name pre-initialized to undefined, so early reads quietly succeed with a wrong value — a silent trap. let and const also hoist but stay uninitialized in the temporal dead zone, so early access throws. The behavior is asymmetric, and it is var (not let) that fails silently, which is far harder to debug."
         },
         {
           "prompt": "Why does `[1, 2, 10].sort()` return `[1, 10, 2]`?",
           "options": [
-            "sort is broken for arrays longer than 2",
-            "Without a comparator, sort converts elements to STRINGS and sorts lexicographically, and '10' < '2'",
-            "10 is even so it sorts differently",
-            "sort only works on strings"
+            "sort is broken for arrays with more than two items",
+            "Because 10 is an even number, it sorts into a different slot",
+            "sort only ever operates correctly on arrays of strings",
+            "Default sort compares elements as strings, so '10' < '2'"
           ],
-          "answer": 1,
+          "answer": 3,
           "explain": "Default sort is string-based: '10' comes before '2' because the character '1' is less than '2'. For numbers, always pass a comparator: arr.sort((a, b) => a - b). Also remember sort mutates the array in place; use toSorted() when you need the original untouched."
         },
         {
           "prompt": "In ES modules, what is the practical difference between a named export and a default export?",
           "options": [
-            "Default exports are faster to load",
-            "Named exports must be imported with matching names in braces; a default export is imported without braces under any local name",
-            "Named exports only work in Node.js",
-            "A file can have multiple defaults but only one named export"
+            "Named imports must match the export name in braces; a default has no braces and any local name",
+            "Default exports load faster than named exports",
+            "Named exports only work when running under Node.js",
+            "A file may have many defaults but only one named export"
           ],
-          "answer": 1,
-          "explain": "import { addTax } from './m.js' must match the exported name (typos fail loudly, tooling autocompletes). import Whatever from './m.js' grabs the single default under any name you choose. A file allows many named exports but only ONE default, and the general advice is to prefer named exports for safer refactors."
+          "answer": 0,
+          "explain": "`import { addTax } from './m.js'` must match the exported name (typos fail loudly, tooling autocompletes). `import Whatever from './m.js'` grabs the single default under any name you choose. A file allows many named exports but only ONE default — the reverse of option D — and the general advice is to prefer named exports for safer refactors."
         }
       ]
     }

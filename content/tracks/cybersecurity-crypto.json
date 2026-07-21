@@ -98,57 +98,57 @@
         {
           "prompt": "Which property of XOR lets the same key both encrypt and decrypt?",
           "options": [
-            "XOR is only defined for prime numbers",
             "XOR is self-inverse: a XOR b XOR b = a",
-            "XOR always outputs zero",
+            "XOR is defined only for prime-valued inputs",
+            "XOR always produces an output of zero",
             "XOR reverses the byte order of its inputs"
           ],
-          "answer": 1,
-          "explain": "Because XORing twice with the same value cancels out (a XOR b XOR b = a), applying the key to the ciphertext recovers the plaintext."
+          "answer": 0,
+          "explain": "XORing twice with the same value cancels out, so applying the key to the ciphertext recovers the plaintext. XOR is defined for all bits, not just primes (option 1)."
         },
         {
           "prompt": "Why is a correctly used one-time pad unbreakable even with infinite computing power?",
           "options": [
-            "Because the key is hashed with SHA-256 first",
-            "Because a truly random key as long as the message makes every possible plaintext equally likely",
-            "Because AES protects the key",
-            "Because the ciphertext is sent over TLS"
+            "Because the key is hashed with SHA-256 before use",
+            "Because the ciphertext is always sent over TLS",
+            "Because the pad is first stretched to the full message length using SHA-256",
+            "A random key as long as the message hides which plaintext it is"
           ],
-          "answer": 1,
-          "explain": "With a random key at least as long as the message and used once, the ciphertext gives no information: any plaintext of that length is equally consistent with it (information-theoretic security)."
+          "answer": 3,
+          "explain": "With a random key at least as long as the message and used once, the ciphertext is consistent with every plaintext of that length (information-theoretic security). Hashing the key with SHA-256 (option 0) would actually destroy that property."
         },
         {
           "prompt": "What goes wrong when the same one-time-pad key encrypts two different messages?",
           "options": [
-            "The ciphertexts become identical",
-            "XORing the two ciphertexts cancels the key, leaving p1 XOR p2, which leaks to crib-dragging",
-            "The key is automatically revealed in plaintext",
-            "Nothing; reuse is safe if the key is random"
+            "The two ciphertexts become byte-for-byte identical",
+            "The reused pad key is written out directly into both plaintext outputs",
+            "XORing the two ciphertexts cancels the key, leaving p1 XOR p2",
+            "Nothing goes wrong as long as the key is truly random"
           ],
-          "answer": 1,
-          "explain": "c1 XOR c2 = p1 XOR p2, so the key disappears. Guessing common words (cribs) and XORing them in recovers both plaintexts piece by piece."
+          "answer": 2,
+          "explain": "c1 XOR c2 = p1 XOR p2, so the key disappears and crib-dragging recovers both plaintexts. Reuse is not safe even with a random key (option 3) — that's the whole point of 'one-time'."
         },
         {
           "prompt": "How do you typically break single-byte XOR in a CTF?",
           "options": [
-            "Factor the ciphertext into primes",
-            "Brute-force all 256 possible key bytes and score each output for readable text",
-            "Request the key from the server",
-            "Run it through bcrypt"
+            "Factor the ciphertext into its prime components",
+            "Brute-force all 256 key bytes and score each for readable text",
+            "Request the decryption key from the server",
+            "Run the ciphertext repeatedly through the bcrypt hashing function"
           ],
           "answer": 1,
-          "explain": "There are only 256 possible single bytes, so you try them all and keep the decryption that looks like plausible English or printable text."
+          "explain": "There are only 256 possible single bytes, so you try them all and keep the output that looks like plausible text. Factoring (option 0) has nothing to do with XOR ciphers."
         },
         {
           "prompt": "How does the two-time-pad rule apply to modern stream ciphers like AES-CTR or ChaCha20?",
           "options": [
-            "It does not apply; modern ciphers are immune",
-            "Reusing a nonce/IV under the same key reuses the keystream, recreating the same catastrophic XOR flaw",
-            "You must reuse the nonce for performance",
-            "Nonces only matter for hashing"
+            "It does not apply; modern stream ciphers are immune",
+            "Reusing a nonce under one key reuses the keystream, the same flaw",
+            "You should reuse the nonce to improve performance",
+            "Nonces only matter for password hashing and salting, never for stream ciphers"
           ],
           "answer": 1,
-          "explain": "Stream ciphers XOR a keystream with the plaintext, so reusing a nonce under one key reuses that keystream, which is exactly the two-time-pad failure. Use a fresh nonce every time."
+          "explain": "Stream ciphers XOR a keystream with plaintext, so a reused nonce under one key reuses that keystream — exactly the two-time-pad failure. Use a fresh nonce every time; option 2 is dangerous advice."
         }
       ]
     },
@@ -159,57 +159,57 @@
         {
           "prompt": "Why does ECB mode leak the 'penguin' pattern of an encrypted image?",
           "options": [
-            "It uses a weak key",
-            "Identical plaintext blocks always encrypt to identical ciphertext blocks, preserving structure",
-            "It compresses the image first",
-            "It stores the image in plaintext"
+            "It first compresses the image and leaks the header",
+            "It encrypts the image with an unusually weak key",
+            "It accidentally stores portions of the raw image directly in plaintext",
+            "Identical plaintext blocks map to identical ciphertext blocks"
           ],
-          "answer": 1,
-          "explain": "ECB encrypts each block independently, so repeated regions of the plaintext produce repeated ciphertext, and large-scale patterns survive encryption."
+          "answer": 3,
+          "explain": "ECB encrypts each block independently, so repeated plaintext regions yield repeated ciphertext and large-scale patterns survive. The key strength (option 1) is irrelevant to this leak."
         },
         {
           "prompt": "In a CBC bit-flipping attack, flipping a bit in ciphertext block N affects which plaintext?",
           "options": [
-            "The same bit position in plaintext block N+1 (while scrambling block N)",
-            "Every block equally",
-            "Only the key",
-            "Nothing, CBC prevents all tampering"
+            "The same bit in plaintext block N+1, while scrambling block N",
+            "Every plaintext block changes by an identical, predictable amount",
+            "Only the key is altered, not the plaintext",
+            "Nothing changes, because CBC blocks all tampering"
           ],
           "answer": 0,
-          "explain": "CBC decryption XORs the previous ciphertext block into the result, so a controlled change to block N flips the matching bit in plaintext block N+1, at the cost of corrupting block N."
+          "explain": "CBC decryption XORs the previous ciphertext block into the result, so a controlled change to block N flips the matching bit in block N+1 and corrupts block N. CBC does not prevent tampering (option 3)."
         },
         {
           "prompt": "What underlying gap makes both bit-flipping and padding oracle attacks possible?",
           "options": [
-            "Weak passwords",
-            "The mode provides confidentiality but no integrity, so tampering is not detected",
-            "The key is too long",
-            "The IV is random"
+            "The application relied on weak, easily guessable user passwords",
+            "The chosen key length is far too long",
+            "The IV is generated randomly each time",
+            "The mode gives confidentiality but no integrity check"
           ],
-          "answer": 1,
-          "explain": "ECB and CBC hide the data but do nothing to prove it was unmodified, so an attacker can alter ciphertext in meaningful ways without detection."
+          "answer": 3,
+          "explain": "ECB and CBC hide data but do nothing to prove it was unmodified, so an attacker can alter ciphertext meaningfully without detection. A random IV (option 2) is good practice, not the flaw."
         },
         {
           "prompt": "Which choice best defends against ciphertext tampering?",
           "options": [
-            "Switch from AES to ECB",
-            "Use authenticated encryption (AEAD) like AES-GCM, which adds a tag that detects any modification",
-            "Reuse the IV for consistency",
-            "Encrypt twice with the same key"
+            "Switch the underlying cipher from AES to plain ECB block mode",
+            "Reuse a fixed IV so results stay consistent",
+            "Use authenticated encryption (AEAD) such as AES-GCM",
+            "Encrypt the message twice with the same key"
           ],
-          "answer": 1,
-          "explain": "AEAD modes attach an authentication tag; decryption fails loudly if even one bit changed, defeating bit-flipping and padding oracle attacks."
+          "answer": 2,
+          "explain": "AEAD attaches an authentication tag, so decryption fails if any bit changed, defeating bit-flipping and padding oracles. Double-encrypting with one key (option 3) adds no integrity."
         },
         {
           "prompt": "What is the correct rule for the IV/nonce in these modes?",
           "options": [
-            "Always use a fixed IV of all zeros",
-            "Use a random IV/nonce and never reuse a nonce under the same key",
-            "Reuse the IV to save bandwidth",
-            "Derive the IV from the plaintext"
+            "Always use a fixed all-zero IV for every message",
+            "Reuse the IV across messages to save bandwidth",
+            "Derive the IV deterministically from the plaintext",
+            "Use a random IV and never reuse a nonce under one key"
           ],
-          "answer": 1,
-          "explain": "A unique, unpredictable IV per encryption keeps identical plaintexts from colliding; nonce reuse under one key breaks GCM and CTR security completely."
+          "answer": 3,
+          "explain": "A unique, unpredictable IV per encryption stops identical plaintexts from colliding; nonce reuse under one key breaks GCM and CTR completely. Deriving the IV from plaintext (option 2) makes it predictable and repeatable."
         }
       ]
     },
@@ -220,57 +220,57 @@
         {
           "prompt": "RSA's security fundamentally relies on the difficulty of which problem?",
           "options": [
-            "Sorting large arrays",
             "Factoring the modulus n into its prime factors p and q",
-            "Reversing SHA-256",
-            "Guessing the IV"
+            "Sorting very large arrays of integers quickly",
+            "Reversing a SHA-256 hash back to its input",
+            "Guessing the initialization vector used"
           ],
-          "answer": 1,
-          "explain": "If you can factor n = p*q, you can compute phi and derive the private exponent d, which breaks the whole system."
+          "answer": 0,
+          "explain": "If you can factor n = p*q, you can compute phi and derive the private exponent d, breaking the system. Reversing SHA-256 (option 2) is a hash problem unrelated to RSA."
         },
         {
           "prompt": "Why can a short message encrypted with e = 3 and no padding be recovered by taking a cube root?",
           "options": [
-            "Because the key is public",
-            "Because m^3 may be smaller than n, so no modular reduction happens and c is just the integer m^3",
-            "Because e = 3 disables encryption",
-            "Because cube roots decrypt any RSA message"
+            "Because e = 3 turns off the encryption step entirely",
+            "Because a cube root can decrypt any RSA ciphertext",
+            "Because m^3 can be smaller than n, so c is just the integer m^3",
+            "Because the public key makes the message readable"
           ],
-          "answer": 1,
-          "explain": "When m^3 < n there is no wrap-around modulo n, so the ciphertext is exactly m^3 and an integer cube root recovers m directly. Padding (OAEP) prevents this."
+          "answer": 2,
+          "explain": "When m^3 < n there is no wrap-around mod n, so the ciphertext equals m^3 and an integer cube root recovers m. A cube root does not decrypt general RSA (option 1) — only this unpadded small-message case."
         },
         {
           "prompt": "Two RSA public keys share a common prime factor. How is this exploited?",
           "options": [
-            "By brute-forcing e",
-            "Computing gcd(n1, n2) instantly reveals the shared prime and factors both moduli",
-            "By taking a square root of n",
-            "It cannot be exploited"
+            "By brute-forcing the public exponent e",
+            "gcd(n1, n2) reveals the shared prime, factoring both",
+            "By taking an integer square root of n",
+            "It cannot be exploited in any practical way"
           ],
           "answer": 1,
-          "explain": "If n1 and n2 share a prime, their greatest common divisor is that prime, so a single gcd breaks both keys. It arises from weak random primes."
+          "explain": "If n1 and n2 share a prime, their gcd is that prime, so one computation breaks both keys. It arises from weak random-prime generation. Brute-forcing e (option 0) doesn't help."
         },
         {
           "prompt": "Why is 'textbook' RSA (raw m^e mod n, no padding) insecure in practice?",
           "options": [
-            "It is too slow to use",
-            "It is deterministic and malleable; proper padding like OAEP is needed for real security",
-            "It uses primes that are too large",
-            "It requires TLS to function"
+            "It runs far too slowly to be usable at all",
+            "It is deterministic and malleable; it needs OAEP padding",
+            "Its prime factors are chosen far too large",
+            "It cannot function without an underlying TLS tunnel"
           ],
           "answer": 1,
-          "explain": "Without randomised padding, the same plaintext always gives the same ciphertext and the math is manipulable, enabling several classic attacks. OAEP fixes this."
+          "explain": "Without randomized padding, identical plaintexts give identical ciphertexts and the math is manipulable, enabling classic attacks; OAEP fixes this. Large primes (option 2) are a strength, not the flaw."
         },
         {
           "prompt": "Once you have factored n and obtained p and q, how do you recover the private key?",
           "options": [
-            "You cannot without the original random seed",
-            "Compute phi = (p-1)(q-1), then d = e^-1 mod phi, and decrypt with m = c^d mod n",
-            "Hash n with SHA-1",
-            "XOR c with e"
+            "Compute phi = (p-1)(q-1), then d = e^-1 mod phi",
+            "You cannot without the original random seed value",
+            "Hash the modulus n with SHA-1 to obtain d",
+            "XOR the ciphertext c directly with the exponent e"
           ],
-          "answer": 1,
-          "explain": "The primes give you phi, from which the private exponent d is the modular inverse of e. With d you decrypt any ciphertext, so factoring equals full compromise."
+          "answer": 0,
+          "explain": "The primes give phi, from which the private exponent d is the modular inverse of e; then m = c^d mod n. Factoring therefore equals full compromise. No secret seed is needed (option 1)."
         }
       ]
     }

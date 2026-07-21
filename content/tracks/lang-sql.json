@@ -98,35 +98,35 @@
         {
           "prompt": "Why does `WHERE email = NULL` return zero rows even when many rows have a NULL email?",
           "options": [
-            "The query has a syntax error and silently fails",
-            "NULL comparisons with = evaluate to unknown, never true; you must use IS NULL",
-            "The database converts NULL to an empty string first",
-            "NULL rows are excluded from all queries by default"
+            "The query has a syntax error and silently returns nothing",
+            "The engine first converts NULL to an empty string to compare",
+            "= NULL yields unknown, never true; you must use IS NULL",
+            "NULL rows are excluded from every query by default"
           ],
-          "answer": 1,
-          "explain": "NULL means 'unknown', and any ordinary comparison with unknown yields unknown, which WHERE treats as not-true. So = NULL matches nothing. The special predicates IS NULL and IS NOT NULL exist precisely for this test."
+          "answer": 2,
+          "explain": "NULL means 'unknown', and any ordinary comparison with unknown yields unknown, which WHERE treats as not-true — so `= NULL` matches nothing, even NULL rows. The predicates IS NULL / IS NOT NULL exist for this test. It is valid syntax (not an error), and NULL is not coerced to '' for comparison."
         },
         {
           "prompt": "A query asks for the 'top 10 orders' with `SELECT * FROM orders LIMIT 10` and no ORDER BY. What does it actually return?",
           "options": [
-            "The 10 largest orders by amount",
-            "The 10 most recent orders",
-            "An arbitrary 10 rows in whatever order the engine finds them",
-            "An error, because LIMIT requires ORDER BY"
+            "The 10 largest orders, because engines sort by amount by default",
+            "The 10 most recently inserted orders, by physical row order",
+            "A syntax error, because LIMIT requires an ORDER BY clause",
+            "An arbitrary 10 rows, in whatever order the engine produces them"
           ],
-          "answer": 2,
-          "explain": "Without ORDER BY, SQL guarantees no row order at all; the engine returns whichever rows are cheapest to produce. 'Top N' queries always need an explicit ORDER BY (e.g., ORDER BY amount DESC) before the LIMIT."
+          "answer": 3,
+          "explain": "Without ORDER BY, SQL guarantees no row order at all; the engine returns whichever rows are cheapest to produce, which can change between runs, index choices, or versions. 'Top N' always needs an explicit ORDER BY (e.g. ORDER BY amount DESC) before LIMIT. Engines do not sort by amount or insertion order by default, and LIMIT without ORDER BY is valid, not an error."
         },
         {
           "prompt": "What does `WHERE status != 'cancelled'` do with rows whose status is NULL?",
           "options": [
-            "Includes them, since NULL is not 'cancelled'",
-            "Excludes them, because NULL != 'cancelled' evaluates to unknown, not true",
-            "Raises a comparison error",
-            "Converts NULL to 'cancelled' and excludes them"
+            "Excludes them: NULL != 'cancelled' is unknown, not true",
+            "Includes them, since NULL is obviously not the value 'cancelled'",
+            "Raises a runtime comparison error on the NULL",
+            "Converts NULL to 'cancelled' and then excludes them"
           ],
-          "answer": 1,
-          "explain": "This is the sneakiest NULL trap: != against NULL is unknown, so those rows fail the WHERE test and disappear. If NULL-status rows should be kept, write: WHERE status != 'cancelled' OR status IS NULL."
+          "answer": 0,
+          "explain": "!= against NULL evaluates to unknown, so NULL-status rows fail the WHERE test and vanish — the sneakiest NULL trap. To keep them, write `WHERE status != 'cancelled' OR status IS NULL`. NULL is not treated as 'obviously different', raises no error, and is never coerced to 'cancelled'."
         },
         {
           "prompt": "Which condition correctly finds users from India whose orders are either completed or cancelled?",
@@ -137,18 +137,18 @@
             "WHERE (country = 'IN' AND status = 'completed') AND status = 'cancelled'"
           ],
           "answer": 1,
-          "explain": "AND binds tighter than OR, so without parentheses option A means '(India AND completed) OR (cancelled from anywhere)'. The parenthesized version applies the country filter to both statuses. When mixing AND and OR, always use parentheses."
+          "explain": "AND binds tighter than OR, so without parentheses option A parses as '(India AND completed) OR (cancelled from anywhere)'. Option 1 applies the country filter to both statuses. Option 2 loosens the country filter with OR, and option 3's double AND on two different status values can never be true. When mixing AND and OR, always parenthesize."
         },
         {
           "prompt": "In standard SQL, what is the difference between 'India' and \"India\" in a query?",
           "options": [
-            "They are interchangeable string literals",
-            "Single quotes make a string literal; double quotes refer to an identifier like a column or table name",
-            "Double quotes make the comparison case-insensitive",
-            "Single quotes are only valid in MySQL"
+            "They are two interchangeable ways of writing a string literal value",
+            "Double quotes make the string comparison case-insensitive",
+            "Single quotes denote a string; double quotes denote an identifier",
+            "Single quotes for strings are valid only in MySQL, not elsewhere"
           ],
-          "answer": 1,
-          "explain": "Standard SQL reserves single quotes for string values and double quotes for quoted identifiers (column/table names). Writing WHERE country = \"India\" asks for a column named India and typically errors, a very common beginner stumble."
+          "answer": 2,
+          "explain": "Standard SQL reserves single quotes for string values and double quotes for quoted identifiers (column/table names). So `WHERE country = \"India\"` asks for a column named India and typically errors — a common beginner stumble. Double quotes do not affect case sensitivity, and single-quoted strings are standard, not MySQL-only."
         }
       ]
     },
@@ -165,29 +165,29 @@
             "SELECT name FROM users WHERE id NOT LIKE (SELECT user_id FROM orders)"
           ],
           "answer": 1,
-          "explain": "A LEFT JOIN keeps every user and fills order columns with NULL when no match exists, so WHERE o.id IS NULL isolates exactly the order-less users. An INNER JOIN discards those users before WHERE ever runs, so option A returns nothing."
+          "explain": "A LEFT JOIN keeps every user and fills order columns with NULL when no match exists, so WHERE o.id IS NULL isolates exactly the order-less users. The INNER JOIN (option 0) discards those users before WHERE runs, IS NOT NULL (option 2) returns the opposite set, and NOT LIKE against a subquery (option 3) is not valid membership logic."
         },
         {
           "prompt": "You have a LEFT JOIN from users to orders, plus `WHERE o.status = 'completed'`. What goes wrong?",
           "options": [
-            "Nothing; WHERE and ON are interchangeable for LEFT JOINs",
-            "The query fails because o.status is ambiguous",
-            "Users without orders are eliminated (their o.status is NULL and fails the WHERE), turning the LEFT JOIN into an effective INNER JOIN",
-            "Only the completed orders are duplicated"
+            "Nothing; for a LEFT JOIN the WHERE and ON clauses are interchangeable",
+            "The query fails to run because the column o.status is ambiguous",
+            "Only the rows with completed orders are duplicated in the output",
+            "Users without orders are dropped, turning the LEFT JOIN into an effective INNER JOIN"
           ],
-          "answer": 2,
-          "explain": "The LEFT JOIN preserves userless-order rows with NULLs, but the WHERE then tests NULL = 'completed', which is not true, discarding them. To keep all users and attach only completed orders, the condition must move into the ON clause: ON o.user_id = u.id AND o.status = 'completed'."
+          "answer": 3,
+          "explain": "The LEFT JOIN preserves userless rows with NULL order columns, but the WHERE then tests NULL = 'completed', which is not true, discarding them — so it behaves like an INNER JOIN. To keep all users and attach only completed orders, move the condition into ON: `ON o.user_id = u.id AND o.status = 'completed'`. WHERE and ON are not interchangeable here, o.status is unambiguous, and no rows are duplicated."
         },
         {
           "prompt": "What is the difference between WHERE and HAVING in an aggregate query?",
           "options": [
-            "They are synonyms; HAVING is just older syntax",
-            "WHERE filters rows before grouping and cannot use aggregates; HAVING filters groups after aggregation and can",
-            "HAVING runs first, then WHERE filters the remainder",
-            "WHERE works only with GROUP BY queries"
+            "WHERE filters rows pre-grouping; HAVING filters groups post-aggregation",
+            "They are synonyms; HAVING is merely the older keyword for the same thing",
+            "HAVING is applied first, then WHERE filters the remaining rows",
+            "WHERE can be used only within a GROUP BY query, never without one"
           ],
-          "answer": 1,
-          "explain": "The logical order is FROM -> WHERE -> GROUP BY -> HAVING -> SELECT. WHERE trims individual rows before buckets are formed, so COUNT(*) isn't available to it; HAVING runs on the finished groups, so HAVING COUNT(*) >= 100 is valid. Use both: WHERE for cheap row filtering, HAVING for group conditions."
+          "answer": 0,
+          "explain": "The logical order is FROM -> WHERE -> GROUP BY -> HAVING -> SELECT. WHERE trims individual rows before groups form, so aggregates like COUNT(*) aren't available to it; HAVING runs on the finished groups, so `HAVING COUNT(*) >= 100` is valid. They are not synonyms, the order isn't reversed, and WHERE works with or without GROUP BY."
         },
         {
           "prompt": "A table has a composite index on (status, created_at). Which query can NOT use this index effectively?",
@@ -198,18 +198,18 @@
             "All three use it equally well"
           ],
           "answer": 2,
-          "explain": "A composite B-tree index is sorted by status first, then created_at within each status. Queries must use a leftmost prefix: status alone or status plus created_at work, but filtering only on created_at is like searching a phone book sorted by last name using only a first name."
+          "explain": "A composite B-tree index is sorted by status first, then created_at within each status, so queries must use a leftmost prefix. status alone (option 1) or status plus created_at (option 0) work; filtering only on created_at (option 2) cannot seek the index — like searching a phone book sorted by last name using only a first name — so option 3 is false too."
         },
         {
           "prompt": "Why can `WHERE LOWER(email) = 'ada@example.com'` be slow even with an index on email?",
           "options": [
-            "LOWER is an expensive function in itself",
-            "Applying a function to the indexed column defeats the index's sorted order, forcing a full scan (unless a functional index on LOWER(email) exists)",
-            "String comparisons never use indexes",
-            "The index only works with SELECT *, not WHERE"
+            "LOWER is simply an expensive function to evaluate on each row",
+            "Wrapping the indexed column in a function defeats its sorted order, forcing a full scan",
+            "String comparisons can never make use of a B-tree index",
+            "The index is used only with SELECT *, never with a WHERE filter"
           ],
           "answer": 1,
-          "explain": "The index stores emails sorted by their raw values; the database can't seek by LOWER(email) in a structure sorted by email, so it scans every row and applies LOWER to each. Fixes: keep the column bare in comparisons, create a functional index on LOWER(email), or use a case-insensitive column type."
+          "explain": "The index stores emails sorted by their raw values, so the database can't seek by LOWER(email) in a structure ordered by email — it scans every row and applies LOWER to each. Fixes: keep the column bare in comparisons, add a functional index on LOWER(email), or use a case-insensitive collation. LOWER itself is cheap, string columns do use indexes, and indexes serve WHERE regardless of the SELECT list."
         }
       ]
     }

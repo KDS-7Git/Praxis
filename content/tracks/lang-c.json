@@ -128,24 +128,24 @@
         {
           "prompt": "Given `int *p, *q;` where both point into the same `int` array and `q = p + 5;`, what does the expression `q - p` evaluate to, and what is its type?",
           "options": [
-            "5, of type ptrdiff_t (a count of elements, not bytes)",
-            "20, of type ptrdiff_t (the byte distance, assuming 4-byte int)",
-            "5, of type size_t (subtraction is always unsigned)",
-            "Undefined, because you may not subtract two pointers"
+            "5, of type ptrdiff_t (a signed element count)",
+            "20, of type ptrdiff_t (byte distance, 4-byte int)",
+            "5, of type size_t (pointer subtraction is unsigned)",
+            "Undefined; subtracting two pointers is not allowed"
           ],
           "answer": 0,
-          "explain": "Subtracting two pointers into the same array yields the number of *elements* between them, not bytes, so `q - p` is 5. The result has the signed type `ptrdiff_t` (defined in <stddef.h>), which is why it can be negative when the operands are reversed. The compiler internally divides the byte difference by `sizeof(*p)`, undoing the scaling that pointer addition applied."
+          "explain": "Subtracting two pointers into the same array yields the number of *elements* between them, not bytes, so `q - p` is 5. The result type is the signed `ptrdiff_t` (from <stddef.h>), which is why reversing the operands gives -5; `size_t` is wrong because it is unsigned. The compiler divides the raw byte difference by `sizeof(*p)`, undoing pointer scaling. Subtraction of two pointers into one array is well-defined, so it is not undefined behavior."
         },
         {
           "prompt": "In standard C, what is the behavior of dereferencing a null pointer, e.g. `int *p = NULL; int x = *p;`?",
           "options": [
-            "It safely reads the value 0, since NULL is address zero",
-            "It is undefined behavior",
-            "It is guaranteed to raise a SIGSEGV signal",
-            "It reads whatever byte happens to live at address 0"
+            "It reliably reads 0, because NULL is address zero",
+            "It always raises SIGSEGV and terminates the process",
+            "It reads whatever byte currently lives at address 0",
+            "It is undefined behavior, so any outcome is possible"
           ],
-          "answer": 1,
-          "explain": "The C standard explicitly makes dereferencing a null pointer undefined behavior, so the compiler may assume it never happens and optimize accordingly. A crash is common but not guaranteed: the program could appear to work, corrupt state, or be transformed in surprising ways by the optimizer. Do not rely on any particular outcome such as reading 0 or receiving a segfault."
+          "answer": 3,
+          "explain": "The C standard makes dereferencing a null pointer undefined behavior, so the compiler may assume it never happens and optimize accordingly. A crash is common but not guaranteed and is not a catchable signal you can rely on; the program could appear to work, corrupt state, or be transformed unexpectedly. NULL is a null pointer constant, not a promise that address 0 is readable."
         },
         {
           "prompt": "Which declaration makes the *pointer itself* read-only (it cannot later be reassigned) while the character it points to remains writable?",
@@ -156,7 +156,7 @@
             "const char *const p"
           ],
           "answer": 2,
-          "explain": "Read the declaration from the identifier outward: in `char *const p`, the `const` sits next to the `*`, so the pointer is constant while the pointed-to `char` is mutable. Both `const char *p` and `char const *p` mean the identical thing (a mutable pointer to a *const* char), and `const char *const p` locks down both. This is why the `const`-with-`*` position, not just its presence, determines the meaning."
+          "explain": "Read the declaration from the identifier outward: in `char *const p`, the `const` sits next to the `*`, so the pointer is constant while the pointed-to `char` is mutable. Both `const char *p` and `char const *p` mean the identical thing (a mutable pointer to a *const* char), and `const char *const p` locks down both. The `const`-with-`*` position, not just its presence, determines the meaning."
         },
         {
           "prompt": "On a typical 64-bit platform (8-byte pointers, 4-byte int), for `int arr[5];` what do `sizeof(arr)` and `sizeof(&arr[0])` evaluate to?",
@@ -184,12 +184,12 @@
           "prompt": "Why is `*p` ill-formed in standard C when `p` is a `void *`?",
           "options": [
             "A void pointer cannot legally hold an object's address",
-            "void is an incomplete type with no size, so the compiler cannot know how many bytes to access or how to interpret them",
-            "A void pointer is always null and thus never dereferenceable",
-            "Dereferencing requires the pointer to first be compared against NULL"
+            "void is incomplete and has no size the compiler can use",
+            "A void pointer is always null and so never dereferenceable",
+            "Dereferencing first requires comparing the pointer to NULL"
           ],
           "answer": 1,
-          "explain": "`void` is an incomplete type that can never be completed, so a `void *` carries an address but no element type or size. Dereferencing (and pointer arithmetic) needs `sizeof(*p)` and a way to interpret the bytes, neither of which exists for `void`, so both are disallowed by the standard. You must cast to a concrete pointer type such as `int *` first; `void *` is valuable precisely because it holds any object address generically."
+          "explain": "`void` is an incomplete type that can never be completed, so a `void *` carries an address but no element type or size. Dereferencing (and pointer arithmetic) needs `sizeof(*p)` and a way to interpret the bytes, neither of which exists for `void`, so both are disallowed. A `void *` can hold any object's address (that is its purpose) and is not inherently null; you must cast to a concrete type such as `int *` first."
         }
       ]
     },
@@ -200,68 +200,68 @@
         {
           "prompt": "In C, what is the defined behavior when an arithmetic operation on two `int` values produces a mathematical result that exceeds `INT_MAX`?",
           "options": [
-            "The result wraps around modulo 2^32",
-            "The result saturates, clamping at INT_MAX",
-            "The behavior is undefined",
-            "The result is implementation-defined but guaranteed to stay within the int range"
+            "The behavior is undefined by the standard",
+            "It saturates, clamping the result at INT_MAX",
+            "It wraps around modulo 2^32, like unsigned math",
+            "It is implementation-defined but stays within int range"
           ],
-          "answer": 2,
-          "explain": "Signed integer overflow is undefined behavior in C, unlike unsigned arithmetic which wraps modulo 2^N. Because the compiler may assume overflow never occurs, it can optimize based on that assumption, so code that relies on 'wraparound' of signed ints is broken. To get well-defined wrapping you must use unsigned types."
+          "answer": 0,
+          "explain": "Signed integer overflow is undefined behavior in C, unlike unsigned arithmetic which wraps modulo 2^N. Because the compiler may assume overflow never occurs, it can optimize based on that assumption, so code that relies on 'wraparound' of signed ints is broken. It does not saturate, and it is not merely implementation-defined; to get well-defined wrapping you must use unsigned types."
         },
         {
           "prompt": "What does the expression `-1 < 1u` evaluate to in C, and why?",
           "options": [
-            "1 (true), because -1 is mathematically less than 1",
-            "0 (false), because -1 is converted to a large unsigned value before the comparison",
-            "Undefined behavior, because signed and unsigned operands cannot be compared",
-            "1 (true), because the literal 1u is promoted to a signed int"
+            "1 (true); -1 is mathematically less than 1",
+            "Undefined; signed and unsigned cannot be compared",
+            "1 (true); 1u is promoted to a signed int first",
+            "0 (false); -1 converts to a huge unsigned value"
           ],
-          "answer": 1,
-          "explain": "Under the usual arithmetic conversions, when an `int` meets an `unsigned int` of equal rank, the signed operand is converted to unsigned. So `-1` becomes `UINT_MAX`, which is far greater than `1u`, making the comparison false (0). This signed/unsigned conversion is a classic and dangerous source of bugs."
+          "answer": 3,
+          "explain": "Under the usual arithmetic conversions, when an `int` meets an `unsigned int` of equal rank, the signed operand is converted to unsigned. So `-1` becomes `UINT_MAX`, which is far greater than `1u`, making the comparison false (0). The literal `1u` is unsigned and is not demoted to signed, and mixed signed/unsigned comparison is well-defined (just surprising)."
         },
         {
           "prompt": "Assuming IEEE-754 double precision, what does `0.1 + 0.2 == 0.3` evaluate to?",
           "options": [
-            "1 (true), because the arithmetic is performed exactly",
-            "0 (false), because 0.1, 0.2, and 0.3 have no exact binary representation",
-            "It depends on the compiler's rounding mode chosen at compile time",
-            "Undefined behavior, because floating-point equality is not specified"
+            "1 (true); the additions are computed exactly",
+            "0 (false); these decimals aren't exact in binary",
+            "It depends on the compile-time rounding mode",
+            "Undefined; float equality isn't specified in C"
           ],
           "answer": 1,
-          "explain": "None of 0.1, 0.2, or 0.3 is exactly representable in binary floating point, so each is stored as the nearest representable value. The accumulated rounding error of 0.1 + 0.2 does not match the stored value of 0.3, so the equality is false. Floating-point comparisons should use a tolerance (epsilon) rather than exact ==."
+          "explain": "None of 0.1, 0.2, or 0.3 is exactly representable in binary floating point, so each is stored as the nearest representable value. The accumulated rounding error of 0.1 + 0.2 does not match the stored value of 0.3, so the equality is false. Float comparison is fully specified (not undefined), and this result does not hinge on a rounding mode; use a tolerance (epsilon) instead of `==`."
         },
         {
           "prompt": "When the `double` value `3.99` is converted to an `int` in C, what value results?",
           "options": [
-            "4, because conversion rounds to the nearest integer",
-            "3, because conversion truncates toward zero, discarding the fractional part",
+            "3; the fractional part is truncated toward zero",
+            "4; the value is rounded to the nearest integer",
             "An implementation-defined value between 3 and 4",
-            "Undefined behavior, because doubles cannot be assigned to ints"
+            "Undefined; a double can't be assigned to an int"
           ],
-          "answer": 1,
-          "explain": "Converting a floating type to an integer type discards the fractional part, truncating toward zero, so 3.99 becomes 3 (and -3.99 becomes -3). Rounding to nearest is a distinct operation available via functions like `round()` or `lround()`. The conversion is only undefined if the truncated value falls outside the target type's range."
+          "answer": 0,
+          "explain": "Converting a floating type to an integer type discards the fractional part, truncating toward zero, so 3.99 becomes 3 (and -3.99 becomes -3). Rounding to nearest is a distinct operation via `round()` or `lround()`. The conversion is perfectly legal; it is only undefined if the truncated value falls outside the target type's range."
         },
         {
           "prompt": "For a 32-bit `unsigned int`, what is the value of the expression `0u - 1u`?",
           "options": [
             "-1",
+            "0",
             "Undefined behavior due to underflow",
-            "4294967295 (UINT_MAX)",
-            "0"
+            "4294967295 (UINT_MAX)"
           ],
-          "answer": 2,
-          "explain": "Unsigned arithmetic is always performed modulo 2^N, so 0 - 1 wraps to the largest representable value, 2^32 - 1 = 4294967295 = UINT_MAX. Unlike signed overflow, this wraparound is fully defined behavior. This is exactly why subtracting or comparing unsigned values (such as `size_t`) can produce surprising huge results."
+          "answer": 3,
+          "explain": "Unsigned arithmetic is always performed modulo 2^N, so 0 - 1 wraps to the largest representable value, 2^32 - 1 = 4294967295 = UINT_MAX. Unlike signed overflow, this wraparound is fully defined behavior, not undefined; the type is unsigned, so the result can never be -1. This is exactly why subtracting or comparing unsigned values (such as `size_t`) can produce surprising huge results."
         },
         {
           "prompt": "As of C23, which statement about the representation of signed integer types is correct?",
           "options": [
-            "Implementations may still freely choose sign-magnitude, one's complement, or two's complement",
-            "Two's complement is now the sole permitted representation",
-            "Signed integers must use one's complement to guarantee portability",
-            "The representation is unspecified and can never be relied upon"
+            "Implementations may still choose among the three formats",
+            "One's complement is now required for portability",
+            "Two's complement is the sole permitted representation",
+            "The representation stays unspecified and unreliable"
           ],
-          "answer": 1,
-          "explain": "C23 removed support for sign-magnitude and one's complement, mandating two's complement as the only representation for signed integers; standards through C17 permitted all three. This makes the bit patterns of negative values portable. Note that this does not change the fact that signed integer overflow remains undefined behavior."
+          "answer": 2,
+          "explain": "C23 removed support for sign-magnitude and one's complement, mandating two's complement as the only representation for signed integers; standards through C17 permitted all three. This makes the bit patterns of negative values portable — it is neither still free-choice nor one's-complement. Note this does not change the fact that signed integer overflow remains undefined behavior."
         }
       ]
     }

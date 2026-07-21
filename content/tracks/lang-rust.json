@@ -134,68 +134,68 @@
         {
           "prompt": "Given this code, what does the compiler do?\n\nlet s1 = String::from(\"hi\");\nlet s2 = s1;\nprintln!(\"{}\", s1);",
           "options": [
-            "It compiles and prints \"hi\", because s1 and s2 both point to the same data",
-            "It compiles, but s1 prints garbage because ownership moved to s2",
-            "It fails to compile: s1 was moved into s2, so s1 is no longer valid",
-            "It compiles but panics at runtime with a double-free error"
+            "It compiles and prints \"hi\"; s1 and s2 alias the same buffer",
+            "It compiles, but s1 now prints garbage after the move to s2",
+            "It compiles but panics at runtime with a double-free",
+            "It fails to compile: s1 was moved into s2 and is invalid"
           ],
-          "answer": 2,
-          "explain": "Assigning s1 to s2 moves ownership of the heap buffer; Rust invalidates s1 at compile time. Any later use of s1 is a 'borrow of moved value' error, so the program never compiles. This static check is exactly how Rust prevents use-after-move without a runtime cost."
+          "answer": 3,
+          "explain": "Assigning s1 to s2 moves ownership of the heap buffer, and Rust invalidates s1 at compile time, so any later use is a 'borrow of moved value' error and the program never compiles. The two names cannot alias one buffer (a String has a single owner), and no runtime double-free occurs because the compile error stops it first."
         },
         {
           "prompt": "Which of the following types implements the Copy trait, so that assignment duplicates the value instead of moving it?",
           "options": [
+            "Box<i32>",
             "String",
-            "Vec<i32>",
             "(i32, bool)",
-            "Box<i32>"
+            "Vec<Box<i32>>"
           ],
           "answer": 2,
-          "explain": "A type is Copy only if every one of its fields is Copy and it manages no heap resource requiring a destructor. A tuple of Copy types like (i32, bool) qualifies, so assignment copies it bit-for-bit. String, Vec, and Box each own a heap allocation and implement Drop, which disqualifies them from Copy."
+          "explain": "A type is Copy only if every field is Copy and it owns no heap resource needing Drop. The tuple (i32, bool) qualifies, so assignment duplicates it bit-for-bit. String, Box<i32>, and Vec<Box<i32>> each own a heap allocation and implement Drop, which disqualifies them from Copy."
         },
         {
           "prompt": "What is the result of compiling this program?\n\nfn takes(s: String) {}\n\nfn main() {\n    let s = String::from(\"x\");\n    takes(s);\n    takes(s);\n}",
           "options": [
-            "Compile error: s was moved into the first takes call and cannot be used in the second",
+            "Compile error: s was moved by the first call, not the second",
             "It compiles; the second call receives an implicit copy of s",
             "It compiles because takes borrows s rather than consuming it",
-            "It compiles but leaks memory since takes never frees s"
+            "It compiles but leaks memory since takes never frees the String"
           ],
           "answer": 0,
-          "explain": "Because takes accepts s by value (String, not &String), the first call moves ownership into the function and s is dropped when that call ends. The second use of s is therefore a use-after-move and the compiler rejects it. To pass it twice you would borrow (&s) or clone it explicitly."
+          "explain": "takes accepts s by value (String, not &String), so the first call moves ownership in and drops it when the call ends; the second use is a use-after-move that the compiler rejects. String is not Copy (so no implicit copy), the parameter is not a borrow, and the moved value is dropped normally rather than leaked."
         },
         {
           "prompt": "In Rust, when is the heap memory backing a String automatically freed?",
           "options": [
-            "When a periodic garbage collector determines it is unreachable",
-            "When the variable that owns it goes out of scope, via an automatic drop call",
-            "Only when the programmer calls a free or delete function explicitly",
-            "At program exit, when the entire heap is reclaimed at once"
+            "When a periodic garbage collector marks it unreachable",
+            "When its owning variable leaves scope, via an automatically inserted drop",
+            "Only when the programmer explicitly calls free or delete",
+            "At program exit, when the whole heap is reclaimed at once"
           ],
           "answer": 1,
-          "explain": "Rust has no garbage collector; it uses RAII, meaning each value is dropped when its owning variable leaves scope. At that point Rust automatically inserts a call to the type's Drop implementation, which frees the heap buffer. Because there is exactly one owner, the buffer is freed exactly once and never manually."
+          "explain": "Rust has no garbage collector; it uses RAII, dropping each value when its owning variable leaves scope, at which point the compiler inserts the type's Drop call to free the buffer. With exactly one owner the buffer is freed exactly once — never by a GC, never manually, and not deferred to program exit."
         },
         {
           "prompt": "Which statement most accurately distinguishes the Copy trait from the Clone trait?",
           "options": [
-            "Copy and Clone are identical; Copy is just a deprecated alias for Clone",
-            "Copy performs a deep recursive copy, while Clone only copies the top-level bytes",
-            "Copy is an implicit, cheap bitwise duplication, whereas Clone is explicit (.clone()) and may run arbitrary, potentially expensive logic",
-            "Clone can be derived for any type, but Copy can only be implemented manually with unsafe code"
+            "They are identical; Copy is just a deprecated alias for Clone",
+            "Clone derives for any type, but Copy requires an unsafe impl block",
+            "Copy does a deep recursive copy, while Clone copies only the top bytes",
+            "Copy duplicates bits implicitly; Clone is explicit via .clone()"
           ],
-          "answer": 2,
-          "explain": "Copy marks types that can be duplicated by copying their bits, and it happens implicitly on assignment or pass-by-value. Clone is an explicit operation you invoke with .clone(), and its implementation can do arbitrary work such as allocating and deep-copying a heap buffer. Copy is a supertrait requirement of nothing dangerous, but every Copy type must also be Clone, and a type can only be Copy if all its fields are Copy."
+          "answer": 3,
+          "explain": "Copy duplicates a value by copying its bits, implicitly on assignment or pass-by-value; Clone is invoked explicitly with .clone() and may run arbitrary work such as allocating and deep-copying a heap buffer. Option 3 (labelled 2 above) reverses the shallow/deep roles, and Copy needs no unsafe code — it is an ordinary derivable marker trait, though every Copy type must also be Clone."
         },
         {
           "prompt": "Why does Rust invalidate the original variable after a move like let s2 = s1; for a String?",
           "options": [
-            "To force the programmer to always call .clone() before reassigning",
-            "To avoid a double free: if both s1 and s2 stayed valid, both would try to free the same heap buffer at scope end",
-            "Because moving physically copies the heap data, leaving the original empty",
-            "To keep reference counts accurate, since String is internally reference counted"
+            "To force the programmer to call .clone() before any reassignment",
+            "To avoid a double free of the single shared heap buffer",
+            "Because a move physically copies the heap data, leaving s1 empty",
+            "To keep String's internal reference count accurate on drop"
           ],
           "answer": 1,
-          "explain": "A String is a pointer, length, and capacity to a single heap buffer. A move copies only those three stack fields, so s1 and s2 would both reference the same buffer; if both were valid, both would free it when dropped, causing a double free. By invalidating s1, Rust guarantees a single owner and thus a single deallocation, with no reference counting involved."
+          "explain": "A String is a pointer, length, and capacity to one heap buffer; a move copies only those three stack words, so s1 and s2 would both reference the same buffer and both free it on drop — a double free. Invalidating s1 guarantees a single owner and a single deallocation. The data is not physically copied (that is clone), and String has no reference count (that is Rc)."
         }
       ]
     },
@@ -206,13 +206,13 @@
         {
           "prompt": "What happens when the following line runs on its own, with no further use of the result?\n\n    let v = vec![1, 2, 3];\n    v.iter().map(|x| x * 2);",
           "options": [
-            "The closure runs once per element, doubling each value in place",
-            "Nothing observable happens; iterator adapters are lazy and do no work until a consuming operation (collect, sum, for, etc.) drives them",
-            "It is a compile error because map must always be followed by collect",
-            "It returns a new Vec<i32> containing [2, 4, 6]"
+            "Nothing observable; adapters are lazy until a consumer drives them",
+            "The closure runs once per element, doubling each value in place immediately",
+            "It returns a fresh Vec<i32> containing the values [2, 4, 6]",
+            "It is a compile error: map must always be followed by collect"
           ],
-          "answer": 1,
-          "explain": "map is a non-consuming iterator adapter, and adapters in Rust are lazy: they build up a new iterator type but perform no work until a consuming adapter (like collect, sum, count) or a for loop pulls values through. Because the returned iterator here is discarded, the closure is never called at all. In fact the compiler will emit an `unused_must_use` warning precisely because the lazy iterator was dropped without being consumed."
+          "answer": 0,
+          "explain": "map is a non-consuming adapter, and Rust adapters are lazy — they build a new iterator but do no work until a consumer (collect, sum, count, or a for loop) pulls values through. Here the returned iterator is discarded, so the closure never runs (the compiler even warns via unused_must_use). It does not mutate in place, is not an error, and yields no Vec unless you call collect."
         },
         {
           "prompt": "Consider a closure that takes ownership of a captured String and moves it out of its environment when called, e.g. `let c = move || some_string;`. Which closure trait(s) does it implement?",
@@ -228,46 +228,46 @@
         {
           "prompt": "What is the precise effect of the `move` keyword in `let c = move || println!(\"{}\", data);`?",
           "options": [
-            "It forces the closure to take ownership of the variables it captures rather than borrowing them",
-            "It automatically makes the closure implement FnOnce and nothing else",
-            "It allocates the closure on the heap so it can be returned safely",
-            "It prevents the closure from capturing any variables from the enclosing scope"
+            "It makes the closure implement FnOnce and nothing else",
+            "It allocates the closure on the heap so it can be returned",
+            "It stops the closure from capturing any variables at all",
+            "It makes the closure capture its variables by ownership instead of by borrowing"
           ],
-          "answer": 0,
-          "explain": "`move` changes how variables are captured: instead of the compiler inferring a borrow, the closure takes ownership of each captured variable by moving it in. This is essential when a closure must outlive the current scope — for example when spawned onto a thread or returned from a function — since a borrow could dangle. Note that `move` does not by itself determine which Fn trait is implemented; that still depends on what the body does with the captured values."
+          "answer": 3,
+          "explain": "move changes capture mode: instead of inferring a borrow, the closure takes ownership of each captured variable. This is needed when the closure outlives the current scope (spawned on a thread or returned), where a borrow would dangle. move does not by itself decide which Fn trait is implemented (that depends on the body), does not heap-allocate, and does not prevent capture — it still captures, just by value."
         },
         {
           "prompt": "For a `Vec<String>`, what does calling `.into_iter()` (as opposed to `.iter()` or `.iter_mut()`) produce?",
           "options": [
-            "An iterator yielding &String shared references, leaving the vector usable afterward",
-            "An iterator yielding &mut String mutable references into the vector",
-            "An iterator that yields each String by value, consuming (moving out of) the vector",
-            "An iterator yielding (usize, String) index/value pairs"
+            "An iterator of &String shared references into the vector",
+            "An iterator of &mut String mutable references",
+            "An iterator yielding each String by value, consuming the whole vector",
+            "An iterator of (usize, String) index/value pairs"
           ],
           "answer": 2,
-          "explain": "into_iter comes from the IntoIterator trait; for `Vec<T>` it takes the vector by value and yields owned `T` items, consuming the collection so it can no longer be used afterward. By contrast, `.iter()` yields `&T` and `.iter_mut()` yields `&mut T`, both borrowing the vector without consuming it. The index/value pairing described in the last option is what `.enumerate()` adds on top of another iterator."
+          "explain": "into_iter (from IntoIterator) takes Vec<T> by value and yields owned T, consuming the collection so it cannot be used afterward. .iter() yields &T and .iter_mut() yields &mut T, both borrowing without consuming; the index/value pairs of the last option are what .enumerate() adds on top, not into_iter."
         },
         {
           "prompt": "Why does `let result = (1..10).filter(|n| n % 2 == 0).collect();` fail to compile as written?",
           "options": [
-            "filter removes every element, so there is nothing left for collect to gather",
-            "collect is generic over its return type, and the compiler cannot infer which collection to build without a type annotation or turbofish",
-            "Ranges such as 1..10 cannot be turned into iterators",
-            "Closures cannot be passed as arguments to filter"
+            "The filter discards every element, leaving collect nothing to gather",
+            "collect is generic, so the compiler can't infer the target collection",
+            "Ranges such as 1..10 cannot be converted into iterators at all",
+            "A closure cannot be passed as the predicate argument to filter"
           ],
           "answer": 1,
-          "explain": "collect is generic over any type that implements FromIterator, so a single call could produce a Vec, a HashSet, a String, a Result, and many others. The compiler cannot pick one from the iterator alone, so you must guide it — e.g. `let result: Vec<i32> = ...` or the turbofish `.collect::<Vec<i32>>()`. This is one of the most common places Rust asks for an explicit type annotation."
+          "explain": "collect is generic over any FromIterator type — Vec, HashSet, String, Result, and more — so the compiler cannot choose from the iterator alone and needs a hint like `let result: Vec<i32> = …` or the turbofish `.collect::<Vec<i32>>()`. filter keeps the evens rather than discarding everything, ranges are iterable, and closures are valid filter predicates."
         },
         {
           "prompt": "What value does `(1..=5).fold(0, |acc, x| acc + x)` evaluate to, and what role does the first argument play?",
           "options": [
-            "15; 0 is the initial accumulator value, and each element is folded in via the closure",
-            "120; 0 is ignored and fold computes the product of the elements",
-            "0; fold returns its initial argument unchanged",
-            "5; fold returns the number of elements iterated"
+            "15; 0 seeds the accumulator, then each element is added in",
+            "120; the 0 is ignored and fold multiplies the elements together",
+            "0; fold ignores the elements and returns its initial argument",
+            "5; fold returns the number of elements it iterated over"
           ],
           "answer": 0,
-          "explain": "fold takes an initial accumulator (here 0) and a closure `(acc, item) -> new_acc`, threading the running accumulator through every element. Summing 1 through 5 inclusive gives 0+1+2+3+4+5 = 15. The initial value seeds the accumulation and also determines the result type; it is never ignored, and fold visits every item rather than counting them."
+          "explain": "fold takes an initial accumulator (0) and a closure (acc, item) -> new_acc, threading the accumulator through every element; 0+1+2+3+4+5 = 15. The seed is never ignored and also fixes the result type. fold sums here rather than multiplying, and visits every item rather than counting them."
         }
       ]
     }

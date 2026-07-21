@@ -122,46 +122,46 @@
         {
           "prompt": "Given `let u: unknown` and `let a: any`, which statement is true?",
           "options": [
-            "You can call `u.foo()` directly, but calling `a.foo()` is a compile error.",
-            "Any value is assignable to both `u` and `a`, but calling `u.toUpperCase()` is a compile error while `a.toUpperCase()` compiles.",
-            "`unknown` and `any` are interchangeable; both silently disable type checking.",
-            "A `string` can be assigned to `a` but not to `u`."
+            "You may call `u.foo()` directly, whereas calling `a.foo()` is a compile error.",
+            "`unknown` and `any` are interchangeable — each fully disables type checking.",
+            "A `string` is assignable to `a`, but assigning one to `u` is rejected.",
+            "Both accept any value, but `u.toUpperCase()` errors while `a.toUpperCase()` compiles."
           ],
-          "answer": 1,
-          "explain": "`unknown` is the type-safe counterpart of `any`: every value is assignable *to* `unknown`, but you cannot *use* an `unknown` value (call it, index it, access properties) until you narrow it. `any` opts out of checking entirely, so `a.toUpperCase()` compiles even though it may crash at runtime. That asymmetry is exactly why `unknown` is the safer default for external data."
+          "answer": 3,
+          "explain": "`unknown` is the type-safe counterpart of `any`: every value is assignable to `unknown`, but you cannot use an `unknown` value — call it, index it, read properties — until you narrow it, so `u.toUpperCase()` is an error. `any` opts out of checking entirely, so `a.toUpperCase()` compiles even though it may crash. That asymmetry makes `unknown` the safer default for external data; the first option has the two reversed."
         },
         {
           "prompt": "Which statement about the `never` type is correct?",
           "options": [
-            "`never` is assignable to every type, and only `never` (or `any`) is assignable to `never`.",
-            "Every type is assignable to `never`, which makes it the top type.",
-            "`never` is just a synonym for `void` used when a function returns nothing.",
-            "A variable of type `never` can hold `undefined`, but no other value."
+            "`never` is assignable to every type; only `never` (or `any`) is assignable to it.",
+            "Every type is assignable to `never`, which makes `never` the top type.",
+            "`never` is a synonym for `void`, used when a function returns nothing at all.",
+            "A variable typed `never` can hold `undefined`, but no other value."
           ],
           "answer": 0,
-          "explain": "`never` is the bottom type: it has no values, so it is assignable to every other type, while nothing (except `never` itself or `any`) is assignable to it. This is the opposite of `unknown`, the top type. Because a `never` variable can never actually hold a value, reaching code that assigns to one signals an impossible state — the basis for exhaustiveness checks."
+          "explain": "`never` is the bottom type: it has no values, so it is assignable to every other type, while nothing except `never` itself (or `any`) is assignable to it — the opposite of `unknown`, the top type. Because a `never` variable can never hold a value, reaching an assignment to one signals an impossible state, the basis for exhaustiveness checks. It is not a `void` synonym and cannot hold `undefined`."
         },
         {
           "prompt": "Given `type Handler = (n: number) => void;`, is `const h: Handler = (n) => n * 2;` a type error?",
           "options": [
-            "Yes — the function returns `number`, which is not `void`.",
-            "No — a `void`-returning function type accepts a function that returns any value; the return is simply ignored.",
-            "Yes, but only when `strict` mode is enabled.",
-            "No, because `number` is a subtype of `void`."
+            "Yes — the function returns `number`, which is not assignable to `void`.",
+            "No — a `void` function type accepts any return, which is ignored.",
+            "Yes, but only once `strict` / `strictNullChecks` mode is enabled.",
+            "No, because `number` is treated as a subtype of `void` here."
           ],
           "answer": 1,
-          "explain": "A `void` return type in a function *type* means 'the caller will not use the return value,' not 'the function must return undefined.' So a function returning `number` is assignable to a `() => void` type — its result is just discarded. This is why `arr.forEach(n => arr.push(n))` type-checks even though `push` returns a `number`."
+          "explain": "A `void` return type in a function *type* means 'the caller will not use the return value,' not 'the function must return undefined,' so a `() => number` is assignable to `() => void` — its result is discarded. This is why `arr.forEach(n => arr.push(n))` type-checks though push returns a number. It isn't gated on strict mode, and number is not a subtype of void."
         },
         {
           "prompt": "After `const data: unknown = JSON.parse(input);`, what must you do before safely reading `data.name`?",
           "options": [
-            "Nothing; `unknown` automatically narrows when you access a property.",
-            "Cast it as `data as any`, which is the only way to read the property.",
-            "Narrow `data` first — e.g. with `typeof`/`in` checks or a type guard confirming it is an object that has a `name` property.",
-            "Redeclare `data` with type `never` so the property becomes accessible."
+            "Nothing; `unknown` auto-narrows when you access a property.",
+            "Cast it as `data as any`, the only way to read the property.",
+            "Narrow it first — with `typeof`/`in` checks or a type guard.",
+            "Redeclare `data` as `never` so the property becomes accessible."
           ],
           "answer": 2,
-          "explain": "`JSON.parse` returns `any` by design, but assigning it to `unknown` forces you to prove the shape before use. Accessing `data.name` on an `unknown` is a compile error until you narrow — via `typeof data === 'object'`, an `in` check, or a custom type guard. This turns unchecked runtime data into a place where the compiler makes you validate."
+          "explain": "`JSON.parse` returns `any`, but assigning it to `unknown` forces you to prove the shape before use, so `data.name` is a compile error until you narrow — via `typeof data === 'object'`, an `in` check, or a custom type guard. `unknown` never auto-narrows, `as any` is unsafe (and not required), and retyping as `never` makes it hold no values at all."
         },
         {
           "prompt": "With `strictNullChecks` enabled, which value can be assigned to a variable declared `let v: void`?",
@@ -172,18 +172,18 @@
             "Any falsy value, such as `0`, `''`, and `undefined`."
           ],
           "answer": 1,
-          "explain": "As a variable annotation (as opposed to a function return type), `void` is nearly useless: with `strictNullChecks` on, only `undefined` is assignable to it. With `strictNullChecks` off, `null` is also allowed. This is distinct from `void` as a return type, which loosely means the result is ignored."
+          "explain": "As a variable annotation (unlike a function return type), `void` is nearly useless: with `strictNullChecks` on, only `undefined` is assignable to it; with it off, `null` is also allowed. The last option confuses assignability with truthiness — arbitrary falsy values like 0 or '' are not assignable to void."
         },
         {
           "prompt": "In an exhaustive `switch` over a discriminated union, why assign the value to a `never`-typed variable in the `default` branch?",
           "options": [
-            "It makes the `switch` statement run faster at runtime.",
+            "It makes the `switch` statement run measurably faster at runtime.",
             "It forces `never` to become nullable so the default can safely return `null`.",
-            "If a new member is later added to the union, the value is no longer narrowed to `never`, so the assignment fails to compile — flagging the unhandled case.",
-            "It automatically converts the union into a TypeScript `enum`."
+            "Adding a union member makes the value non-`never`, so it stops compiling.",
+            "It automatically converts the discriminated union into a TS `enum`."
           ],
           "answer": 2,
-          "explain": "After handling every known case, the compiler narrows the remaining value to `never`, so `const _exhaustive: never = value;` compiles. If someone adds a new variant to the union, that value is no longer `never` and the assignment errors — turning a forgotten case into a compile-time failure rather than a silent runtime bug. This is the canonical use of `never` for exhaustiveness."
+          "explain": "After every known case is handled, the compiler narrows the remaining value to `never`, so `const _exhaustive: never = value;` compiles. Add a new variant and that value is no longer `never`, so the assignment errors — turning a forgotten case into a compile-time failure. It has no runtime effect, doesn't make never nullable, and creates no enum."
         }
       ]
     },
@@ -194,68 +194,68 @@
         {
           "prompt": "In an exhaustive switch on a discriminated union, the default branch does `const _exhaustive: never = shape;`. Why does this assignment compile cleanly when every case is handled?",
           "options": [
-            "Because `never` is the bottom type and any value can be assigned to a `never` variable",
-            "Because after all cases are handled, `shape` has been narrowed to `never`, and `never` is assignable to `never`",
-            "Because the `default` branch is statically unreachable, so TypeScript skips type-checking its body",
-            "Because assigning to a variable annotated `never` suppresses type errors on the right-hand side"
+            "All cases handled, `shape` narrows to `never`, assignable to `never`",
+            "`never` is the bottom type, so any value is assignable to a `never` variable",
+            "The `default` branch is statically unreachable, so its body is not type-checked",
+            "Assigning to a `never`-annotated variable suppresses right-hand-side errors"
           ],
-          "answer": 1,
-          "explain": "Once every union member has been matched by a prior `case`, the control-flow analysis leaves `shape` with type `never` — the empty set — in the `default` branch. `never` is assignable to `never`, so the line type-checks. It is the *narrowed operand* being `never` that matters, not the annotation; `never` is assignable to every type, but only `never` is assignable *to* `never`."
+          "answer": 0,
+          "explain": "Once every union member is matched by a prior case, control-flow analysis leaves `shape` with type `never` in the default branch, and `never` is assignable to `never`, so the line type-checks. It is the narrowed operand being `never` that matters, not the annotation: `never` is assignable to every type, but only `never` is assignable to `never`. The branch is still type-checked, and the annotation suppresses nothing."
         },
         {
           "prompt": "You add a third member `{ kind: 'triangle'; base: number; height: number }` to a `Shape` union. An existing `switch` handles only `'circle'` and `'square'` and ends with `default: { const _exhaustive: never = shape; return _exhaustive; }`. What happens?",
           "options": [
-            "Nothing at compile time; a runtime error is thrown only if a triangle actually reaches the default branch",
+            "Nothing at compile time; a runtime error is thrown only if a triangle reaches the default",
             "The switch silently returns `undefined` for triangles until you add a case",
-            "A compile-time error at the `never` assignment: the triangle member is not assignable to `never`",
-            "The triangle is automatically routed to the `'square'` case because both have numeric fields"
+            "The triangle is routed to the `'square'` case, since both have numeric fields",
+            "A compile-time error: the triangle member is not assignable to `never`"
           ],
-          "answer": 2,
-          "explain": "With `'triangle'` unhandled, the `default` branch narrows `shape` to the leftover `{ kind: 'triangle'; ... }` member, which is not assignable to `never`, so the compiler flags it immediately. This is the whole value of the pattern: adding a member turns every non-exhaustive switch into a compile-time to-do list rather than a lurking runtime bug."
+          "answer": 3,
+          "explain": "With `'triangle'` unhandled, the default branch narrows `shape` to the leftover triangle member, which is not assignable to `never`, so the compiler flags it immediately. That is the whole value of the pattern: adding a member turns every non-exhaustive switch into a compile-time to-do list rather than a lurking runtime bug. There is no auto-routing to 'square' and no silent undefined."
         },
         {
           "prompt": "To build a lookup object covering every tag, the lesson uses `const labels = { circle: 'round', square: 'boxy', triangle: 'pointy' } satisfies Record<Shape['kind'], string>;`. What does `satisfies` give you here that a `: Record<Shape['kind'], string>` annotation would not?",
           "options": [
-            "It performs a runtime check that all keys are present when the module loads",
-            "It verifies the object covers every tag while preserving each value's literal type, so `labels.circle` stays `'round'` rather than widening to `string`",
-            "It permits keys to be omitted, allowing partial maps that fill in defaults later",
-            "It converts the object to a `Map` for faster tag lookups at runtime"
+            "It performs a runtime check that every key is present at module load.",
+            "It verifies all tags are covered while keeping literal value types.",
+            "It permits omitting keys, allowing partial maps filled in later on.",
+            "It converts the object into a `Map` for faster runtime tag lookups."
           ],
           "answer": 1,
-          "explain": "`satisfies` checks that the expression conforms to `Record<Shape['kind'], string>` — so omitting any tag is a compile error — but it does not change the object's inferred type. The values keep their narrow literal types (`labels.circle` is `'round'`, not `string`), unlike a type annotation which would widen them. It is purely a compile-time conformance check with zero runtime effect."
+          "explain": "`satisfies` checks the expression conforms to `Record<Shape['kind'], string>` — so omitting a tag is a compile error — but doesn't change the object's inferred type, so values keep their narrow literals (`labels.circle` is `'round'`, not `string`), unlike an annotation which would widen them. It is purely compile-time (no runtime check), doesn't permit omissions, and creates no Map."
         },
         {
           "prompt": "A teammate defines `type Shape = { kind: string; radius?: number; side?: number }` and is surprised that inside `if (shape.kind === 'circle')` the compiler still complains that `shape.side` might exist. Why does narrowing fail here?",
           "options": [
-            "Because the tag `kind` is typed as `string` rather than a union of string literals, so an equality check cannot prove which member you have",
-            "Because optional properties can never participate in narrowing under any circumstances",
-            "Because you must use a `switch` statement; `if` comparisons never trigger discriminated-union narrowing",
-            "Because narrowing only works when the discriminant is a `boolean` literal, not a string"
+            "`kind` is `string`, not a literal union, so `=== 'circle'` can't pick a member.",
+            "Optional properties can never participate in narrowing under any circumstances.",
+            "You must use a `switch`; an `if` comparison never triggers union narrowing.",
+            "Narrowing works only when the discriminant is a `boolean` literal type."
           ],
           "answer": 0,
-          "explain": "Discriminated-union narrowing requires the tag to be a union of *literal* types so that a single equality check identifies exactly one member. With `kind: string`, comparing to `'circle'` narrows the type of `kind` but not the surrounding object — every property stays as-declared, so the optional `side` remains possibly-present. Keeping tags literal (never `string`) is what makes the pattern work; `if` and `switch` both narrow correctly on literal discriminants."
+          "explain": "Discriminated-union narrowing needs the tag to be a union of *literal* types so one equality check identifies exactly one member. With `kind: string`, comparing to `'circle'` narrows `kind` itself but not the surrounding object, so the optional `side` stays possibly-present. Keeping tags literal is what makes it work; `if` and `switch` both narrow on literal discriminants — string or boolean — so the last two options are false."
         },
         {
           "prompt": "Given `type Result<T, E> = { ok: true; value: T } | { ok: false; error: E }`, a caller writes `if (r.ok) { return r.value; } else { return r.error; }`. Why is accessing `r.error` in the `else` branch safe, and `r.value` in the `if` branch safe?",
           "options": [
-            "Because both `value` and `error` exist on every `Result`, just with different types per branch",
-            "Because the boolean literal `ok` is the discriminant: in each branch TypeScript narrows to the member owning that field, so only its properties are accessible",
-            "Because TypeScript treats any property named `ok` as an automatic type guard regardless of its type",
-            "Because `value` and `error` are optional, so reading a missing one just yields `undefined` at runtime"
+            "Because both `value` and `error` exist on every `Result`, just with different types per branch.",
+            "Because TypeScript treats any property named `ok` as an automatic type guard, whatever its type.",
+            "The boolean-literal `ok` discriminates, so each branch narrows to one member.",
+            "Because `value` and `error` are optional, so reading a missing one just yields `undefined`."
           ],
-          "answer": 1,
-          "explain": "`ok` is a boolean-literal discriminant (`true` vs `false`), so checking `r.ok` narrows `r` to exactly one union member. In the truthy branch `r` is `{ ok: true; value: T }` and `value` exists but `error` does not; in the falsy branch it is the reverse. There is no property that exists on both members, which is precisely why the compiler forces the check before you touch either field."
+          "answer": 2,
+          "explain": "`ok` is a boolean-literal discriminant (`true` vs `false`), so checking `r.ok` narrows `r` to exactly one member: the truthy branch is `{ ok: true; value: T }` (no `error`), the falsy branch the reverse. No property exists on both members, which is why the compiler forces the check. The discriminant works because it is a literal type, not merely because it is named `ok`; the fields are required, not optional."
         },
         {
           "prompt": "For `type Shape = { kind: 'circle'; radius: number } | { kind: 'square'; side: number } | { kind: 'triangle'; base: number; height: number }`, which pair correctly describes `Shape['kind']` and `Extract<Shape, { kind: 'circle' }>`?",
           "options": [
             "`Shape['kind']` is `string`; `Extract<Shape, { kind: 'circle' }>` is `{ radius: number }`",
-            "`Shape['kind']` is `'circle' | 'square' | 'triangle'`; `Extract<Shape, { kind: 'circle' }>` is `{ kind: 'circle'; radius: number }`",
-            "`Shape['kind']` is `{ kind: 'circle' } | { kind: 'square' } | { kind: 'triangle' }`; `Extract` returns just `'circle'`",
-            "`Shape['kind']` is `never` because the members disagree; `Extract` returns the full `Shape` union"
+            "`Shape['kind']` is `never` (members disagree); `Extract` returns the whole `Shape` union",
+            "`Shape['kind']` is `{ kind: 'circle' } | ...`; `Extract` returns only the tag `'circle'`",
+            "`Shape['kind']` is `'circle' | 'square' | 'triangle'`; `Extract<...>` is `{ kind: 'circle'; radius: number }`"
           ],
-          "answer": 1,
-          "explain": "Indexed access `Shape['kind']` collects the `kind` property across all members, yielding the union of literal tags `'circle' | 'square' | 'triangle'`. `Extract<Shape, { kind: 'circle' }>` filters the union to members assignable to `{ kind: 'circle' }`, returning the whole matching member `{ kind: 'circle'; radius: number }` — not just its tag or a stripped-down shape. These type-level queries are what make a union programmatically addressable."
+          "answer": 3,
+          "explain": "Indexed access `Shape['kind']` collects the `kind` property across all members, giving the union of literal tags `'circle' | 'square' | 'triangle'`. `Extract<Shape, { kind: 'circle' }>` filters the union to members assignable to `{ kind: 'circle' }`, returning the whole matching member `{ kind: 'circle'; radius: number }` — not `string`, not `never`, and not just the tag."
         }
       ]
     }

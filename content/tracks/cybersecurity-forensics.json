@@ -104,57 +104,57 @@
         {
           "prompt": "Why do forensic examiners always work on a forensic image rather than the original media?",
           "options": [
-            "Digital evidence is fragile, and analyzing a copy preserves the untouched original for verification and admissibility",
-            "Originals cannot be read by tools",
-            "Images are smaller than the original",
-            "It is faster to browse an image"
+            "Forensic tools such as Autopsy and Sleuth Kit can parse only image files, never a raw physical device",
+            "Analyzing a bit-for-bit copy keeps the original pristine for verification in court",
+            "Imaging compresses the data, so analysis runs faster on the smaller copy",
+            "A hash can be computed only on a copy, never on the original media"
           ],
-          "answer": 0,
-          "explain": "Any interaction can alter data (timestamps, memory). Imaging creates a bit-for-bit copy so the original stays pristine and its integrity can be proven by hashing."
+          "answer": 1,
+          "explain": "Any interaction can alter timestamps or memory, so imaging makes a bit-for-bit copy that leaves the original untouched for verification and admissibility, its integrity proven by hashing. Autopsy reads physical devices fine (option 0), forensic images are typically not compressed (option 2), and you hash the original itself to prove the copy matches (option 3)."
         },
         {
           "prompt": "What does the chain of custody establish?",
           "options": [
-            "The speed of the investigation",
-            "The encryption key for the disk",
-            "Which tools are the fastest",
-            "A documented, unbroken record of who handled the evidence, when, and how, proving it was not tampered with"
+            "An unbroken, documented record of who handled the evidence, when, and how",
+            "The cryptographic hash proving the image still matches the original disk",
+            "The legal warrant that authorized the search and seizure of the device",
+            "The ordered list of tools used to analyze the acquired evidence"
           ],
-          "answer": 3,
-          "explain": "Chain of custody logs every transfer and storage step. A solid chain makes evidence admissible; a gap can invalidate it entirely."
+          "answer": 0,
+          "explain": "Chain of custody is the documented, unbroken log of every person who handled the evidence, when, and how, which keeps it admissible. A hash (option 1) proves integrity but not handling, a warrant (option 2) authorizes the search rather than tracking custody, and the list of analysis tools (option 3) is not what custody records."
         },
         {
           "prompt": "Following the order of volatility, what should you collect before powering down a live system?",
           "options": [
-            "Printed documents near the machine",
-            "The disk image only",
-            "Nothing; always shut down first",
-            "Volatile data such as RAM, running processes, and network connections, which vanish on shutdown"
+            "The disk image first, since persistent storage is the most fragile evidence",
+            "Registry hives and event logs copied from the mounted system disk",
+            "Volatile data such as RAM, running processes, and network connections",
+            "Archived backups stored on the organisation's network file share"
           ],
-          "answer": 3,
-          "explain": "Memory and live state are the most fragile evidence. You capture them first, before a reboot destroys them, then image the persistent disk."
+          "answer": 2,
+          "explain": "By order of volatility you capture the most fragile evidence first -- RAM, running processes, and network connections -- because they vanish on shutdown; the persistent disk is imaged afterward. Options 0 and 1 (disk image, registry/logs from disk) are non-volatile and collected later, and option 3 (network-share backups) is the least volatile of all."
         },
         {
           "prompt": "When recovering a deleted file, why is carving with a tool like foremost sometimes necessary?",
           "options": [
-            "When filesystem metadata is gone, carving recovers files by scanning raw bytes for known header/footer signatures",
-            "It encrypts the recovered file",
-            "It speeds up the disk",
-            "It is the only way to read existing files"
+            "It rebuilds the filesystem's inode table so the deleted entries reappear",
+            "It replays the filesystem journal to undo the deletion transaction",
+            "It restores the file from the $Recycle.Bin using its retained metadata",
+            "With metadata gone, it recovers files by matching header/footer signatures"
           ],
-          "answer": 0,
-          "explain": "Carving ignores the (missing) directory structure and reconstructs files from their content signatures in unallocated space, recovering data with no metadata left."
+          "answer": 3,
+          "explain": "When filesystem metadata is gone, carving ignores the directory structure and reconstructs files by matching known header/footer signatures in unallocated space. It does not rebuild inode tables (option 0) or replay the journal (option 1), and it works precisely because the recycle-bin metadata (option 2) no longer exists."
         },
         {
           "prompt": "Why can memory forensics reveal threats that disk analysis misses?",
           "options": [
-            "Memory is always encrypted",
-            "Disks never store malware",
-            "Memory is larger than disk",
-            "Fileless and packed malware execute in RAM, so injected code, decrypted payloads, and hidden processes appear in memory but not on disk"
+            "RAM keeps a permanent, ordered history of every single file that has ever been opened on the host",
+            "Fileless and packed malware run in RAM, exposing injected code absent from disk",
+            "Disk-encryption keys live only on disk and never appear in memory",
+            "Antivirus signatures can match only patterns found in physical memory"
           ],
-          "answer": 3,
-          "explain": "Living-off-the-land and packed malware run in memory to avoid disk artifacts. Volatility can expose injected code (malfind) and unlinked processes (psscan) invisible to disk forensics."
+          "answer": 1,
+          "explain": "Fileless and packed malware execute in RAM, so injected code, decrypted payloads, and unlinked processes appear in memory though not on disk -- Volatility's malfind/psscan expose them. RAM does not keep a permanent file history (option 0), encryption keys are often recoverable from memory rather than only on disk (option 2), and AV is not limited to matching physical memory (option 3)."
         }
       ]
     },
@@ -165,57 +165,57 @@
         {
           "prompt": "What is a pcap file?",
           "options": [
-            "A recorded copy of network packets used to reconstruct what was communicated",
-            "A memory dump",
-            "A compressed disk image",
-            "A password cache"
+            "A capture filter written in Berkeley Packet Filter (BPF) syntax",
+            "A router-exported log of NetFlow records summarising each flow",
+            "A recorded copy of network packets, used to reconstruct communications",
+            "An index of the DNS queries answered by the local resolver cache"
           ],
-          "answer": 0,
-          "explain": "A packet capture (pcap) stores recorded network traffic, letting an analyst reconstruct conversations, transfers, and attacks after the fact."
+          "answer": 2,
+          "explain": "A packet capture (pcap) stores recorded network traffic so an analyst can reconstruct conversations, transfers, and attacks after the fact. A BPF expression (option 0) is a capture filter, NetFlow (option 1) is summarised flow metadata rather than full packets, and a DNS cache index (option 3) is unrelated."
         },
         {
           "prompt": "In Wireshark, what does 'Follow TCP Stream' let you do?",
           "options": [
-            "Delete a connection",
-            "Encrypt the traffic",
-            "Block an IP address",
-            "Reassemble a full conversation so you can read the request/response or session as the two sides exchanged it"
+            "Reassemble one connection's packets into the full request/response exchange",
+            "Apply a display filter that hides everything except the packets belonging to that one TCP port",
+            "Replay the captured packets back onto the live network",
+            "Decrypt the TLS session directly using the server's private key"
           ],
-          "answer": 3,
-          "explain": "Following a stream stitches the packets of one connection back into the complete exchange, revealing HTTP content or plaintext session commands."
+          "answer": 0,
+          "explain": "Follow TCP Stream stitches one connection's packets back into the complete exchange, revealing the HTTP content or plaintext session as the two sides sent it. Applying a display filter (option 1) only hides other packets, replaying (option 2) is a separate tool, and decrypting TLS (option 3) requires keys Follow Stream does not use."
         },
         {
           "prompt": "Even when traffic is TLS-encrypted, what can network forensics still learn?",
           "options": [
-            "The user's password in plaintext",
-            "Metadata such as endpoints, timing, volume, ports, and the TLS SNI/certificate, showing who talked to whom and how much",
-            "Nothing at all",
-            "The full decrypted payload automatically"
+            "The plaintext HTTP request headers and cookies, readable once the TLS handshake finishes",
+            "The session's symmetric key, recoverable from the ClientHello message",
+            "Nothing useful, because TLS also conceals packet sizes and timing",
+            "Metadata such as endpoints, timing, volume, ports, and the TLS SNI/certificate"
           ],
-          "answer": 1,
-          "explain": "Encryption hides payloads, but metadata (who, when, how much, which service via SNI) still tells a useful story and can reveal C2 or exfiltration patterns."
+          "answer": 3,
+          "explain": "TLS hides payloads but not metadata -- endpoints, timing, volume, ports, and the cleartext SNI/certificate still reveal who talked to whom and can expose C2 or exfiltration. HTTP headers are encrypted after the handshake (option 0), the symmetric key is never sent in the ClientHello (option 1), and packet sizes and timing remain visible (option 2)."
         },
         {
           "prompt": "Why is a merged 'super timeline' so valuable in an investigation?",
           "options": [
-            "It combines timestamps from many sources into one chronological view, turning isolated artifacts into a clear attack sequence",
-            "It compresses the evidence",
-            "It replaces the need for imaging",
-            "It deletes irrelevant logs"
+            "It deduplicates identical log entries to shrink the evidence set",
+            "It combines timestamps from many sources into one chronological view",
+            "It converts every artifact's timestamp into the device's local time zone",
+            "It automatically flags which events are malicious using signatures"
           ],
-          "answer": 0,
-          "explain": "Tools like Plaso merge filesystem, log, and application timestamps so you can see exactly what preceded and followed a key event, revealing the full sequence."
+          "answer": 1,
+          "explain": "A super timeline merges timestamps from filesystem, log, and application sources into one chronological view (e.g. with Plaso), turning isolated artifacts into a clear sequence. It is not primarily a deduplicator (option 0), it does not merely convert time zones (option 2), and it does not classify events as malicious (option 3)."
         },
         {
           "prompt": "Why must an examiner carefully normalize time zones and account for clock skew?",
           "options": [
-            "Because UTC is illegal to use",
-            "Time has no effect on analysis",
-            "Because correlation depends on consistent time; a wrong offset can make cause appear to follow effect",
-            "To make logs shorter"
+            "Correlation depends on consistent time; a bad offset can reverse cause and effect",
+            "The filesystem will refuse to mount whenever its recorded timestamps span more than one time zone",
+            "A file's hash changes when its timestamp is recorded in the wrong zone",
+            "Log files are automatically purged once their timestamps expire"
           ],
-          "answer": 2,
-          "explain": "Sources use different zones and clocks drift. Normalizing to one reference (usually UTC) and noting skew keeps the sequence of events accurate."
+          "answer": 0,
+          "explain": "Correlation depends on a consistent time base, so a wrong offset or unnoted clock skew can make cause appear to follow effect; examiners normalize to one reference (usually UTC) and record skew. Filesystems mount regardless of time zones (option 1), a hash covers content not displayed timestamps (option 2), and logs are not auto-purged when timestamps 'expire' (option 3)."
         }
       ]
     },
@@ -226,57 +226,57 @@
         {
           "prompt": "What is the first thing to do with an unknown file in a forensics challenge?",
           "options": [
-            "Encrypt it",
-            "Rename its extension and open it",
-            "Identify its true type with 'file' and skim for readable text with 'strings' and metadata with 'exiftool'",
-            "Immediately delete it"
+            "Immediately execute it in a sandbox to watch its runtime behaviour",
+            "Identify its true type with 'file', then skim 'strings' and 'exiftool'",
+            "Brute-force common passwords against it with John the Ripper",
+            "Rename its extension to .zip and try to extract it"
           ],
-          "answer": 2,
-          "explain": "Extensions lie, so 'file' reveals the real format, while 'strings' and 'exiftool' quickly surface plaintext clues and hidden metadata, the easy wins."
+          "answer": 1,
+          "explain": "The first move is static triage: 'file' reveals the real format regardless of extension, while 'strings' and 'exiftool' quickly surface plaintext clues and hidden metadata. Executing an unknown file (option 0) is premature and risky, and password brute-forcing or blindly renaming to .zip (options 2 and 3) guess before you even know the type."
         },
         {
           "prompt": "What does binwalk help you find?",
           "options": [
-            "The file's owner",
-            "The file's encryption key",
-            "The network connections a file made",
-            "Embedded or appended files and signatures hidden inside another file, which it can also extract"
+            "The symmetric key used to encrypt the file's contents",
+            "The list of remote hosts and IP addresses the file connected to when it was last executed",
+            "Embedded or appended files, spotted by signature, which it can carve out",
+            "The file's owner and Unix permission bits"
           ],
-          "answer": 3,
-          "explain": "Files are often concatenated (for example a ZIP appended to an image). binwalk scans for embedded signatures and can carve them out with -e."
+          "answer": 2,
+          "explain": "binwalk scans for embedded file signatures -- for example a ZIP appended to an image -- and can carve them out with -e. It does not recover encryption keys (option 0) or network history (option 1), and it reports embedded content rather than ownership or permission bits (option 3)."
         },
         {
           "prompt": "What is least-significant-bit (LSB) steganography?",
           "options": [
-            "Deleting the file header",
-            "Compressing the file twice",
-            "Hiding data in the lowest bits of image pixels or audio samples, invisible to the eye or ear",
-            "Encrypting the whole file"
+            "Appending the payload after the image's end-of-file marker",
+            "Storing the hidden data inside the image's EXIF metadata fields",
+            "Encoding the message in each pixel's most significant bits for durability",
+            "Hiding data in the lowest bits of image pixels or audio samples"
           ],
-          "answer": 2,
-          "explain": "LSB steg tweaks the least significant bits of pixels/samples to embed data without a visible or audible change; tools like zsteg or steghide extract it."
+          "answer": 3,
+          "explain": "LSB steganography hides data in the least-significant bits of image pixels or audio samples, producing no visible or audible change; tools like zsteg or steghide extract it. Appending after EOF (option 0) and EXIF-field hiding (option 1) are different techniques, and using the most-significant bits (option 2) would visibly distort the media."
         },
         {
           "prompt": "For audio steganography, what technique often reveals hidden content?",
           "options": [
-            "Running it through a firewall",
-            "Converting it to a JPEG",
-            "Playing it louder",
-            "Viewing the spectrogram, where hidden text or images appear as patterns in the frequency view"
+            "Viewing the spectrogram, where hidden text or images appear as patterns",
+            "Raising the playback volume until the concealed message becomes audible",
+            "Reversing the audio and playing it backwards to hear the payload",
+            "Converting the WAV to MP3 to decompress the hidden layers"
           ],
-          "answer": 3,
-          "explain": "A spectrogram (in Audacity or Sonic Visualiser) can display concealed text or images as frequency patterns that are inaudible when simply listened to."
+          "answer": 0,
+          "explain": "A spectrogram in Audacity or Sonic Visualiser can display concealed text or images as frequency patterns that are inaudible on playback. Raising the volume (option 1) reveals nothing, reversing the audio (option 2) only helps with backmasked speech, and re-encoding to MP3 (option 3) is lossy and would more likely destroy the payload."
         },
         {
           "prompt": "Why should you recurse when extracting hidden data?",
           "options": [
-            "Because tools require it three times",
-            "To overwrite the original",
-            "Extracted files are often themselves containers hiding more data, so the flag is usually one layer deeper",
-            "To slow down the analysis"
+            "The extraction tool silently corrupts the very first layer unless you run the whole pass repeatedly",
+            "Extracted files are often themselves containers hiding another layer of data",
+            "Each pass lowers the file's entropy until the flag becomes readable",
+            "Recursion is required to rebuild the file's original timestamps"
           ],
-          "answer": 2,
-          "explain": "Steganography and CTF challenges nest data, so an extracted archive or image frequently hides another layer. Repeat the checklist on each thing you recover."
+          "answer": 1,
+          "explain": "Steganography and CTF challenges nest data, so an extracted archive or image often hides yet another layer -- repeat the triage on everything you recover. Tools do not corrupt the first layer unless rerun (option 0), extraction does not lower entropy toward a flag (option 2), and recursion has nothing to do with rebuilding timestamps (option 3)."
         }
       ]
     }

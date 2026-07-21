@@ -110,57 +110,57 @@
         {
           "prompt": "In C++, what does `int x;` inside a function leave in x?",
           "options": [
-            "Always 0, like in Java",
-            "Whatever garbage bytes were already in that memory",
-            "A null value",
-            "A compile error"
+            "Always 0, since locals are zero-initialized",
+            "A null value the compiler inserts",
+            "An indeterminate 'garbage' value",
+            "A compile error at the declaration"
           ],
-          "answer": 1,
-          "explain": "Local variables are not zero-initialized in C++. `int x;` holds indeterminate garbage, and reading it is undefined behavior. Always initialize: `int x = 0;`. This differs from Java, where fields default to 0."
+          "answer": 2,
+          "explain": "Local variables are not zero-initialized in C++. `int x;` holds an indeterminate value, and reading it is undefined behavior. The declaration itself is legal (not a compile error), and there is no 'null' for a plain int. Always initialize: `int x = 0;`. This differs from Java, where fields default to 0."
         },
         {
           "prompt": "A function is declared `void grow(std::string s)` but callers complain their string never changes. Why?",
           "options": [
-            "Strings are immutable in C++",
-            "The function receives a copy; it needs `std::string& s` to modify the caller's string",
-            "It should return void*",
-            "The string must be declared global"
+            "It takes a copy; use `std::string&` to affect the caller",
+            "std::string is immutable, so it can't be changed",
+            "std::move(s) is needed to write back to the caller",
+            "The parameter must be `const std::string&` instead"
           ],
-          "answer": 1,
-          "explain": "Pass-by-value copies the argument, so the function edits its own private copy. Declaring the parameter as a reference (`std::string&`) makes it an alias for the caller's object, so modifications stick. This is the classic forgotten-& bug."
+          "answer": 0,
+          "explain": "Pass-by-value copies the argument, so the function edits its own private copy. Declaring the parameter as a reference (`std::string&`) makes it an alias for the caller's object, so modifications stick. std::string is fully mutable; a `const std::string&` could not be modified at all, and std::move does not create a link back to the caller. This is the classic forgotten-& bug."
         },
         {
           "prompt": "Why is `const std::vector<int>&` the preferred way to pass a large vector a function only reads?",
           "options": [
-            "It makes the vector sorted",
-            "References are required for all containers",
-            "It avoids copying the whole vector while promising not to modify it",
-            "It moves the vector into the function"
+            "It sorts the vector before the call",
+            "References are mandatory for all container types",
+            "It avoids a full copy yet forbids modification",
+            "It moves the vector's buffer into the function"
           ],
           "answer": 2,
-          "explain": "Passing by value would copy every element. A reference passes just an alias (effectively a pointer) with zero copying, and `const` lets the compiler enforce that the function only reads. Big things go by const&, tiny things (int, double) by value."
+          "explain": "Passing by value would copy every element. A reference passes just an alias (effectively a pointer) with zero copying, and `const` lets the compiler enforce that the function only reads. It does not sort or move anything, and references are not required for containers. Big things go by const&, tiny things (int, double) by value."
         },
         {
           "prompt": "What happens when you dereference a pointer that is `nullptr`?",
           "options": [
-            "You get 0",
-            "The compiler catches it at compile time",
-            "Undefined behavior, typically a segfault crash at runtime",
-            "An exception you can catch with try/catch"
+            "You read the value 0 at that address",
+            "The compiler rejects it at compile time",
+            "A std::exception you can catch with try/catch",
+            "Undefined behavior, often a segfault"
           ],
-          "answer": 2,
-          "explain": "Dereferencing null is undefined behavior and in practice crashes with a segmentation fault. The compiler cannot generally detect it, and it does not throw a catchable C++ exception. Guard with `if (p)` before touching `*p`."
+          "answer": 3,
+          "explain": "Dereferencing null is undefined behavior and in practice crashes with a segmentation fault. The compiler generally cannot detect it, so it is not a compile error, and it does not throw a catchable C++ exception. Guard with `if (p)` before touching `*p`."
         },
         {
           "prompt": "In the modern-C++ style taught here, how should you normally manage heap memory?",
           "options": [
-            "Call new and delete manually and carefully",
-            "Use containers like std::vector and smart pointers like std::unique_ptr that free memory automatically",
-            "Avoid the heap entirely",
-            "Run a garbage collector"
+            "Call new and delete manually but carefully",
+            "Use RAII types like vector and unique_ptr",
+            "Avoid the heap and stack-allocate everything",
+            "Enable the built-in garbage collector"
           ],
           "answer": 1,
-          "explain": "Modern C++ wraps heap allocation in RAII types: vector manages its own buffer and unique_ptr deletes its object when it goes out of scope. Manual new/delete is error-prone (leaks, double frees) and rarely needed; C++ has no garbage collector."
+          "explain": "Modern C++ wraps heap allocation in RAII types: vector manages its own buffer and unique_ptr deletes its object when it goes out of scope. Manual new/delete is error-prone (leaks, double frees) and rarely needed. C++ has no garbage collector, and forcing everything onto the stack is not viable for large or dynamic data."
         }
       ]
     },
@@ -171,57 +171,57 @@
         {
           "prompt": "You need key-value lookups and do NOT care about key order. Which container gives the best average complexity?",
           "options": [
-            "std::map, O(log n)",
             "std::unordered_map, average O(1)",
-            "std::vector with linear scan, O(n)",
-            "std::set, O(log n)"
+            "std::map, O(log n)",
+            "std::set, O(log n)",
+            "std::vector with linear scan, O(n)"
           ],
-          "answer": 1,
-          "explain": "unordered_map is a hash table with average O(1) insert and lookup. std::map is a balanced tree: its O(log n) operations buy you sorted keys and range queries, which you said you don't need, so don't pay the log factor."
+          "answer": 0,
+          "explain": "unordered_map is a hash table with average O(1) insert and lookup. std::map is a balanced tree: its O(log n) operations buy you sorted keys and range queries, which you said you don't need. std::set stores keys only (no values), and a linear scan is O(n). Don't pay the log factor for order you won't use."
         },
         {
           "prompt": "What is surprising about reading `m[key]` on a std::map or unordered_map?",
           "options": [
-            "It throws if the key is missing",
-            "It returns a random value",
-            "If the key is absent it INSERTS it with a default value, mutating the map",
-            "It is O(n) always"
+            "It throws std::out_of_range if the key is missing",
+            "A missing key is inserted with a default value",
+            "It returns a garbage value for a missing key",
+            "It is always O(n), even for unordered_map"
           ],
-          "answer": 2,
-          "explain": "operator[] default-constructs and inserts a value for missing keys (0 for ints). Great for counting with `freq[w]++`, but a mere 'read' can grow the map. Use `m.count(key)` or `m.find(key)` to check without inserting."
+          "answer": 1,
+          "explain": "operator[] default-constructs and inserts a value for missing keys (0 for ints), so a mere 'read' can grow the map. It does not throw (that's `at()`), and the inserted value is a well-defined default, not garbage. Use `m.count(key)` or `m.find(key)` to check without inserting."
         },
         {
           "prompt": "What's the difference between `v[i]` and `v.at(i)` on a std::vector?",
           "options": [
-            "No difference",
-            "v[i] does no bounds check (out of range = undefined behavior); v.at(i) checks and throws",
-            "v.at(i) is faster",
-            "v[i] works only on sorted vectors"
+            "They are identical in behavior",
+            "v.at(i) is faster because it skips a check",
+            "v[i] is unchecked (UB); at() bounds-checks",
+            "v[i] requires the vector to be sorted first"
           ],
-          "answer": 1,
-          "explain": "operator[] trusts you: an out-of-range index is undefined behavior that may crash or silently corrupt data. at() validates the index and throws std::out_of_range. The check costs a little speed, which is why [] exists, but at() is safer while debugging."
+          "answer": 2,
+          "explain": "operator[] trusts you: an out-of-range index is undefined behavior that may crash or silently corrupt data. at() validates the index and throws std::out_of_range, so it is slightly slower, not faster. Neither requires sorting. Use at() while debugging for safety."
         },
         {
           "prompt": "What does RAII guarantee about a resource like a file opened by std::ofstream inside a function?",
           "options": [
-            "The file closes when the garbage collector runs",
-            "You must call close() manually or leak",
-            "The destructor closes the file when the object goes out of scope, even on early return or exception",
-            "Files stay open until the program exits"
+            "It closes when the garbage collector next runs",
+            "You must call close() manually or it leaks",
+            "It stays open until the program terminates",
+            "Its destructor closes it at scope exit"
           ],
-          "answer": 2,
-          "explain": "RAII welds the resource's lifetime to the object's scope: the destructor runs deterministically at scope exit, on every path, including early returns and exceptions. That's why C++ needs no 'finally' block for cleanup, the type itself carries it."
+          "answer": 3,
+          "explain": "RAII welds the resource's lifetime to the object's scope: the destructor runs deterministically at scope exit on every path, including early returns and exceptions, so no manual close() is needed. C++ has no garbage collector driving this. That's why C++ needs no 'finally' block for cleanup."
         },
         {
           "prompt": "Why does calling std::binary_search on an unsorted vector produce wrong answers?",
           "options": [
+            "Sorted order is assumed; else it fails silently",
             "It throws an exception on unsorted input",
-            "Binary search assumes sorted order to discard half the range each step; unsorted data breaks that logic silently",
-            "It only works on std::set",
-            "It modifies the vector"
+            "It only compiles for std::set, not vector",
+            "It reorders (sorts) the vector as it searches"
           ],
-          "answer": 1,
-          "explain": "Binary search's whole strategy, compare the middle and throw away half, is only valid when order guarantees which half holds the target. On unsorted data it discards halves that may contain the answer and returns garbage without any error."
+          "answer": 0,
+          "explain": "Binary search's whole strategy — compare the middle and throw away half — is only valid when order guarantees which half holds the target. On unsorted data it discards halves that may contain the answer and returns a wrong result with no error thrown. It never sorts the input for you, and it works on any sorted range, not just std::set."
         }
       ]
     },
@@ -232,57 +232,57 @@
         {
           "prompt": "What is `std::vector<int>` in relation to the `std::vector<T>` template?",
           "options": [
-            "A runtime wrapper that boxes ints",
-            "A concrete class the compiler stamps out from the template blueprint at compile time",
-            "A subclass of vector<double>",
-            "An alias for int[]"
+            "A runtime wrapper that boxes each int",
+            "A subclass of vector<double> for ints",
+            "A typedef alias for a raw int[] array",
+            "A concrete class stamped out at compile time"
           ],
-          "answer": 1,
-          "explain": "A template is a recipe, not a class. Naming vector<int> makes the compiler generate a real, fully compiled class for T = int, as fast as hand-written code. This compile-time instantiation is why C++ generics have zero runtime cost."
+          "answer": 3,
+          "explain": "A template is a recipe, not a class. Naming vector<int> makes the compiler generate a real, fully compiled class for T = int, as fast as hand-written code. It does not box values, is not a subclass of another instantiation, and is not an alias for a C array. This compile-time instantiation is why C++ generics have zero runtime cost."
         },
         {
           "prompt": "What does `std::move(a)` actually do?",
           "options": [
-            "Immediately transfers a's buffer to a new object",
-            "Deletes a",
-            "Nothing but a cast: it relabels a as an rvalue so a move constructor MAY steal from it later",
-            "Copies a to a faster memory region"
+            "It immediately transfers a's buffer to a new object",
+            "Just a cast to rvalue; a move may then steal",
+            "It calls a's destructor and frees it",
+            "It copies a into a faster memory region"
           ],
-          "answer": 2,
-          "explain": "std::move performs no move; it's a cast marking the object as safe to pillage. The actual stealing happens only if the result is passed to a move constructor or move assignment. After that, the source is valid but unspecified, so don't read it."
+          "answer": 1,
+          "explain": "std::move performs no move; it's a cast marking the object as an rvalue, i.e. safe to pillage. The actual stealing happens only if the result is passed to a move constructor or move assignment. It does not destroy or copy `a`. After a move, the source is valid but unspecified, so don't read it."
         },
         {
           "prompt": "Which is the recommended way to return a large local vector `v` from a function?",
           "options": [
-            "return std::move(v);",
-            "return v; and let move/copy-elision handle it",
-            "Return a raw pointer to v",
-            "Take an output reference parameter instead, always"
+            "return std::move(v); to force a move",
+            "Return &v (a pointer to the local)",
+            "return v; and let RVO or a move handle it",
+            "Always take an output reference parameter"
           ],
-          "answer": 1,
-          "explain": "`return v;` lets the compiler either elide the copy entirely (RVO) or move the vector, both cheap. Wrapping it in std::move can actually block elision. Returning a pointer to a local is a dangling-pointer bug."
+          "answer": 2,
+          "explain": "`return v;` lets the compiler either elide the copy entirely (RVO) or move the vector, both cheap. Wrapping it in std::move can actually block elision, and returning &v is a dangling-pointer bug once the local dies. An output parameter works but is not the idiomatic default."
         },
         {
           "prompt": "Why do contest templates include `ios::sync_with_stdio(false); cin.tie(nullptr);`?",
           "options": [
-            "They prevent integer overflow",
-            "They make cin/cout fast enough for huge inputs by unhooking C stdio sync and auto-flushing",
-            "They enable C++17 features",
-            "They are required for bits/stdc++.h"
+            "They guard against integer overflow in cin",
+            "They speed up cin/cout by dropping stdio sync",
+            "They enable C++17 language features",
+            "They are required to use bits/stdc++.h"
           ],
           "answer": 1,
-          "explain": "By default C++ streams stay synchronized with C's stdio and cin flushes cout before every read, which is slow. Disabling both makes stream IO several times faster, often the difference between Accepted and Time Limit Exceeded on 10^6-number inputs."
+          "explain": "By default C++ streams stay synchronized with C's stdio and cin flushes cout before every read, which is slow. Disabling both makes stream IO several times faster — often the difference between Accepted and Time Limit Exceeded on 10^6-number inputs. They have nothing to do with overflow, language standards, or headers."
         },
         {
           "prompt": "n is up to 10^5 numbers, each up to 10^9, and you must print the total sum. What breaks a naive `int sum` solution?",
           "options": [
-            "Time limit: O(n) is too slow",
-            "int overflows near 2.1 * 10^9, and the total can reach 10^14; use long long",
-            "cin cannot read 10^5 numbers",
-            "The sum needs a double"
+            "The O(n) loop is too slow for the time limit",
+            "cin can't read 10^5 values that large",
+            "unsigned int avoids the overflow here",
+            "int overflows near 2.1e9; the total hits 10^14"
           ],
-          "answer": 1,
-          "explain": "The algorithm is fine, O(n) is fast, but the arithmetic silently overflows: 10^5 values of 10^9 sum to 10^14, far beyond int's ~2.1 * 10^9 cap. long long holds ~9.2 * 10^18. Overflow is the classic silent wrong-answer in contests."
+          "answer": 3,
+          "explain": "The algorithm is fine — O(n) is fast — but the arithmetic silently overflows: 10^5 values of 10^9 sum to 10^14, far beyond int's ~2.1e9 cap. unsigned int is still 32-bit and overflows too; long long holds ~9.2e18. Overflow is the classic silent wrong-answer in contests."
         }
       ]
     }

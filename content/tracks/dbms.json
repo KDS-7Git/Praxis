@@ -110,57 +110,57 @@
         {
           "prompt": "Why is a surrogate integer id often preferred over a natural key like email as a primary key?",
           "options": [
-            "Integers take less storage in every case",
-            "Natural values like email can change, forcing cascading updates across foreign keys",
-            "Email columns cannot be indexed",
+            "Integers always occupy less storage than strings",
+            "Email columns cannot be indexed for lookups",
+            "Email can change, cascading updates to foreign keys",
             "Surrogate keys enforce referential integrity automatically"
           ],
-          "answer": 1,
-          "explain": "A surrogate key is meaningless and never changes, so foreign keys referencing it stay stable. Natural keys like email can change, which would require updating every referencing row."
+          "answer": 2,
+          "explain": "A surrogate key is meaningless and never changes, so foreign keys referencing it stay stable. A natural key like email can change, which would force updating every referencing row. Referential integrity is enforced by foreign-key constraints, not by a key being surrogate (option 3)."
         },
         {
           "prompt": "A query uses LEFT JOIN orders and reports COUNT(*). Why might it wrongly show every customer with at least one order?",
           "options": [
-            "LEFT JOIN drops unmatched rows",
-            "COUNT(*) counts the NULL-filled placeholder row as 1; COUNT(o.id) should be used instead",
-            "GROUP BY is not allowed with LEFT JOIN",
-            "COUNT ignores NULL values automatically"
+            "COUNT(*) counts the NULL placeholder as 1",
+            "LEFT JOIN silently drops the unmatched rows",
+            "GROUP BY cannot be combined with a LEFT JOIN",
+            "COUNT already ignores NULLs, so it is safe here"
           ],
-          "answer": 1,
-          "explain": "For customers with no orders, LEFT JOIN produces a row with NULL order columns. COUNT(*) counts that placeholder as 1, while COUNT(o.id) correctly ignores NULLs and returns 0."
+          "answer": 0,
+          "explain": "For customers with no orders, LEFT JOIN produces a row with NULL order columns. COUNT(*) counts that placeholder as 1, while COUNT(o.id) ignores NULLs and correctly returns 0. COUNT(*) does not skip NULLs (option 3); only COUNT(column) does."
         },
         {
           "prompt": "In the query pipeline, why can't you reference a SELECT alias inside the WHERE clause?",
           "options": [
-            "Aliases are only valid in stored procedures",
-            "WHERE filtering happens before the SELECT list is computed",
+            "Aliases are only valid inside stored procedures",
             "Aliases must be uppercase to be referenced",
-            "WHERE only works on indexed columns"
+            "WHERE can only filter on indexed columns",
+            "WHERE runs before the SELECT list is computed"
           ],
-          "answer": 1,
-          "explain": "Logically, FROM and WHERE run before SELECT, so the alias defined in the select list does not exist yet when WHERE is evaluated. You must repeat the expression or use a subquery."
+          "answer": 3,
+          "explain": "Logically FROM and WHERE run before SELECT, so the alias defined in the select list does not exist yet when WHERE is evaluated; repeat the expression or use a subquery/HAVING. Aliases work fine outside stored procedures and are not case-sensitive (options 0, 1)."
         },
         {
           "prompt": "A composite primary key (order_id, product_id) on order_items primarily prevents what?",
           "options": [
-            "Orders from having more than one product",
-            "The same product being added twice to the same order",
-            "Products from being deleted",
+            "An order from containing more than one product",
+            "The same product added twice to one order",
+            "A product from ever being deleted from catalog",
             "Two different orders from sharing a product"
           ],
           "answer": 1,
-          "explain": "Neither column is unique alone, but the pair must be unique. That stops a duplicate (order_id, product_id) row, i.e., the same product added twice to one order."
+          "explain": "Neither column is unique alone, but the pair must be unique, so a duplicate (order_id, product_id) row is blocked — the same product added twice to one order. It still allows many products per order and the same product across different orders (options 0, 3)."
         },
         {
           "prompt": "In the transitive dependency city -> region, moving region into a cities table (reaching 3NF) mainly prevents what problem?",
           "options": [
-            "Slow SELECT queries",
-            "Update anomalies where changing one city's region must be repeated across many rows",
-            "Foreign key violations",
-            "Duplicate primary keys"
+            "Slow SELECT queries against the table",
+            "Foreign key constraint violations during inserts",
+            "Update anomalies from region stored redundantly",
+            "Duplicate primary key values in the table"
           ],
-          "answer": 1,
-          "explain": "3NF removes transitive dependencies so each fact lives once. Storing region once per city means a single UPDATE changes it everywhere, avoiding inconsistent duplicated values."
+          "answer": 2,
+          "explain": "3NF removes transitive dependencies so each fact lives once. Storing region once per city means a single UPDATE changes it everywhere, avoiding inconsistent duplicated values. Normalization targets anomalies, not raw query speed or FK violations (options 0, 1)."
         }
       ]
     },
@@ -171,13 +171,13 @@
         {
           "prompt": "Why does a B-tree index make looking up a row among a million much faster than a full scan?",
           "options": [
-            "It caches the entire table in memory",
-            "Its sorted, balanced structure lets each step halve the search space (about 20 steps instead of a million)",
-            "It compresses the rows so there are fewer to read",
-            "It removes duplicate rows from the table"
+            "It caches the entire table in memory for instant reads",
+            "It compresses rows so there are fewer to read",
+            "It removes duplicate rows from the table",
+            "Sorted, balanced structure halves the search per step"
           ],
-          "answer": 1,
-          "explain": "A B-tree stays sorted and balanced, so searching is like a phone book: each comparison halves the remaining space. That is logarithmic, roughly 20 steps for a million rows versus scanning all of them."
+          "answer": 3,
+          "explain": "A B-tree stays sorted and balanced, so each comparison halves the remaining space, like a phone book. That is logarithmic — roughly 20 steps for a million rows versus scanning all of them. It does not cache the whole table or compress rows (options 0, 1)."
         },
         {
           "prompt": "Given INDEX (customer_id, created_at), which query does the leftmost-prefix rule NOT accelerate?",
@@ -188,40 +188,40 @@
             "WHERE customer_id = 42 ORDER BY created_at"
           ],
           "answer": 2,
-          "explain": "The index is sorted by customer_id first, so filtering on created_at alone can't use it efficiently. The leftmost column must be part of the condition."
+          "explain": "The index is sorted by customer_id first, so filtering on created_at alone cannot use it efficiently — the leftmost column must be part of the condition. The other three all constrain customer_id and benefit from the index."
         },
         {
           "prompt": "What does EXPLAIN ANALYZE add over plain EXPLAIN?",
           "options": [
-            "It rewrites the query to be faster",
-            "It actually runs the query and reports real timings and row counts",
-            "It creates any missing indexes",
-            "It only works on SELECT, not on writes"
+            "It runs the query, reporting real timings and rows",
+            "It rewrites the query into a faster form",
+            "It automatically creates any indexes it finds missing",
+            "It works only on SELECT, never on writes"
           ],
-          "answer": 1,
-          "explain": "EXPLAIN shows the estimated plan; EXPLAIN ANALYZE executes it and reports actual time and rows, letting you compare estimates to reality and spot bad planner estimates."
+          "answer": 0,
+          "explain": "EXPLAIN shows the estimated plan; EXPLAIN ANALYZE actually executes the query and reports real time and row counts, letting you compare estimates to reality and spot bad planner estimates. It neither rewrites the query nor creates indexes (options 1, 2)."
         },
         {
           "prompt": "Why is indexing every column a bad idea?",
           "options": [
-            "Indexes make SELECT queries slower",
-            "Every INSERT, UPDATE, and DELETE must maintain each index, slowing writes and using storage",
-            "A table can only have one index",
-            "Indexes break foreign keys"
+            "Indexes make SELECT queries run slower",
+            "Each write must update every index, slowing writes",
+            "A table is limited to a single index",
+            "Extra indexes silently break foreign key constraints"
           ],
           "answer": 1,
-          "explain": "Indexes speed reads but add cost to every write since each index must be updated, plus storage overhead. Unused indexes are pure overhead."
+          "explain": "Indexes speed reads but every INSERT, UPDATE, and DELETE must maintain each one, adding write cost plus storage; unused indexes are pure overhead. Indexes do not slow SELECTs, and a table can hold many indexes (options 0, 2)."
         },
         {
           "prompt": "You see 'Seq Scan' in a plan for a query filtering on a foreign key column. What is the usual fix?",
           "options": [
-            "Rewrite the query as a subquery",
-            "Add an index on that foreign key column, then confirm the plan flips to an Index Scan",
-            "Increase the LIMIT",
-            "Switch the database to SERIALIZABLE isolation"
+            "Rewrite the query as a correlated subquery",
+            "Raise the LIMIT to fetch fewer rows",
+            "Switch the database to SERIALIZABLE isolation",
+            "Index the foreign key, then re-check EXPLAIN"
           ],
-          "answer": 1,
-          "explain": "A Seq Scan means a full table scan. Many databases don't auto-index foreign keys, so adding one and re-checking EXPLAIN for an Index Scan is the standard performance fix."
+          "answer": 3,
+          "explain": "A Seq Scan means a full table scan. Many databases do not auto-index foreign keys, so adding one and confirming the plan flips to an Index Scan is the standard performance fix. Raising LIMIT or changing isolation (options 1, 2) does nothing about the scan."
         }
       ]
     },
@@ -232,35 +232,35 @@
         {
           "prompt": "The Atomicity guarantee of a money-transfer transaction ensures what?",
           "options": [
-            "The transfer completes in under one millisecond",
-            "Both the debit and credit commit together, or neither does",
+            "Both the debit and credit commit, or neither does",
+            "The transfer finishes in under one millisecond",
             "Other transactions can read the intermediate state",
-            "The balances are stored in memory only"
+            "The balances are held in memory only"
           ],
-          "answer": 1,
-          "explain": "Atomicity means all statements in the transaction succeed as a unit or none do. If it fails midway, ROLLBACK leaves the database as if nothing happened, so money can't be lost between the two updates."
+          "answer": 0,
+          "explain": "Atomicity means all statements in the transaction succeed as a unit or none do. If it fails midway, ROLLBACK leaves the database as if nothing happened, so money can't be lost between the two updates. Reading intermediate state (option 2) would violate isolation, not satisfy atomicity."
         },
         {
           "prompt": "How does Durability survive a crash right after COMMIT returns?",
           "options": [
-            "The data is kept in RAM with a backup battery",
-            "Changes are written to an append-only write-ahead log on disk before commit is acknowledged, so recovery can replay them",
-            "The client re-sends the transaction automatically",
-            "Indexes rebuild the lost rows"
+            "The data is kept in RAM backed by a battery",
+            "The client automatically re-sends the whole transaction",
+            "Indexes rebuild the lost rows after restart",
+            "Changes hit a write-ahead log on disk before COMMIT"
           ],
-          "answer": 1,
-          "explain": "Durability is typically implemented with a write-ahead log (WAL): changes go to a durable log before COMMIT returns, so after a crash the database replays the log to restore committed data."
+          "answer": 3,
+          "explain": "Durability is typically implemented with a write-ahead log (WAL): changes go to a durable on-disk log before COMMIT returns, so after a crash the database replays the log to restore committed data. RAM+battery is not the standard guarantee, and re-sending depends on the client, not the DB (options 0, 1)."
         },
         {
           "prompt": "Two admins each read qty = 10, subtract 1, and write 9, so stock drops by only 1 after two sales. What is this called and a correct fix?",
           "options": [
-            "Dirty read; use READ UNCOMMITTED",
-            "Lost update; use SET qty = qty - 1 or SELECT ... FOR UPDATE",
-            "Phantom read; add an index",
-            "Deadlock; retry forever"
+            "Dirty read; downgrade to READ UNCOMMITTED level",
+            "Lost update; use qty = qty - 1 or FOR UPDATE",
+            "Phantom read; add an index on qty",
+            "Deadlock; retry the transaction forever"
           ],
           "answer": 1,
-          "explain": "This is a lost update: one write overwrites the other. Doing the math in a single atomic statement, locking the row with FOR UPDATE, or a higher isolation level with retry all prevent it."
+          "explain": "This is a lost update: one write overwrites the other. Doing the math in a single atomic statement (qty = qty - 1), locking the row with SELECT ... FOR UPDATE, or a higher isolation level with retry all prevent it. READ UNCOMMITTED (option 0) would make concurrency worse, not better."
         },
         {
           "prompt": "A transaction re-runs SELECT COUNT(*) WHERE total > 1000 and a new matching row appears because another transaction inserted and committed. Which anomaly is this?",
@@ -271,18 +271,18 @@
             "Lost update"
           ],
           "answer": 2,
-          "explain": "A phantom read is when new rows matching a query's condition appear on re-execution due to another transaction's committed INSERT. Only SERIALIZABLE fully prevents it in the standard levels."
+          "explain": "A phantom read is when new rows matching a query's condition appear on re-execution due to another transaction's committed INSERT. A non-repeatable read (option 1) is when an already-read row's value changes; only SERIALIZABLE fully prevents phantoms in the standard levels."
         },
         {
           "prompt": "According to the lesson, when should you reach for a NoSQL store instead of a relational database?",
           "options": [
-            "Always, because NoSQL scales better in every case",
-            "Only when you have a concrete driver like caching, schema-less documents, cross-node write scale, or graph traversal",
-            "Whenever the data has any relationships",
-            "When you need ACID transactions across many tables"
+            "Only for a concrete need like caching or documents",
+            "Always - NoSQL scales better than SQL in every case",
+            "Whenever the data has any relationships at all",
+            "When you need ACID across many tables"
           ],
-          "answer": 1,
-          "explain": "The recommended default is relational unless there's a specific reason. NoSQL fits concrete access patterns (caching, hierarchical documents, massive write scale, graphs); choosing it for vague 'scale' means reinventing joins and transactions by hand."
+          "answer": 0,
+          "explain": "The recommended default is relational unless there's a specific reason. NoSQL fits concrete access patterns — caching, schema-less documents, cross-node write scale, or graph traversal. Choosing it for vague 'scale' (option 1) means reinventing joins and transactions by hand."
         }
       ]
     }

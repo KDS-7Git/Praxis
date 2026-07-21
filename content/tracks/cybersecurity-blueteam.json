@@ -116,57 +116,57 @@
         {
           "prompt": "What does an 'assume breach' mindset lead a defender to prioritize?",
           "options": [
-            "Layered defense in depth plus the ability to detect and contain an intruder who is already inside",
-            "Ignoring internal traffic because the firewall handles it",
-            "Disabling all logging to save storage",
-            "Spending everything on a single strong perimeter wall"
+            "Trusting internal traffic since a strong firewall vets it at the edge",
+            "Concentrating the entire budget on one hardened perimeter wall",
+            "Detecting and containing intruders who are already inside",
+            "Cutting log retention to save storage once prevention is set"
           ],
-          "answer": 0,
-          "explain": "Assume breach means planning for a failure of prevention, so you invest in layered controls and in detecting and containing threats that get past the perimeter."
+          "answer": 2,
+          "explain": "Assume breach plans for prevention failing, so you invest in layered controls plus detection and containment of threats past the perimeter. Betting everything on one perimeter wall (option 1) is exactly what this mindset rejects."
         },
         {
           "prompt": "Why is a centralized SIEM more powerful than logs sitting on individual hosts?",
           "options": [
-            "It prevents all attacks automatically",
-            "It lets you correlate events across sources that are meaningless alone but reveal an attack together",
-            "It deletes logs faster",
-            "It encrypts the network"
+            "It automatically blocks every attack it observes across the whole network",
+            "It correlates events across sources that are meaningless alone",
+            "It rotates and deletes old logs faster than each host can",
+            "It encrypts network traffic between the hosts it monitors"
           ],
           "answer": 1,
-          "explain": "A SIEM aggregates and normalizes logs so you can connect the dots, for example a failed-login burst, then a success, then a new admin account, that no single host log would reveal."
+          "explain": "A SIEM aggregates and normalizes logs so you can connect events (a failed-login burst, a success, a new admin account) that no single host reveals. A SIEM does not block attacks itself (option 0)."
         },
         {
           "prompt": "Why should logs be forwarded off the host in real time?",
           "options": [
-            "To make the host run faster",
-            "So an attacker who clears local logs cannot erase the evidence you have already collected elsewhere",
-            "To avoid using NTP",
-            "Because local disks cannot store logs"
+            "So the host runs measurably faster by offloading all local log writes",
+            "Because hosts are not permitted to run NTP time sync",
+            "Because local disks are too small to hold any log data",
+            "To keep evidence an attacker cannot erase by clearing local logs"
           ],
-          "answer": 1,
-          "explain": "Attackers clear logs to hide. Forwarding events to a system they cannot easily reach preserves tamper-resistant evidence for detection and investigation."
+          "answer": 3,
+          "explain": "Attackers clear local logs to hide, so forwarding events to a system they cannot easily reach keeps tamper-resistant evidence. Local disks can hold logs fine (option 2) — the point is tamper resistance."
         },
         {
           "prompt": "Why are behavior/TTP-based detections often more durable than IOC-based ones?",
           "options": [
-            "They only work on encrypted traffic",
-            "They never produce false positives",
-            "They require no data collection",
-            "Attackers can trivially change hashes and IPs, but must still perform certain behaviors regardless of their tools"
+            "They work only on encrypted traffic that IOCs cannot inspect",
+            "They never generate false positives the way IOC rules do",
+            "Attackers swap hashes and IPs easily but must repeat key behaviors",
+            "They need no data collection at all, unlike IOC feeds that update constantly"
           ],
-          "answer": 3,
-          "explain": "A single-byte change gives a new hash and new infrastructure gives a new IP, but techniques (like Office spawning PowerShell that calls out) recur across many attacks."
+          "answer": 2,
+          "explain": "A byte change yields a new hash and new infrastructure a new IP, but techniques (Office spawning PowerShell that beacons out) recur. TTP detections still produce false positives (option 1)."
         },
         {
           "prompt": "Why must detections be tuned to reduce false positives?",
           "options": [
-            "To avoid using Sigma or YARA",
-            "Because analysts ignore noisy alerts, so an untuned rule protects no one even if it is technically correct",
-            "Because false positives are illegal",
-            "To make rules longer"
+            "So the finished rules avoid depending on Sigma or YARA signature formats",
+            "Because analysts mute noisy rules, so untuned alerts protect no one",
+            "Because emitting false positives violates compliance law",
+            "Because longer, noisier rules are always harder to bypass"
           ],
           "answer": 1,
-          "explain": "Alert fatigue is real: if a rule fires constantly on benign activity, analysts mute it. Tuning for high fidelity keeps alerts trustworthy and acted upon."
+          "explain": "Alert fatigue is real: a rule firing on benign activity gets muted, so even a technically correct rule stops protecting anyone. False positives are not illegal (option 2)."
         }
       ]
     },
@@ -177,57 +177,57 @@
         {
           "prompt": "What does the principle of least privilege achieve?",
           "options": [
-            "It encrypts all network traffic",
-            "It makes systems run faster",
-            "It removes the need for patching",
-            "It limits the blast radius, so a compromised account or process can access only what it strictly needs"
+            "It limits blast radius so a compromised account reaches only what it needs",
+            "It encrypts all network traffic flowing between internal systems and endpoints",
+            "It makes systems run faster by trimming permission checks",
+            "It removes the need to patch because access is restricted"
           ],
-          "answer": 3,
-          "explain": "Granting only necessary access means that when something is compromised, the damage is contained to a small scope instead of the whole system."
+          "answer": 0,
+          "explain": "Granting only necessary access contains damage to a small scope when something is compromised. It has nothing to do with encryption (option 1)."
         },
         {
           "prompt": "Why is patch management one of the most effective defenses?",
           "options": [
-            "Most breaches exploit known vulnerabilities that already have fixes, so timely patching closes the doors attackers use most",
-            "It replaces the need for firewalls",
-            "Patching disables logging",
-            "Patches make software look nicer"
+            "It removes the need for firewalls once systems are current",
+            "Most breaches exploit known bugs that already have fixes",
+            "Patching disables the verbose logging that attackers exploit",
+            "Patches mostly refresh the software's visual appearance"
           ],
-          "answer": 0,
-          "explain": "Attackers overwhelmingly exploit known, patchable flaws. A disciplined, prioritized patch process removes those easy wins."
+          "answer": 1,
+          "explain": "Attackers overwhelmingly exploit known, patchable flaws, so timely patching closes the doors they use most. Patching does not replace firewalls (option 0)."
         },
         {
           "prompt": "What are CIS Benchmarks used for?",
           "options": [
-            "Providing vetted, concrete hardened-configuration checklists for operating systems, databases, and cloud services",
-            "Measuring network speed",
-            "Scanning for malware signatures",
-            "Encrypting passwords"
+            "Vetted hardened-configuration checklists for OSes, databases, and cloud",
+            "Measuring end-to-end network throughput, latency, and packet loss over time",
+            "Scanning files for known malware signatures",
+            "Encrypting stored passwords with a standard algorithm"
           ],
           "answer": 0,
-          "explain": "CIS Benchmarks translate expert consensus into specific secure settings, so you harden against a known-good baseline instead of guessing."
+          "explain": "CIS Benchmarks turn expert consensus into specific secure settings, so you harden against a known-good baseline. They are configuration guides, not malware scanners (option 2)."
         },
         {
           "prompt": "What is the guiding principle for firewall rules?",
           "options": [
-            "Open all ports for flexibility",
-            "Only filter outbound traffic",
-            "Default deny: block all traffic, then explicitly allow only what is required",
+            "Open all ports up front for maximum flexibility",
+            "Default deny: block everything, then allow only what is required",
+            "Filter only outbound traffic and trust all inbound",
             "Allow everything, then block problems as they appear"
           ],
-          "answer": 2,
-          "explain": "Default deny minimizes exposure by permitting only necessary traffic. Egress filtering matters too, as it can block malware from reaching command-and-control."
+          "answer": 1,
+          "explain": "Default deny permits only necessary traffic, minimizing exposure. Filtering only outbound (option 2) leaves inbound wide open."
         },
         {
           "prompt": "How does network segmentation help defenders?",
           "options": [
-            "It makes all hosts trust each other",
-            "It limits lateral movement by dividing the network into controlled zones, so one compromised host cannot freely reach sensitive systems",
-            "It removes the need for authentication",
-            "It speeds up the internet connection"
+            "It limits lateral movement by dividing the network into zones",
+            "It makes all hosts mutually trust each other for speed",
+            "It removes the need for per-user authentication",
+            "It increases raw internet bandwidth to each host"
           ],
-          "answer": 1,
-          "explain": "A flat network lets one foothold reach everything. Segmenting into zones with firewalls between them contains a compromise and protects sensitive assets."
+          "answer": 0,
+          "explain": "A flat network lets one foothold reach everything; segmenting into firewalled zones contains a compromise. It does not replace authentication (option 2)."
         }
       ]
     },
@@ -238,57 +238,57 @@
         {
           "prompt": "What are the four phases of the NIST incident response lifecycle in order?",
           "options": [
-            "Backup, Restore, Reboot, Review",
-            "Scan, Exploit, Report, Patch",
-            "Preparation; Detection & Analysis; Containment, Eradication & Recovery; Post-Incident Activity",
-            "Detect, Delete, Deny, Document"
+            "Preparation; Detection & Analysis; Containment, Eradication & Recovery; Post-Incident",
+            "Identification; Containment; Eradication; Recovery; Reporting",
+            "Detect; Triage; Respond; Recover; Report",
+            "Reconnaissance; Weaponization; Delivery; Exploitation; Installation; Command & Control"
           ],
-          "answer": 2,
-          "explain": "NIST defines Preparation; Detection & Analysis; Containment, Eradication & Recovery; and Post-Incident Activity, with the middle steps often looping."
+          "answer": 0,
+          "explain": "NIST defines Preparation; Detection & Analysis; Containment, Eradication & Recovery; and Post-Incident Activity. Option 3 is Lockheed Martin's Cyber Kill Chain, an attacker model, not the IR lifecycle."
         },
         {
           "prompt": "Why is preparation considered the most important phase?",
           "options": [
-            "It lets you skip detection",
-            "It is the only phase that matters after an incident",
-            "It guarantees no incidents will occur",
-            "Plans, playbooks, tested backups, logging, and drills determine how well the team performs when a real incident hits"
+            "It lets the team skip detection during a real incident",
+            "It is the only phase that still matters once an incident hits",
+            "Plans, backups, logging, and drills decide how the team performs",
+            "It guarantees that no security incidents will ever occur"
           ],
-          "answer": 3,
-          "explain": "You cannot respond to what you cannot see or have not planned for. Preparation (plans, backups, visibility, drills) is what makes the later phases effective."
+          "answer": 2,
+          "explain": "You can't respond to what you can't see or haven't planned for, so preparation makes the later phases effective. It never guarantees zero incidents (option 3)."
         },
         {
           "prompt": "During containment, why is isolating a host often preferred over immediately wiping it?",
           "options": [
-            "Wiping alerts the SIEM",
-            "Isolation is faster to type",
-            "Wiping is impossible",
-            "Isolation stops the spread while preserving evidence needed for analysis and possible legal action"
+            "Wiping a host always tips off the attacker via a SIEM alert",
+            "Isolation is simply faster for an analyst to carry out",
+            "Wiping a live host is technically impossible mid-incident",
+            "Isolation halts spread while preserving evidence for analysis"
           ],
           "answer": 3,
-          "explain": "Immediately wiping destroys forensic evidence. Isolating the host contains the threat while keeping the data needed to understand scope and root cause."
+          "explain": "Immediately wiping destroys forensic evidence; isolating contains the threat while keeping data for scope and root cause. Wiping is entirely possible (option 2)."
         },
         {
           "prompt": "Why rebuild compromised systems from known-good images rather than just cleaning them?",
           "options": [
-            "Images run faster",
-            "Cleaning is illegal",
-            "You cannot be certain all attacker persistence and backdoors were removed from a compromised system",
-            "Rebuilding is cheaper in every case"
+            "Rebuilt systems always run measurably faster afterward",
+            "Manually cleaning a compromised host is against the law",
+            "You can't be sure all attacker persistence was removed",
+            "Rebuilding from images is cheaper in every situation"
           ],
           "answer": 2,
-          "explain": "Attackers plant persistence you may not find. Restoring from trusted images ensures the threat is gone, rather than trusting a possibly still-compromised host."
+          "explain": "Attackers plant persistence you may miss, so restoring from trusted images ensures the threat is gone. Cleaning is not illegal (option 1) — just unreliable."
         },
         {
           "prompt": "What is the purpose of the post-incident (lessons learned) phase?",
           "options": [
-            "To immediately delete all logs",
-            "To make the incident public",
+            "To delete all logs generated during the incident",
             "To assign blame to whoever caused the incident",
-            "To hold a blameless review and feed improvements back into preparation so the same incident cannot recur"
+            "To publish full incident details to the wider industry",
+            "To run a blameless review and feed fixes into preparation"
           ],
           "answer": 3,
-          "explain": "A blameless review captures what worked and what to fix, then updates detections, patches, and playbooks, closing the loop and strengthening the team."
+          "explain": "A blameless review captures what worked and what to fix, updating detections, patches, and playbooks. Assigning blame (option 1) just discourages honest reporting."
         }
       ]
     }

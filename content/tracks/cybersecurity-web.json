@@ -116,57 +116,57 @@
         {
           "prompt": "What is the root cause of SQL injection?",
           "options": [
-            "Using a database that is too old",
-            "Mixing code (SQL syntax) and data (user input) in the same string",
-            "Storing passwords with bcrypt",
-            "Sending traffic over HTTPS"
+            "Running an outdated database engine version that is no longer supported",
+            "Mixing code (SQL syntax) and data (user input) in one string",
+            "Storing user passwords hashed with bcrypt",
+            "Sending application traffic over HTTPS"
           ],
           "answer": 1,
-          "explain": "SQLi arises because concatenated input is parsed as part of the query, so the database cannot separate intended SQL from attacker input."
+          "explain": "SQLi arises because concatenated input is parsed as part of the query, so the engine can't separate intended SQL from attacker input. bcrypt hashing (option 2) is unrelated to query parsing."
         },
         {
           "prompt": "Which control most reliably prevents SQL injection?",
           "options": [
-            "Blacklisting the word SELECT in input",
-            "Escaping only single quotes manually",
             "Parameterized queries / prepared statements",
-            "Hiding the database error messages"
+            "Blacklisting the keyword SELECT in all input",
+            "Manually escaping only single-quote characters",
+            "Hiding database error messages from users"
           ],
-          "answer": 2,
-          "explain": "Parameterized queries send the query template and values separately, so input is always treated as data, never executable SQL. Blacklists are bypassable."
+          "answer": 0,
+          "explain": "Parameterized queries send the template and values separately, so input is always data, never executable SQL. Blacklists (option 1) are bypassable via encoding and alternate syntax."
         },
         {
           "prompt": "Submitting ' OR '1'='1 in a vulnerable login form can succeed because:",
           "options": [
             "It crashes the server so it fails open",
-            "It makes the WHERE clause always evaluate true, matching a row",
-            "It encrypts the password field",
-            "It resets the admin password"
+            "It encrypts the stored password field before the comparison runs",
+            "It silently resets the admin account password",
+            "It makes the WHERE clause always evaluate to true"
           ],
-          "answer": 1,
-          "explain": "The injected condition '1'='1' is always true, so the WHERE clause matches rows and authentication may be bypassed without valid credentials."
+          "answer": 3,
+          "explain": "The injected condition '1'='1' is always true, so the WHERE clause matches a row and auth is bypassed without valid credentials. It does not crash or reset anything (options 0, 2)."
         },
         {
           "prompt": "Why is input validation alone insufficient against SQLi?",
           "options": [
-            "Validation is impossible in modern frameworks",
-            "Blacklists and filters can be bypassed via encoding and alternate syntax",
-            "Validation makes queries slower",
-            "It is fully sufficient and always recommended alone"
+            "Filters can be bypassed via encoding and alternate syntax",
+            "Input validation is essentially impossible in most modern web frameworks",
+            "Validation noticeably slows down every query",
+            "It is fully sufficient and recommended on its own"
           ],
-          "answer": 1,
-          "explain": "Attackers bypass character/keyword filters using encoding and alternate syntax; parameterization is the dependable control, with validation as defense in depth."
+          "answer": 0,
+          "explain": "Attackers bypass character/keyword filters with encoding and alternate syntax, so parameterization is the dependable control with validation as defense in depth. Option 3 is simply false."
         },
         {
           "prompt": "Which is a good defense-in-depth measure alongside parameterized queries?",
           "options": [
-            "Grant the app's DB account full admin rights",
-            "Store passwords in plaintext for easy comparison",
-            "Apply least privilege to the database account and hash passwords",
-            "Disable prepared statements to improve speed"
+            "Grant the application's database account full administrative rights",
+            "Store passwords in plaintext for quick comparison",
+            "Apply least privilege to the DB account and hash passwords",
+            "Disable prepared statements to gain some speed"
           ],
           "answer": 2,
-          "explain": "Least privilege limits damage if a query is abused, and hashing passwords with bcrypt/Argon2 protects credentials even if data leaks."
+          "explain": "Least privilege limits damage if a query is abused, and hashing with bcrypt/Argon2 protects credentials if data leaks. Full admin rights (option 0) does the opposite."
         }
       ]
     },
@@ -177,57 +177,57 @@
         {
           "prompt": "What makes stored XSS especially dangerous compared to reflected XSS?",
           "options": [
-            "It only affects the attacker's own browser",
-            "The payload is saved and executes for every user who views the content",
-            "It cannot steal cookies",
-            "It requires physical access to the server"
+            "It affects only the attacker's own browser session",
+            "It is unable to steal session cookies",
+            "It requires physical access to the web server",
+            "The saved payload runs for every user who views it"
           ],
-          "answer": 1,
-          "explain": "Stored XSS persists (e.g., in a comment) and runs automatically for all viewers, giving it broad, repeatable impact."
+          "answer": 3,
+          "explain": "Stored XSS persists (e.g., in a comment) and runs automatically for all viewers, giving broad, repeatable impact. It absolutely can steal cookies (option 1)."
         },
         {
           "prompt": "What is the primary fix for XSS?",
           "options": [
             "Context-aware output encoding of untrusted data",
             "Trusting input because it came from a logged-in user",
-            "Using GET instead of POST",
-            "Disabling cookies entirely"
+            "Using GET requests instead of POST requests",
+            "Disabling all cookies in the application"
           ],
           "answer": 0,
-          "explain": "Encoding data for the context where it is rendered (HTML, attribute, JS, URL) makes it inert text rather than executable markup."
+          "explain": "Encoding data for its render context (HTML, attribute, JS, URL) makes it inert text, not executable markup. The HTTP method (option 2) has no bearing on XSS."
         },
         {
           "prompt": "How does a Content Security Policy (CSP) help against XSS?",
           "options": [
-            "It encrypts the database",
-            "It restricts script sources and can block inline scripts so injected code fails to run",
-            "It automatically fixes SQL injection",
-            "It hides the page source from users"
+            "It transparently encrypts the backend database",
+            "It automatically detects and remediates SQL injection flaws server-side",
+            "It restricts script sources and can block inline scripts",
+            "It hides the page's HTML source from end users"
           ],
-          "answer": 1,
-          "explain": "A CSP limits where scripts may load from and can forbid inline execution, acting as defense in depth if an injection slips through."
+          "answer": 2,
+          "explain": "A CSP limits where scripts may load from and can forbid inline execution, acting as defense in depth if injection slips through. It does nothing for SQLi (option 1)."
         },
         {
           "prompt": "Why set the HttpOnly flag on session cookies in the context of XSS?",
           "options": [
-            "It makes cookies load faster",
-            "It prevents JavaScript from reading the cookie, limiting theft via injected scripts",
-            "It encrypts the cookie value",
-            "It blocks all cross-site requests"
+            "It makes the cookie load noticeably faster",
+            "It stops JavaScript from reading the cookie value",
+            "It encrypts the stored cookie value at rest",
+            "It blocks every cross-site HTTP request to the server outright"
           ],
           "answer": 1,
-          "explain": "HttpOnly stops client-side scripts from accessing the cookie, so an XSS payload cannot easily exfiltrate the session token."
+          "explain": "HttpOnly keeps client-side scripts from accessing the cookie, so an XSS payload can't easily exfiltrate the session token. It does not encrypt the value (option 2)."
         },
         {
           "prompt": "In React, when does XSS risk typically reappear?",
           "options": [
-            "Whenever you render any text",
-            "Only when the server is offline",
+            "Whenever you render any plain text node",
+            "Only while the backend server is offline",
             "When you use dangerouslySetInnerHTML with unsanitized data",
-            "Never, React is immune to all attacks"
+            "Never; React is immune to every attack"
           ],
           "answer": 2,
-          "explain": "React auto-escapes text by default; the risk returns when you bypass escaping via dangerouslySetInnerHTML without sanitizing the HTML."
+          "explain": "React auto-escapes text by default; risk returns when you bypass escaping via dangerouslySetInnerHTML without sanitizing. Rendering ordinary text (option 0) is safe."
         }
       ]
     },
@@ -238,57 +238,57 @@
         {
           "prompt": "An IDOR vulnerability exists when:",
           "options": [
-            "Passwords are hashed with bcrypt",
-            "The app exposes an object reference but does not verify the user is authorized for that object",
-            "The site uses HTTPS everywhere",
-            "A CSRF token is present on every form"
+            "Passwords are stored hashed with the bcrypt algorithm",
+            "The app exposes an object reference with no authz check",
+            "The site serves every page over HTTPS by default",
+            "A valid CSRF token is present on each and every form"
           ],
           "answer": 1,
-          "explain": "IDOR is missing authorization: the server authenticates the user but never checks that they own or may access the specific object ID requested."
+          "explain": "IDOR is missing authorization: the server authenticates the user but never checks they may access the specific object ID. HTTPS and CSRF tokens (options 2, 3) address different problems."
         },
         {
           "prompt": "Why does classic CSRF work against cookie-based sessions?",
           "options": [
-            "Because browsers automatically attach cookies to requests, so a forged cross-site request carries the victim's session",
-            "Because cookies are stored in plaintext files",
-            "Because HTTPS disables cookies",
-            "Because the attacker steals the password first"
+            "Browsers auto-attach cookies, so forged requests carry the session",
+            "Because cookies are stored as plaintext files on disk",
+            "Because HTTPS disables cookies during the request",
+            "Because the attacker first steals the user's password"
           ],
           "answer": 0,
-          "explain": "Cookies are ambient credentials sent automatically by the browser, so the server cannot tell a genuine request from one forged by another site."
+          "explain": "Cookies are ambient credentials the browser sends automatically, so the server can't distinguish a genuine request from one forged by another site. No password theft (option 3) is needed."
         },
         {
           "prompt": "Why can a cross-origin attacker not forge a request that includes a valid CSRF token?",
           "options": [
-            "Tokens are printed on the network cable",
-            "The same-origin policy blocks the attacker's page from reading your site's HTML to learn the token",
-            "Tokens are the same for every user",
-            "The token is stored in the attacker's browser"
+            "Because CSRF tokens are printed on the network cable",
+            "Because the token is identical for every single user",
+            "Because the token is stored in the attacker's own browser",
+            "The same-origin policy blocks reading your site's HTML for the token"
           ],
-          "answer": 1,
-          "explain": "The synchronizer token lives in your site's response; the same-origin policy prevents another origin from reading it, so it cannot be replayed."
+          "answer": 3,
+          "explain": "The synchronizer token lives in your site's response, and the same-origin policy stops another origin from reading it, so it can't be replayed. A shared token (option 1) would defeat the defense."
         },
         {
           "prompt": "Which cookie attribute provides strong defense-in-depth against CSRF?",
           "options": [
-            "SameSite",
-            "Max-Age",
             "Path",
-            "Domain"
+            "Domain",
+            "SameSite",
+            "HttpOnly"
           ],
-          "answer": 0,
-          "explain": "SameSite=Lax or Strict prevents the browser from sending the session cookie on most cross-site requests, blocking many CSRF attempts."
+          "answer": 2,
+          "explain": "SameSite=Lax or Strict stops the browser from sending the session cookie on most cross-site requests, blocking many CSRF attempts. HttpOnly (option 3) only blocks JavaScript from reading the cookie, which defends against XSS theft, not CSRF."
         },
         {
           "prompt": "Why is SSRF dangerous, and what is a core mitigation?",
           "options": [
-            "It slows the CPU; mitigate by adding RAM",
-            "The server can reach internal/metadata endpoints on the attacker's behalf; mitigate with an allowlist and blocking private IP ranges",
-            "It only affects static images; mitigate by using PNG",
-            "It reveals the page title; mitigate by hiding titles"
+            "It reveals the page title; mitigate by hiding all titles",
+            "It slows the CPU; mitigate by adding more system RAM",
+            "It only affects static images; mitigate by using PNG files",
+            "The server reaches internal/metadata endpoints; block private IPs"
           ],
-          "answer": 1,
-          "explain": "SSRF abuses the server's network position to reach internal services; validating destinations against an allowlist and rejecting private/loopback/link-local IPs is the core fix."
+          "answer": 3,
+          "explain": "SSRF abuses the server's network position to reach internal services and cloud metadata; validating destinations against an allowlist and rejecting private/loopback/link-local IPs is the core fix. It has nothing to do with CPU or image formats (options 1, 2)."
         }
       ]
     }

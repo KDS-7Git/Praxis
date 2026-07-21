@@ -159,11 +159,11 @@
           "prompt": "How many assignable host addresses does a /26 subnet provide?",
           "options": [
             "64",
-            "62",
             "126",
-            "30"
+            "30",
+            "62"
           ],
-          "answer": 1,
+          "answer": 3,
           "explain": "A /26 leaves 32 - 26 = 6 host bits, so the block holds 2^6 = 64 addresses. Two are reserved — the all-zeros network address and the all-ones broadcast — leaving 2^6 - 2 = 62 usable host addresses. Forgetting the -2 gives the common wrong answer of 64; 126 is a /25 and 30 is a /27."
         },
         {
@@ -214,11 +214,11 @@
           "prompt": "Are 192.168.1.100 and 192.168.1.130 in the same /26 subnet, and what does that imply?",
           "options": [
             "Same /26 subnet; they can communicate directly at layer 3",
-            "Different /26 subnets; they need a router to communicate",
             "Same subnet, because the last octets differ by less than 64",
-            "Cannot be determined without knowing the default gateway"
+            "Cannot be determined without knowing the default gateway",
+            "Different /26 subnets; they need a router to communicate"
           ],
-          "answer": 1,
+          "answer": 3,
           "explain": "With a /26 the block size is 256 - 192 = 64, so subnets break at .0, .64, .128, .192. The value 100 falls in the .64-.127 block while 130 falls in the .128-.191 block — different subnets. Because their (IP AND mask) results differ, they cannot reach each other directly at layer 3 and require a router, regardless of the raw difference between the octets."
         }
       ]
@@ -230,12 +230,12 @@
         {
           "prompt": "A network engineer subnets 192.168.10.0/26. How many usable host addresses are available in each resulting subnet?",
           "options": [
-            "64",
             "62",
+            "64",
             "126",
             "30"
           ],
-          "answer": 1,
+          "answer": 0,
           "explain": "A /26 leaves 32 - 26 = 6 host bits, giving 2^6 = 64 total addresses per subnet. Two of those are unusable for hosts: the all-zeros host portion (the network/subnet address) and the all-ones host portion (the directed broadcast). That leaves 64 - 2 = 62 usable host addresses."
         },
         {

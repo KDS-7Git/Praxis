@@ -100,55 +100,55 @@
           "options": [
             "The program's published scope and rules of engagement",
             "Whatever assets you can technically reach from the target",
-            "Any subdomain that resolves to an IP address",
-            "The reputation level of your researcher account"
+            "Any subdomain that happens to resolve to an IP address",
+            "The reputation tier your researcher account has reached"
           ],
           "answer": 0,
-          "explain": "The scope and rules are the contract that grants authorization. Testing anything outside them is unauthorized, regardless of what you can technically reach."
+          "explain": "Scope and rules are the contract that grants authorization; testing outside them is unauthorized no matter what you can reach. Technical reachability (option 1) never implies permission."
         },
         {
           "prompt": "What is the main difference between a VDP and a paid bounty program?",
           "options": [
-            "A VDP has no scope, a bounty program does",
-            "A VDP is illegal; a bounty program is legal",
-            "A VDP typically rewards only reputation, while a bounty program pays cash scaled to severity",
-            "A VDP is only for internal employees"
+            "A VDP has no defined scope, while a bounty program does",
+            "A VDP is unlawful, whereas a bounty program is sanctioned",
+            "A VDP gives recognition; a bounty pays cash by severity",
+            "A VDP is open only to a company's internal employees"
           ],
           "answer": 2,
-          "explain": "A Vulnerability Disclosure Program accepts reports for recognition; a paid bounty program awards money based on severity. Both require staying in scope."
+          "explain": "A Vulnerability Disclosure Program accepts reports for recognition; a paid program awards money scaled to severity. Both are legal (option 1) and both require staying in scope."
         },
         {
           "prompt": "Why does a duplicate report usually earn no reward?",
           "options": [
-            "Duplicates are always out of scope",
+            "Duplicate submissions are automatically treated as being out of scope",
             "Another researcher already reported the same issue first",
-            "The bug is not real",
-            "The platform charges a fee for duplicates"
+            "The reported bug turns out not to be real",
+            "The platform charges a handling fee for duplicates"
           ],
           "answer": 1,
-          "explain": "Bounties reward the first valid report of an issue. If someone reported it before you, it is a duplicate, which is why clear, fast reporting matters."
+          "explain": "Bounties reward the first valid report; if someone reported it before you, it is a duplicate. It is still a real bug (option 2), just already known."
         },
         {
           "prompt": "What is the correct way to handle a serious bug you find in a real program?",
           "options": [
-            "Sell it to the highest bidder",
-            "Exploit it fully to measure maximum impact",
-            "Post the proof-of-concept publicly for reputation",
-            "Report it privately and coordinate disclosure with the program"
+            "Sell the finding privately to the highest bidder you can find",
+            "Exploit it fully first to measure the maximum impact",
+            "Post the proof-of-concept publicly to build reputation",
+            "Report privately and coordinate disclosure with the program"
           ],
           "answer": 3,
-          "explain": "Coordinated disclosure means reporting privately, giving time to fix, and only going public if the program's policy allows it. Public dumps and sales are unethical and often illegal."
+          "explain": "Coordinated disclosure means reporting privately, allowing time to fix, and going public only if policy permits. Fully exploiting for 'impact' (option 1) exceeds authorization and can cause harm."
         },
         {
           "prompt": "What is the safest way for a beginner to build skills before joining a real program?",
           "options": [
-            "Test random live websites quietly",
-            "Practice on self-hosted vulnerable labs and CTFs where testing is authorized",
-            "Skip practice and submit reports to learn from rejections",
-            "Scan large companies with automated tools"
+            "Quietly probe random live websites to practice",
+            "Practice on self-hosted vulnerable labs and CTFs",
+            "Skip practice and learn from report rejections",
+            "Run automated scanners against large companies"
           ],
           "answer": 1,
-          "explain": "Intentionally vulnerable labs (Juice Shop, DVWA) and CTFs provide fully authorized practice. Testing live sites without permission is unauthorized access."
+          "explain": "Intentionally vulnerable labs (Juice Shop, DVWA) and CTFs give fully authorized practice. Probing live sites (option 0) is unauthorized access even if quiet."
         }
       ]
     },
@@ -159,57 +159,57 @@
         {
           "prompt": "Why does thorough recon lead to bugs other hunters miss?",
           "options": [
-            "It automatically exploits vulnerabilities",
-            "It encrypts your traffic to avoid detection",
-            "It bypasses the need for authorization",
-            "It maps forgotten, unmonitored assets like staging and dev hosts where flaws hide"
+            "It automatically exploits the vulnerabilities it discovers",
+            "It encrypts your traffic so defenders cannot detect you",
+            "It maps forgotten assets like staging and dev hosts",
+            "It removes the requirement to stay within program scope"
           ],
-          "answer": 3,
-          "explain": "Organizations expose assets faster than they inventory them. Recon surfaces that gap, and outliers like staging or admin hosts are prime bug locations."
+          "answer": 2,
+          "explain": "Organizations expose assets faster than they inventory them, and outliers like staging or admin hosts are prime bug locations. Recon never grants scope exemptions (option 3)."
         },
         {
           "prompt": "After enumerating subdomains, why run a tool like httpx over the list?",
           "options": [
-            "To delete inactive subdomains",
-            "To exploit each host automatically",
-            "To register the subdomains for yourself",
-            "To find which hosts are live and gather status codes, titles, and technologies for prioritization"
+            "To delete every subdomain from the list that no longer resolves",
+            "To find live hosts and their status, title, and tech stack",
+            "To exploit every discovered host automatically",
+            "To register the unclaimed subdomains for yourself"
           ],
-          "answer": 3,
-          "explain": "A name list is just names until probed. httpx shows which hosts respond and surfaces details (status, title, tech) that help you prioritize interesting targets."
+          "answer": 1,
+          "explain": "A name list is just names until probed; httpx shows which hosts respond and surfaces details that help prioritize. It does not exploit hosts (option 2)."
         },
         {
           "prompt": "How do you test for an IDOR?",
           "options": [
-            "Encode your payload in base64",
-            "Change an object identifier (such as an ID) in your request and see if you can access another user's data",
-            "Guess the admin password",
-            "Send thousands of requests to crash the server"
+            "Encode your entire request payload in base64 and resend it",
+            "Guess the administrator account password by brute force",
+            "Flood the server with thousands of rapid requests",
+            "Change an object ID in a request to reach another user's data"
           ],
-          "answer": 1,
-          "explain": "IDOR is a missing authorization check on an object. You test it by altering an identifier you control and observing whether another user's object is returned."
+          "answer": 3,
+          "explain": "IDOR is a missing authorization check on an object; you alter an identifier you control and see whether another user's object is returned. Base64 encoding (option 0) is unrelated."
         },
         {
           "prompt": "Which is an example of a business logic flaw rather than an injection bug?",
           "options": [
-            "A single quote breaking a SQL query",
-            "A script tag executing in the browser",
-            "The server fetching an internal URL",
-            "Applying a single-use coupon multiple times or using a negative quantity to gain credit"
+            "A single quote breaking out of a SQL query",
+            "A script tag executing inside the victim's browser",
+            "Reusing a single-use coupon or ordering a negative quantity",
+            "The server being tricked into fetching an internal metadata URL"
           ],
-          "answer": 3,
-          "explain": "Business logic flaws abuse legitimate features in unintended ways (reusing coupons, negative quantities). Scanners rarely find them; they require understanding the workflow."
+          "answer": 2,
+          "explain": "Business logic flaws abuse legitimate features in unintended ways (coupon reuse, negative quantities). A SQL quote breakout (option 0) is injection, and the internal-URL fetch (option 3) is SSRF."
         },
         {
           "prompt": "What is the shared root cause of IDOR, broken access control, and logic flaws?",
           "options": [
-            "Slow database queries",
-            "Missing HTTPS certificates",
-            "Weak encryption algorithms",
-            "The server trusts the client to stay within intended bounds instead of enforcing rules server-side"
+            "Slow, unindexed database queries under load",
+            "Missing, expired, or otherwise misconfigured HTTPS certificates",
+            "Weak or outdated encryption algorithms in use",
+            "The server trusts the client instead of enforcing rules itself"
           ],
           "answer": 3,
-          "explain": "All three arise when the server relies on the client or UI to enforce limits. The fix is server-side authorization and validation of every object, action, and invariant."
+          "explain": "All three arise when the server relies on the client or UI to enforce limits; the fix is server-side authorization and validation. Encryption strength (option 2) is unrelated to access control."
         }
       ]
     },
@@ -220,57 +220,57 @@
         {
           "prompt": "What is a mass assignment vulnerability in an API?",
           "options": [
-            "Encrypting all fields in a response",
-            "Sending too many requests at once",
-            "Assigning the same ID to many users",
-            "The API binds untrusted input fields directly onto internal objects, letting you set attributes like role or balance"
+            "Encrypting every field in the API response instead of just secrets",
+            "Sending far too many requests within a short time window",
+            "The API binds untrusted input onto internal objects (e.g. role)",
+            "Assigning the same internal object ID to many users"
           ],
-          "answer": 3,
-          "explain": "Mass assignment auto-binds incoming JSON to internal models without an allowlist, so extra fields (role, isVerified) can set attributes you should not control."
+          "answer": 2,
+          "explain": "Mass assignment auto-binds incoming JSON to internal models without an allowlist, so extra fields (role, isVerified) set attributes you shouldn't control. Rate flooding (option 1) is a different issue."
         },
         {
           "prompt": "In a vulnerability report, why is impact so important?",
           "options": [
-            "It replaces the need for reproduction steps",
-            "It is only needed for informational bugs",
-            "It explains what an attacker actually gains, which drives the severity rating and the reward",
-            "It makes the report longer"
+            "It removes the need to include reproduction steps",
+            "It is only required for purely informational bugs",
+            "It mainly serves to make the report look longer",
+            "It explains what an attacker gains, driving severity and reward"
           ],
-          "answer": 2,
-          "explain": "Triagers rate severity by impact (confidentiality, integrity, availability). Clearly stating who is affected and the worst case justifies a higher rating and bounty."
+          "answer": 3,
+          "explain": "Triagers rate severity by impact (confidentiality, integrity, availability), so stating who is affected and the worst case justifies the rating and bounty. Impact never replaces repro steps (option 0)."
         },
         {
           "prompt": "What is the right amount of proof to include in a bug report?",
           "options": [
-            "The least intrusive evidence needed, such as reading one extra record, then stop",
-            "Delete data to show you have write access",
-            "Dump the entire database to prove maximum impact",
-            "No proof; a description is enough"
+            "The least intrusive evidence needed, then stop there",
+            "Delete some data to prove you have write access",
+            "Dump the whole database to show maximum impact",
+            "No proof at all; a written description suffices"
           ],
           "answer": 0,
-          "explain": "Demonstrate the bug with minimal, non-destructive proof. Never exfiltrate real data, pivot deeper, or modify anything. Redact any sensitive data you happened to see."
+          "explain": "Demonstrate the bug with minimal, non-destructive proof and redact anything sensitive. Deleting data (option 1) or dumping the database (option 2) causes real harm and can be illegal."
         },
         {
           "prompt": "What does a safe-harbor statement provide, and what is its key condition?",
           "options": [
-            "Protection to test any company on the internet",
-            "A promise not to pursue legal action for good-faith research, but only if you stay within scope and rules",
-            "Unlimited legal immunity for any hacking",
-            "A guarantee that every bug is paid"
+            "Authorization to test any company on the internet",
+            "No legal action for good-faith research done within scope",
+            "Unlimited legal immunity for any hacking activity",
+            "A guarantee that every submitted bug is paid out"
           ],
           "answer": 1,
-          "explain": "Safe harbor protects good-faith research that follows the program's policy. It is conditional; step outside scope or rules and the protection no longer applies."
+          "explain": "Safe harbor protects good-faith research that follows the program's policy; it is conditional, so stepping outside scope voids it. It never covers arbitrary targets (option 0)."
         },
         {
           "prompt": "Which action is clearly illegal and unethical, even for a skilled researcher?",
           "options": [
-            "Telling a program you will release the bug publicly unless they pay you",
-            "Reporting a bug privately and waiting for a fix",
-            "Practicing on a self-hosted lab",
-            "Suggesting a remediation in your report"
+            "Threatening to release the bug publicly unless they pay up",
+            "Reporting a bug privately and waiting for the vendor to fix it",
+            "Practicing on a self-hosted vulnerable lab",
+            "Suggesting a remediation step in your report"
           ],
           "answer": 0,
-          "explain": "Threatening disclosure for payment is extortion, a crime. Legitimate research means reporting privately, coordinating disclosure, and never weaponizing a finding."
+          "explain": "Threatening disclosure for payment is extortion, a crime. Legitimate research reports privately and coordinates disclosure — options 1–3 are all normal, ethical behavior."
         }
       ]
     }

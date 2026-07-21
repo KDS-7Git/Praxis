@@ -104,57 +104,57 @@
         {
           "prompt": "Given file=\"my report.txt\", why does `rm $file` fail while `rm \"$file\"` works?",
           "options": [
-            "rm requires exactly one argument in all cases",
-            "Unquoted expansion word-splits the value on the space, so rm receives two arguments: 'my' and 'report.txt'",
-            "$file is empty unless quoted",
-            "Single quotes were required instead"
+            "rm always requires exactly one filename argument per call",
+            "$file expands to empty unless it is quoted",
+            "Unquoted expansion word-splits on the space into two args",
+            "Single quotes were required around the variable instead"
           ],
-          "answer": 1,
-          "explain": "After substituting the value, Bash splits unquoted expansions on whitespace (and expands globs), so rm is asked to delete two different files. Double quotes suppress word-splitting, delivering the filename as one intact argument. Hence the golden rule: quote every expansion."
+          "answer": 2,
+          "explain": "After substituting the value, Bash splits unquoted expansions on whitespace (and expands globs), so rm is asked to delete two files: 'my' and 'report.txt'. Double quotes suppress word-splitting, delivering the filename as one intact argument — hence the golden rule: quote every expansion."
         },
         {
           "prompt": "What is the difference between echo \"$name\" and echo '$name'?",
           "options": [
             "No difference; both print the variable's value",
-            "Double quotes expand the variable; single quotes print the literal text $name",
-            "Single quotes expand the variable; double quotes escape it",
-            "Both print $name literally"
+            "Single quotes expand the value; double quotes escape it literally",
+            "Both print the literal text $name unchanged",
+            "Double quotes expand it; single quotes print literal $name"
           ],
-          "answer": 1,
-          "explain": "Double quotes allow variable and command substitution while disabling word-splitting. Single quotes are fully literal: nothing inside them is expanded, which is exactly what you want for sed/awk programs and exactly wrong for printing variables."
+          "answer": 3,
+          "explain": "Double quotes allow variable and command substitution while disabling word-splitting; single quotes are fully literal, so nothing inside them is expanded. That's exactly why single quotes suit sed/awk programs and are exactly wrong for printing a variable's value."
         },
         {
           "prompt": "What does this pipeline compute? `cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -5`",
           "options": [
-            "The last 5 lines of the log",
-            "The 5 most frequent values in the first space-separated field (e.g., top client IPs), with their counts",
-            "The 5 largest files in the directory",
-            "An alphabetical list of all unique IPs"
+            "The 5 most frequent first-field values, with their counts",
+            "The last 5 lines of the access log file",
+            "The 5 largest files in the current directory",
+            "An alphabetically sorted list of every unique client IP"
           ],
-          "answer": 1,
-          "explain": "cut extracts field 1 from each line; sort groups duplicates adjacently (required because uniq only collapses neighbors); uniq -c prefixes each value with its count; sort -rn orders by count descending; head -5 keeps the top five. A classic composition of single-purpose tools."
+          "answer": 0,
+          "explain": "cut extracts field 1 from each line; sort groups duplicates adjacently (required because uniq only collapses neighbors); uniq -c prefixes each value with its count; sort -rn orders by count descending; head -5 keeps the top five. The last-5-lines answer describes tail, not this pipeline."
         },
         {
           "prompt": "Why does `name = \"world\"` (with spaces) fail in Bash?",
           "options": [
-            "Bash treats it as running a command called 'name' with arguments '=' and '\"world\"'",
-            "Spaces are illegal characters in strings",
-            "Assignment requires the let keyword",
-            "It works fine; there is no error"
+            "Spaces are illegal characters inside string values",
+            "Bash reads it as the command 'name' with args '=' and 'world'",
+            "Assignment requires the let keyword before it",
+            "It works fine; Bash reports no error at all"
           ],
-          "answer": 0,
-          "explain": "Bash assignment syntax is strict: name=value with no spaces. With spaces, the first word is parsed as a command name, so you get 'name: command not found'. This trips up everyone coming from Python or JavaScript."
+          "answer": 1,
+          "explain": "Bash assignment is strict: name=value with no spaces around =. With spaces the first word is parsed as a command name, so you get 'name: command not found'. This trips up everyone coming from Python or JavaScript. It's a parsing rule, not a ban on spaces inside quoted string values."
         },
         {
           "prompt": "What does `export API_URL=...` do that a plain `API_URL=...` does not?",
           "options": [
-            "Makes the variable read-only",
-            "Persists the variable permanently across reboots",
-            "Copies the variable into the environment of child processes, so programs the shell launches can see it",
-            "Lets child processes modify the parent shell's copy"
+            "Makes the variable read-only in this shell",
+            "Persists the variable permanently across system reboots",
+            "Copies it into the environment of child processes",
+            "Lets children modify the parent shell's own copy"
           ],
           "answer": 2,
-          "explain": "A plain assignment is local to the current shell process. export marks it for inclusion in the environment passed to children (scripts, programs you run). The flow is one-way and downward: children get a copy and can never modify the parent's variables. Persistence across sessions requires putting it in a startup file like .bashrc."
+          "explain": "A plain assignment stays local to the current shell process. export marks the variable for inclusion in the environment passed to children (scripts, programs you run). The flow is one-way and downward — children get a copy and can never modify the parent's. Persistence across sessions requires a startup file like .bashrc."
         }
       ]
     },
@@ -165,57 +165,57 @@
         {
           "prompt": "What does `set -euo pipefail` at the top of a script do?",
           "options": [
-            "Enables verbose logging of every command",
-            "Exit on any command failure, error on unset variables, and make a pipeline fail if any stage fails",
-            "Silences all error output for cleaner logs",
-            "Runs the script in a restricted sandbox"
+            "Enables verbose logging of every executed command in the script",
+            "Silences all error output to keep logs clean",
+            "Runs the whole script inside a restricted sandbox",
+            "Exit on failure, error on unset vars, fail on any pipe stage"
           ],
-          "answer": 1,
-          "explain": "-e aborts the script when a command fails instead of continuing with broken state; -u turns references to unset variables into errors (preventing disasters like rm -rf \"$UNSET/\" becoming rm -rf /); pipefail makes a pipeline's exit status reflect the first failing stage rather than only the last command."
+          "answer": 3,
+          "explain": "-e aborts the script when a command fails instead of continuing with broken state; -u turns references to unset variables into errors (preventing disasters like rm -rf \"$UNSET/\" becoming rm -rf /); pipefail makes a pipeline's status reflect the first failing stage, not just the last command. Verbose logging is -x, and nothing here silences errors."
         },
         {
           "prompt": "In an `if` statement, what is Bash actually testing?",
           "options": [
-            "Whether a boolean expression evaluates to the string 'true'",
-            "The exit code of a command: 0 means success/true, non-zero means false",
-            "Whether the condition prints any output",
-            "The return value of the last function defined"
+            "Whether a boolean expression equals the string 'true'",
+            "The exit code of a command: 0 is true, non-zero false",
+            "Whether the condition prints any output to stdout",
+            "The return value of the last function that was defined"
           ],
           "answer": 1,
-          "explain": "if runs a command and branches on its exit code, 0 is truthy, anything else is falsy. That's why `if grep -q ERROR log` works directly, and why [[ ... ]] fits too: it's itself a command that exits 0 or 1 based on the condition."
+          "explain": "if runs a command and branches on its exit code — 0 is truthy, anything else falsy. That's why `if grep -q ERROR log` works directly, and why `[[ ... ]]` fits too: it is itself a command that exits 0 or 1. Bash never compares against a literal 'true' string."
         },
         {
           "prompt": "Which tool is the most natural fit for summing the third column of a whitespace-delimited file?",
           "options": [
-            "grep, with a regex capture group",
-            "sed, with an s/// expression",
-            "awk: awk '{sum += $3} END {print sum}' file",
-            "cut piped into uniq -c"
+            "grep, using a regex capture group on the column",
+            "sed, with an s/// substitution expression",
+            "awk '{sum += $3} END {print sum}' file",
+            "cut piped into uniq -c to tally the column"
           ],
           "answer": 2,
-          "explain": "awk natively splits lines into fields ($1, $2, $3...), carries state across lines (sum), and has an END block for the final report, column arithmetic is precisely its home turf. grep finds lines, sed rewrites text within lines, but neither does arithmetic across rows."
+          "explain": "awk natively splits lines into fields ($1, $2, $3…), carries state across lines (sum), and has an END block for the final report — column arithmetic is precisely its home turf. grep only finds lines and sed only rewrites text within a line; neither does arithmetic across rows, and cut|uniq -c counts occurrences, not a sum."
         },
         {
           "prompt": "What does `trap 'rm -rf \"$tmpdir\"' EXIT` accomplish?",
           "options": [
-            "Deletes the temp directory immediately",
-            "Registers cleanup to run whenever the script exits, whether by success, failure under set -e, or Ctrl-C",
-            "Prevents the script from being interrupted",
-            "Retries the last command on failure"
+            "Deletes the temp directory immediately at that line",
+            "Prevents the script from ever being interrupted by a signal",
+            "Retries the previous command each time it happens to fail",
+            "Runs cleanup however the script exits: success, error, or Ctrl-C"
           ],
-          "answer": 1,
-          "explain": "trap installs a handler for signals or the special EXIT pseudo-signal. On EXIT, the handler runs no matter how the script terminates, making it the reliable place for cleanup like removing temp dirs or releasing locks, Bash's equivalent of a finally block."
+          "answer": 3,
+          "explain": "trap installs a handler for signals or the special EXIT pseudo-signal. On EXIT the handler runs no matter how the script terminates — normal end, failure under set -e, or Ctrl-C — making it the reliable place for cleanup like removing temp dirs or releasing locks. It's Bash's finally block, not an immediate delete."
         },
         {
           "prompt": "sed 's/staging/production/' config.yml changed only the FIRST 'staging' on a line that had two. Why?",
           "options": [
-            "sed can only ever change one match per file",
-            "Without the g flag, s/// substitutes only the first match on each line; add /g for all",
-            "config.yml is read-only",
-            "The pattern needed to be a full regex like /^staging$/"
+            "Without the g flag, s/// replaces only the first match per line",
+            "sed can only ever change a single match anywhere in the whole file",
+            "config.yml is read-only, so the second was skipped",
+            "The pattern needed a full-line regex like /^staging$/"
           ],
-          "answer": 1,
-          "explain": "sed's substitute command defaults to replacing the first occurrence per line; the trailing g (global) flag extends it to every occurrence on the line: s/staging/production/g. Also remember -i is what makes sed edit the file in place, without it, changes go to stdout only."
+          "answer": 0,
+          "explain": "sed's substitute command replaces only the first occurrence per line by default; the trailing g (global) flag extends it to every occurrence: s/staging/production/g. Also remember -i is what edits the file in place — without it, changes go to stdout only. sed can change many matches, just not without g."
         }
       ]
     }

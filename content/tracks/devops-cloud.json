@@ -134,68 +134,68 @@
         {
           "prompt": "You edit a Deployment's replicas from 3 to 5 and apply it. What actually causes two additional pods to appear?",
           "options": [
-            "A controller's continuous reconciliation loop observes that the actual count (3) differs from the desired count (5) and creates pods to close the gap",
-            "kubectl opens an SSH session to two worker nodes and starts the container processes directly",
-            "The kube-scheduler executes your `kubectl` command as a one-time imperative script that spawns the pods",
-            "etcd fires a database trigger that launches containers whenever a stored value changes"
+            "kubectl SSHes into two worker nodes and starts the containers",
+            "A controller's reconcile loop sees actual (3) ≠ desired (5) and adds pods",
+            "The scheduler runs your kubectl command as a one-time script",
+            "etcd fires a database trigger that launches containers on writes"
           ],
-          "answer": 0,
-          "explain": "Kubernetes is declarative: you write desired state into the API server, and background controllers run perpetual control loops that compare desired vs. observed state and act to close any gap. Raising replicas to 5 makes the observed 3 differ from desired 5, so the ReplicaSet controller creates the missing pods. Nothing runs imperatively and kubectl never touches nodes directly."
+          "answer": 1,
+          "explain": "Kubernetes is declarative: you write desired state to the API server, and controllers run perpetual loops comparing desired vs. observed state and acting to close the gap. Raising replicas to 5 makes observed 3 differ from desired 5, so the ReplicaSet controller creates the missing pods. Nothing runs imperatively and kubectl never touches nodes directly."
         },
         {
           "prompt": "A kubelet needs to report a pod's health and a controller needs to read desired state. Which single component do both talk to as the front door for every cluster read and write?",
           "options": [
-            "kube-apiserver",
             "etcd",
             "kube-scheduler",
-            "kube-proxy"
+            "kube-proxy",
+            "kube-apiserver"
           ],
-          "answer": 0,
-          "explain": "The kube-apiserver is the single front door: kubectl, controllers, and kubelets all talk only to it, and it is the only component that reads and writes etcd. etcd is the state store but is never contacted directly by clients; the scheduler only assigns pods to nodes; kube-proxy programs Service routing on each node."
+          "answer": 3,
+          "explain": "The kube-apiserver is the single front door: kubectl, controllers, and kubelets all talk only to it, and it is the only component that reads and writes etcd. etcd is the state store but is never contacted directly by clients; the scheduler only binds pods to nodes; kube-proxy programs Service routing on each node."
         },
         {
           "prompt": "A pod runs a main app container plus a sidecar metrics exporter. How does the exporter reach the app's /metrics endpoint?",
           "options": [
-            "Over localhost, because all containers in a pod share one network namespace and a single IP address",
-            "Through a Kubernetes Service, since each container in the pod receives its own distinct pod IP",
-            "By mounting the app's root filesystem and reading a Unix socket, because containers cannot share networking",
-            "Via kube-proxy NAT rules that bridge the two containers' separate IP addresses"
+            "Over localhost — the containers share one network namespace and IP",
+            "Through a Service, since each container gets its own pod IP",
+            "By mounting the app's root filesystem and reading a Unix socket",
+            "Via kube-proxy NAT rules bridging the two containers' IPs"
           ],
           "answer": 0,
-          "explain": "Containers in a pod share a network namespace, so they all get one IP and can reach each other over localhost with no network hop. That is exactly why the sidecar pattern works: the exporter scrapes localhost:3000/metrics. Each container does not get its own IP, so no Service or kube-proxy routing is involved for intra-pod traffic."
+          "explain": "Containers in a pod share a network namespace, so they all get one IP and can reach each other over localhost with no network hop — exactly why the sidecar scrapes localhost:3000/metrics. Each container does not get its own IP, so no Service or kube-proxy routing is involved for intra-pod traffic."
         },
         {
           "prompt": "Why do you create a Deployment rather than a ReplicaSet directly for a production web app?",
           "options": [
-            "A ReplicaSet only keeps N matching pods running; a Deployment manages ReplicaSets to add declarative rolling updates and rollback",
-            "A ReplicaSet cannot self-heal crashed pods, whereas only a Deployment restores them",
-            "A Deployment schedules its pods onto the control plane, while a ReplicaSet uses worker nodes",
-            "Only a Deployment supports label selectors; ReplicaSets must reference their pods by name"
+            "A ReplicaSet can't self-heal crashed pods; only a Deployment restarts them",
+            "A Deployment schedules its pods onto the control-plane nodes",
+            "A Deployment manages ReplicaSets to add rolling updates and rollback",
+            "Only a Deployment supports label selectors; ReplicaSets use pod names"
           ],
-          "answer": 0,
+          "answer": 2,
           "explain": "A ReplicaSet's one job is keeping exactly N matching pods alive, but it has no update strategy. A Deployment manages ReplicaSets on your behalf, creating a new one on image changes to give rolling updates and instant rollback. ReplicaSets do self-heal, both objects use label selectors (never names), and both run pods on worker nodes."
         },
         {
           "prompt": "Your Deployment manifest is rejected by the API server. Which mismatch is the classic 'iron rule' cause?",
           "options": [
-            "spec.selector.matchLabels does not match spec.template.metadata.labels",
             "metadata.name differs from the container's name field",
             "replicas is set higher than the current number of nodes",
-            "The image field uses an immutable digest instead of a version tag"
+            "The image field uses an immutable digest, not a version tag",
+            "spec.selector.matchLabels ≠ spec.template.metadata.labels"
           ],
-          "answer": 0,
-          "explain": "The iron rule is that spec.selector.matchLabels must match the labels in spec.template.metadata.labels, because the selector is how the Deployment finds and owns the pods it stamps out; a mismatch is rejected. The Deployment name and container name are unrelated, replicas may exceed node count (pods just stay pending), and pinning a digest is best practice, not an error."
+          "answer": 3,
+          "explain": "The iron rule is that spec.selector.matchLabels must match the labels in spec.template.metadata.labels, because the selector is how the Deployment finds and owns the pods it stamps out; a mismatch is rejected. The Deployment and container names are unrelated, replicas may exceed node count (pods stay Pending), and pinning a digest is best practice, not an error."
         },
         {
           "prompt": "You change a Deployment's image tag and apply it. How does the Deployment controller achieve a zero-downtime rollout?",
           "options": [
-            "It creates a new ReplicaSet, scales it up while scaling the old one down, and keeps the old ReplicaSet for instant rollback",
-            "It edits the running pods in place, hot-swapping the container image without recreating any pods",
-            "It deletes all old pods simultaneously, then creates the new pods from the updated template",
-            "It rewrites the image value directly in etcd so the existing pods pull the new image"
+            "It hot-swaps the container image in the running pods in place",
+            "It scales up a new ReplicaSet while scaling the old one down",
+            "It deletes all old pods at once, then creates the new pods",
+            "It rewrites the image value directly in etcd for existing pods"
           ],
-          "answer": 0,
-          "explain": "On an image change the Deployment creates a brand-new ReplicaSet and performs a rolling update, gradually scaling the new one up while scaling the old one down so capacity never drops to zero. It retains the old ReplicaSet so `kubectl rollout undo` can instantly restore it. Pods are disposable and replaced, not hot-patched, and deleting everything at once would cause downtime."
+          "answer": 1,
+          "explain": "On an image change the Deployment creates a new ReplicaSet and performs a rolling update, scaling the new one up while scaling the old one down so capacity never drops to zero. It retains the old ReplicaSet so `kubectl rollout undo` can instantly restore it. Pods are disposable and replaced, not hot-patched, and deleting everything at once would cause downtime."
         }
       ]
     },
@@ -206,68 +206,68 @@
         {
           "prompt": "You apply a Deployment with `replicas: 3`. One pod's node dies at 3am and the pod count drops to 2. With no human involved, Kubernetes creates a replacement. Which mechanism is responsible?",
           "options": [
-            "A controller runs a perpetual control loop that reads desired state (3), observes actual state (2), sees they differ, and creates one pod to close the gap",
-            "The kubelet on the dead node runs a restart script you configured in the Deployment's `restartPolicy` to relaunch itself",
-            "The kube-scheduler continuously pings every pod and directly relaunches any that stop responding",
-            "A cluster-wide cron job re-runs `kubectl apply` every minute to re-create missing objects"
+            "The dead node's kubelet runs a restartPolicy script to relaunch itself",
+            "The scheduler pings every pod and relaunches ones that stop responding",
+            "A control loop sees observed (2) ≠ desired (3) and creates a pod",
+            "A cluster cron job re-runs kubectl apply every minute to restore objects"
           ],
-          "answer": 0,
-          "explain": "Kubernetes is built on declarative desired state plus reconciliation: controllers loop forever, comparing the desired spec against observed reality and acting to close the difference. When observed (2) differs from desired (3), the controller creates a replacement automatically. This is why self-healing works without you writing any restart logic. The kubelet on a dead node can do nothing, and the scheduler only assigns unscheduled pods to nodes rather than monitoring liveness."
+          "answer": 2,
+          "explain": "Kubernetes is built on declarative desired state plus reconciliation: controllers loop forever, comparing the desired spec against observed reality and acting to close the difference. When observed (2) differs from desired (3), the controller creates a replacement automatically — self-healing with no restart logic. A dead node's kubelet can do nothing, and the scheduler only assigns unscheduled pods rather than monitoring liveness."
         },
         {
           "prompt": "What, precisely, is a Pod in Kubernetes?",
           "options": [
-            "Exactly one container plus its filesystem, since Kubernetes runs one container per Pod by design",
-            "The smallest deployable unit: one or more containers that share a network namespace and volumes, getting a single IP and reaching each other over localhost",
-            "A lightweight virtual machine that boots its own kernel to isolate the workload",
-            "A group of containers that each receive their own IP address and communicate only through Services"
+            "One or more containers sharing a network namespace, one IP, and volumes",
+            "Exactly one container plus its filesystem — one container per Pod by design",
+            "A lightweight VM that boots its own kernel to isolate the workload",
+            "Several containers that each get their own IP, talking only via Services"
           ],
-          "answer": 1,
-          "explain": "A Pod is the smallest deployable unit, and it is not the same as a container. It is one or more containers that share a network namespace and storage volumes, so they share a single IP and can talk over localhost. Running one app container per Pod is common but not required; the sidecar pattern deliberately adds a helper container. Pods share a kernel with the host (they are not VMs)."
+          "answer": 0,
+          "explain": "A Pod is the smallest deployable unit, not a synonym for a container: one or more containers that share a network namespace and storage volumes, so they share one IP and can talk over localhost. Running one app container per Pod is common but not required — the sidecar pattern deliberately adds a helper. Pods share the host kernel; they are not VMs."
         },
         {
           "prompt": "Why do you almost always create a Deployment rather than a ReplicaSet directly, even though both ensure a target number of pods run?",
           "options": [
-            "A ReplicaSet cannot self-heal, so only a Deployment restarts crashed pods",
-            "A Deployment manages ReplicaSets to provide declarative rolling updates and instant rollback, which a bare ReplicaSet lacks",
-            "A ReplicaSet can only run a single replica, while a Deployment supports many",
-            "A Deployment schedules pods onto nodes itself, whereas a ReplicaSet requires manual node assignment"
+            "A ReplicaSet can't self-heal, so only a Deployment restarts crashed pods",
+            "A ReplicaSet can only run one replica; a Deployment supports many",
+            "A Deployment assigns pods to nodes itself; a ReplicaSet needs manual assignment",
+            "A Deployment manages ReplicaSets for rolling updates and instant rollback"
           ],
-          "answer": 1,
-          "explain": "A ReplicaSet's one job is keeping exactly N matching pods running, and it does self-heal, but it has no update strategy. A Deployment sits above ReplicaSets: changing the image makes it create a new ReplicaSet, scale it up while scaling the old one down (a rolling update), and keep the old ReplicaSet so `rollout undo` can instantly revert. Neither object assigns nodes; the scheduler does that."
+          "answer": 3,
+          "explain": "A ReplicaSet keeps exactly N matching pods running and does self-heal, but it has no update strategy. A Deployment sits above ReplicaSets: changing the image makes it create a new ReplicaSet, scale it up while scaling the old one down (a rolling update), and keep the old one so `rollout undo` reverts instantly. Neither object assigns nodes; the scheduler does that."
         },
         {
           "prompt": "In the Kubernetes control plane, which component is the cluster's single source of truth where all desired and observed state is persisted?",
           "options": [
-            "etcd, a consistent key-value store",
             "kube-apiserver, which caches all state in memory",
-            "kube-controller-manager, which owns the reconciliation state",
+            "etcd, a consistent key-value store",
+            "kube-controller-manager, which owns reconciliation state",
             "kube-proxy, which records service and pod state per node"
           ],
-          "answer": 0,
-          "explain": "etcd is a consistent key-value store and holds the cluster's single source of truth: all desired and observed state lives there. The kube-apiserver is the single front door through which every read and write passes, but it persists that state into etcd rather than owning it. The controller-manager runs reconciliation loops, and kube-proxy programs node networking; neither is the state store."
+          "answer": 1,
+          "explain": "etcd is a consistent key-value store and holds the cluster's single source of truth: all desired and observed state lives there. The kube-apiserver is the front door through which every read and write passes, but it persists that state into etcd rather than owning it. The controller-manager runs reconcile loops and kube-proxy programs node networking; neither is the state store."
         },
         {
           "prompt": "After `kubectl apply` creates a Deployment and the scheduler binds each pod to a node, which component actually pulls the image and starts the containers on that node?",
           "options": [
-            "The kube-scheduler, which launches containers on the node it selected",
-            "The kube-apiserver, which streams the image to the node and runs it",
-            "The kubelet, which tells the container runtime (containerd) to pull the image and start the containers",
-            "The controller-manager, which connects directly to each node's runtime to start containers"
+            "The scheduler, which launches containers on the node it selected",
+            "The apiserver, which streams the image to the node and runs it",
+            "The kubelet, which tells containerd to pull the image and start it",
+            "The controller-manager, connecting to each node's runtime directly"
           ],
           "answer": 2,
-          "explain": "Once a pod is bound to a node, that node's kubelet sees the assignment and instructs the container runtime (usually containerd) to pull the image and start the containers, then reports status back to the apiserver. The scheduler's job ends at choosing the node and writing the binding. The apiserver is only the front door for API traffic, and the controller-manager creates higher-level objects rather than running containers."
+          "explain": "Once a pod is bound to a node, that node's kubelet sees the assignment and instructs the container runtime (usually containerd) to pull the image and start the containers, then reports status back to the apiserver. The scheduler's job ends at choosing the node and writing the binding. The apiserver is only the API front door, and the controller-manager creates higher-level objects rather than running containers."
         },
         {
           "prompt": "A teammate runs `kubectl run` to create a single bare Pod (not managed by any controller) for a production service. Why is this a mistake?",
           "options": [
-            "Bare Pods cannot be assigned an IP address, so they can never receive traffic",
-            "Pods are mortal and disposable; nothing reconciles a bare Pod, so if its node dies it is gone and never recreated",
-            "Bare Pods are read-only and cannot run application containers, only debug shells",
-            "A bare Pod consumes the entire node's resources because it has no replica limit"
+            "Nothing reconciles a bare Pod, so if its node dies it's gone for good",
+            "Bare Pods can't be assigned an IP, so they never receive traffic",
+            "Bare Pods are read-only and run only debug shells, not app containers",
+            "A bare Pod grabs the whole node's resources, having no replica limit"
           ],
-          "answer": 1,
-          "explain": "Pods are mortal and disposable: they have ephemeral IPs, random name suffixes, and no durability. A bare Pod has no controller watching it, so when its node dies nothing observes the gap and recreates it. That is exactly why production workloads declare a higher-level object like a Deployment, which manages ReplicaSets and pods so replacements are created automatically. Bare Pods do get IPs and can run real containers; they simply are not managed."
+          "answer": 0,
+          "explain": "Pods are mortal and disposable, with ephemeral IPs, random name suffixes, and no durability. A bare Pod has no controller watching it, so when its node dies nothing observes the gap and recreates it. That's why production workloads declare a higher-level object like a Deployment, which manages ReplicaSets and pods so replacements are created automatically. Bare Pods do get IPs and can run real containers; they simply aren't managed."
         }
       ]
     }

@@ -134,68 +134,68 @@
         {
           "prompt": "Before starting an engagement, which document most directly shields the tester from criminal liability by evidencing that the client consented to intrusive testing of a defined scope?",
           "options": [
-            "A signed authorization / permission-to-test letter (the 'get-out-of-jail' letter) granting explicit consent for the agreed scope",
-            "A mutual non-disclosure agreement (NDA) covering the confidentiality of findings",
+            "A mutual non-disclosure agreement (NDA) that binds both parties to keep all findings and client data confidential",
             "A statement of work (SOW) listing deliverables, timeline, and price",
+            "A signed authorization / permission-to-test ('get-out-of-jail') letter for the agreed scope",
             "A current professional certification such as OSCP or CEH held by the tester"
           ],
-          "answer": 0,
-          "explain": "Otherwise-illegal access becomes lawful only when authorized by someone with the authority to grant it, and the signed authorization/permission-to-test letter is the artifact that proves that consent for the specific scope. An NDA governs confidentiality and an SOW defines deliverables and scope boundaries, but neither by itself grants legal permission to access systems. A certification demonstrates competence, not authorization."
+          "answer": 2,
+          "explain": "Otherwise-illegal access becomes lawful only when authorized by someone empowered to grant it, and the signed authorization/permission-to-test letter proves that consent for the defined scope. An NDA only governs confidentiality and an SOW only defines deliverables, so neither grants permission to access systems; a certification shows competence, not authorization."
         },
         {
           "prompt": "Under the U.S. Computer Fraud and Abuse Act (CFAA), as narrowed by the Supreme Court in Van Buren v. United States (2021), which action most clearly constitutes 'exceeding authorized access'?",
           "options": [
+            "Using data you are permitted to access, but for a personal purpose that violates written company policy",
             "Retrieving data from a folder or database region you are entirely forbidden to access",
-            "Using data you are permitted to access for a purpose that violates company policy",
             "Sharing your own legitimate login credentials with a coworker",
             "Viewing a public website in a manner its terms of service prohibit"
           ],
-          "answer": 0,
-          "explain": "Van Buren adopted a 'gates-up-or-down' interpretation: you exceed authorized access only by obtaining information from areas of a system that are off-limits to you, not by misusing information you were entitled to retrieve. The Court expressly held that using permitted access for an improper purpose (option 2) does NOT violate the CFAA. Credential sharing and terms-of-service breaches are generally contract or policy matters that this narrower reading keeps outside CFAA criminal liability."
+          "answer": 1,
+          "explain": "Van Buren adopted a 'gates-up-or-down' reading: you exceed authorized access only by obtaining information from areas that are off-limits to you. Using permitted access for an improper purpose (option 0) was expressly held NOT to violate the CFAA, and credential sharing or ToS breaches are treated as contract/policy matters outside this narrower criminal scope."
         },
         {
           "prompt": "In a standard penetration-testing methodology, which activity belongs to the post-exploitation phase rather than an earlier phase?",
           "options": [
-            "Escalating privileges and pivoting laterally to other hosts after gaining an initial foothold",
             "Performing DNS and WHOIS lookups to map the target's attack surface",
             "Running a port and service-version scan against the in-scope range",
-            "Selecting and launching an exploit to obtain the first interactive shell"
+            "Selecting and launching an exploit to obtain the first interactive shell",
+            "Escalating privileges and pivoting laterally after gaining an initial foothold"
           ],
-          "answer": 0,
-          "explain": "Post-exploitation begins only after initial access is achieved and covers privilege escalation, lateral movement, persistence, and assessing the real business impact of the compromise. WHOIS/DNS lookups are reconnaissance and port/version scanning is the scanning-and-enumeration phase, both of which precede any exploitation. Launching the exploit to get the first shell is the exploitation (gaining-access) phase itself, not post-exploitation."
+          "answer": 3,
+          "explain": "Post-exploitation begins only after initial access and covers privilege escalation, lateral movement, persistence, and impact assessment. DNS/WHOIS lookups are reconnaissance and port/version scanning is the scanning phase, both before any exploitation; launching the exploit for the first shell (option 2) is the exploitation phase itself, not post-exploitation."
         },
         {
           "prompt": "In Lockheed Martin's Cyber Kill Chain, what does the 'Weaponization' stage refer to?",
           "options": [
-            "Coupling an exploit with a payload into a deliverable artifact (e.g., embedding malware in a document) before it reaches the target",
-            "Transmitting the malicious payload to the victim via email, web, or removable media",
+            "Transmitting the weaponized payload to the victim through email, a malicious website, or removable USB media",
             "Triggering the exploit against a vulnerability on the target system",
+            "Coupling an exploit with a payload into a deliverable artifact before it reaches the target",
             "Establishing a command-and-control channel back to the attacker"
           ],
-          "answer": 0,
-          "explain": "Weaponization is an attacker-side preparation step in which the adversary pairs a payload (such as a RAT) with an exploit into a deliverable weapon; because it occurs in the attacker's own environment, it is generally not observable on the victim network. Delivery is the later transmission of that weapon, Exploitation is triggering the vulnerability, and Command-and-Control comes after Installation. Conflating weaponization with delivery or exploitation is a common ordering mistake."
+          "answer": 2,
+          "explain": "Weaponization is attacker-side preparation that pairs a payload with an exploit into a deliverable artifact, so it is usually not observable on the victim network. Delivery (option 0) is the later transmission of that weapon, Exploitation (option 1) triggers the vulnerability, and C2 (option 3) comes after Installation -- conflating weaponization with delivery is the common ordering error."
         },
         {
           "prompt": "Which statement most accurately describes the relationship between Tactics and Techniques in the MITRE ATT&CK framework?",
           "options": [
-            "Tactics represent the adversary's goal (the 'why'); Techniques describe the specific means used to achieve it (the 'how')",
+            "Tactics represent the adversary's goal (the 'why'); Techniques describe the means (the 'how')",
             "Tactics are the specific tools deployed, and Techniques are the broad strategic objectives",
             "Tactics and Techniques are interchangeable terms for the same concept",
-            "Techniques must be executed in the fixed left-to-right order shown across the matrix columns"
+            "Techniques must be executed in the fixed left-to-right order of the matrix columns"
           ],
           "answer": 0,
-          "explain": "In ATT&CK, tactics are the tactical goals such as Initial Access, Persistence, or Exfiltration (the 'why'), while techniques and sub-techniques are the observed behaviors that accomplish those goals (the 'how'). ATT&CK is a non-linear, empirically derived knowledge base, so the matrix columns are not a required sequence and adversaries may revisit tactics or use them out of order, unlike the more sequential Kill Chain. The remaining options invert or merge the two definitions."
+          "explain": "In ATT&CK, tactics are the adversary's goals such as Initial Access or Exfiltration (the 'why') and techniques are the observed behaviors that achieve them (the 'how'). Option 1 inverts the two, and option 3 is wrong because ATT&CK is a non-linear knowledge base -- the matrix columns are not a required left-to-right sequence."
         },
         {
           "prompt": "Midway through an authorized engagement, you discover a critical vulnerability on a host that falls outside the agreed scope. What is the most appropriate action?",
           "options": [
-            "Stop, and report the finding to the client through the agreed channel without testing or exploiting the out-of-scope host",
             "Exploit it right away, since a critical flaw justifies stepping outside scope to prove impact",
             "Ignore it completely because anything outside scope is none of your concern",
-            "Quietly keep exploiting to gather more evidence, then disclose everything in the final report"
+            "Quietly keep exploiting to gather more evidence, then disclose everything in the final report",
+            "Stop and report it to the client through the agreed channel, without testing the host"
           ],
-          "answer": 0,
-          "explain": "Authorization is bounded by the defined scope, so acting against an out-of-scope host can be unlawful and breaches the Rules of Engagement no matter how severe the flaw is; the correct move is to halt and notify the client so the scope can be formally amended if they choose. Exploiting it (options 2 and 4) exceeds authorization and creates real legal exposure, while ignoring it entirely fails the client's security interest and your professional duty to report. Notifying the client through the agreed contact honors both the contract and responsible-disclosure ethics."
+          "answer": 3,
+          "explain": "Authorization is bounded by scope, so acting against an out-of-scope host can be unlawful and breaches the Rules of Engagement no matter how severe the flaw; the correct move is to halt and notify the client so scope can be formally amended. Exploiting it (options 0 and 2) exceeds authorization and creates legal exposure, while ignoring it entirely fails your duty to report."
         }
       ]
     },
@@ -206,35 +206,35 @@
         {
           "prompt": "During the reconnaissance phase you must avoid sending any packets directly to the target's own infrastructure. Which of the following is genuinely PASSIVE reconnaissance?",
           "options": [
-            "Querying public Certificate Transparency logs (e.g. crt.sh) to discover subdomains",
             "Performing a DNS AXFR zone transfer against the target's authoritative nameserver",
             "Running an nmap -sn ping sweep across the target's public IP range",
+            "Querying public Certificate Transparency logs (e.g. crt.sh) to discover subdomains",
             "Grabbing service banners with Netcat on ports you already found open"
           ],
-          "answer": 0,
-          "explain": "Certificate Transparency logs are third-party public datasets, so querying crt.sh reveals subdomains without ever touching the target's systems, making it truly passive. An AXFR zone transfer sends an active query to the target's nameserver, a ping sweep sends ICMP/TCP probes to target IPs, and banner grabbing opens a live connection to the target service, so all three are active recon that the target can log."
+          "answer": 2,
+          "explain": "Certificate Transparency logs are third-party public datasets, so querying crt.sh discovers subdomains without ever touching the target -- truly passive. An AXFR zone transfer queries the target's nameserver, an nmap ping sweep sends probes to target IPs, and banner grabbing opens a live connection, so all three are active recon the target can log."
         },
         {
           "prompt": "An analyst runs `nmap -sS` against a host. Which statement correctly describes this scan?",
           "options": [
-            "It completes the full TCP three-way handshake with every port it probes",
-            "It requires raw-packet (root) privileges and sends a SYN, then RSTs any SYN-ACK before the handshake completes",
+            "It completes the entire TCP three-way handshake (SYN, SYN-ACK, ACK) with each and every port probed",
             "It is nmap's default scan type when nmap is run by an unprivileged user",
-            "It can only determine whether a host is alive, not which ports are open"
+            "It can only determine whether a host is alive, not which ports are open",
+            "It needs raw-packet (root) privileges and RSTs any SYN-ACK before the handshake completes"
           ],
-          "answer": 1,
-          "explain": "The SYN (\"half-open\") scan crafts raw packets, so it needs root/CAP_NET_RAW; it sends a SYN, treats a returned SYN-ACK as open, and immediately sends an RST so the handshake never finishes. Completing the full handshake describes the TCP connect scan (-sT), which is also the default only for unprivileged users, not -sS. Host-liveness-only is the ping/host-discovery scan (-sn), so that option is wrong too."
+          "answer": 3,
+          "explain": "The SYN ('half-open') scan crafts raw packets, so it needs root/CAP_NET_RAW; it sends a SYN, treats a returned SYN-ACK as open, and immediately sends an RST so the handshake never finishes. Completing the full handshake (option 0) describes the connect scan (-sT), which is also the unprivileged default, not -sS; host-liveness only (option 2) is the ping scan (-sn)."
         },
         {
           "prompt": "nmap reports a TCP port as `filtered`. What does this state most directly indicate?",
           "options": [
-            "A service is open and listening, but its version could not be fingerprinted",
-            "A packet filter or firewall is dropping the probes, so nmap cannot tell if the port is open or closed",
+            "A packet filter or firewall is dropping the probes, so open-vs-closed is undeterminable",
+            "A service is open and actively listening, but nmap could not fingerprint its exact software version",
             "The port is closed and the host actively returned a TCP RST",
             "The port is open|closed and the host returned an ICMP echo reply"
           ],
-          "answer": 1,
-          "explain": "`filtered` means nmap got no useful response (probes dropped, or an ICMP administratively-prohibited message), so a firewall is interfering and open-vs-closed is undeterminable. A returned RST is exactly what produces the `closed` state, and a listening service producing a SYN-ACK yields `open`; the version-fingerprint failure is unrelated to the port state and would still show `open`."
+          "answer": 0,
+          "explain": "`filtered` means nmap got no useful response -- probes dropped or an ICMP administratively-prohibited message -- so a firewall is interfering and open-vs-closed is undeterminable. A returned RST yields `closed` (option 2), and a listening service's SYN-ACK yields `open`; a failed version fingerprint (option 1) is unrelated to port state and would still show `open`."
         },
         {
           "prompt": "During enumeration, nmap's `smb-protocols` script shows that a Windows host still has SMBv1 enabled on port 445. Which vulnerability is the highest-priority match for this specific finding?",
@@ -245,29 +245,29 @@
             "Log4Shell (CVE-2021-44228) in Log4j"
           ],
           "answer": 1,
-          "explain": "MS17-010 (EternalBlue) is a remote-code-execution flaw specifically in the legacy SMBv1 implementation, so an exposed SMBv1 service maps directly to it and is why disabling SMBv1 is a standard hardening step. Heartbleed is an OpenSSL/TLS memory-disclosure bug, Shellshock is a Bash environment-variable flaw, and Log4Shell is a Java logging JNDI injection, none of which are reached through the SMB protocol version."
+          "explain": "MS17-010 (EternalBlue) is a remote-code-execution flaw specifically in the legacy SMBv1 implementation, so exposed SMBv1 maps directly to it -- which is why disabling SMBv1 is standard hardening. Heartbleed is an OpenSSL/TLS bug, Shellshock a Bash flaw, and Log4Shell a Java logging (JNDI) flaw, none reached through the SMB protocol version."
         },
         {
           "prompt": "A version scan (`nmap -sV`) fingerprints a web server as `Apache httpd 2.4.49`. What is the most significant known issue tied to exactly this version?",
           "options": [
             "It is the current hardened LTS release with no public CVEs",
-            "CVE-2021-41773: a path-traversal flaw that can leak files and enable RCE when CGI/aliased scripts are reachable",
             "It is vulnerable to Slowloris, which is unique to this build number",
+            "CVE-2021-41773: a path-traversal flaw that can leak files and enable RCE",
             "Heartbleed, because Apache 2.4.49 bundles the affected OpenSSL"
           ],
-          "answer": 1,
-          "explain": "Apache 2.4.49 introduced CVE-2021-41773, a path-normalization bug allowing directory traversal outside the DocumentRoot and remote code execution where mod_cgi or aliased executables are in play; it was patched (incompletely at first) in 2.4.50 and 2.4.51. Slowloris is a generic connection-exhaustion DoS that is not version-specific, and Heartbleed lives in OpenSSL rather than Apache's own version string, so neither is the right map from this fingerprint."
+          "answer": 2,
+          "explain": "Apache 2.4.49 introduced CVE-2021-41773, a path-normalization bug allowing directory traversal outside DocumentRoot and RCE where mod_cgi or aliased executables are reachable; it was patched in 2.4.50/2.4.51. Slowloris (option 1) is a generic connection-exhaustion DoS that is not version-specific, and Heartbleed lives in OpenSSL, not Apache's version string."
         },
         {
           "prompt": "You point `dig axfr @ns1.target.com target.com` at a nameserver and it succeeds. What has this misconfiguration handed the attacker?",
           "options": [
-            "Write access to modify the zone's DNS records on the server",
-            "A complete copy of the zone file, exposing every host and subdomain record at once",
+            "Write access that lets the attacker add, modify, or delete the zone's DNS records on the nameserver",
             "The server's private DNSSEC signing keys",
-            "Only the SOA record, revealing nothing useful"
+            "Only the SOA record, revealing nothing useful",
+            "A complete copy of the zone file, exposing every host and subdomain at once"
           ],
-          "answer": 1,
-          "explain": "An AXFR zone transfer streams the entire zone, so an attacker instantly maps all A/CNAME/MX/TXT records and internal hostnames that would otherwise require slow subdomain brute-forcing. AXFR is read-only replication, so it grants no write access and never exposes DNSSEC private keys; and it returns the full record set, not merely the SOA, which is why transfers should be restricted to authorized secondaries."
+          "answer": 3,
+          "explain": "An AXFR zone transfer streams the entire zone, so an attacker instantly maps all A/CNAME/MX/TXT records and internal hostnames that would otherwise require slow brute-forcing. AXFR is read-only replication, so it grants no write access (option 0) and never exposes DNSSEC private keys (option 1); it returns the full record set, not merely the SOA (option 2)."
         }
       ]
     },
@@ -278,68 +278,68 @@
         {
           "prompt": "During an engagement, the target host sits behind a NAT gateway that drops all unsolicited inbound connections but permits outbound traffic on common ports (e.g., 443). Which shell type is most likely to yield a working session, and why?",
           "options": [
-            "A bind shell, because it opens a listener on the target that the tester connects to directly",
-            "A reverse shell, because the target initiates the outbound connection back to the tester's listener",
+            "A reverse shell, because the target initiates the outbound connection to the tester",
+            "A bind shell, because it opens a listener on the target that the tester connects to",
             "A bind shell, because outbound filtering never affects locally bound ports",
             "A reverse shell, because encrypting the traffic lets it tunnel straight through the NAT"
           ],
-          "answer": 1,
-          "explain": "A reverse shell has the target connect outbound to the attacker's listener, which succeeds because the NAT/firewall permits outbound but blocks inbound. Option 0 correctly describes a bind shell but a bind listener is unreachable from outside NAT, so it fails here. Option 3 is wrong on two counts: reverse shells are not inherently encrypted, and encryption does not defeat NAT address translation."
+          "answer": 0,
+          "explain": "A reverse shell has the target connect outbound to the attacker's listener, which works because the NAT permits outbound but blocks inbound. Option 1 correctly describes a bind shell, but a bind listener is unreachable from outside the NAT, so it fails here. Option 3 is wrong twice over: reverse shells are not inherently encrypted, and encryption does not defeat NAT translation."
         },
         {
           "prompt": "In Metasploit/msfvenom payload naming, what distinguishes `windows/x64/meterpreter/reverse_tcp` from `windows/x64/meterpreter_reverse_tcp`?",
           "options": [
-            "The slash form is staged (a small stager pulls the Meterpreter stage), the underscore form is stageless (the full payload is self-contained)",
-            "The slash form is stageless and the underscore form is staged",
-            "The slash form uses TCP and the underscore form uses HTTP, as signaled by the underscore",
+            "The slash form is stageless and self-contained, while the underscore form is the smaller staged payload",
+            "The slash form is staged (a stager pulls the stage); the underscore form is stageless",
+            "The slash form uses TCP and the underscore form uses HTTP, per the underscore",
             "They are exact aliases; the slash versus underscore is purely cosmetic"
           ],
-          "answer": 0,
-          "explain": "The `.../reverse_tcp` (slash) form is a staged payload: a minimal stager connects back and downloads the larger Meterpreter stage, whereas `meterpreter_reverse_tcp` (underscore) is a single self-contained stageless payload. Stageless payloads are bigger but avoid a second-stage transfer, making them more reliable over lossy links. Both use the reverse_tcp transport, so option 2 is wrong, and the distinction is functionally real, not cosmetic (option 3)."
+          "answer": 1,
+          "explain": "The `.../reverse_tcp` (slash) form is staged -- a minimal stager connects back and downloads the larger Meterpreter stage -- whereas `meterpreter_reverse_tcp` (underscore) is a single self-contained stageless payload. Both use the reverse_tcp transport, so option 2 is wrong, and the difference is functionally real, not cosmetic (option 3)."
         },
         {
           "prompt": "Enumerating a Linux host, `find / -perm -4000 -type f 2>/dev/null` reveals that `/usr/bin/find` is SUID root. How can this be leveraged for privilege escalation?",
           "options": [
+            "Run `find . -exec /bin/sh -p \\;` so find spawns a shell keeping its root euid",
             "It cannot; SUID on find is harmless because find never spawns child processes",
-            "Run `find . -exec /bin/sh -p \\;` so find launches a shell with its inherited root euid, giving a root shell",
             "Only the root user can execute a SUID binary, so this is a false positive",
-            "Reboot the host, because SUID binaries relinquish their privileges after the next login"
+            "Reboot the host, because SUID binaries relinquish privileges after the next login"
           ],
-          "answer": 1,
-          "explain": "A SUID-root find runs with an effective UID of 0, and its `-exec` spawns `/bin/sh`; invoking the shell with `-p` preserves the elevated euid instead of dropping it, producing a root shell (a classic GTFOBins technique). Option 0 is false since `-exec` clearly spawns processes. Option 2 inverts how SUID works: the point of SUID is that any user runs the binary with the file owner's privileges. Option 3 is fabricated behavior."
+          "answer": 0,
+          "explain": "A SUID-root find runs with effective UID 0, and its `-exec` spawns `/bin/sh`; calling the shell with `-p` preserves the elevated euid instead of dropping it, giving a root shell (a classic GTFOBins trick). Option 1 is false since `-exec` clearly spawns processes, and option 2 inverts SUID -- its whole point is that any user runs the binary with the owner's privileges."
         },
         {
           "prompt": "A compromised Windows service account has `SeImpersonatePrivilege` enabled, as many service accounts do. Which escalation technique specifically abuses THIS privilege?",
           "options": [
-            "Pass-the-Hash against the local SAM database",
-            "A \"Potato\" attack (JuicyPotato / PrintSpoofer / RoguePotato) that coerces a SYSTEM token and impersonates it",
+            "Pass-the-Hash, replaying a stolen NTLM hash from the local SAM database to authenticate as that user",
             "Kerberoasting a service principal on the domain controller",
+            "A 'Potato' attack (JuicyPotato / PrintSpoofer) that impersonates a SYSTEM token",
             "DLL hijacking of an unquoted service path"
           ],
-          "answer": 1,
-          "explain": "SeImpersonatePrivilege permits a process to impersonate the token of a client that authenticates to it; the Potato family coerces a SYSTEM-level authentication and impersonates that token to execute code as SYSTEM. Pass-the-Hash reuses stolen NTLM hashes for authentication and needs no such privilege. Kerberoasting extracts crackable service-account hashes from TGS tickets, and unquoted-path/DLL hijacking depend on filesystem write permissions -- none of these rely on SeImpersonatePrivilege."
+          "answer": 2,
+          "explain": "SeImpersonatePrivilege lets a process impersonate the token of a client that authenticates to it; the Potato family coerces a SYSTEM-level authentication and impersonates that token to run code as SYSTEM. Pass-the-Hash (option 0) reuses NTLM hashes and needs no such privilege, Kerberoasting (option 1) cracks TGS-derived hashes, and unquoted-path/DLL hijacking depend on filesystem write access instead."
         },
         {
           "prompt": "Which statement about a Pass-the-Hash (PtH) attack against Windows NTLM authentication is correct?",
           "options": [
             "The attacker must first crack the NTLM hash to recover the plaintext before authenticating",
-            "The attacker authenticates with the NTLM hash directly, because NTLM auth proves knowledge of the hash rather than the plaintext",
+            "The attacker authenticates with the NTLM hash directly, without recovering the plaintext",
             "PtH works against Kerberos AS-REP but not against NTLM",
             "Enabling an account lockout threshold prevents PtH entirely"
           ],
           "answer": 1,
-          "explain": "NTLM's challenge-response protocol proves possession of the password hash, so an attacker holding the NTLM hash can authenticate without ever recovering the plaintext -- no cracking is required (option 0 is wrong). PtH targets NTLM specifically, not Kerberos AS-REP, which is a distinct attack (option 2). Lockout thresholds throttle password guessing but do nothing against reuse of a valid hash, so mitigations instead center on LAPS, Credential Guard, and limiting local-admin reuse (option 3)."
+          "explain": "NTLM's challenge-response proves possession of the password hash, so an attacker holding the hash authenticates without ever recovering the plaintext -- no cracking needed (option 0 is wrong). PtH targets NTLM, not Kerberos AS-REP (option 2), and lockout thresholds (option 3) throttle password guessing but do nothing against reuse of a valid hash."
         },
         {
           "prompt": "A CVSS v3.1 finding carries the vector `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`. Which single change to the Base metrics would MOST reduce the resulting Base score?",
           "options": [
-            "Changing Attack Vector (AV) from Network to Physical",
             "Changing User Interaction (UI) from None to Required",
             "Changing Scope (S) from Unchanged to Changed",
-            "Changing Privileges Required (PR) from None to Low"
+            "Changing Privileges Required (PR) from None to Low",
+            "Changing Attack Vector (AV) from Network to Physical"
           ],
-          "answer": 0,
-          "explain": "Attack Vector has the widest coefficient spread in the Exploitability sub-score: Network weighs 0.85 while Physical weighs only 0.20, so this swap produces by far the largest single reduction. UI:Required (0.62) and PR:Low (0.62) each lower the score but far less. Changing Scope to Changed actually raises the score because it increases the impact weighting and shifts the formula upward, so option 2 moves in the wrong direction entirely."
+          "answer": 3,
+          "explain": "Attack Vector has the widest coefficient spread in the Exploitability sub-score -- Network weighs 0.85 while Physical weighs only 0.20 -- so this swap gives by far the largest single reduction. UI:Required and PR:Low each lower the score far less, and changing Scope to Changed (option 1) actually raises the score, moving in the wrong direction."
         }
       ]
     }

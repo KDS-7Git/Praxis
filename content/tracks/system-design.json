@@ -146,68 +146,68 @@
         {
           "prompt": "What is the fundamental difference between an L4 and an L7 load balancer?",
           "options": [
-            "An L4 balancer routes requests to different backend pools based on the URL path, while an L7 balancer cannot inspect the payload.",
-            "L7 balancers cannot perform TLS termination; only L4 balancers can decrypt traffic.",
-            "An L7 balancer terminates the connection and can route on HTTP headers, cookies, and paths, whereas an L4 balancer forwards packets based on IP and port without inspecting the application payload.",
-            "An L4 balancer always adds more latency than an L7 balancer because it must decrypt every TLS handshake."
+            "L4 routes on the URL path; L7 cannot read the payload",
+            "L7 reads HTTP (path/headers/cookies); L4 forwards by IP and port",
+            "L7 cannot terminate TLS; only L4 may decrypt traffic",
+            "L4 adds more latency, decrypting every TLS handshake"
           ],
-          "answer": 2,
-          "explain": "An L4 (transport-layer) load balancer makes decisions using only IP addresses and TCP/UDP ports, so it is fast but blind to application content. An L7 (application-layer) balancer terminates the connection and can read HTTP semantics — path, headers, cookies — enabling content-based routing, TLS termination, and request rewriting at the cost of more processing per request."
+          "answer": 1,
+          "explain": "An L4 (transport-layer) load balancer decides using only IP addresses and TCP/UDP ports, so it is fast but blind to application content. An L7 (application-layer) balancer terminates the connection and reads HTTP semantics — path, headers, cookies — enabling content-based routing, TLS termination, and request rewriting at the cost of more work per request. It is L7, not L4, that inspects the payload."
         },
         {
           "prompt": "A backend pool serves requests whose durations vary wildly — some finish in 5 ms, others hold connections open for minutes. Which balancing algorithm is best suited to keep load even?",
           "options": [
-            "Round-robin, because cycling through servers in order guarantees each one receives exactly equal load.",
-            "Least-connections, because it routes new requests to the server with the fewest in-flight connections, adapting when some requests run far longer than others.",
-            "IP hash, because it is the only algorithm capable of balancing by request duration.",
-            "Random selection, because randomness eliminates the need to track any server state."
+            "Round-robin, since cycling through servers in strict order guarantees equal load",
+            "IP hash, the only algorithm that can balance by request duration",
+            "Random selection, since randomness needs no server state",
+            "Least-connections, routing to the server with the fewest in-flight connections"
           ],
-          "answer": 1,
-          "explain": "Round-robin distributes request counts evenly but ignores how long each request occupies a server, so long-lived requests pile up and create hotspots. Least-connections tracks active connections per backend and sends new work to the least-busy node, which self-corrects when durations are highly variable. IP hash is for affinity, not duration-awareness."
+          "answer": 3,
+          "explain": "Round-robin distributes request counts evenly but ignores how long each request occupies a server, so long-lived requests pile up and create hotspots. Least-connections tracks active connections per backend and sends new work to the least-busy node, self-correcting when durations vary widely. IP hash is for affinity, not duration-awareness."
         },
         {
           "prompt": "A team pins each user to a specific backend using sticky sessions (session affinity) so it can keep session state in that server's local memory. What is the primary scalability drawback of this approach?",
           "options": [
-            "Sticky sessions make TLS termination at the load balancer impossible.",
-            "Sticky sessions force the use of L4 balancing, which cannot read cookies.",
-            "Sticky sessions roughly double every database write's latency.",
-            "When a backend fails or is removed during scaling, users bound to it lose their in-memory session state, and load can become unevenly distributed as affinity outlives capacity changes."
+            "On a backend failure or scale-in, its in-memory sessions are lost and load skews",
+            "Sticky sessions make TLS termination at the load balancer impossible",
+            "Sticky sessions force the use of L4 balancing, which can't read cookies",
+            "Sticky sessions roughly double every database write's latency"
           ],
-          "answer": 3,
-          "explain": "Affinity couples a user's state to one specific server, so a crash or scale-in event drops those sessions, and traffic no longer spreads evenly when the topology changes. The scalable pattern is a stateless web tier that externalizes session state to a shared store (e.g., Redis), letting any backend serve any request and letting the pool scale freely."
+          "answer": 0,
+          "explain": "Affinity couples a user's state to one specific server, so a crash or scale-in event drops those sessions, and traffic no longer spreads evenly when the topology changes. The scalable pattern is a stateless web tier that externalizes session state to a shared store (e.g., Redis), letting any backend serve any request. Affinity is unrelated to TLS, cookie-reading, or write latency."
         },
         {
           "prompt": "What distinguishes an active health check from passive health monitoring in a load balancer?",
           "options": [
-            "Active checks send periodic synthetic probes (e.g., GET /health) to each backend, while passive checks infer health from errors and timeouts observed in real client traffic.",
-            "Active checks observe real client traffic for errors, while passive checks send synthetic probes on a timer.",
-            "Active checks only function at L4, whereas passive checks only function at L7.",
-            "There is no meaningful difference; both terms simply describe the TLS handshake with each backend."
+            "Active sends synthetic probes on a timer; passive infers from real traffic",
+            "Active passively watches real client traffic for errors; passive sends probes on a timer",
+            "Active checks only function at L4, whereas passive checks only function at L7",
+            "There is no real difference; both just describe the TLS handshake"
           ],
           "answer": 0,
-          "explain": "Active health checks proactively probe each backend on a schedule with a synthetic request and mark a node unhealthy after N failed probes. Passive checks require no extra traffic — they watch the outcomes of actual client requests (5xx responses, connection resets, timeouts) and eject a backend that misbehaves. Production systems typically combine both for fast, accurate detection."
+          "explain": "Active health checks proactively probe each backend on a schedule with a synthetic request (e.g., GET /health) and mark a node unhealthy after N failed probes. Passive checks require no extra traffic — they watch the outcomes of actual client requests (5xx, resets, timeouts) and eject a misbehaving backend. Option two swaps the two definitions; production systems usually combine both."
         },
         {
           "prompt": "The load balancer is itself a single point of failure for the whole system. What is the standard way to make the load-balancer tier highly available?",
           "options": [
-            "Route all clients directly to the backends and remove the load balancer entirely.",
-            "Deploy redundant load balancers (active-active or active-passive) that share a floating virtual IP, often fronted by DNS or anycast, so a failure fails over transparently to a healthy instance.",
-            "Vertically scale the single load balancer to a large enough instance that it can never crash.",
-            "Enable sticky sessions, which removes the need for a second load balancer."
+            "Route all clients directly to the backends, removing the LB entirely",
+            "Vertically scale the single LB large enough that it can never crash",
+            "Run redundant LBs (active-active or active-passive) sharing a floating VIP",
+            "Enable sticky sessions, which removes the need for a second LB"
           ],
-          "answer": 1,
-          "explain": "You eliminate the LB single point of failure with redundancy, not with a bigger single box (which still fails as a unit). A common design runs a pair sharing a floating/virtual IP that migrates on failover (e.g., via keepalived/VRRP), and at global scale DNS and anycast route clients across multiple LB endpoints so the failure of any one is invisible to users."
+          "answer": 2,
+          "explain": "You eliminate the LB single point of failure with redundancy, not a bigger single box (which still fails as a unit). A common design runs a pair sharing a floating/virtual IP that migrates on failover (e.g., via keepalived/VRRP), and at global scale DNS and anycast route clients across multiple LB endpoints so any one failure is invisible."
         },
         {
           "prompt": "A pool mixes powerful new servers with older, weaker ones. Plain round-robin overloads the weak nodes because it treats every server as equal. What is the most appropriate fix?",
           "options": [
-            "Switch to IP hash so the more powerful servers are assigned a larger share of unique client IPs.",
-            "Remove the weaker servers and only vertically scale the strong ones.",
-            "Use weighted round-robin (or weighted least-connections), assigning higher weights to the more capable servers so they receive proportionally more traffic.",
-            "Use random selection, since randomness naturally sends more requests to faster machines."
+            "Switch to IP hash so powerful servers get more unique client IPs",
+            "Remove the weaker servers and vertically scale only the strong ones",
+            "Use random selection, since it naturally favors the faster machines",
+            "Use weighted round-robin: give capable servers a higher weight"
           ],
-          "answer": 2,
-          "explain": "When capacity is heterogeneous, the balancing algorithm must know each node's relative capacity. Weighted round-robin (or weighted least-connections) lets you assign weights proportional to each server's power so stronger nodes take a larger share, keeping utilization balanced. IP hash and random selection have no notion of server capacity, so they cannot correct the imbalance."
+          "answer": 3,
+          "explain": "When capacity is heterogeneous, the balancing algorithm must know each node's relative capacity. Weighted round-robin (or weighted least-connections) assigns weights proportional to each server's power so stronger nodes take a larger share, keeping utilization balanced. IP hash and random selection have no notion of capacity, so they cannot correct the imbalance."
         }
       ]
     },
@@ -218,68 +218,68 @@
         {
           "prompt": "A Dynamo-style leaderless store keeps N=3 replicas per key. You want the read and write sets to be guaranteed to overlap AND the cluster to keep serving both reads and writes while one of the three replicas is down. Which (W, R) setting achieves this?",
           "options": [
-            "W=2, R=2",
             "W=3, R=1",
+            "W=2, R=2",
             "W=1, R=1",
             "W=1, R=3"
           ],
-          "answer": 0,
-          "explain": "Overlap requires R + W > N; with N=3 you need the sum to exceed 3. W=2, R=2 gives 4 > 3 (guaranteed overlap) and, because neither operation needs all three nodes, it still completes with one replica down. W=3 or R=3 also satisfies overlap but forces an operation to wait on every replica, so a single failure blocks writes or reads respectively. W=1, R=1 sums to only 2, so the sets need not overlap and reads can be stale."
+          "answer": 1,
+          "explain": "Overlap requires R + W > N; with N=3 the sum must exceed 3. W=2, R=2 gives 4 > 3 (guaranteed overlap) and, because neither operation needs all three nodes, it still completes with one replica down. W=3 or R=3 also satisfy overlap but force an operation to wait on every replica, so a single failure blocks writes or reads. W=1, R=1 sums to only 2, so the sets need not overlap and reads can be stale."
         },
         {
           "prompt": "A team runs MySQL with legacy statement-based replication (the leader ships the SQL text to followers). Which write is most likely to cause a follower's data to silently diverge from the leader?",
           "options": [
-            "INSERT INTO events (id, ts) VALUES (42, NOW())",
+            "SELECT COUNT(*) FROM orders",
             "UPDATE items SET price = 999 WHERE id = 7",
-            "DELETE FROM sessions WHERE id = 'abc'",
-            "SELECT COUNT(*) FROM orders"
+            "INSERT INTO events (id, ts) VALUES (42, NOW())",
+            "DELETE FROM sessions WHERE id = 'abc'"
           ],
-          "answer": 0,
-          "explain": "Statement-based replication re-executes the same SQL on each follower, so any nondeterministic element evaluates differently per node. NOW() (like RAND() or an auto-increment race) yields a different timestamp on the leader and each follower, diverging their state. Writes with only literal, deterministic values replicate identically, and a read-only SELECT changes nothing to replicate. This nondeterminism is exactly why row-based (logical) replication became the safer default."
+          "answer": 2,
+          "explain": "Statement-based replication re-executes the same SQL on each follower, so any nondeterministic element evaluates differently per node. NOW() (like RAND() or an auto-increment race) yields a different timestamp on the leader and each follower, diverging their state. Writes with only literal, deterministic values replicate identically, and a read-only SELECT changes nothing. This is exactly why row-based replication became the safer default."
         },
         {
           "prompt": "A user posts a comment, the write goes to the primary asynchronously, and the immediate page reload is load-balanced to a follower lagging 400 ms — so the comment appears to vanish. Which fix most directly targets this specific anomaly?",
           "options": [
-            "After a write, route that user's reads of their own data to the primary (or a replica confirmed past the write's log position) for a short window",
-            "Pin the user's session so every read hits the same single follower",
-            "Add more read replicas to spread query load",
-            "Convert all writes to synchronous replication across every follower"
+            "Pin the user's session so every read always lands on the same single follower",
+            "Add more read replicas to spread the query load further",
+            "Convert all writes to synchronous replication across every follower",
+            "Route the user's reads of their own data to the primary for a short window"
           ],
-          "answer": 0,
-          "explain": "This is a read-your-own-writes violation, fixed by ensuring the user reads from a copy that already contains their own write — route to the primary briefly, or only to a replica that has replayed past the write's LSN. Pinning to one follower fixes monotonic reads (data moving backward), not the missing-own-write case, since that follower can still lag behind the write. More replicas add read capacity but do nothing about staleness, and forcing all-synchronous replication is a heavyweight, latency-costly change for a targeted problem."
+          "answer": 3,
+          "explain": "This is a read-your-own-writes violation, fixed by ensuring the user reads from a copy that already contains their own write — the primary briefly, or a replica past the write's LSN. Pinning to one follower fixes monotonic reads (data moving backward), not the missing-own-write case, since that follower can still lag. More replicas add capacity but not freshness, and all-synchronous replication is a heavyweight, latency-costly change for a targeted problem."
         },
         {
           "prompt": "During an automatic failover, the old leader was only network-partitioned (not actually dead) and keeps accepting writes while a new leader is promoted. Which mechanism prevents the old leader's stale writes from corrupting shared storage?",
           "options": [
-            "Fencing tokens: a monotonically increasing epoch that storage checks, rejecting any write carrying an outdated token",
-            "Lengthening the heartbeat timeout so the old leader is detected sooner",
-            "Switching the replication log from statement-based to row-based format",
-            "Running read repair with Merkle-tree anti-entropy in the background"
+            "Lengthen the failure-detector heartbeat timeout so the old leader is noticed sooner",
+            "Fencing tokens: a rising epoch storage checks, rejecting any stale token",
+            "Switch the replication log from statement-based to row-based format",
+            "Run background read repair with Merkle-tree anti-entropy"
           ],
-          "answer": 0,
-          "explain": "This is split-brain, where two nodes both believe they are leader. A fencing token attaches a monotonically increasing epoch to each write, and the storage layer refuses writes bearing a stale token, so the deposed leader is locked out even if it thinks it is still primary (STONITH — forcibly powering it off — is the complementary defense). A longer heartbeat timeout delays detection rather than preventing corruption, the log format is unrelated to who is allowed to write, and read repair reconciles divergence after the fact instead of blocking the rogue writer."
+          "answer": 1,
+          "explain": "This is split-brain: two nodes both believe they are leader. A fencing token attaches a monotonically increasing epoch to each write, and storage refuses writes bearing a stale token, so the deposed leader is locked out (STONITH — forcibly powering it off — is the complementary defense). A longer timeout delays detection rather than preventing corruption, the log format is unrelated to who may write, and read repair reconciles after the fact."
         },
         {
           "prompt": "In semi-synchronous replication (the practical middle ground between fully synchronous and fully asynchronous), what does the leader do before acknowledging a client's write?",
           "options": [
-            "Waits for exactly one follower to confirm, keeping the remaining followers asynchronous",
-            "Waits for every follower to confirm before acking",
-            "Acks immediately after its local write, then ships the log to all followers in the background",
-            "Waits for a majority quorum of followers to confirm"
+            "It acks immediately after its local write, shipping the log later",
+            "It waits for every follower to confirm before it acks the client",
+            "It waits for one follower to confirm; the rest stay asynchronous",
+            "It waits for a majority quorum of followers to confirm"
           ],
-          "answer": 0,
-          "explain": "Semi-synchronous replication waits for a single follower to confirm before acking, so an acknowledged write is durable on at least two nodes — surviving the leader's death — without paying the fragility of all-synchronous, where one stalled follower blocks every write. Waiting for all followers is fully synchronous, acking immediately is fully asynchronous (which risks losing acknowledged writes on failover), and majority-quorum acks describe consensus/leaderless schemes rather than the classic semi-sync leader-follower setup."
+          "answer": 2,
+          "explain": "Semi-synchronous replication waits for a single follower to confirm before acking, so an acknowledged write is durable on at least two nodes — surviving the leader's death — without the fragility of all-synchronous, where one stalled follower blocks every write. Waiting for all is fully synchronous, acking immediately is fully asynchronous (risking lost acknowledged writes), and majority-quorum acks describe consensus/leaderless schemes."
         },
         {
           "prompt": "A candidate claims that setting R + W > N in a Cassandra-style cluster makes reads linearizable. Why is this claim wrong?",
           "options": [
-            "Sloppy quorums with hinted handoff place writes outside the N home nodes, and concurrent writes lack a total order while read-repair has race windows — so stale or conflicting values remain observable",
+            "Sloppy quorums and concurrent writes leave stale or conflicting reads observable",
             "R + W > N is mathematically impossible to satisfy whenever N is an odd number",
-            "Leaderless systems always resolve conflicts with last-write-wins, which by definition discards every concurrent write",
-            "Merkle-tree anti-entropy only runs in the background, so no read can ever see the newest value"
+            "Leaderless systems always resolve conflicts with last-write-wins, discarding writes",
+            "Merkle-tree anti-entropy runs only in the background, so no read sees the newest value"
           ],
           "answer": 0,
-          "explain": "R + W > N guarantees set overlap only in the strict case; real deployments use sloppy quorums with hinted handoff, which store writes on substitute nodes outside the normal N and break that overlap during partitions. Combined with concurrent writes that have no global total order and race windows during read repair, a read can still return stale or conflicting data, so the system is not linearizable. R + W > N is trivially satisfiable for odd N (e.g., N=3, W=2, R=2), LWW is one of several conflict strategies (CRDTs and app-level merge exist), and anti-entropy supplements — not blocks — up-to-date reads."
+          "explain": "R + W > N guarantees set overlap only in the strict case; real deployments use sloppy quorums with hinted handoff, which store writes on substitute nodes outside the normal N and break overlap during partitions. Combined with concurrent writes that lack a total order and read-repair race windows, a read can still return stale or conflicting data. R + W > N is trivially satisfiable for odd N (e.g., N=3, W=2, R=2), LWW is only one of several conflict strategies, and anti-entropy supplements rather than blocks fresh reads."
         }
       ]
     }

@@ -134,32 +134,32 @@
         {
           "prompt": "Given this code, what is the exact console output?\n\nconsole.log('A');\nsetTimeout(() => console.log('B'), 0);\nPromise.resolve().then(() => console.log('C'));\nconsole.log('D');",
           "options": [
-            "A, B, C, D",
             "A, D, C, B",
+            "A, B, C, D",
             "A, D, B, C",
             "A, C, D, B"
           ],
-          "answer": 1,
+          "answer": 0,
           "explain": "The two plain console.log calls are synchronous, so 'A' and 'D' print first as the stack runs to completion. The event loop then drains the entire microtask queue before any macrotask, so the promise reaction 'C' runs next. setTimeout's callback 'B' is a macrotask and runs last, even with a 0 ms delay, because setTimeout(fn, 0) means 'after the current task and all pending microtasks,' never 'immediately.'"
         },
         {
           "prompt": "You call `const res = await fetch(url)` and the server responds with HTTP 500. What happens?",
           "options": [
-            "The fetch promise rejects, so the await throws and control jumps to your catch block",
-            "The promise fulfills with a Response object whose `ok` is false and `status` is 500; you must check it yourself",
+            "The fetch promise rejects, so the await throws into your catch",
+            "It fulfills with a Response; ok is false, status 500 — check it yourself",
             "fetch automatically retries the request until it gets a 2xx response",
-            "The promise fulfills, but calling `res.json()` throws because the status is not 2xx"
+            "It fulfills, but calling res.json() throws because status isn't 2xx"
           ],
           "answer": 1,
-          "explain": "fetch only rejects on a genuine network-level failure such as DNS resolution errors, being offline, or a CORS block. Any HTTP response that actually arrives - including 404 and 500 - is a successful fetch that fulfills with a Response. Because `res.ok` (true only for 200-299) is false here, you must inspect it and throw yourself; nothing about the status code makes `res.json()` throw on its own."
+          "explain": "fetch only rejects on a genuine network-level failure such as DNS errors, being offline, or a CORS block. Any HTTP response that actually arrives — including 404 and 500 — is a successful fetch that fulfills with a Response. Because `res.ok` (true only for 200-299) is false here, you must inspect it and throw yourself; nothing about the status code makes `res.json()` throw on its own, and fetch never auto-retries."
         },
         {
           "prompt": "You want to fire several independent API requests in parallel and collect every result, and you need the successes even if some requests fail. Which combinator fits?",
           "options": [
-            "Promise.all, because it returns an array of all results",
+            "Promise.all, since it returns an array with every result",
             "Promise.race, because it settles on the first result",
-            "Promise.allSettled, because it waits for all and never rejects",
-            "Promise.any, because it ignores rejected promises"
+            "Promise.allSettled — it waits for all and never rejects",
+            "Promise.any, because it ignores every rejected promise"
           ],
           "answer": 2,
           "explain": "Promise.allSettled waits for every promise to settle and never rejects, giving you an array of {status:'fulfilled', value} or {status:'rejected', reason} entries so partial successes survive. Promise.all is fail-fast: one rejection rejects the whole thing and you lose the other results. Promise.race and Promise.any settle on a single promise (first to settle, or first to fulfill), not the full set."
@@ -167,35 +167,35 @@
         {
           "prompt": "This loop fetches user records but is slow. Which statement is correct?\n\nfor (const id of ids) {\n  results.push(await getUser(id));\n}",
           "options": [
-            "Awaiting inside the loop runs the requests sequentially, so total time is roughly the sum of all latencies; `await Promise.all(ids.map(getUser))` runs them concurrently",
-            "The loop already runs the requests in parallel because each getUser call starts immediately",
-            "Replacing it with Promise.all makes it slower because Promise.all runs promises one at a time",
-            "The only way to speed it up is to remove await entirely and use synchronous XMLHttpRequest"
+            "The loop already runs the requests in parallel, so it is fine",
+            "Replacing it with Promise.all is slower, running one at a time",
+            "The only speedup is removing await and using synchronous XHR",
+            "await in the loop runs them sequentially; Promise.all runs them concurrently"
           ],
-          "answer": 0,
+          "answer": 3,
           "explain": "Each `await` pauses the loop until that request settles before the next one even starts, so the requests run one after another and total time is the sum of the individual latencies. Mapping the ids to promises and awaiting Promise.all starts them all up front and waits once, making total time roughly the slowest single request. This sequential-versus-parallel distinction is the most common async performance mistake."
         },
         {
           "prompt": "An async function's body executes `return 42;` (a plain number). What does the caller receive from invoking it?",
           "options": [
-            "The number 42 directly, because async only affects functions that use await",
-            "A Promise that is already fulfilled with the value 42",
+            "The number 42 directly, since async only matters with await",
             "A pending Promise that never settles unless you call resolve",
-            "The number 42 wrapped in an array, [42]"
+            "A Promise already fulfilled with the value 42",
+            "The number 42 wrapped in a single-element array, [42]"
           ],
-          "answer": 1,
+          "answer": 2,
           "explain": "An async function ALWAYS returns a promise, regardless of what its body returns. Returning a plain value causes that promise to fulfill with the value, so the caller gets a Promise fulfilled with 42 and must use await or .then to unwrap it. If the body threw instead, the returned promise would reject with that error."
         },
         {
           "prompt": "You want a fetch to be cancellable after a 5-second timeout. Which mechanism does this correctly, and how does the fetch fail when cancelled?",
           "options": [
             "Pass a `timeout: 5000` option to fetch; it rejects with a TimeoutError",
-            "Create an AbortController, pass its `signal` to fetch, and call `controller.abort()`; the fetch rejects with an AbortError",
-            "Wrap fetch in setTimeout and call `res.cancel()`; the fetch rejects with a CancelError",
-            "Call `clearTimeout` on the fetch promise; the fetch resolves with a partial Response"
+            "Use an AbortController: pass its signal, call abort() → AbortError",
+            "Wrap fetch in setTimeout and call res.cancel(); it rejects a CancelError",
+            "Call clearTimeout on the fetch promise; it resolves a partial Response"
           ],
           "answer": 1,
-          "explain": "Cancellation uses an AbortController: you pass its `signal` into fetch's options and call `controller.abort()` (here from a setTimeout) to cancel. An aborted fetch rejects with an error whose name is 'AbortError', which you should handle separately from real errors because a superseded or timed-out request is expected, not a genuine failure. fetch has no built-in `timeout` option and Response has no `cancel()` method."
+          "explain": "Cancellation uses an AbortController: you pass its `signal` into fetch's options and call `controller.abort()` (here from a setTimeout) to cancel. An aborted fetch rejects with an error whose name is 'AbortError', which you should handle separately because a timed-out request is expected, not a genuine failure. fetch has no built-in `timeout` option and Response has no `cancel()` method."
         }
       ]
     },
@@ -207,67 +207,67 @@
           "prompt": "Given the code below, what is the exact console output order?\n\n  console.log('A');\n  setTimeout(() => console.log('B'), 0);\n  Promise.resolve().then(() => console.log('C'));\n  console.log('D');",
           "options": [
             "A, B, C, D",
-            "A, D, C, B",
             "A, D, B, C",
-            "A, C, D, B"
+            "A, C, D, B",
+            "A, D, C, B"
           ],
-          "answer": 1,
+          "answer": 3,
           "explain": "Synchronous code runs first to completion, printing A then D. Once the call stack empties, the event loop drains the entire microtask queue before taking any macrotask, so the promise reaction C runs next. The setTimeout callback B is a macrotask and runs last, even with a 0 ms delay, because setTimeout(fn, 0) means 'after the current task and all pending microtasks,' never immediately."
         },
         {
           "prompt": "A fetch call completes and the server responds with HTTP 500. What happens with `const res = await fetch(url)`?",
           "options": [
+            "It resolves to a Response with res.ok === false — check it yourself",
             "The await throws, so a surrounding try/catch will catch the 500",
-            "The promise resolves to a Response with res.ok === false; you must check it yourself",
             "fetch automatically retries the request until it succeeds or times out",
             "res.json() throws a 500-specific error when you try to read the body"
           ],
-          "answer": 1,
-          "explain": "The classic fetch gotcha: fetch only rejects on a network-level failure (DNS error, offline, CORS block). Any HTTP response the server actually sends — including 404 and 500 — is considered a successful fetch that resolves with a Response object. You must inspect res.ok (or res.status) and throw yourself if you want an error, otherwise a 500 silently passes through."
+          "answer": 0,
+          "explain": "The classic fetch gotcha: fetch only rejects on a network-level failure (DNS error, offline, CORS block). Any HTTP response the server actually sends — including 404 and 500 — is a successful fetch that resolves with a Response object. You must inspect res.ok (or res.status) and throw yourself if you want an error; the status code alone never makes await throw or res.json() fail."
         },
         {
           "prompt": "You need to fetch data for every id in an array where the requests are independent of each other, and you want the total time to equal the slowest single request rather than the sum of all of them. Which approach is correct?",
           "options": [
             "for (const id of ids) results.push(await getUser(id));",
-            "const results = await Promise.all(ids.map(id => getUser(id)));",
             "ids.forEach(async id => results.push(await getUser(id)));",
+            "const results = await Promise.all(ids.map(id => getUser(id)));",
             "const results = await Promise.allSettled(ids).then(r => r.map(getUser));"
           ],
-          "answer": 1,
-          "explain": "Awaiting inside a for-loop runs the requests sequentially, so the total time is the sum of every request's latency. Mapping the ids to promises first fires all requests concurrently, and Promise.all then waits for them together — total time becomes the slowest single request. The forEach option is broken because forEach ignores the returned promises and does not wait, and the allSettled option passes ids (not promises) and calls getUser too late."
+          "answer": 2,
+          "explain": "Awaiting inside a for-loop runs the requests sequentially, so total time is the sum of every request's latency. Mapping the ids to promises first fires all requests concurrently, and Promise.all then waits for them together — total time becomes the slowest single request. The forEach option is broken because forEach ignores the returned promises, and the allSettled option passes ids (not promises) and calls getUser too late."
         },
         {
           "prompt": "What is the key behavioral difference between Promise.all and Promise.allSettled?",
           "options": [
-            "Promise.all runs promises in parallel while Promise.allSettled runs them sequentially",
-            "Promise.all is fail-fast and rejects as soon as any input rejects; Promise.allSettled never rejects and reports each outcome",
-            "Promise.all resolves with the first value to arrive; Promise.allSettled waits for all of them",
-            "Promise.allSettled rejects with an AggregateError only when every promise rejects"
+            "Promise.all runs in parallel while allSettled runs sequentially",
+            "Promise.all is fail-fast (rejects on first reject); allSettled never rejects",
+            "Promise.all resolves with the first value; allSettled waits for all",
+            "allSettled rejects with an AggregateError only when every input rejects"
           ],
           "answer": 1,
-          "explain": "Both run their input promises concurrently, so the difference is not about parallelism. Promise.all is fail-fast: the moment any input promise rejects, the whole thing rejects with that reason and the other results are discarded. Promise.allSettled instead waits for every promise to settle and never rejects, producing an array of {status:'fulfilled', value} or {status:'rejected', reason} objects — use it when you want every outcome regardless of failures."
+          "explain": "Both run their input promises concurrently, so the difference is not about parallelism. Promise.all is fail-fast: the moment any input rejects, the whole thing rejects with that reason and the other results are discarded. Promise.allSettled instead waits for every promise to settle and never rejects, producing an array of {status:'fulfilled', value} or {status:'rejected', reason} objects — use it when you want every outcome regardless of failures."
         },
         {
           "prompt": "How do you implement a 5-second timeout that cancels an in-flight fetch request?",
           "options": [
             "Pass a { timeout: 5000 } option directly to fetch()",
-            "Create an AbortController, pass its signal to fetch, and call controller.abort() from a setTimeout after 5000 ms",
-            "Wrap the fetch in Promise.race against setTimeout, which stops the network request",
-            "Set res.timeout = 5000 on the Response before awaiting res.json()"
+            "Race the fetch against a setTimeout, which stops the request",
+            "Set res.timeout = 5000 on the Response before awaiting res.json()",
+            "Create an AbortController, pass its signal, and abort() from a setTimeout"
           ],
-          "answer": 1,
+          "answer": 3,
           "explain": "fetch has no built-in timeout option. The standard approach is an AbortController: pass its signal to fetch, then call controller.abort() from a setTimeout, which rejects the fetch with an AbortError. Racing against a plain setTimeout would let your code move on, but it would not actually cancel the underlying network request — only abort() does that. Remember to clearTimeout in a finally block once the fetch settles."
         },
         {
           "prompt": "Inside an async function's catch block, why is it common to check `if (err.name === 'AbortError')` and handle it differently?",
           "options": [
-            "Because AbortError means the server returned a 4xx status that must be retried",
-            "Because a cancelled request is an expected outcome, not a real failure, so it usually shouldn't be shown to the user as an error",
-            "Because AbortError is thrown by res.json() when the body was already consumed",
-            "Because AbortController rejects with AbortError only on CORS preflight failures"
+            "A cancelled request is an expected outcome, not a real error — stay quiet",
+            "AbortError means the server returned a 4xx status that must be retried",
+            "AbortError is thrown by res.json() when the body was already fully consumed",
+            "AbortController rejects with AbortError only on a CORS preflight failure"
           ],
-          "answer": 1,
-          "explain": "When you deliberately abort a request — for example, cancelling a previous still-pending lookup because the user typed a new query — the fetch rejects with an AbortError. That is an expected, intentional outcome rather than a genuine problem, so you typically return early and stay silent instead of rendering an error message. Treating it like a real network error would flash misleading 'Error' UI every time a request is superseded."
+          "answer": 0,
+          "explain": "When you deliberately abort a request — for example cancelling a previous still-pending lookup because the user typed a new query — the fetch rejects with an AbortError. That is an expected, intentional outcome rather than a genuine problem, so you typically return early and stay silent instead of rendering an error. Treating it like a real network error would flash misleading 'Error' UI every time a request is superseded."
         }
       ]
     }

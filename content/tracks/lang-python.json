@@ -160,13 +160,13 @@
         {
           "prompt": "You need the position AND the value while looping over a list. What is the idiomatic tool?",
           "options": [
-            "for i in range(len(xs)): use xs[i]",
             "enumerate(xs)",
-            "zip(xs)",
-            "a while loop with a manual counter"
+            "for i in range(len(xs)) and index with xs[i]",
+            "zip(xs) to attach indices to the values",
+            "a while loop with a manually incremented counter"
           ],
-          "answer": 1,
-          "explain": "`for i, x in enumerate(xs):` hands you index and item together, with no manual bookkeeping and no risk of off-by-one errors. `range(len(xs))` works but is considered a sign you are fighting the language instead of using it."
+          "answer": 0,
+          "explain": "`for i, x in enumerate(xs):` hands you index and item together, with no manual bookkeeping and no off-by-one risk. `range(len(xs))` works but signals you are fighting the language, and `zip(xs)` with a single argument yields 1-tuples of the values — no indices at all."
         }
       ]
     },
@@ -177,57 +177,57 @@
         {
           "prompt": "Why does `def add(item, bucket=[])` misbehave across multiple calls?",
           "options": [
-            "Lists cannot be default values",
-            "The default list is created once at definition time and shared by every call that omits the argument",
-            "Python copies the list on each call, wasting memory",
-            "It raises a TypeError on the second call"
+            "A fresh empty list is created on each call, so it is safe",
+            "Python raises a TypeError the second time the function runs",
+            "The default list is built once at def time and shared across calls",
+            "Mutable objects are simply not allowed as default arguments"
           ],
-          "answer": 1,
-          "explain": "Defaults are evaluated exactly once, when `def` runs. Every call that relies on the default gets the SAME list object, so items accumulate across calls. The fix is `bucket=None` plus `if bucket is None: bucket = []` inside the function."
+          "answer": 2,
+          "explain": "Defaults are evaluated exactly once, when `def` runs. Every call that relies on the default gets the SAME list object, so items accumulate across calls — it is not re-created per call and no error is raised. The fix is `bucket=None` plus `if bucket is None: bucket = []` inside the function."
         },
         {
           "prompt": "What does `make_multiplier(3)` return in the closure example, and what makes it work?",
           "options": [
-            "The number 3",
-            "A function that multiplies by 3, because the inner function remembers `factor` from its enclosing scope",
-            "A syntax error, functions cannot return functions",
-            "A tuple of (function, 3)"
+            "The integer 3, evaluated and returned eagerly",
+            "A SyntaxError, because Python cannot return a nested function",
+            "A tuple pairing the returned function with the value 3",
+            "A function multiplying by 3 that captured `factor`"
           ],
-          "answer": 1,
-          "explain": "Inner functions capture names from the enclosing function (the E in LEGB). The returned function carries `factor=3` with it even after `make_multiplier` has finished, which is exactly what a closure is: a function bundled with its remembered environment."
+          "answer": 3,
+          "explain": "Inner functions capture names from the enclosing function (the E in LEGB). The returned function carries `factor=3` with it even after `make_multiplier` has finished — that is exactly what a closure is: a function bundled with its remembered environment. Python happily returns functions and does not wrap the result in a tuple."
         },
         {
           "prompt": "You are checking `x in collection` thousands of times in a loop. Which collection type keeps this fast?",
           "options": [
+            "set",
             "list",
             "tuple",
-            "set",
-            "sorted list without binary search"
+            "sorted list, scanned linearly without binary search"
           ],
-          "answer": 2,
-          "explain": "Membership on a list or tuple is an O(n) scan, so a loop of lookups becomes O(n^2). Sets (and dict keys) hash their elements, making `in` O(1) on average. Converting the list to a set once is the standard fix."
+          "answer": 0,
+          "explain": "Membership on a list or tuple is an O(n) scan, so a loop of lookups becomes O(n^2). Sets (and dict keys) hash their elements, making `in` O(1) on average. A merely sorted list is no faster unless you actually bisect it; converting the list to a set once is the standard fix."
         },
         {
           "prompt": "Which of these can be used as a dictionary key?",
           "options": [
             "[1, 2]",
-            "{'a': 1}",
             "(1, 2)",
+            "{'a': 1}",
             "{1, 2}"
           ],
-          "answer": 2,
+          "answer": 1,
           "explain": "Dict keys must be hashable, which in practice means immutable. Lists, dicts, and sets are mutable and unhashable. A tuple of immutable items works, which is why (row, col) tuples are the standard way to key a grid."
         },
         {
           "prompt": "What does `lo, hi = hi, lo` do?",
           "options": [
-            "Raises an error because both assignments happen to the same names",
-            "Swaps the two values without a temporary variable",
-            "Sets both to hi",
-            "Creates a tuple named lo,hi"
+            "Sets both names to the old value of hi",
+            "Raises an error since the two names overlap during assignment",
+            "Builds a single tuple bound to a name lo,hi",
+            "Swaps the two values without a temporary variable"
           ],
-          "answer": 1,
-          "explain": "The right side builds the tuple (hi, lo) FIRST, then unpacks it into the names on the left. Because evaluation completes before assignment, the values swap cleanly, no temp variable needed. Tuple packing/unpacking powers multiple return values too."
+          "answer": 3,
+          "explain": "The right side builds the tuple (hi, lo) FIRST, then unpacks it into the names on the left. Because evaluation completes before assignment, the values swap cleanly with no temp variable and no error. Tuple packing/unpacking powers multiple return values too."
         }
       ]
     },
@@ -238,57 +238,57 @@
         {
           "prompt": "Why is a bare `except:` considered harmful?",
           "options": [
-            "It is slower than catching a specific exception",
-            "It only catches ValueError",
-            "It swallows every failure, including typos and interrupts, hiding real bugs behind silent behavior",
-            "It is a syntax error in Python 3"
+            "It swallows every failure — typos, Ctrl-C — hiding real bugs",
+            "It runs measurably slower than catching a specific type",
+            "It catches only ValueError and misses everything else",
+            "It is a syntax error in modern Python 3"
           ],
-          "answer": 2,
-          "explain": "A bare except catches EVERYTHING, NameError from a typo, KeyboardInterrupt when you hit Ctrl-C, all of it. Bugs stop crashing and start silently corrupting. Catch the narrowest exception you can actually handle, and let the rest propagate with a useful traceback."
+          "answer": 0,
+          "explain": "A bare except catches EVERYTHING — NameError from a typo, KeyboardInterrupt when you hit Ctrl-C, all of it — so bugs stop crashing and start silently corrupting. It is legal syntax and not about speed. Catch the narrowest exception you can actually handle and let the rest propagate."
         },
         {
           "prompt": "What guarantee does `with open('f.txt') as f:` give you over a plain `open`?",
           "options": [
-            "The file is read faster",
-            "The file cannot raise exceptions",
-            "The file is closed automatically, even if an exception occurs inside the block",
-            "The file is opened in binary mode"
+            "The file's contents are guaranteed never to raise any exception",
+            "The file is closed automatically, even if the block raises",
+            "The file is read measurably faster than with plain open",
+            "The file is opened in binary mode instead of text mode"
           ],
-          "answer": 2,
-          "explain": "`with` runs the context manager's cleanup on every exit path, normal completion, early return, or an exception mid-block. Without it, an exception can leave the file handle open. The same pattern manages locks, database connections, and temp directories."
+          "answer": 1,
+          "explain": "`with` runs the context manager's cleanup on every exit path — normal completion, early return, or an exception mid-block. Without it, an exception can leak the open handle. It does not change the mode, speed, or whether the body can raise. The same pattern manages locks and connections."
         },
         {
           "prompt": "In a class body, `items = []` written at CLASS level (not in __init__) causes what?",
           "options": [
-            "Each instance gets its own empty list",
-            "All instances share one list, so appends from one object appear on every object",
-            "A SyntaxError",
-            "The list is read-only"
+            "Each instance quietly receives its own separate empty list",
+            "A SyntaxError raised at class definition time",
+            "The list is created but silently made read-only",
+            "All instances share one list, so appends leak across objects"
           ],
-          "answer": 1,
-          "explain": "Class-level attributes live on the class and are shared by all instances, exactly like the mutable default argument trap. Per-instance state belongs in `__init__` as `self.items = []`, giving every object its own list."
+          "answer": 3,
+          "explain": "Class-level attributes live on the class and are shared by all instances — exactly like the mutable default-argument trap. Per-instance state belongs in `__init__` as `self.items = []`, giving every object its own list. It is not per-instance, read-only, or a syntax error."
         },
         {
           "prompt": "What is `__repr__` for?",
           "options": [
-            "It is called when the object is garbage collected",
-            "It defines the developer-facing string shown by print/debuggers, making objects readable instead of <object at 0x...>",
-            "It makes the class iterable",
-            "It is required for inheritance"
+            "It is invoked automatically when the object is garbage-collected",
+            "It makes instances of the class directly iterable in for-loops",
+            "It defines the dev-facing string used by the REPL and debuggers",
+            "It is mandatory for a class to participate in inheritance"
           ],
-          "answer": 1,
-          "explain": "Without __repr__, printing your object shows an unhelpful memory address. Defining it gives logs, debuggers, and the REPL a faithful description like BankAccount('ana', 100). It is the single highest-value dunder to implement on any class you debug."
+          "answer": 2,
+          "explain": "Without __repr__, printing your object shows an unhelpful memory address; defining it gives logs, debuggers, and the REPL a faithful description like BankAccount('ana', 100). It is unrelated to garbage collection (__del__), iteration (__iter__), or inheritance."
         },
         {
           "prompt": "You need the 3 most common words in a list. The most pythonic approach is:",
           "options": [
-            "Nested loops comparing every word to every other",
-            "A manual dict with if-key-in-dict checks, then a hand-written sort",
+            "Nested loops comparing each word against all the others",
+            "A manual dict of counts followed by a hand-written sort",
             "Counter(words).most_common(3)",
-            "Convert to a set and take the first three"
+            "Convert to a set, then take the first three items"
           ],
           "answer": 2,
-          "explain": "collections.Counter exists precisely for frequency counting, and most_common(3) does the sort for you, one readable line, O(n) counting. A set would DESTROY the counts entirely, and the manual versions re-implement the standard library with more code and more bugs."
+          "explain": "collections.Counter exists precisely for frequency counting, and most_common(3) does the sort for you — one readable line, O(n) counting. A set would DESTROY the counts entirely, and the manual versions re-implement the standard library with more code and more bugs."
         }
       ]
     }

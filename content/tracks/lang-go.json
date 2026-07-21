@@ -104,35 +104,35 @@
         {
           "prompt": "What does `count := 5` do in Go, and where is it allowed?",
           "options": [
-            "Declares a constant named count; allowed anywhere",
-            "Declares and initializes a variable with an inferred type; allowed only inside functions",
-            "Assigns to an existing variable; allowed only at package level",
-            "Compares count to 5 and returns a boolean"
+            "Declares a variable of inferred type, only in functions",
+            "Declares a constant `count` accessible at any scope in the file",
+            "Reassigns an existing `count`, only at package scope",
+            "Evaluates `count == 5` and yields a boolean"
           ],
-          "answer": 1,
-          "explain": "`:=` is short variable declaration: it declares a new variable and infers its type from the right-hand side. It only works inside function bodies; at package level you must use `var` (or `const` for constants)."
+          "answer": 0,
+          "explain": "`:=` is short variable declaration: it declares a NEW variable and infers its type from the right-hand side. It works only inside function bodies; at package level you must use `var` (or `const` for constants). It is not an assignment to an existing variable, and it is not a comparison."
         },
         {
           "prompt": "A method is defined as `func (u User) Birthday() { u.Age++ }` with a VALUE receiver. What happens after calling `u.Birthday()`?",
           "options": [
-            "u.Age is incremented as expected",
-            "The program panics at runtime",
-            "The increment happens on a copy, so the caller's u.Age is unchanged",
-            "It fails to compile because methods cannot modify fields"
+            "u.Age is incremented as the caller expects",
+            "It panics at runtime on the field write",
+            "It won't compile: methods cannot modify struct fields",
+            "Mutates a copy; the caller's u.Age stays unchanged"
           ],
-          "answer": 2,
-          "explain": "A value receiver receives a copy of the struct, so mutations affect only that copy and are discarded when the method returns. To modify the caller's struct, the method needs a pointer receiver: `func (u *User) Birthday()`."
+          "answer": 3,
+          "explain": "A value receiver receives a COPY of the struct, so mutations affect only that copy and are discarded when the method returns. To modify the caller's struct, use a pointer receiver: `func (u *User) Birthday()`. The code compiles fine and does not panic — it just silently has no visible effect on the caller."
         },
         {
           "prompt": "Why must you write `s = append(s, x)` rather than just `append(s, x)`?",
           "options": [
-            "append is a method, not a function, so the syntax is invalid otherwise",
-            "append may allocate a new backing array and return a new slice header; discarding it can lose the appended data",
-            "Go requires every function's return value to be assigned",
-            "It avoids a compile-time deadlock"
+            "append is a method, so writing bare `append(s, x)` is a syntax error",
+            "append may return a new slice header; discarding it loses data",
+            "Go forces every return value to be assigned to something",
+            "It prevents a compile-time deadlock in the scheduler"
           ],
           "answer": 1,
-          "explain": "When the slice's capacity is full, append allocates a larger backing array, copies the elements, and returns a slice header pointing at the new array. If you discard that return value, your old slice still points at the old array without the appended element. (Ignoring append's result is also a vet error.)"
+          "explain": "When the slice is at capacity, append allocates a larger backing array, copies the elements, and returns a slice header pointing at the NEW array. Discard that return value and your old slice still points at the old array without the appended element. append is a built-in function (not a method), and Go does not require assigning every return value in general."
         },
         {
           "prompt": "What does `age, ok := ages[\"bob\"]` give you when \"bob\" is not in the map?",
@@ -140,21 +140,21 @@
             "age is the zero value (0 for int) and ok is false",
             "It panics with a missing-key error",
             "age is nil and ok is true",
-            "It returns an error as a second value"
+            "It returns a wrapped error as the second value"
           ],
           "answer": 0,
-          "explain": "Map lookups never panic on missing keys; they return the value type's zero value. The comma-ok form tells you whether the key was actually present, which matters whenever a stored zero and an absent key mean different things."
+          "explain": "Map lookups never panic on a missing key; they return the value type's zero value (0 for int, \"\" for string, nil for a pointer). The comma-ok form's second value reports whether the key was actually present, which matters whenever a stored zero and an absent key mean different things. That second value is a bool, not an error."
         },
         {
           "prompt": "Given `nums := []int{1, 2, 3, 4}` and `head := nums[:2]`, what does `head[0] = 99` do to nums?",
           "options": [
-            "Nothing; slicing always copies the elements",
-            "nums becomes [99 2 3 4] because head and nums share the same backing array",
-            "It panics because head is read-only",
-            "nums becomes [99 99 99 99]"
+            "Nothing at all — slicing always copies the elements first",
+            "nums becomes [99 2 3 4]: head shares the backing array",
+            "It panics because head is a read-only view",
+            "nums becomes [99 99 99 99] via broadcast"
           ],
           "answer": 1,
-          "explain": "Slicing creates a new view (pointer, length, capacity) onto the SAME underlying array, not a copy. Writes through either slice are visible through the other. Use make + copy when you need an independent slice."
+          "explain": "Slicing creates a new header (pointer, length, capacity) onto the SAME underlying array, not a copy. A write through either slice is visible through the other, so `head[0] = 99` makes nums `[99 2 3 4]`. Use `make` + `copy` when you need an independent slice; slices are not read-only, so there is no panic."
         }
       ]
     },
@@ -165,35 +165,35 @@
         {
           "prompt": "How does a type satisfy an interface in Go?",
           "options": [
-            "By declaring `implements InterfaceName` in its definition",
-            "By embedding the interface in the struct",
-            "Automatically, just by having all the methods the interface lists",
-            "By registering the type with the runtime at startup"
+            "By writing `implements InterfaceName` on the type",
+            "By embedding the interface inside the struct",
+            "Implicitly, once it has all the required methods",
+            "By registering the type with the runtime at init"
           ],
           "answer": 2,
-          "explain": "Go uses structural typing: any type that possesses the interface's method set satisfies it implicitly. There is no implements keyword, which lets consumers define the interfaces they need without producers ever knowing about them."
+          "explain": "Go uses structural typing: any type that possesses the interface's full method set satisfies it implicitly. There is no `implements` keyword and no runtime registration step, which lets consumers define the interfaces they need without producers ever knowing about them. Embedding an interface is a different feature (method promotion), not how satisfaction works."
         },
         {
           "prompt": "What happens when a goroutine sends on an unbuffered channel and no other goroutine ever receives from it?",
           "options": [
             "The value is silently dropped",
-            "The send blocks forever; if no goroutine can make progress, Go reports a deadlock",
             "The channel automatically grows a buffer",
+            "The send blocks forever; Go reports a deadlock",
             "The runtime spawns a receiver goroutine"
           ],
-          "answer": 1,
-          "explain": "An unbuffered send blocks until a receiver is ready; it is a synchronous handoff. If every goroutine ends up blocked, the runtime panics with 'all goroutines are asleep - deadlock!'. This is why channel code must be designed so every send has a matching receive."
+          "answer": 2,
+          "explain": "An unbuffered send blocks until a receiver is ready — it is a synchronous handoff. If every goroutine ends up blocked, the runtime detects it and panics with 'all goroutines are asleep - deadlock!'. Channels never silently drop values, auto-grow a buffer, or conjure a receiver, which is why channel code must be designed so every send has a matching receive."
         },
         {
           "prompt": "In the worker pool pattern, what does `close(jobs)` accomplish?",
           "options": [
-            "It frees the channel's memory immediately",
+            "It frees the channel's memory right away",
             "It kills all worker goroutines instantly",
-            "It signals no more values will be sent, so each worker's `for j := range jobs` loop ends after draining remaining jobs",
-            "It blocks until all workers finish their current job"
+            "It blocks the caller until all workers finish the current job",
+            "No more sends; each `range jobs` drains then exits"
           ],
-          "answer": 2,
-          "explain": "Closing a channel is a broadcast that no further sends will happen. Receivers can still drain buffered values, and a range loop over the channel exits cleanly once it's empty. Sending on a closed channel, by contrast, panics."
+          "answer": 3,
+          "explain": "Closing a channel broadcasts that no further sends will happen. Receivers can still drain buffered values, and each worker's `for j := range jobs` loop exits cleanly once the channel is empty. close() does not free memory immediately, kill goroutines, or block. Sending on a closed channel, by contrast, panics."
         },
         {
           "prompt": "What is the idiomatic way to check whether an error (possibly wrapped several times with %w) is os.ErrNotExist?",
@@ -204,18 +204,18 @@
             "recover() inside a deferred function"
           ],
           "answer": 2,
-          "explain": "errors.Is walks the whole wrap chain created by fmt.Errorf with %w, so it finds the sentinel even under layers of added context. Direct == fails on wrapped errors, and string matching is fragile and considered a bug in review."
+          "explain": "errors.Is walks the whole wrap chain created by fmt.Errorf with %w, so it finds the sentinel even under layers of added context. Direct `==` fails on a wrapped error, string matching on err.Error() is fragile and flagged in review, and recover() is for panics, not error inspection."
         },
         {
           "prompt": "When is `panic` appropriate in Go?",
           "options": [
-            "Whenever a file is missing or a network call fails",
-            "For unrecoverable programmer errors (impossible states), not for expected failures, which should be returned as error values",
+            "For unrecoverable programmer bugs and impossible states",
+            "Whenever a file is missing or a network request fails",
             "As the normal way to exit early from deep call stacks",
-            "Never; panic is deprecated"
+            "Never — panic is deprecated in modern Go"
           ],
-          "answer": 1,
-          "explain": "Go convention: expected, recoverable conditions (missing file, bad input, timeout) travel as error return values the caller must handle. panic is reserved for bugs and impossible states, and libraries that panic on ordinary bad input are considered broken."
+          "answer": 0,
+          "explain": "Go convention: expected, recoverable conditions (missing file, bad input, timeout) travel as `error` return values the caller must handle. panic is reserved for genuine bugs and impossible states; libraries that panic on ordinary bad input are considered broken. panic is not deprecated, and it is not a normal early-exit tool."
         }
       ]
     }

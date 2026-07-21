@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { query } from '../db.js';
-import { upsertNothing, D } from '../dialect.js';
+import { upsert, upsertNothing, D } from '../dialect.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PRACTICE_DIR = join(__dirname, '../../../../content/practice');
@@ -20,9 +20,16 @@ export async function seedPracticeAndResources(log: (m: string) => void = () => 
     const bank = JSON.parse(await readFile(join(PRACTICE_DIR, f), 'utf8'));
     for (const b of Array.isArray(bank) ? bank : [bank]) {
       for (const q of b.questions ?? []) {
+        // Refresh seed rows in place (same qhash = same prompt): options, answer
+        // and explanation are edited over time — de-gaming the distractors, fixing
+        // a wrong answer — and a DO-NOTHING upsert would silently keep the stale
+        // version forever. Update the mutable fields; ids (and any attempts) survive.
         const r = await query(
           `insert into practice_questions (qhash, domain, topic, difficulty, prompt, options, answer, explain_md, source)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,'seed') ${upsertNothing('qhash', 'id')}`,
+           values ($1,$2,$3,$4,$5,$6,$7,$8,'seed')
+           ${upsert('qhash',
+             "topic=excluded.topic, difficulty=excluded.difficulty, options=excluded.options, answer=excluded.answer, explain_md=excluded.explain_md, source='seed'",
+             'topic=values(topic), difficulty=values(difficulty), options=values(options), answer=values(answer), explain_md=values(explain_md)')}`,
           [md5(b.domain + q.prompt), b.domain, b.topic ?? b.domain, b.difficulty ?? 'beginner',
            q.prompt, JSON.stringify(q.options), q.answer, q.explain ?? null]);
         pq += r.rowCount ?? 0;

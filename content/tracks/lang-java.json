@@ -110,57 +110,57 @@
         {
           "prompt": "What does the JVM execute, and why does that make Java portable?",
           "options": [
-            "Raw source code, interpreted line by line",
-            "Native machine code compiled per OS ahead of time",
-            "Bytecode produced by javac; any OS with a JVM runs the same .class/.jar",
-            "JavaScript"
+            "Bytecode; any JVM runs the same .class",
+            "Raw .java source, interpreted line by line",
+            "Native code compiled per-OS ahead of time",
+            "LLVM IR that each OS finishes compiling"
           ],
-          "answer": 2,
-          "explain": "javac compiles source to bytecode, a portable instruction set. The JVM on each platform executes that same bytecode (JIT-compiling hot paths to native code), so one build artifact runs anywhere a JVM exists: write once, run anywhere."
+          "answer": 0,
+          "explain": "javac compiles source to bytecode, a portable instruction set. The JVM on each platform executes that same bytecode (JIT-compiling hot paths to native code), so one build artifact runs anywhere a JVM exists: write once, run anywhere. It does not interpret raw .java, ship per-OS native binaries, or use LLVM IR."
         },
         {
           "prompt": "Two String variables hold the text \"hello\". Why can `a == b` be false while `a.equals(b)` is true?",
           "options": [
-            "equals is case-insensitive",
-            "== on objects compares references (same object in memory), while equals compares content",
-            "Strings can't be compared with ==",
-            "It's a JVM bug"
+            "equals compares references; == compares content",
+            "== compares references; equals compares content",
+            "equals ignores case when comparing strings",
+            "== compares length; equals compares characters"
           ],
           "answer": 1,
-          "explain": "For objects, == asks 'are these the very same object?', not 'do they look the same?'. Two separately created strings with equal content are different objects, so == is false but equals is true. Always use equals for object content comparison."
+          "explain": "For objects, == asks 'are these the very same object?', not 'do they look the same?'. Two separately created strings with equal content are different objects, so == is false but equals is true. equals is case-sensitive (equalsIgnoreCase is the case-insensitive one), and neither operator is merely a length check. Always use equals for content comparison."
         },
         {
           "prompt": "After `BankAccount b = acct;` followed by `b.deposit(100);`, what does `acct.getBalanceCents()` show?",
           "options": [
             "The old balance; b is an independent copy",
-            "The new balance; both variables reference the SAME object",
-            "Zero",
-            "A compile error"
+            "Zero; the deposit went to a fresh object",
+            "The new balance; b and acct alias one object",
+            "The old balance; assignment deep-copies"
           ],
-          "answer": 1,
-          "explain": "Assignment of object variables copies the reference, not the object. b and acct are two names for one BankAccount, so a deposit through either is visible through both. This aliasing model is essential for predicting Java behavior."
+          "answer": 2,
+          "explain": "Assignment of object variables copies the reference, not the object. b and acct are two names for one BankAccount, so a deposit through either is visible through both. Java never deep-copies on assignment, so acct sees the new balance. This aliasing model is essential for predicting Java behavior."
         },
         {
           "prompt": "Why are fields like `balanceCents` declared private with public methods around them?",
           "options": [
-            "private fields use less memory",
-            "It's required by the compiler",
-            "Encapsulation: the class enforces its rules (e.g., no negative deposits) because all changes must pass through its methods",
-            "So the garbage collector can find them"
+            "private fields use less memory per object",
+            "The compiler requires all fields to be private",
+            "So the garbage collector can track them",
+            "Encapsulation: methods enforce invariants"
           ],
-          "answer": 2,
-          "explain": "With private fields, the only path to the data is through methods that validate every change, so the object can guarantee its own invariants. If the field were public, any code anywhere could set balanceCents to -1 and no rule could stop it."
+          "answer": 3,
+          "explain": "With private fields, the only path to the data is through methods that validate every change, so the object can guarantee its own invariants (e.g. no negative deposits). Visibility does not affect memory use or garbage collection, and the compiler does not require private. If the field were public, any code could set balanceCents to -1 with no rule to stop it."
         },
         {
           "prompt": "What does `static` mean on a method like `Math.max`?",
           "options": [
-            "The method cannot be changed",
-            "It belongs to the class itself, callable without any instance, and cannot touch instance fields",
-            "It runs faster",
-            "It is visible to all packages"
+            "It belongs to the class; no instance needed",
+            "It cannot be overridden by subclasses",
+            "It always runs faster than instance methods",
+            "It is automatically visible to all packages"
           ],
-          "answer": 1,
-          "explain": "static members live on the class, not on objects: you call Math.max(a, b) without creating a Math instance. Since there is no instance, a static method has no this and cannot read instance fields. Utility functions that use only their parameters fit naturally."
+          "answer": 0,
+          "explain": "static members live on the class, not on objects: you call Math.max(a, b) without creating a Math instance, and having no `this` means a static method cannot read instance fields. static is unrelated to raw speed or package visibility (that is controlled by access modifiers). Utility functions that use only their parameters fit naturally."
         }
       ]
     },
@@ -171,57 +171,57 @@
         {
           "prompt": "You call list.contains(x) inside a loop over n items, on an ArrayList that also holds up to n items. What's the hidden cost, and the fix?",
           "options": [
-            "O(n) total; nothing to fix",
-            "contains is O(1) on ArrayList",
-            "contains is an O(n) scan, making the loop O(n^2); use a HashSet whose contains is average O(1)",
-            "Use a TreeMap instead"
+            "It's O(n) total; nothing needs fixing",
+            "O(n) scan makes it O(n^2); use a HashSet",
+            "ArrayList.contains is already O(1)",
+            "Switch to a TreeMap for O(1) lookups"
           ],
-          "answer": 2,
-          "explain": "ArrayList.contains walks the list element by element, so an O(n) scan inside an O(n) loop multiplies to O(n^2). HashSet hashes straight to a bucket for average O(1) membership checks, collapsing the whole thing back to O(n)."
+          "answer": 1,
+          "explain": "ArrayList.contains walks the list element by element, so an O(n) scan inside an O(n) loop multiplies to O(n^2). HashSet hashes straight to a bucket for average O(1) membership checks, collapsing the whole thing back to O(n). TreeMap membership is O(log n), not O(1)."
         },
         {
           "prompt": "`Map<String, Integer> m` has no key \"cat\". What does `int x = m.get(\"cat\");` do?",
           "options": [
-            "Sets x to 0",
-            "Throws NoSuchElementException",
-            "Returns null, and unboxing null into int throws a NullPointerException",
-            "Inserts \"cat\" with value 0"
+            "It sets x to 0, the int default",
+            "It throws a NoSuchElementException",
+            "get returns null; unboxing to int throws NPE",
+            "It inserts a \"cat\" entry with a default value of 0"
           ],
           "answer": 2,
-          "explain": "get returns null for missing keys, and assigning that to a primitive int forces unboxing (null.intValue() in effect), which throws NPE. Use getOrDefault(\"cat\", 0), or merge for counting, to avoid this classic trap. Note Java maps do NOT insert on read."
+          "explain": "get returns null for missing keys, and assigning that to a primitive int forces unboxing (null.intValue() in effect), which throws NullPointerException. It does not default to 0, throw NoSuchElementException, or insert on read (Java maps have no autovivification). Use getOrDefault(\"cat\", 0), or merge for counting."
         },
         {
           "prompt": "When would you pick TreeMap over HashMap?",
           "options": [
-            "Never; HashMap is strictly better",
-            "When you need keys kept in sorted order (ordered iteration, range queries) and accept O(log n) operations",
-            "When keys can be null",
-            "When you need thread safety"
+            "Never; HashMap is strictly better always",
+            "When the map must allow null keys",
+            "When you need built-in thread safety",
+            "When you need sorted keys and range queries"
           ],
-          "answer": 1,
-          "explain": "HashMap gives average O(1) but scrambles order; TreeMap is a balanced tree that keeps keys sorted, enabling ordered traversal, firstKey/floorKey, and subMap range queries at O(log n) per op. If you don't need ordering, don't pay the log factor."
+          "answer": 3,
+          "explain": "HashMap gives average O(1) but scrambles order; TreeMap is a balanced tree that keeps keys sorted, enabling ordered traversal, firstKey/floorKey, and subMap range queries at O(log n) per op. TreeMap actually rejects null keys under natural ordering, and neither map is thread-safe (use ConcurrentHashMap). If you don't need ordering, don't pay the log factor."
         },
         {
           "prompt": "What is the main benefit of `List<String>` over a raw `List`?",
           "options": [
-            "It's faster at runtime",
-            "Type errors like adding an Integer are caught at COMPILE time, and reads need no casts",
-            "It uses less memory",
-            "It allows null elements"
+            "Bad inserts fail at compile time; no casts",
+            "It runs measurably faster than a raw List at runtime",
+            "It uses less memory than a raw List",
+            "It uniquely permits null elements"
           ],
-          "answer": 1,
-          "explain": "Generics are compile-time type checking: illegal inserts fail before the program runs, and get() returns String directly with no cast. A raw List accepts anything and defers the explosion to a runtime ClassCastException, possibly far from the buggy insert."
+          "answer": 0,
+          "explain": "Generics are compile-time type checking: illegal inserts fail before the program runs, and get() returns String directly with no cast. Because of type erasure the two compile to the same bytecode, so there is no runtime speed or memory difference, and both allow nulls. A raw List defers the explosion to a runtime ClassCastException."
         },
         {
           "prompt": "What does `<T extends Comparable<T>>` on a generic max method express?",
           "options": [
-            "T must be a subclass of the Comparable class only",
-            "The method only works on numbers",
-            "A bound: any type T is accepted as long as it can compare itself to other Ts, which max needs to work",
-            "T is erased at runtime"
+            "T must extend the concrete Comparable class",
+            "A bound: T must be able to compare itself",
+            "The method works only on numeric types",
+            "It requires T to be declared final"
           ],
-          "answer": 2,
-          "explain": "The bound constrains the type parameter: max calls x.compareTo(best), so T must implement Comparable<T>. Integer and String qualify; a type with no ordering is rejected at compile time. Bounds are how generic code states its minimum requirements."
+          "answer": 1,
+          "explain": "The bound constrains the type parameter: max calls x.compareTo(best), so T must implement Comparable<T>. Comparable is an interface (not a class you subclass), the bound is not limited to numbers (String qualifies), and it says nothing about final. Bounds are how generic code states its minimum requirements."
         }
       ]
     },
@@ -232,57 +232,57 @@
         {
           "prompt": "OrderService takes a Notifier interface in its constructor instead of creating an EmailNotifier itself. What's the payoff?",
           "options": [
-            "It compiles faster",
-            "Any implementation can be injected, email, SMS, or a fake for tests, without changing OrderService",
+            "OrderService compiles measurably faster",
             "Interfaces use less memory than classes",
-            "It prevents exceptions"
+            "Any Notifier can be injected, even a fake",
+            "It prevents Notifier from throwing exceptions"
           ],
-          "answer": 1,
-          "explain": "Depending on the contract rather than a concrete class means OrderService works with any Notifier, and the runtime type decides what send() does (polymorphism). Tests hand in a fake; production wires in email or SMS. This seam is the core of dependency injection."
+          "answer": 2,
+          "explain": "Depending on the contract rather than a concrete class means OrderService works with any Notifier, and the runtime type decides what send() does (polymorphism). Tests hand in a fake; production wires in email or SMS. It changes nothing about compile speed, memory, or exception behavior. This seam is the core of dependency injection."
         },
         {
           "prompt": "What's the difference between checked and unchecked exceptions?",
           "options": [
-            "Checked ones are more severe",
-            "Checked (e.g. IOException) must be caught or declared with throws; unchecked (RuntimeException like NPE) represent bugs and aren't enforced by the compiler",
-            "Unchecked exceptions can't be caught",
-            "Checked exceptions only occur in I/O"
+            "Checked exceptions are inherently more severe",
+            "Unchecked exceptions cannot be caught at all",
+            "Checked exceptions occur only during I/O",
+            "Checked must be caught/declared; unchecked need not"
           ],
-          "answer": 1,
-          "explain": "The compiler forces you to acknowledge checked exceptions, expected environmental failures like a missing file. Unchecked RuntimeExceptions signal programming errors; the fix is correcting the code, so the compiler doesn't demand a catch. Both CAN be caught."
+          "answer": 3,
+          "explain": "The compiler forces you to catch or declare checked exceptions (e.g. IOException), expected environmental failures. Unchecked RuntimeExceptions (like NPE) signal programming bugs and aren't enforced. Severity is not the distinction, both kinds CAN be caught, and checked exceptions are not limited to I/O."
         },
         {
           "prompt": "Why is try-with-resources preferred for files and connections?",
           "options": [
-            "It's the only way to open files",
-            "It closes the resource automatically on every exit path, including exceptions, replacing fragile manual finally blocks",
-            "It makes I/O faster",
+            "It auto-closes on every exit path, even on error",
+            "It is the only supported way to open a file in Java",
+            "It makes buffered file I/O measurably faster",
             "It converts checked exceptions to unchecked"
           ],
-          "answer": 1,
-          "explain": "Declaring the resource in try(...) guarantees close() runs whether the block succeeds, returns early, or throws. Manual finally-based cleanup is easy to get wrong (or forget). Every AutoCloseable, files, sockets, DB connections, should be opened this way."
+          "answer": 0,
+          "explain": "Declaring the resource in try(...) guarantees close() runs whether the block succeeds, returns early, or throws — replacing fragile manual finally blocks. It is not the only way to open files, does not change I/O speed, and does not alter exception types. Every AutoCloseable should be opened this way."
         },
         {
           "prompt": "In `names.stream().filter(n -> n.length() >= 3).map(String::toUpperCase)`, why does nothing happen yet?",
           "options": [
-            "The lambda has a syntax error",
-            "Streams need parallelStream() to run",
-            "filter and map are lazy intermediate operations; work runs only when a terminal operation like collect or count is called",
-            "The stream is empty"
+            "The lambda has a hidden syntax error",
+            "filter/map are lazy; a terminal op runs it",
+            "Streams only execute when you call parallelStream()",
+            "The source collection is actually empty"
           ],
-          "answer": 2,
-          "explain": "Intermediate operations just describe the pipeline. Only a terminal operation (collect, forEach, count, findFirst...) triggers execution, in one pass over the data. Forgetting the terminal op is a real bug: the pipeline silently never runs."
+          "answer": 1,
+          "explain": "Intermediate operations (filter, map) just describe the pipeline. Only a terminal operation (collect, forEach, count, findFirst...) triggers execution, in one pass over the data. The lambda is valid, parallelStream is not required, and the collection need not be empty. Forgetting the terminal op is a real bug: the pipeline silently never runs."
         },
         {
           "prompt": "Which task is a POOR fit for a stream pipeline?",
           "options": [
-            "Keeping names longer than 2 chars and uppercasing them",
+            "Uppercasing every name that is longer than two characters",
             "Grouping words by length into a Map",
-            "A loop that mutates several external variables and breaks early on a complex nested condition",
-            "Counting elements matching a predicate"
+            "A loop mutating external vars with early breaks",
+            "Counting elements that match a predicate"
           ],
           "answer": 2,
-          "explain": "Streams excel at pure transform/filter/aggregate pipelines. Heavy external mutation, index juggling, and complex early exits fight the model, a plain loop is clearer and often faster there. Side effects buried inside map/filter are the worst of both worlds."
+          "explain": "Streams excel at pure transform/filter/aggregate pipelines, so filtering-and-mapping, grouping, and counting all fit well. Heavy external mutation, index juggling, and complex early exits fight the model — a plain loop is clearer and often faster there. Side effects buried inside map/filter are the worst of both worlds."
         }
       ]
     }

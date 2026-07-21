@@ -104,57 +104,57 @@
         {
           "prompt": "You can `ping 93.184.216.34` successfully, but the web app served there hangs when you open it in a browser. Which layers are most likely still fine, and where should you look?",
           "options": [
-            "Everything is broken; restart the network",
-            "IP/network layer works; look at the transport or application layer",
-            "The application works; look at the link layer",
-            "DNS is the only possible cause"
+            "Network is reachable; look at transport or application",
+            "The link layer is fine; the fault is at the physical layer",
+            "The application is fine; the fault is at the link layer",
+            "DNS resolution is the only possible cause here"
           ],
-          "answer": 1,
-          "explain": "A successful ping proves IP-layer reachability and routing. Since the address responds but the app stalls, the problem is higher up in TCP (transport) or HTTP (application), not in IP or the link layer."
+          "answer": 0,
+          "explain": "A successful ping proves IP-layer reachability and routing, so the network and everything below it work. A stalled app points up the stack to TCP (transport) or HTTP (application). DNS isn't involved because you pinged a raw IP, not a name."
         },
         {
           "prompt": "Two hosts are configured as 192.168.1.10/24 and 192.168.2.10/24. Can they communicate directly on the same local network?",
           "options": [
-            "Yes, they share the 192.168 prefix",
-            "No, the /24 mask puts them on different networks, so a router is needed",
-            "Yes, all private addresses are on one network",
-            "Only if they use UDP"
+            "Yes — they share the same 192.168 prefix",
+            "Yes — all RFC 1918 private addresses share one network",
+            "No — the /24 mask puts them on different networks",
+            "Only over UDP, since TCP requires matching subnets"
           ],
-          "answer": 1,
-          "explain": "A /24 mask makes the first three bytes the network portion. Because the third byte differs (1 vs 2), they are on different networks and must route through a gateway to reach each other."
+          "answer": 2,
+          "explain": "A /24 mask makes the first three octets the network portion. The third octet differs (1 vs 2), so the hosts are on different networks and must route through a gateway. Sharing the 192.168 prefix isn't enough — the masked network IDs differ."
         },
         {
           "prompt": "Why does TCP add latency before any application data is sent, while UDP does not?",
           "options": [
-            "TCP encrypts every packet by default",
-            "TCP performs a three-way handshake (SYN, SYN-ACK, ACK) to establish a connection first",
-            "UDP compresses data so it is faster",
-            "TCP always uses a slower physical link"
+            "TCP encrypts every segment before sending it",
+            "UDP compresses payloads, so it transmits faster",
+            "TCP must always negotiate a slower physical link beforehand",
+            "TCP completes a three-way handshake before sending data"
           ],
-          "answer": 1,
-          "explain": "TCP establishes a connection with a three-way handshake before data flows, costing a round trip. UDP is connectionless and sends datagrams immediately, trading reliability for lower initial latency."
+          "answer": 3,
+          "explain": "TCP must finish its SYN, SYN-ACK, ACK handshake — one round trip — before any data flows. UDP is connectionless and sends datagrams immediately. TCP does not encrypt by default (that's TLS), and UDP does no compression."
         },
         {
           "prompt": "For a live voice call, why is UDP often preferred over TCP?",
           "options": [
             "UDP guarantees every packet arrives in order",
-            "Late-arriving audio is useless, so dropping lost packets beats retransmitting them and adding delay",
-            "UDP is encrypted and TCP is not",
-            "TCP cannot carry audio data"
+            "Retransmitting lost audio adds delay, so dropping it is better",
+            "UDP encrypts the media stream while TCP does not",
+            "TCP segments cannot carry audio payloads"
           ],
           "answer": 1,
-          "explain": "In real-time media, a retransmitted packet arrives too late to be useful and only adds jitter. UDP drops the loss and keeps going, prioritizing freshness over completeness, which suits live audio."
+          "explain": "In real-time media a retransmitted packet arrives too late to play and only adds jitter, so UDP drops the loss and moves on. UDP gives no ordering guarantee and no encryption; TCP can carry audio but its retransmissions hurt live calls."
         },
         {
           "prompt": "In the encapsulation view of a web request, what is the correct nesting from outermost to innermost?",
           "options": [
-            "HTTP wraps TCP wraps IP wraps Ethernet",
             "Ethernet wraps IP wraps TCP wraps HTTP",
+            "HTTP wraps TCP wraps IP wraps Ethernet",
             "IP wraps Ethernet wraps HTTP wraps TCP",
             "TCP wraps HTTP wraps Ethernet wraps IP"
           ],
-          "answer": 1,
-          "explain": "Each lower layer encapsulates the one above. The Ethernet frame carries an IP packet, which carries a TCP segment, whose payload is the HTTP message, exactly the Frame->IP->TCP->HTTP tree Wireshark shows."
+          "answer": 0,
+          "explain": "Each lower layer encapsulates the one above, so on the wire the Ethernet frame is outermost, carrying an IP packet, carrying a TCP segment, whose payload is the HTTP message. The reversed ordering describes reading the payload out, not the nesting on the wire."
         }
       ]
     },
@@ -165,57 +165,57 @@
         {
           "prompt": "`ping 93.184.216.34` works, but `ping example.com` returns 'name or service not known'. What is the most likely cause?",
           "options": [
-            "The physical network is down",
-            "DNS resolution is failing, since raw IP connectivity works but name lookup does not",
-            "TLS certificate is expired",
-            "The TCP handshake failed"
+            "The physical network link is down",
+            "The TLS certificate has expired",
+            "The TCP three-way handshake failed",
+            "DNS name resolution is failing"
           ],
-          "answer": 1,
-          "explain": "Reaching the IP directly proves the network path is fine. The only added step for the name is DNS, so a failure to resolve the name while the IP works points squarely at DNS."
+          "answer": 3,
+          "explain": "Reaching the raw IP proves the network path works. The only extra step for a name is DNS resolution, so a name failure while the IP succeeds points at DNS. TLS and TCP are never reached — 'name or service not known' happens before any connection."
         },
         {
           "prompt": "You updated a DNS A record but users still hit the old server for a while. What is the usual reason?",
           "options": [
-            "TLS handshakes cache the IP forever",
-            "The old record is still cached until its TTL expires",
-            "IP addresses cannot be changed once set",
-            "The browser ignores DNS entirely"
+            "The old record stays cached until its TTL expires",
+            "TLS handshakes cache the resolved IP address permanently",
+            "An IP address cannot be changed once assigned",
+            "Browsers bypass DNS and connect by IP directly"
           ],
-          "answer": 1,
-          "explain": "DNS answers are cached for their TTL. Resolvers and clients keep serving the old IP until that TTL elapses, which is why record changes appear to propagate gradually."
+          "answer": 0,
+          "explain": "DNS answers are cached for their TTL, so resolvers and clients keep serving the old IP until it elapses — which is why changes propagate gradually. TLS doesn't cache IPs, and browsers rely on DNS to resolve every name."
         },
         {
           "prompt": "In the DNS hierarchy, what does a root server tell your resolver when looking up example.com?",
           "options": [
             "The final IP address of example.com",
-            "Where to find the .com TLD servers",
             "The TLS certificate for example.com",
-            "The MX record for email"
+            "The addresses of the .com TLD servers",
+            "The MX mail-exchange record for example.com"
           ],
-          "answer": 1,
-          "explain": "Root servers do not hold individual records. Reading the name right-to-left, the root directs the resolver to the .com TLD servers, which in turn point to example.com's authoritative servers."
+          "answer": 2,
+          "explain": "Root servers hold no individual records. Reading the name right-to-left, the root refers the resolver to the .com TLD servers, which then point to example.com's authoritative servers. Roots never return final IPs, certificates, or MX records."
         },
         {
           "prompt": "A user reports `curl` fails with 'certificate verify failed' but the site loads in their browser. What are the most likely culprits?",
           "options": [
-            "The encryption algorithm is too strong",
-            "A missing intermediate certificate in the chain or a wrong system clock (time skew)",
-            "The server is using UDP",
-            "The DNS TTL is too long"
+            "The cipher suite is too strong for curl to verify",
+            "A missing intermediate cert or a skewed system clock",
+            "The server delivered the page over UDP, not TCP",
+            "The DNS record's TTL is set far too long"
           ],
           "answer": 1,
-          "explain": "TLS failures are usually about trust and time: a missing intermediate cert breaks the chain to a trusted root, and a skewed clock makes a valid cert look expired. Browsers sometimes paper over the former with cached intermediates."
+          "explain": "TLS verification failures are usually about trust or time: a missing intermediate cert breaks the chain to a trusted root, and a skewed clock makes a valid cert look expired or not-yet-valid. Browsers can mask the missing intermediate with a cached copy, so they succeed where curl fails. Cipher strength and DNS TTL don't cause verify errors."
         },
         {
           "prompt": "What three guarantees does TLS add on top of plain HTTP?",
           "options": [
-            "Speed, compression, and caching",
-            "Encryption (privacy), integrity (no tampering), and authentication (verified identity)",
+            "Encryption, integrity, and server authentication",
+            "Speed, payload compression, and response caching",
             "Routing, addressing, and port assignment",
             "Retransmission, ordering, and flow control"
           ],
-          "answer": 1,
-          "explain": "TLS provides encryption so eavesdroppers can't read the data, integrity so it can't be silently altered, and authentication via a CA-signed certificate proving you reached the real server. Ordering and retransmission are TCP's job, not TLS's."
+          "answer": 0,
+          "explain": "TLS adds encryption so eavesdroppers can't read the data, integrity so tampering is detected, and authentication via a CA-signed certificate proving you reached the real server. Ordering, retransmission, and flow control are TCP's responsibilities, not TLS's."
         }
       ]
     },
@@ -226,57 +226,57 @@
         {
           "prompt": "What four values uniquely identify a single TCP connection?",
           "options": [
-            "Only the destination IP and port",
-            "Source IP, source port, destination IP, destination port",
-            "MAC address and DNS name",
-            "Just the source and destination MAC addresses"
+            "Only the destination IP and destination port",
+            "Just the source and destination MAC hardware addresses",
+            "The source IP/port pair and destination IP/port pair",
+            "The DNS hostname and the destination port only"
           ],
-          "answer": 1,
-          "explain": "A connection is the 4-tuple of source IP, source port, destination IP, and destination port. Differing source ports are exactly why many browser tabs can connect to the same server IP and port simultaneously without collision."
+          "answer": 2,
+          "explain": "A TCP connection is the 4-tuple of source IP, source port, destination IP, and destination port. Differing source ports are exactly why many browser tabs reach the same server IP:port at once. MAC addresses identify link-layer neighbors, not end-to-end connections."
         },
         {
           "prompt": "Your dev server runs but teammates on other machines can't reach it. `ss -tlnp` shows it listening on 127.0.0.1:9000. What is wrong?",
           "options": [
-            "The port number is invalid",
-            "It is bound to 127.0.0.1, which only accepts local connections; it should bind 0.0.0.0",
-            "TCP is disabled",
-            "DNS has not resolved the server name"
+            "Port 9000 is outside the valid TCP range",
+            "It's bound to loopback; bind 0.0.0.0 instead",
+            "TCP is disabled on the host interface",
+            "The server name has not resolved in DNS"
           ],
           "answer": 1,
-          "explain": "Binding to 127.0.0.1 (loopback) accepts only connections from the same machine. To be reachable from other hosts, the server must bind 0.0.0.0 (all interfaces)."
+          "explain": "Binding to 127.0.0.1 (loopback) accepts connections only from the same machine. To be reachable from other hosts the server must bind 0.0.0.0 (all interfaces). The port is valid, TCP is up (it is listening), and DNS isn't involved in a direct IP:port test."
         },
         {
           "prompt": "You want to know whether a slow HTTPS request is caused by DNS, the TCP connection, or TLS. Which tool best breaks the time down?",
           "options": [
-            "ping with a large packet size",
-            "curl with -w timing variables like time_namelookup, time_connect, time_appconnect",
-            "traceroute to the server",
-            "ss -tlnp on the server"
+            "ping run with a large ICMP payload size",
+            "traceroute mapping every hop along the path to the server",
+            "ss -tlnp listing the listening sockets",
+            "curl -w fields: namelookup, connect, appconnect"
           ],
-          "answer": 1,
-          "explain": "curl's -w format exposes time_namelookup (DNS), time_connect (TCP), and time_appconnect (TLS), letting you attribute latency to a specific phase. ping and traceroute measure raw reachability, not the request phases."
+          "answer": 3,
+          "explain": "curl's -w format exposes time_namelookup (DNS), time_connect (TCP), and time_appconnect (TLS), attributing latency to a specific phase. ping and traceroute only measure raw reachability, and ss shows listening sockets, not per-request timing."
         },
         {
           "prompt": "A `traceroute` shows several hops replying normally, then '* * *' repeated until the end with no destination reply. What does this most likely indicate?",
           "options": [
-            "DNS is misconfigured on your machine",
-            "The path fails or is filtered at that hop, so packets aren't getting through beyond it",
-            "The TLS certificate expired",
-            "Your source port is already in use"
+            "The path fails or is filtered beyond that hop",
+            "Your local DNS resolver is misconfigured",
+            "The server's TLS certificate has expired",
+            "Your chosen source port is already in use"
           ],
-          "answer": 1,
-          "explain": "traceroute reveals where a path breaks. Normal hops followed by persistent '* * *' with no destination reply points to a failing or filtering hop where traffic stops progressing."
+          "answer": 0,
+          "explain": "Normal hops followed by persistent '* * *' with no destination reply means packets stop progressing at a failing or filtering hop, often a firewall dropping probes. DNS, TLS, and source-port problems wouldn't show up as a truncated hop-by-hop path."
         },
         {
           "prompt": "When restarting a server you get 'Address already in use' even though the old process exited. What commonly causes this and helps?",
           "options": [
-            "The CPU is overloaded; add more cores",
-            "The port is still held (often in TIME_WAIT); setting SO_REUSEADDR before bind allows immediate reuse",
-            "DNS cached the wrong IP; flush DNS",
-            "The certificate must be renewed"
+            "The CPU is saturated; add more cores to bind",
+            "DNS cached a stale IP; flush the DNS cache",
+            "The port lingers in TIME_WAIT; use SO_REUSEADDR",
+            "The TLS certificate must be renewed before bind"
           ],
-          "answer": 1,
-          "explain": "After a socket closes, the port can linger in TIME_WAIT, so a quick restart can't rebind it. Setting SO_REUSEADDR before bind lets the new process reuse the address immediately."
+          "answer": 2,
+          "explain": "After a socket closes, the port can linger in TIME_WAIT, so a quick restart can't rebind it. Setting SO_REUSEADDR before bind lets the new process reuse the address immediately. CPU load, DNS caching, and certificates are unrelated to bind-time address reuse."
         }
       ]
     }

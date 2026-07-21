@@ -111,67 +111,67 @@
           "prompt": "Inside an APK, what does the classes.dex file actually contain?",
           "options": [
             "Native ARM/x86 machine-code libraries loaded through JNI",
-            "Dalvik (DEX) bytecode compiled from the app's Java/Kotlin sources",
             "Standard JVM .class bytecode, byte-for-byte identical to a desktop JAR",
+            "Dalvik (DEX) bytecode compiled from the app's Java/Kotlin sources",
             "The app's signing certificate plus the per-file digests used at install"
           ],
-          "answer": 1,
-          "explain": "classes.dex holds Dalvik Executable bytecode produced by d8/R8 from the app's compiled Java/Kotlin. It is NOT JVM .class bytecode: DEX is register-based (one unified file, string/type/method pools deduplicated), whereas JVM bytecode is stack-based per-class, so the two are not interchangeable. Native code lives in lib/<abi>/*.so, and signing material lives in META-INF and the APK Signing Block, not in the DEX."
+          "answer": 2,
+          "explain": "classes.dex holds Dalvik Executable bytecode produced by d8/R8 from the app's Java/Kotlin. It is not JVM .class bytecode (option 1): DEX is register-based and unified, JVM bytecode is stack-based per class. Native code lives in lib/<abi>/*.so (option 0), and signing material lives in META-INF/the Signing Block (option 3)."
         },
         {
           "prompt": "When reading smali for a non-static (instance) method, what does register p0 hold?",
           "options": [
             "The first argument passed by the caller",
-            "A reference to 'this', the current object instance",
             "A scratch slot the Dalvik VM reserves for the return value",
-            "Null, until the method explicitly initializes it"
+            "Null, until the method explicitly initializes it",
+            "A reference to 'this', the current object instance"
           ],
-          "answer": 1,
-          "explain": "In smali the p-registers are the method parameters, and for an instance method p0 is the implicit 'this' reference; the first real argument is therefore p1. This trips people up because in a STATIC method there is no 'this', so p0 becomes the first argument instead. (Note also that wide types like long/double occupy two consecutive registers, e.g. p1:p2.)"
+          "answer": 3,
+          "explain": "In smali the p-registers are the method parameters, and for an instance method p0 is the implicit 'this' reference, so the first real argument is p1. It is not the first argument (option 0), a return slot (option 1), or null (option 2) -- in a static method, which has no 'this', p0 becomes the first argument instead."
         },
         {
           "prompt": "You want to flip a boolean license check in an app's logic, rebuild the APK, and install it. Which approach is the reliable one?",
           "options": [
-            "Decompile to Java with jadx, edit the .java, and recompile jadx's output straight back into the APK",
-            "Disassemble to smali with apktool, edit the smali instruction, then rebuild with 'apktool b'",
+            "Disassemble to smali with apktool, edit the instruction, then rebuild with 'apktool b'",
+            "Decompile to Java with jadx, edit the .java source, and recompile that output straight back into the APK",
             "Open resources.arsc in jadx, change the value there, and re-zip the archive",
             "Hex-edit the branch instruction directly inside classes.dex"
           ],
-          "answer": 1,
-          "explain": "apktool disassembles DEX into smali that round-trips reliably back to a valid DEX via 'apktool b', which is why it is the standard patch tool. jadx is a DECOMPILER meant for reading; its reconstructed Java is lossy and frequently will not recompile, so you cannot trust it as a rebuild path. The license logic is code in classes.dex, not data in resources.arsc, and raw hex-editing the DEX breaks its checksum/signature and offset tables."
+          "answer": 0,
+          "explain": "apktool disassembles DEX into smali that round-trips reliably back to a valid DEX via 'apktool b', the standard patch path. jadx (option 1) is a decompiler for reading; its reconstructed Java is lossy and often will not recompile. The logic is code in classes.dex, not data in resources.arsc (option 2), and raw hex-editing the DEX (option 3) breaks its checksums and offsets."
         },
         {
           "prompt": "Across the APK signing schemes, which statement is correct?",
           "options": [
             "v1 (JAR signing) protects the whole APK as one blob inside the APK Signing Block",
-            "v2 introduced key rotation via a proof-of-rotation lineage",
             "v3 added key rotation using a proof-of-rotation (SigningCertificateLineage) structure",
+            "v2 introduced key rotation via a proof-of-rotation lineage",
             "v4 stores its signature inside the ZIP's META-INF directory"
           ],
-          "answer": 2,
-          "explain": "v3 (Android 9) is the scheme that adds key rotation through a proof-of-rotation lineage, letting an app move to a new signing key while proving continuity from the old one. v1 is legacy JAR signing that signs individual entries via META-INF (MANIFEST.MF/CERT.SF) and does not cover ZIP metadata, enabling attacks like Janus. v2 (Android 7) signs the entire APK via the APK Signing Block but has no rotation, and v4 (Android 11) stores an fs-verity/Merkle-tree signature in a separate .apk.idsig file, not in META-INF."
+          "answer": 1,
+          "explain": "v3 (Android 9) adds key rotation through a proof-of-rotation lineage (SigningCertificateLineage), letting an app move to a new key while proving continuity. v1 signs individual entries via META-INF, not the whole APK as a blob (option 0); v2 signs the whole APK but has no rotation (option 2); and v4 stores its signature in a separate .apk.idsig file, not META-INF (option 3)."
         },
         {
           "prompt": "After 'apktool b' rebuilds your patched app, the modern workflow using apksigner is:",
           "options": [
             "apksigner sign the APK, then zipalign it, then install",
-            "zipalign the rebuilt APK, then apksigner sign it, then install",
             "Install directly, since 'apktool b' already re-signs and aligns the output",
+            "zipalign the rebuilt APK, then apksigner sign it, then install",
             "jarsigner sign, then zipalign, then rely on that for a v2 signature"
           ],
-          "answer": 1,
-          "explain": "apktool b strips the original signature and cannot reproduce a valid one (it lacks the private key), so Android rejects the rebuilt APK until you re-sign. With apksigner you must zipalign FIRST, because apksigner preserves existing alignment and any modification after signing (zipalign included) invalidates the v2+ signature, whose digest covers the whole file. The old 'sign then align' ordering only applies to jarsigner, which produces just a v1 signature and would still need alignment fixed beforehand for v2+."
+          "answer": 2,
+          "explain": "apktool b strips the original signature and cannot reproduce a valid one, so Android rejects the rebuild until you re-sign. With apksigner you zipalign FIRST, because any change after signing -- alignment included -- invalidates the v2+ signature that covers the whole file (option 0 has the order backwards). apktool b does not re-sign or align (option 1), and jarsigner yields only a v1 signature (option 3)."
         },
         {
           "prompt": "In smali, which opcode is used to invoke a private instance method or a constructor (<init>)?",
           "options": [
             "invoke-virtual",
             "invoke-static",
-            "invoke-direct",
-            "invoke-super"
+            "invoke-super",
+            "invoke-direct"
           ],
-          "answer": 2,
-          "explain": "invoke-direct is used for non-overridable instance methods, namely private methods and instance constructors (<init>), which are resolved directly without a virtual-table lookup. invoke-virtual is for ordinary overridable instance methods via dynamic dispatch, invoke-static is for static methods (which have no 'this'), and invoke-super calls the superclass implementation. Spotting invoke-direct on <init> is the reliable tell that an object is being constructed when you read smali."
+          "answer": 3,
+          "explain": "invoke-direct calls non-overridable instance methods -- private methods and constructors (<init>) -- resolved without a vtable lookup. invoke-virtual (option 0) dispatches overridable instance methods, invoke-static (option 1) calls static methods with no 'this', and invoke-super (option 2) calls the superclass implementation; invoke-direct on <init> is the tell that an object is being constructed."
         }
       ]
     },
@@ -182,68 +182,68 @@
         {
           "prompt": "Why is a purely client-side license check (e.g., an on-device method returning isLicensed = true/false) fundamentally unreliable against a determined attacker?",
           "options": [
-            "Because the compiled DEX/ART bytecode can be decompiled to smali, the check patched to always return 'licensed', and the app re-signed and repackaged — the code runs in an environment the attacker fully controls",
-            "Because Android has no code-signing, so any modified APK installs silently without warning",
-            "Because ProGuard/R8 obfuscation corrupts license branches at runtime and randomly returns the wrong value",
-            "Because license checks require constant network access, which is frequently unavailable on mobile"
+            "The check runs on hardware the attacker controls, so it can be patched and re-signed",
+            "Android has no code-signing, so any modified APK installs with no warning",
+            "R8 obfuscation corrupts the license branch and randomly returns the wrong value",
+            "License checks require constant network access, which mobile frequently lacks"
           ],
           "answer": 0,
-          "explain": "The root problem is the trust boundary: any code that executes on a device the attacker owns can be inspected, patched (flip the boolean or NOP the branch), and re-signed with the attacker's own key — so no on-device secret or decision is trustworthy. Android does enforce code signing, but the signature only proves who signed the build; an attacker simply re-signs their modified copy, so distractor 1 is false. Obfuscation raises effort but never prevents patching (distractor 2/index 2), and offline availability is a UX detail, not the underlying weakness (distractor 3)."
+          "explain": "The root problem is the trust boundary: code that runs on a device the attacker owns can be decompiled, patched to always return 'licensed', and re-signed with the attacker's own key, so no on-device decision is trustworthy. Android does enforce signing -- the attacker just re-signs (option 1) -- obfuscation only raises effort (option 2), and offline support is a UX detail, not the weakness (option 3)."
         },
         {
           "prompt": "What does making entitlements 'server-authoritative' actually mean in practice?",
           "options": [
-            "Premium features and content are granted only after a trusted backend — which holds the source of truth for what each account owns — validates the request; the client merely reflects that decision",
-            "The client stores a signed entitlement blob and unlocks features locally after verifying the signature with a public key bundled in the APK",
-            "The purchase result is cached in SharedPreferences on first buy so the app can unlock offline forever",
-            "The Play Store itself enforces per-user entitlements at runtime, so the app needs no backend of its own"
+            "The client verifies a signed entitlement blob with a bundled public key, then unlocks",
+            "A trusted backend is the single source of truth and grants features; the client obeys",
+            "The purchase is cached in SharedPreferences so the app unlocks offline forever",
+            "The Play Store enforces per-user entitlements at runtime, so no backend is needed"
           ],
-          "answer": 0,
-          "explain": "Server-authoritative means the backend is the single source of truth for ownership, and the client cannot self-grant anything the server hasn't confirmed. A locally verified signed blob (distractor 1) still runs its verification on the attacker's device, so the check and its public key can be patched or the blob replayed. SharedPreferences caching (distractor 2/index 2) is client state an attacker can write directly, and Play only brokers the transaction — it does not gate your app's features or content at runtime (distractor 3)."
+          "answer": 1,
+          "explain": "Server-authoritative means a trusted backend is the single source of truth for ownership and the client cannot self-grant anything the server hasn't confirmed. A locally verified signed blob (option 0) still runs its check on the attacker's device and can be patched or replayed, SharedPreferences (option 2) is client state the attacker can write, and Play only brokers the transaction (option 3)."
         },
         {
           "prompt": "After Google Play Billing returns a Purchase containing a purchaseToken, what is the correct way to grant the entitlement?",
           "options": [
-            "Send the purchaseToken plus product ID from your backend to the Google Play Developer API (purchases.products.get / purchases.subscriptionsv2.get) authenticated with a service account, confirm the purchase state, record the entitlement, then acknowledge",
-            "Verify the Purchase's signature on-device against the Base64 RSA public key from the Play Console, and unlock as soon as it matches",
-            "Trust the Purchase object the Billing Library hands back, since it originates from a Google-signed service and therefore cannot be forged or replayed",
-            "POST the purchaseToken to Google with your app's API key and read the boolean 'valid' field it returns"
+            "Verify the Purchase's signature on-device against the Base64 RSA public key from the Play Console, then unlock",
+            "Trust the returned Purchase object, since it comes from a Google-signed service",
+            "Have your backend verify the token via the Play Developer API, then record and acknowledge it",
+            "POST the token to Google with your app's API key and read the 'valid' boolean"
           ],
-          "answer": 0,
-          "explain": "Google's guidance is server-to-server verification: your backend calls the Play Developer API with a service-account (OAuth2) credential to confirm the token's state before granting and acknowledging. On-device signature verification (distractor 1) still executes on untrusted hardware and can be patched, which is why it's no longer sufficient on its own. The returned Purchase object can be faked or replayed on a compromised/rooted device (distractor 2/index 2), and the Developer API uses service-account auth against structured resources — not a plain API key returning a boolean (distractor 3)."
+          "answer": 2,
+          "explain": "Google's guidance is server-to-server verification: your backend calls the Play Developer API with a service-account credential to confirm the token's state before granting and acknowledging. On-device signature checks (option 0) run on untrusted hardware, the returned Purchase can be faked or replayed on a rooted device (option 1), and the Developer API uses service-account auth against structured resources, not a plain API key returning a boolean (option 3)."
         },
         {
           "prompt": "Google Play auto-refunds and revokes a purchase that is not acknowledged (or, for consumables, consumed) within 3 days. Where should acknowledgment ideally occur?",
           "options": [
-            "On the backend, only after it has verified the token with the Play Developer API and durably recorded the entitlement, so the acknowledgment reflects a real server-side grant",
-            "On the client, immediately inside onPurchasesUpdated before any server round-trip, to be safe against the 3-day refund window",
-            "It is optional for one-time products; only auto-renewing subscriptions actually need acknowledgment",
-            "Nowhere — the Play Billing Library acknowledges every purchase automatically on your behalf"
+            "On the client inside onPurchasesUpdated, before any server round-trip",
+            "Only for subscriptions; one-time products never actually need acknowledgment",
+            "Nowhere -- the Play Billing Library acknowledges every purchase automatically",
+            "On the backend, after it verifies the token and durably records the entitlement"
           ],
-          "answer": 0,
-          "explain": "Acknowledging after backend verification and durable recording keeps the server as the source of truth and prevents you from acknowledging (and thus finalizing) a purchase that later proves fraudulent or unverifiable. Acknowledging blindly on the client first (distractor 1) races ahead of verification and undermines that guarantee. Consumables must be consumed and non-consumables/subscriptions must be acknowledged — both within 3 days or they're refunded — so 'only subscriptions' is wrong (distractor 2/index 2), and the library does not acknowledge automatically; that is the developer's responsibility (distractor 3)."
+          "answer": 3,
+          "explain": "Acknowledging after backend verification and durable recording keeps the server as the source of truth and avoids finalizing a purchase that later proves fraudulent. Acknowledging blindly on the client first (option 0) races ahead of verification; consumables must be consumed and everything else acknowledged within 3 days, so 'only subscriptions' is wrong (option 1); and the library does not acknowledge automatically (option 2)."
         },
         {
           "prompt": "To keep subscription entitlements correct as they renew, expire, get refunded, or enter grace/account-hold, which mechanism is recommended?",
           "options": [
-            "Subscribe to Real-time Developer Notifications (RTDN) delivered via Cloud Pub/Sub and reconcile each event by re-querying the Play Developer API, treating the backend record as canonical",
-            "Poll the on-device Billing Library once per app launch and have the client push the updated status to your server",
-            "Capture the subscription's expiry timestamp from the original purchaseToken at purchase time and trust it thereafter",
-            "Store the renewal date locally and re-lock the app when the device clock passes it"
+            "Subscribe to Real-time Developer Notifications and re-query the Developer API per event",
+            "Poll the on-device Billing Library once per launch and push the status to the server",
+            "Capture the expiry timestamp from the purchaseToken at buy time and trust it thereafter",
+            "Store the renewal date locally and re-lock when the device clock passes it"
           ],
           "answer": 0,
-          "explain": "RTDN pushes subscription lifecycle events to your backend as they happen, so entitlement state stays correct even if the user never reopens the app; you still re-query the Developer API on each notification because the message is a signal, not proof. Client polling (distractor 1) depends on both an untrusted device and the user launching the app, so refunds and holds can be missed or spoofed. A single captured expiry (distractor 2/index 2) goes stale the moment the sub renews, and trusting the device clock (distractor 3) is doubly broken — the clock is attacker-controllable and it never learns about refunds or cancellations."
+          "explain": "Real-time Developer Notifications push subscription lifecycle events to your backend via Pub/Sub, so entitlement state stays correct even if the user never reopens the app; you re-query the Developer API on each event because the message is a signal, not proof. Client polling (option 1) depends on an untrusted device and app launches, a single captured expiry (option 2) goes stale on renewal, and trusting the device clock (option 3) is attacker-controllable."
         },
         {
           "prompt": "You distribute premium level packs. Which delivery approach best resists piracy?",
           "options": [
-            "Keep the premium assets on the server and release them — or a short-lived signed download URL / per-request decryption key — only after the backend confirms the requesting user's entitlement",
-            "Bundle all premium assets inside the APK, encrypted with an AES key hard-coded in native (C++) code for extra protection",
-            "Bundle the premium assets in the APK and gate them behind a client-side isPremium flag that is set after purchase",
-            "Ship the assets in the APK and rely on Play App Signing to stop anyone from extracting them"
+            "Bundle the assets in the APK, encrypted with an AES key hard-coded in native C++",
+            "Keep the assets on the server; release them only after a backend entitlement check",
+            "Bundle the assets in the APK behind a client-side isPremium flag set on purchase",
+            "Ship the assets in the APK and rely on Play App Signing to prevent extraction"
           ],
-          "answer": 0,
-          "explain": "If the content never leaves the server until an entitlement check passes, an unpaid user simply never receives the bytes — the only durable defense. When both the ciphertext and its key ship in the binary (distractor 1), both are recoverable: native code is disassemblable and any key the app uses at runtime can be dumped from memory. A client-side flag (distractor 2/index 2) is trivially flipped, and Play App Signing only governs how the app is signed for distribution — it does nothing to stop someone unzipping an APK and reading its assets (distractor 3)."
+          "answer": 1,
+          "explain": "If premium content never leaves the server until an entitlement check passes, an unpaid user simply never receives the bytes -- the only durable defense. Shipping ciphertext and its key together (option 0) leaves both recoverable, a client-side isPremium flag (option 2) is trivially flipped, and Play App Signing (option 3) governs distribution signing, not asset extraction from an unzipped APK."
         }
       ]
     },
@@ -254,68 +254,68 @@
         {
           "prompt": "A banking app calls the Play Integrity API and receives an integrity token. Where and how should the integrity verdict actually be evaluated?",
           "options": [
-            "Decode the token on-device and branch on its boolean fields before making any network calls",
-            "Send the token to your backend, which decrypts/verifies it and checks it against a server-generated, single-use nonce",
-            "Verify the token's signature on-device with the Play Core library, then cache the resulting PASS for the rest of the session",
-            "Trust the SDK's returned verdict object directly, since Play services already validated it against Google's servers"
+            "Decode the token on-device and branch on its boolean fields before any request",
+            "Verify its signature on-device with the Play Core library, then cache the PASS",
+            "Send it to your backend, which verifies it and checks a single-use server nonce",
+            "Trust the SDK's returned verdict object, since Play already validated it"
           ],
-          "answer": 1,
-          "explain": "The token is meant to be consumed server-side: a compromised client can lie about, cache, or replay any verdict it evaluates locally, so the trust decision must happen where the attacker has no control. Binding a fresh server-generated, single-use nonce into each request is what prevents an attacker from replaying a previously-valid token. On-device decoding, local caching of PASS, and trusting the SDK object are all client-side steps that a device owner can patch or replay."
+          "answer": 2,
+          "explain": "The token is meant to be consumed server-side: a compromised client can cache, replay, or lie about any verdict it evaluates locally, so the decision must happen where the attacker has no control, with a fresh single-use server nonce to block replay. On-device decoding (option 0), locally caching a PASS (option 1), and trusting the SDK object (option 3) are all client-side steps a device owner can patch."
         },
         {
           "prompt": "Your root-detection routine (scanning for the su binary, Magisk packages, and test-keys builds) keeps getting bypassed. Which statement best reflects the reality of detecting rooted/tampered devices in 2024-2026?",
           "options": [
-            "Rewriting the same checks in native C++ via JNI makes them effectively unbypassable",
-            "SafetyNet Attestation's ctsProfileMatch is the current recommended replacement and resists Magisk",
-            "Play Integrity's MEETS_STRONG_INTEGRITY is hardware-backed (verified boot + locked bootloader) and far harder to spoof than local su/Magisk checks, whereas those local checks are routinely defeated by Magisk DenyList/Zygisk",
-            "Once a device fails root detection you should permanently blocklist its hardware ID as a durable long-term control"
+            "Rewriting exactly the same string checks in native C++ through JNI makes them effectively unbypassable",
+            "SafetyNet Attestation's ctsProfileMatch is the current recommended replacement",
+            "After a device fails root detection, permanently blocklist its hardware ID",
+            "MEETS_STRONG_INTEGRITY is hardware-backed and far harder to spoof than su/Magisk checks"
           ],
-          "answer": 2,
-          "explain": "Local heuristics run inside an environment the attacker fully controls and are routinely hidden by Magisk DenyList/Zygisk; porting them to native code only marginally raises the bar. MEETS_STRONG_INTEGRITY leans on hardware-backed key attestation and verified boot, making it a much stronger signal than any on-device string check. SafetyNet is deprecated and being shut down in favor of Play Integrity, and stable hardware identifiers are not available to apps (and would be privacy-blocked and unreliable)."
+          "answer": 3,
+          "explain": "MEETS_STRONG_INTEGRITY leans on hardware-backed key attestation and verified boot, a far stronger signal than any on-device string check, which Magisk DenyList/Zygisk routinely hide. Porting the same checks to native C++ (option 0) only marginally raises the bar, SafetyNet is deprecated and being shut down (option 1), and stable hardware IDs are not available to apps (option 2)."
         },
         {
           "prompt": "You add a runtime check that reads your app's own signing certificate via PackageManager (GET_SIGNING_CERTIFICATES) and aborts if its hash differs from a hardcoded value. What is the main limitation of this anti-tamper technique?",
           "options": [
-            "It cannot work at all, because apps are not permitted to read their own signing certificate at runtime",
-            "On a device the attacker controls, the comparison code can be patched out and the PackageManager result hooked to return the original hash, so it only raises attacker effort",
-            "It is fully robust as long as the expected hash lives in strings.xml rather than in compiled code",
-            "It guarantees detection of repackaging because Android refuses to install any APK whose signature was altered"
+            "On the attacker's device the check can be patched and PackageManager hooked to lie",
+            "It cannot work at all, because apps may not read their own signing certificate at runtime",
+            "It is fully robust as long as the expected hash lives in strings.xml, not in code",
+            "It guarantees detection, because Android refuses to install any APK whose signature changed"
           ],
-          "answer": 1,
-          "explain": "The check executes inside the attacker's own process, so both the branch acting on the result and the PackageManager call feeding it can be patched or hooked (e.g. with Frida) to always report the legitimate signature. Storing the expected hash in resources makes it easier to locate and patch, not harder. Android does verify signatures at install time, but an attacker simply re-signs the repackaged APK with their own key, so install-time verification never stops repackaging."
+          "answer": 0,
+          "explain": "The check runs inside the attacker's own process, so both the comparison branch and the PackageManager call feeding it can be patched or hooked (e.g. with Frida) to report the legitimate signature -- it only raises effort. Apps can read their own certificate (option 1), storing the hash in resources makes it easier to find and patch (option 2), and install-time verification never stops repackaging because the attacker re-signs (option 3)."
         },
         {
           "prompt": "Your team enables R8 with aggressive renaming (ProGuard-style obfuscation) and now calls the app 'protected.' Which characterization of what identifier obfuscation does and does not provide is correct?",
           "options": [
             "It encrypts the DEX bytecode so it cannot be decompiled without the mapping file",
-            "It renames symbols and strips debug metadata, raising reverse-engineering cost, but leaves control flow, string literals, and API calls fully visible to a decompiler or Frida",
-            "It prevents runtime instrumentation, because hooking frameworks depend on the original method names",
-            "It is a cryptographic control, so its strength scales with the length of the obfuscation key"
+            "It renames symbols and strips debug info, but leaves control flow and strings visible",
+            "It prevents runtime instrumentation, because hooks depend on original method names",
+            "It is a cryptographic control, so its strength scales with the obfuscation key length"
           ],
           "answer": 1,
-          "explain": "Renaming replaces human-readable identifiers and removes debug info, which slows an analyst but still yields runnable, decompilable bytecode; string literals and API/syscall usage remain in the clear. Frida and similar tools can hook by class/method after deobfuscation or directly by memory address/offset, so renaming does not block instrumentation. There is no key and no encryption involved, so obfuscation is not a cryptographic boundary and does not scale like one."
+          "explain": "R8/ProGuard renaming replaces human-readable identifiers and strips debug metadata, slowing an analyst but still yielding runnable, decompilable bytecode with string literals and API calls in the clear. It does not encrypt the DEX (option 0), Frida can hook by address after deobfuscation so it does not block instrumentation (option 2), and there is no key or cryptography involved (option 3)."
         },
         {
           "prompt": "Which anti-debug / anti-hook measure is described accurately?",
           "options": [
-            "Calling ptrace(PTRACE_TRACEME) so the process traces itself can block a second debugger from attaching, since a process may have only one tracer",
-            "Setting android:debuggable=\"false\" in the manifest prevents Frida from injecting into the process",
-            "Because Frida always listens on TCP 27042, blocking that single port reliably stops all Frida usage",
-            "JDWP-based Java debugging and native ptrace debugging are the same channel, so defeating one defeats the other"
+            "Setting android:debuggable=\"false\" in the manifest completely prevents Frida from injecting into the process",
+            "Frida always listens on TCP 27042, so blocking that one port reliably stops all Frida",
+            "ptrace(PTRACE_TRACEME) self-tracing blocks a second debugger; only one tracer is allowed",
+            "JDWP-based Java debugging and native ptrace debugging are the same channel"
           ],
-          "answer": 0,
-          "explain": "A process can be traced by only one tracer, so having the app ptrace itself with TRACEME prevents a later debugger (gdb, another Frida attach) from attaching, a classic anti-debug trick, though it is still defeatable on a rooted device. The debuggable flag governs JDWP/Java debugging, not Frida, which injects via ptrace or runs as an embedded gadget regardless. Frida's default port is 27042 but it can be relocated, and gadget/embedded mode needs no TCP port at all; JDWP and native ptrace are distinct channels."
+          "answer": 2,
+          "explain": "A process can be traced by only one tracer, so having the app ptrace itself with TRACEME blocks a later debugger from attaching -- a classic anti-debug trick, though still defeatable on a rooted device. The debuggable flag governs JDWP, not Frida (option 0), Frida's default port 27042 can be moved and gadget mode needs no port (option 1), and JDWP and native ptrace are distinct channels (option 3)."
         },
         {
           "prompt": "Given that every client-side control (root detection, anti-tamper, obfuscation, anti-hook) can eventually be bypassed on a device the attacker owns, which principle belongs at the top of a mobile hardening checklist?",
           "options": [
-            "Stack enough independent client-side checks that bypassing all of them at once becomes mathematically impossible",
-            "Treat the client as untrusted and enforce all authorization and business-critical validation on the server, using client integrity signals only as risk input",
-            "Move the most sensitive logic entirely into client-side native C++, since compiled native code cannot be reverse-engineered",
-            "Rely on Play Integrity as a hard gate: block any request whose verdict is not a full PASS, after which server-side checks are unnecessary"
+            "Stack enough client-side checks that bypassing them all at once becomes impossible",
+            "Move the most sensitive logic into client-side native C++, which resists reversing",
+            "Rely on Play Integrity as a hard gate; after a full PASS, server checks are unnecessary",
+            "Treat the client as untrusted and enforce authorization and validation on the server"
           ],
-          "answer": 1,
-          "explain": "On hardware the attacker controls, client defenses only raise cost and buy time, so the durable security boundary is the server: authorization, entitlement, and business rules must be enforced there, with integrity signals feeding risk scoring rather than acting as the sole gate. Client checks cannot be made mathematically unbypassable, and native C++ is still reverse-engineerable. Treating Play Integrity as a single hard gate is brittle because verdicts can be delayed, come back UNEVALUATED, or be attacked, and it never validates the actual transaction the way server-side logic does."
+          "answer": 3,
+          "explain": "On hardware the attacker controls, client defenses only buy time, so the durable boundary is the server: authorization, entitlement, and business rules belong there, with integrity signals feeding risk scoring rather than acting as the sole gate. Client checks cannot be made mathematically unbypassable (option 0), native C++ is still reverse-engineerable (option 1), and Play Integrity as a lone hard gate is brittle since verdicts can be delayed or UNEVALUATED (option 2)."
         }
       ]
     }

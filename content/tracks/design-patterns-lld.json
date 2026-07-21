@@ -141,67 +141,67 @@
           "prompt": "The lesson calls one principle the \"generator\" behind half the GoF catalogue — the one you apply by asking \"what varies here?\" Which principle is it?",
           "options": [
             "Don't Repeat Yourself (DRY)",
-            "Encapsulate what varies",
             "Single Responsibility Principle",
-            "You Aren't Gonna Need It (YAGNI)"
+            "You Aren't Gonna Need It (YAGNI)",
+            "Encapsulate what varies"
           ],
-          "answer": 1,
-          "explain": "\"Encapsulate what varies\" — find the part that changes, wall it behind a stable interface, and let it vary independently — is described as the single most important sentence in the track and the generator of the catalogue. Strategy encapsulates a varying algorithm, State a varying mode, Bridge a varying implementation axis, and Factory a varying choice of concrete class. DRY, SRP, and YAGNI are important principles but are not the one framed as generating those patterns."
+          "answer": 3,
+          "explain": "\"Encapsulate what varies\" — wall the changing part behind a stable interface and let it vary independently — is framed as the generator of the catalogue: Strategy encapsulates a varying algorithm, State a varying mode, Bridge a varying implementation axis, Factory a varying choice of concrete class. DRY, SRP, and YAGNI matter but are not the one that generates those patterns."
         },
         {
           "prompt": "A team models a Square by subclassing Rectangle. Setting the width to 5 on a Square silently forces the height to 5 as well, breaking callers that assumed independent sides. Which SOLID principle does this violate, and why?",
           "options": [
-            "Open/Closed — the Rectangle class had to be modified to add Square",
-            "Liskov Substitution — the subtype cannot honor the behavioral contract of its base",
-            "Interface Segregation — Square is forced to implement methods it does not use",
-            "Single Responsibility — Square now changes for two different reasons"
+            "Liskov Substitution — the subtype breaks the base contract",
+            "Open/Closed — Rectangle had to be modified to add Square",
+            "Interface Segregation — Square implements methods it doesn't use",
+            "Single Responsibility — Square now changes for two reasons"
           ],
-          "answer": 1,
-          "explain": "This is the canonical Liskov Substitution Principle violation: a subtype must be usable wherever its base type is, and Square breaks the base Rectangle's promise that width and height vary independently. The fix is to not inherit when the \"is-a\" breaks a behavioral promise. Open/Closed concerns extension without modification, ISP concerns fat interfaces, and SRP concerns reasons to change — none captures the broken substitutability here."
+          "answer": 0,
+          "explain": "This is the canonical Liskov Substitution violation: a subtype must be usable wherever its base type is, but Square breaks Rectangle's promise that width and height vary independently. Don't inherit when \"is-a\" breaks a behavioral promise. Open/Closed concerns extension without modification and ISP concerns fat interfaces (options 1, 2) — neither captures the broken substitutability."
         },
         {
           "prompt": "The lesson warns about a specific trap when applying DRY. Which statement best captures its guidance?",
           "options": [
-            "Always extract any two lines of similar-looking code into a shared function to eliminate repetition",
-            "Duplication is cheaper than the wrong abstraction; deduplicate knowledge, not coincidental text",
-            "DRY is obsolete and should be ignored in favor of KISS",
-            "Repeated code is acceptable only if each copy is under three lines long"
+            "Extract any two similar-looking lines into a shared function",
+            "DRY is obsolete; always prefer KISS over it",
+            "Duplication beats the wrong abstraction; dedupe knowledge",
+            "Repeated code is fine only if each copy is under three lines"
           ],
-          "answer": 1,
-          "explain": "The lesson explicitly cautions that duplication is far cheaper than the wrong abstraction: two lines that merely look alike but change for different reasons should stay apart. You deduplicate knowledge, not coincidental text. Mechanically merging any similar-looking code (option A) is exactly the premature-abstraction trap DRY warned against, and DRY is not obsolete nor governed by a line-count rule."
+          "answer": 2,
+          "explain": "The lesson cautions that duplication is far cheaper than the wrong abstraction: two lines that merely look alike but change for different reasons should stay apart — you deduplicate knowledge, not coincidental text. Mechanically merging any similar-looking code (option 0) is exactly the premature-abstraction trap DRY warned against."
         },
         {
           "prompt": "Consider this recurring smell across a codebase:\n\n    def area(shape):\n        if shape.kind == \"circle\": ...\n        elif shape.kind == \"square\": ...\n        # add triangle here... and in draw()... and in perimeter()...\n\nApplying the Open/Closed Principle, what is the best cure and its payoff?",
           "options": [
-            "Add each new shape type as another elif branch, keeping all logic centralized in one function",
-            "Give each shape a polymorphic area() method so adding a Triangle means adding one class and touching no existing function",
-            "Wrap the if/elif in a try/except so unknown shapes fail gracefully",
-            "Move the if/elif into a Singleton so there is exactly one copy of the dispatch logic"
+            "Add each new shape as another elif, keeping logic central",
+            "Give each shape a polymorphic area() method to implement",
+            "Wrap the if/elif in try/except so unknown shapes fail safely",
+            "Move the if/elif into a Singleton for one copy of dispatch"
           ],
           "answer": 1,
-          "explain": "The switch-on-type smell is cured by polymorphism: define an abstract Shape with an area() method and let each concrete class implement it, so adding a Triangle means adding one class while total_area and every other function stay untouched. That is \"open for extension, closed for modification.\" Adding more elif branches (A) perpetuates the smell across every function; try/except and Singleton address neither extensibility nor the scattered dispatch."
+          "explain": "The switch-on-type smell is cured by polymorphism: an abstract Shape with an area() method each concrete class implements, so adding a Triangle means one new class while total_area and every other function stay untouched — \"open for extension, closed for modification.\" More elif branches (option 0) spread the smell; try/except and Singleton address neither extensibility nor the scattered dispatch."
         },
         {
           "prompt": "An OrderService is written as `def __init__(self): self.sender = EmailClient()`, welding it to email forever and making it hard to test. Which refactor embodies the Dependency Inversion Principle?",
           "options": [
-            "Make EmailClient a Singleton so the whole app shares one instance",
-            "Add a second constructor that news up an SmsClient instead when needed",
-            "Define a NotificationSender abstraction and inject it into the constructor, so email, SMS, or a fake can be passed in",
-            "Move the EmailClient() call into a separate private method of OrderService"
+            "Make EmailClient a Singleton shared by the whole app",
+            "Add a second constructor that news up an SmsClient",
+            "Move the EmailClient() call into a private method",
+            "Inject a NotificationSender abstraction into it"
           ],
-          "answer": 2,
-          "explain": "Dependency Inversion means depending on an abstraction rather than a concretion: introduce a NotificationSender interface and inject it, so OrderService no longer instantiates a concrete client and becomes both swappable and testable (a fake can be passed in tests). The lesson notes DIP is what makes the other patterns pluggable. A Singleton still hard-codes the concrete type, a second constructor multiplies the coupling, and hiding the `new` in a private method leaves the concretion welded in."
+          "answer": 3,
+          "explain": "Dependency Inversion means depending on an abstraction rather than a concretion: introduce a NotificationSender interface and inject it, so OrderService no longer instantiates a concrete client and becomes both swappable and testable (a fake can be passed in tests). A Singleton (option 0) still hard-codes the concrete type, and a private method leaves the concretion welded in."
         },
         {
           "prompt": "The lesson names \"resume-driven design\" — sprinkling Factories, Singletons, and Visitors to look sophisticated — as an anti-pattern. What rule does it give to stay honest?",
           "options": [
-            "Start every design from the pattern catalogue and remove patterns only if profiling shows they are slow",
-            "Refactor TO patterns when real forces appear; don't start FROM patterns",
-            "Apply at least one creational, one structural, and one behavioral pattern to every system for balance",
-            "Prefer inheritance over composition so the design hierarchy documents which patterns are in use"
+            "Start from the catalogue; remove patterns only if profiling flags them",
+            "Apply one creational, structural, and behavioral pattern to every system",
+            "Refactor TO patterns when forces appear; don't start FROM them",
+            "Prefer inheritance over composition so the hierarchy shows patterns"
           ],
-          "answer": 1,
-          "explain": "The guiding rule is to refactor TO patterns when forces appear, not to start FROM them: write the simple version first, and only when a real smell shows up — a second algorithm, a third elif, an untestable dependency — introduce the pattern the forces demand. Speculative pattern use is itself the \"needless complexity\" smell (patternitis / YAGNI violation). The other options describe exactly the resume-driven over-engineering the lesson warns against, and the composition-over-inheritance guidance is unrelated to advertising patterns."
+          "answer": 2,
+          "explain": "The guiding rule is to refactor TO patterns when forces appear, not to start FROM them: write the simple version first, and only when a real smell shows up — a second algorithm, a third elif, an untestable dependency — introduce the pattern the forces demand. Options 0 and 1 describe exactly the resume-driven over-engineering the lesson warns against."
         }
       ]
     },
@@ -212,68 +212,68 @@
         {
           "prompt": "Both Strategy and Template Method address the pressure that \"part of an algorithm varies, the rest stays fixed.\" What is the fundamental mechanism-level difference between them?",
           "options": [
-            "Strategy varies the whole algorithm via composition (a pluggable object), while Template Method fixes the skeleton and varies individual steps via inheritance",
-            "Strategy varies steps via inheritance, while Template Method swaps whole algorithms via composition",
+            "Strategy swaps the algorithm by composition; Template Method varies steps by subclassing",
+            "Strategy varies single steps by inheritance; Template Method swaps whole algorithms by composition",
             "Strategy works only at compile time, while Template Method works only at runtime",
             "Strategy requires an abstract base class, while Template Method forbids one"
           ],
           "answer": 0,
-          "explain": "Strategy hands the context a pluggable behavior object and delegates to it, so the entire algorithm is swapped by composition. Template Method puts the fixed skeleton in an abstract base and lets subclasses fill in individual steps via inheritance. The distractors invert this or attach false timing/structural constraints; in fact it is Template Method (inheritance) that is compile-time-bound and Strategy (composition) that is swappable at runtime."
+          "explain": "Strategy hands the context a pluggable behavior object and delegates to it, so the entire algorithm is swapped by composition. Template Method puts the fixed skeleton in an abstract base and lets subclasses fill in individual steps via inheritance. Option 1 inverts this; in fact it is Template Method (inheritance) that is compile-time-bound and Strategy (composition) that is runtime-swappable, so option 2 is backwards too."
         },
         {
           "prompt": "Template Method is described as embodying the Hollywood Principle. What does that principle capture about how the pattern works?",
           "options": [
-            "\"Don't call us, we'll call you\" — the base class's template method controls the flow and calls the subclass's overridden steps, not the reverse",
-            "\"Fail fast\" — every step must validate its inputs before the next step runs",
-            "\"Composition over inheritance\" — you should always prefer injecting a collaborator over subclassing",
-            "\"Tell, don't ask\" — objects should expose behavior rather than internal state"
+            "\"Fail fast\" — each step validates inputs before the next runs",
+            "\"Don't call us, we'll call you\" — the base calls your steps",
+            "\"Composition over inheritance\" — always inject a collaborator",
+            "\"Tell, don't ask\" — expose behavior, not internal state"
           ],
-          "answer": 0,
-          "explain": "The Hollywood Principle is \"Don't call us, we'll call you\": the framework's template method drives the control flow and invokes your overridden primitive operations and hooks, inverting who is in charge. This is exactly how frameworks like JUnit or HttpServlet work — you supply doGet/setUp pieces and the runner calls them. \"Composition over inheritance\" is the maxim behind favoring Strategy, not the Hollywood Principle."
+          "answer": 1,
+          "explain": "The Hollywood Principle is \"Don't call us, we'll call you\": the framework's template method drives the control flow and invokes your overridden primitive operations and hooks, inverting who is in charge — exactly how JUnit or HttpServlet work. \"Composition over inheritance\" (option 2) is the maxim behind favoring Strategy, not the Hollywood Principle."
         },
         {
           "prompt": "In Python, `sorted(users, key=lambda u: u.age)` is cited as a real-world instance of a design pattern. Which pattern, and why?",
           "options": [
-            "Strategy — the `key` parameter is the strategy slot, and the lambda is a stateless strategy passed as a function instead of a class",
-            "Template Method — `sorted` defines the skeleton and `key` is an overridden step",
-            "Decorator — the lambda wraps each user object to add comparison behavior",
-            "Observer — `sorted` notifies the lambda for each element it processes"
+            "Template Method — sorted is the skeleton, key an overridden step",
+            "Decorator — the lambda wraps each user to add comparison",
+            "Observer — sorted notifies the lambda for each element",
+            "Strategy — key is the pluggable slot for a stateless behavior"
           ],
-          "answer": 0,
-          "explain": "`sorted(key=...)` is Strategy: the comparison behavior is the varying part, and `key` is the pluggable slot into which you inject it. Because the strategy is a single stateless computation, a lambda replaces a full SortStrategy class hierarchy — Java's `Comparator` is the same idea. It is not Template Method (there is no subclassing to fill fixed steps) nor Decorator/Observer, which have entirely different intents."
+          "answer": 3,
+          "explain": "`sorted(key=...)` is Strategy: the comparison behavior is the varying part, and `key` is the pluggable slot into which you inject it. Because the strategy is a single stateless computation, a lambda replaces a full SortStrategy class — Java's Comparator is the same idea. There is no subclassing to fill fixed steps, so it is not Template Method (option 0)."
         },
         {
           "prompt": "The lesson opens with an `if/elif` ladder on `payment_type` that reappears in `process()`, `refund()`, and `estimate_fee()`. Which SOLID principle does this smell most directly violate, and how does Strategy fix it?",
           "options": [
-            "Open/Closed Principle — Strategy lets you add a new payment method by writing a new class, touching no existing code",
-            "Single Responsibility Principle — Strategy merges all payment logic into one cohesive class",
-            "Liskov Substitution Principle — Strategy guarantees subclasses never strengthen preconditions",
-            "Interface Segregation Principle — Strategy splits the fat payment interface into many small ones"
+            "Single Responsibility — Strategy merges all payment logic into one class",
+            "Liskov Substitution — Strategy stops subclasses strengthening preconditions",
+            "Open/Closed — add a payment method as a new class, editing nothing",
+            "Interface Segregation — Strategy splits the fat interface into small ones"
           ],
-          "answer": 0,
-          "explain": "The repeated `if/elif` ladder means every new payment type forces edits to every existing ladder — the code is not closed to modification. Strategy replaces the branches with one polymorphic `self._strategy.pay(...)` call, so adding NetBankingStrategy is a new class with zero edits to existing code, satisfying Open/Closed. The other principles describe different concerns; SRP would actually push logic apart, not merge it."
+          "answer": 2,
+          "explain": "The repeated `if/elif` ladder means every new payment type forces edits to every existing ladder — the code is not closed to modification. Strategy replaces the branches with one polymorphic `self._strategy.pay(...)` call, so adding NetBankingStrategy is a new class with zero edits, satisfying Open/Closed. SRP (option 0) would push logic apart, not merge it."
         },
         {
           "prompt": "In a Template Method base class, what distinguishes a \"primitive operation\" from a \"hook\"?",
           "options": [
-            "A primitive operation is abstract and subclasses MUST implement it; a hook is concrete (often empty) and subclasses MAY override it",
+            "Primitive: abstract, subclasses MUST implement; hook: concrete, MAY override",
             "A primitive operation runs first in the skeleton; a hook always runs last",
-            "A primitive operation is private to the base class; a hook is public and callable by clients",
-            "A primitive operation is stateless; a hook is allowed to hold mutable state"
+            "A primitive operation is private to the base; a hook is public to clients",
+            "A primitive operation is stateless; a hook may hold mutable state"
           ],
           "answer": 0,
-          "explain": "Primitive operations are the abstract steps subclasses are required to fill in (like `parse`), while hooks are concrete methods with a default — often a no-op like an empty `validate()` — that subclasses can optionally override. The distinction is about obligation (must vs may) and default provision, not ordering, visibility, or statefulness. A hidden empty hook nobody knows to override is even called out as a pitfall."
+          "explain": "Primitive operations are the abstract steps subclasses are required to fill in (like `parse`), while hooks are concrete methods with a default — often a no-op like an empty `validate()` — that subclasses can optionally override. The distinction is obligation (must vs may) and default provision, not ordering, visibility, or statefulness (options 1, 2, 3)."
         },
         {
           "prompt": "You have a Template Method report generator whose only varying step is `render` (HTML vs CSV). The lesson says a second varying axis is the signal to refactor. When should you extract a step into an injected Strategy instead of leaving it as an overridden subclass step?",
           "options": [
-            "When variation multiplies along a second independent axis, causing a combinatorial subclass explosion, or when the step must be swapped at runtime and tested in isolation",
-            "Whenever the base class has more than three methods, regardless of how the steps vary",
-            "Only when the language lacks abstract classes, forcing composition as a workaround",
-            "Never — once a design uses Template Method, mixing in Strategy violates the pattern's contract"
+            "When the base class has more than three methods, regardless of variation",
+            "When a second independent axis of variation causes subclass explosion",
+            "Only when the language lacks abstract classes, forcing composition",
+            "Never — mixing Strategy into Template Method breaks its contract"
           ],
-          "answer": 0,
-          "explain": "Template Method binds each variant to a subclass chosen at compile time; if a second axis (e.g., fetcher × renderer) also varies, the subclass count explodes combinatorially. Extracting the varying step into an injected Strategy makes it runtime-swappable, independently testable, and mixable with any other axis — trading the fixed inheritance axis for composability. The lesson explicitly recommends this refactor and favoring Strategy when in doubt, so it is neither forbidden nor tied to method counts or language limitations."
+          "answer": 1,
+          "explain": "Template Method binds each variant to a subclass chosen at compile time; if a second axis (e.g., fetcher x renderer) also varies, the subclass count explodes combinatorially. Extracting the varying step into an injected Strategy makes it runtime-swappable, independently testable, and mixable with any other axis. The lesson recommends this refactor, so it is neither forbidden nor tied to method counts (options 0, 3)."
         }
       ]
     }

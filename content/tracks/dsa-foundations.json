@@ -104,13 +104,13 @@
         {
           "prompt": "What is the time complexity of a loop over n items that, inside the loop, calls `x in some_list` where the list also has up to n items?",
           "options": [
+            "O(n^2)",
             "O(n)",
             "O(log n)",
-            "O(n^2)",
             "O(1)"
           ],
-          "answer": 2,
-          "explain": "`x in some_list` is an O(n) scan, and it runs inside an O(n) loop. Nested costs multiply: O(n) * O(n) = O(n^2). Switching the list to a set makes the lookup O(1) and the whole thing O(n)."
+          "answer": 0,
+          "explain": "`x in some_list` is an O(n) scan running inside an O(n) loop; nested costs multiply to O(n^2). It would only be O(n) if the membership test were O(1), e.g. by using a set instead of a list."
         },
         {
           "prompt": "Simplify O(3n^2 + 100n + 50) using Big-O rules.",
@@ -121,40 +121,40 @@
             "O(n)"
           ],
           "answer": 1,
-          "explain": "Drop constant factors (the 3) and keep only the dominant term. The n^2 term grows faster than n and than the constant, so everything reduces to O(n^2)."
+          "explain": "Drop constant factors (the 3) and lower-order terms; only the dominant n^2 survives, giving O(n^2). O(3n^2) illegally keeps a constant factor, and O(n^2 + n) keeps a dominated lower-order term."
         },
         {
           "prompt": "Two separate (non-nested) loops each run over n items, one after the other. Total time complexity?",
           "options": [
             "O(n^2)",
-            "O(2n) which stays O(2n)",
+            "O(n log n)",
             "O(n)",
             "O(log n)"
           ],
           "answer": 2,
-          "explain": "Sequential loops add: O(n) + O(n) = O(2n), and constants are dropped, giving O(n). Only nested loops multiply into O(n^2)."
+          "explain": "Sequential (non-nested) loops add: O(n) + O(n) = O(2n) = O(n). Only nesting one loop inside another multiplies them into O(n^2)."
         },
         {
           "prompt": "An algorithm halves its remaining input each step until nothing is left. What is its complexity?",
           "options": [
             "O(n)",
-            "O(log n)",
             "O(n log n)",
-            "O(1)"
+            "O(1)",
+            "O(log n)"
           ],
-          "answer": 1,
-          "explain": "Repeatedly halving means the number of steps is how many times you can divide n by 2, which is log2(n). That is O(log n), the signature of binary search."
+          "answer": 3,
+          "explain": "Halving the input each step means the step count is log2(n), i.e. O(log n) — the signature of binary search. O(n log n) would arise only if O(n) work happened at each of the log n levels."
         },
         {
           "prompt": "Why does the `has_duplicate_fast` version using a set beat the nested-loop version, and what does it cost?",
           "options": [
-            "It is O(n) time but uses O(n) extra space for the set",
-            "It is O(1) time and O(1) space",
-            "It is O(n^2) time but O(1) space",
-            "It is faster only because sets are written in C"
+            "O(n) time, O(n) extra space",
+            "O(n) time, O(1) extra space",
+            "O(n^2) time, O(1) extra space",
+            "O(log n) time, O(n) extra space"
           ],
           "answer": 0,
-          "explain": "The set version makes a single O(n) pass with O(1) lookups, so it's O(n) time. The trade-off is O(n) extra memory to hold the seen values, the classic time-versus-space exchange."
+          "explain": "The set version makes one O(n) pass with O(1) lookups, so O(n) time, but it stores up to n seen values, costing O(n) extra space — the classic time-for-space trade. 'O(n) time, O(1) space' is tempting but forgets the set's memory."
         }
       ]
     },
@@ -167,55 +167,55 @@
           "options": [
             "Decrement right to shrink the sum",
             "Increment left to grow the sum",
-            "Return -1 immediately",
-            "Move both pointers inward"
+            "Give up and return -1 right away",
+            "Move both pointers inward together"
           ],
           "answer": 1,
-          "explain": "Because the array is sorted, the only way to increase the sum is to bring in a larger value, which means advancing left rightward. Moving right leftward would only make the sum smaller."
+          "explain": "The array is sorted, so the only way to raise a too-small sum is to admit a larger value by advancing left. Decrementing right would shrink the sum further, and returning -1 wrongly abandons a search that has not failed."
         },
         {
           "prompt": "Why can't you safely apply the classic left/right two-pointer sum technique to an UNSORTED array?",
           "options": [
-            "Two pointers only work on strings",
-            "The decision of which pointer to move relies on sorted order to know if the sum is too big or too small",
-            "Unsorted arrays have no indices",
-            "It would use too much memory"
+            "Two pointers only apply to linked lists, not arrays",
+            "Without sorting, indices can no longer be compared",
+            "Deciding which pointer to move needs the array sorted",
+            "Hashing is always required before using two pointers"
           ],
-          "answer": 1,
-          "explain": "The whole logic hinges on order: a sum being too small tells you to move left up ONLY because larger values sit to the right. Without sorting, that guarantee is gone, so you'd sort first or use a hash set instead."
+          "answer": 2,
+          "explain": "The move decision relies on order: a too-small sum tells you to advance left ONLY because larger values sit to the right. Without sorting that guarantee vanishes, so you'd sort first or use a hash set. Indices stay perfectly comparable in an unsorted array — value order, not indexing, is what's missing."
         },
         {
           "prompt": "Trace `remove_zeros([0, 1, 0, 2])`. What does the read/write pointer scheme produce?",
           "options": [
-            "[1, 2, 0, 0]",
             "[0, 0, 1, 2]",
             "[1, 0, 2, 0]",
-            "[0, 1, 0, 2]"
+            "[0, 1, 0, 2]",
+            "[1, 2, 0, 0]"
           ],
-          "answer": 0,
-          "explain": "The write pointer copies non-zero values in order: 1 goes to index 0, 2 goes to index 1. Then the tail (indices 2 and 3) is filled with zeros, yielding [1, 2, 0, 0]."
+          "answer": 3,
+          "explain": "The write pointer copies non-zero values left-to-right: 1 to index 0, 2 to index 1; then the tail (indices 2 and 3) is filled with zeros, giving [1, 2, 0, 0]. [0, 0, 1, 2] would come from pushing zeros to the front instead."
         },
         {
           "prompt": "For the UNSORTED two-sum, why is the hash-map solution O(n) instead of the brute-force O(n^2)?",
           "options": [
-            "It sorts the array first",
-            "As it scans, it checks in O(1) whether the needed complement was already seen, replacing the inner loop",
-            "Dictionaries are always faster than arrays",
-            "It uses two pointers"
+            "Each element's complement is found in O(1) via the map",
+            "It sorts the array, enabling binary search each step",
+            "Dictionaries have lower constant factors than lists",
+            "It uses two pointers from both ends of the array"
           ],
-          "answer": 1,
-          "explain": "Brute force pairs every element with every other (O(n^2)). The map version makes one pass and, for each element, does an O(1) lookup for target - x, eliminating the inner loop, so it's O(n) time and O(n) space."
+          "answer": 0,
+          "explain": "Brute force pairs every element with every other (O(n^2)). The map version makes one pass and looks up target - x in O(1), removing the inner loop, so O(n) time and O(n) space. It never sorts — sorting would add an O(n log n) step."
         },
         {
           "prompt": "You need to count how many times each word appears in a list. Which tool fits best?",
           "options": [
-            "A sorted array with binary search",
-            "A stack",
-            "A hash map / Counter keyed by word",
-            "Two pointers"
+            "A sorted array searched with binary search",
+            "A hash map (Counter) keyed by each word",
+            "A stack that pushes each repeated word",
+            "Two pointers sweeping the word list"
           ],
-          "answer": 2,
-          "explain": "Frequency counting attaches a running count to each distinct key, which is exactly what a hash map (Counter) does in a single O(n) pass. A set only tracks presence, not counts."
+          "answer": 1,
+          "explain": "Frequency counting attaches a running count to each distinct key — exactly what a hash map / Counter does in one O(n) pass. A set only tracks presence, and a stack (LIFO) has no notion of per-key counts."
         }
       ]
     },
@@ -226,57 +226,57 @@
         {
           "prompt": "Why is naive recursive Fibonacci `fib_slow` exponential, O(2^n)?",
           "options": [
-            "Recursion is always exponential",
-            "It recomputes the same subproblems many times over instead of reusing them",
-            "It uses too much memory",
-            "Addition is slow"
+            "All recursive algorithms run in exponential time",
+            "Deep recursion exhausts the call-stack memory",
+            "It recomputes the same subproblems repeatedly",
+            "Adding large Fibonacci numbers is itself slow"
           ],
-          "answer": 1,
-          "explain": "Each call branches into two more, and identical subproblems like fib(2) get recomputed again and again. That repeated work explodes exponentially. Memoization caches each result so each subproblem is solved once, dropping it to O(n)."
+          "answer": 2,
+          "explain": "Each call branches into two, and identical subproblems like fib(2) are recomputed exponentially often. Memoization caches each result so each subproblem is solved once, giving O(n). Recursion is not inherently exponential — binary search recurses in O(log n)."
         },
         {
           "prompt": "The bottom-up `fib_dp` keeps only `prev` and `curr`. What is its space complexity?",
           "options": [
             "O(n)",
-            "O(1)",
             "O(log n)",
-            "O(n^2)"
+            "O(n^2)",
+            "O(1)"
           ],
-          "answer": 1,
-          "explain": "Because each Fibonacci value depends only on the previous two, the code stores just two variables regardless of n. That's O(1) space, an improvement over the O(n) cache of the memoized version."
+          "answer": 3,
+          "explain": "Each value depends only on the previous two, so the code keeps just two variables regardless of n — O(1) space, versus the O(n) cache used by the memoized top-down version."
         },
         {
           "prompt": "In the `permutations` backtracking code, what bug appears if you write `result.append(path)` instead of `result.append(path[:])`?",
           "options": [
-            "It runs faster with no downside",
-            "Every stored result points to the same list, which keeps mutating, so all results end up identical (empty)",
-            "It raises a syntax error",
-            "It returns only the first permutation"
+            "All results alias one list that keeps mutating",
+            "It runs faster by skipping the list copy",
+            "It raises an IndexError on the final pop",
+            "It stores only the first permutation found"
           ],
-          "answer": 1,
-          "explain": "`path` is a reference to one list that backtracking keeps modifying with append/pop. Storing the reference means every saved entry reflects the final state. `path[:]` stores an independent snapshot copy, which is what you want."
+          "answer": 0,
+          "explain": "`path` is one list that backtracking keeps mutating with append/pop; storing the reference makes every saved entry reflect its final (empty) state, so all results look identical. `path[:]` stores an independent snapshot. The bug is silent — no exception is raised."
         },
         {
           "prompt": "Which change to `binary_search` most likely causes an INFINITE loop?",
           "options": [
-            "Using mid = lo + (hi - lo) // 2",
+            "Using mid = lo + (hi - lo) // 2 for the midpoint",
+            "Setting lo = mid instead of mid + 1 on a low miss",
             "Setting lo = mid + 1 when nums[mid] < target",
-            "Setting lo = mid (instead of mid + 1) when nums[mid] < target",
-            "Returning -1 at the end"
+            "Returning -1 after the loop ends with no match"
           ],
-          "answer": 2,
-          "explain": "If you assign lo = mid rather than mid + 1, the range can stop shrinking when lo and hi are adjacent, so the loop condition never becomes false. Always move the bound past mid to guarantee progress."
+          "answer": 1,
+          "explain": "Assigning lo = mid rather than mid + 1 lets the range stop shrinking when lo and hi are adjacent (mid == lo), so the loop never terminates. Always move the bound past mid. `mid = lo + (hi - lo) // 2` is in fact the safe, overflow-free midpoint."
         },
         {
           "prompt": "Which problem is the BEST fit for dynamic programming?",
           "options": [
-            "Sorting an array of distinct numbers",
-            "Counting the number of distinct ways to climb n stairs taking 1 or 2 steps",
-            "Finding a value in a sorted array",
-            "Reversing a linked list"
+            "Sorting an array of n distinct integers",
+            "Finding a target value in a sorted array",
+            "Counting ways to climb n stairs by 1 or 2 steps",
+            "Reversing a singly linked list in place"
           ],
-          "answer": 1,
-          "explain": "Counting stair-climbing ways has overlapping subproblems (ways(n) depends on ways(n-1) and ways(n-2), which share sub-cases) and optimal/countable substructure, the hallmarks of DP. The others have no overlapping subproblems to cache."
+          "answer": 2,
+          "explain": "Counting stair-climb ways has overlapping subproblems — ways(n) depends on ways(n-1) and ways(n-2), which share sub-cases — the hallmark of DP. Sorting, searching, and list reversal have no overlapping subproblems to cache."
         }
       ]
     }
