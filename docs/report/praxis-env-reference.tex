@@ -115,6 +115,10 @@ Copy \texttt{.env.example} to \texttt{apps/api/.env} and fill it in; \texttt{.en
 \addlinespace[2pt]
 \texttt{\small AI\_GEN\_TIMEOUT\_MS} & \texttt{\scriptsize 300000} & \RaggedRight\small generation timeout; raise for slow local models \\
 \addlinespace[2pt]
+\texttt{\small AI\_CHAT\_TIMEOUT\_MS} & \texttt{\scriptsize 90000} & \RaggedRight\small Deadline for INTERACTIVE calls (general chat, mentor hint/follow-up, interviewer turn, Ask, Explain-Back) where someone is watching a spinner. Kept separate from AI\_GEN\_TIMEOUT\_MS: a chat turn on the 300 s generation budget is indistinguishable from a hang. \\
+\addlinespace[2pt]
+\texttt{\small AI\_THINKING} & \texttt{\scriptsize false} & \RaggedRight\small Let reasoning models (Qwen3, DeepSeek-R1, gpt-oss…) emit their chain-of-thought. OFF because Ollama budgets thinking and the visible answer against the SAME token cap, so at conversational caps the think block eats it all and the reply comes back empty. Turn on only with a big model. \\
+\addlinespace[2pt]
 \texttt{\small AI\_EMBED\_ENABLED} & \texttt{\scriptsize true} & \RaggedRight\small Local embeddings (semantic search / mentor recall) — always an Ollama-style /api/embeddings endpoint, independent of the chat provider. \\
 \addlinespace[2pt]
 \texttt{\small AI\_EMBED\_ENDPOINT} & \texttt{\scriptsize (falls back to AI\_ENDPOINT → http://localhost:11434)} & \RaggedRight\small defaults to AI\_ENDPOINT if unset \\

@@ -153,6 +153,21 @@ export const config = {
     embedModel: process.env.AI_EMBED_MODEL ?? 'nomic-embed-text',
     embedDim: Number(process.env.AI_EMBED_DIM ?? 768),
     genTimeoutMs: Number(process.env.AI_GEN_TIMEOUT_MS ?? 300000),
+    /**
+     * Deadline for INTERACTIVE calls (mentor hint/follow-up, interviewer turn, Ask, Explain-Back)
+     * where a human is watching a spinner. Generation jobs run in the background and may take
+     * minutes, but a chat turn that inherited that 300 s budget looked exactly like a hang — so
+     * the two deadlines are separate. 90 s is comfortably above a warm local 7–9B reply and well
+     * under the point where a user (or a proxy) gives up.
+     */
+    chatTimeoutMs: Number(process.env.AI_CHAT_TIMEOUT_MS ?? 90000),
+    /**
+     * Let reasoning models emit their chain-of-thought. OFF by default: Ollama budgets thinking
+     * and the visible answer against the SAME num_predict, so at conversational token caps the
+     * think block ate the entire budget and the user got an empty reply. Turn on only with a
+     * large model and generous maxTokens.
+     */
+    thinking: bool(process.env.AI_THINKING, false),
   },
 
   // ── Notifications ──

@@ -7,9 +7,10 @@ import { getSettings } from '../settings.js';
 import { getLearnerProfile, generateHint, followUpHint, getMentorHistory, saveMentorExchange, deleteMentorExchange, getSuggestions, getRevisions, reviewRevision } from './mentor.js';
 import { getCoverage } from './topics.js';
 import { getDailyPlan, getPlanProgress, setPlanProgress, PLAN_DATE_RE } from './plan.js';
-import { getRoadmap, getPostmortem, getRoadmapHistory, getDayDetail, MONTH_RE } from './roadmap.js';
-import { getTopicDecay } from './decay.js';
+import { getRoadmap, getPostmortem, getRoadmapHistory, getDayDetail, getActuals, MONTH_RE } from './roadmap.js';
+import { getTopicDecay, getTopicDecayReport } from './decay.js';
 import { startInterview, interviewTurn, evaluateInterview } from './interview.js';
+import { listConversations, createConversation, renameConversation, deleteConversation, getMessages, sendMessage, retryLast } from './chat.js';
 
 export async function aiRoutes(app: FastifyInstance) {
   app.get('/api/ai/status', async () => providerStatus());
@@ -31,6 +32,13 @@ export async function aiRoutes(app: FastifyInstance) {
   app.get('/api/decay', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
     return { topics: await getTopicDecay(uid) };
+  });
+
+  // Same signal under the coverage namespace, with the full report shape
+  // ({ decaying, steady, counts, methodology }) — decay is a coverage dimension.
+  app.get('/api/coverage/decay', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    return getTopicDecayReport(uid);
   });
 
   // Today's plan: focus topic + problems to solve + revisions due + reading + a drill.
@@ -59,6 +67,18 @@ export async function aiRoutes(app: FastifyInstance) {
     const d = b.date ? String(b.date) : new Date().toISOString().slice(0, 10);
     return setPlanProgress(uid, d, String(b.itemKey), b.done !== false);
   });
+  // Tick one plan item. Same operation as POST /api/plan/progress, accepting `key` as well as
+  // `itemKey` so either spelling of the stable item key works.
+  app.post('/api/plan/item', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'plan-progress', 120, 60000)) return;
+    const b = (req.body ?? {}) as { date?: string; key?: string; itemKey?: string; done?: boolean };
+    const key = b.key ?? b.itemKey;
+    if (!key) return reply.code(400).send({ error: 'key is required' });
+    if (b.date && !PLAN_DATE_RE.test(String(b.date))) return reply.code(400).send({ error: 'date must be YYYY-MM-DD' });
+    const d = b.date ? String(b.date) : new Date().toISOString().slice(0, 10);
+    return setPlanProgress(uid, d, String(key), b.done !== false);
+  });
 
   // Roadmap hierarchy: this month + active week + today's derived focus (all visible).
   // `?period=YYYY-MM` reaches a PAST month; stored plans are returned as-is, never rebuilt.
@@ -82,6 +102,18 @@ export async function aiRoutes(app: FastifyInstance) {
     const date = String((req.params as any).date || '');
     if (!PLAN_DATE_RE.test(date)) return reply.code(400).send({ error: 'date must be YYYY-MM-DD' });
     return getDayDetail(uid, date);
+  });
+
+  // A RANGE of actual days — what powers "how much did I do that week/month?". The service
+  // clamps the span to 366 days, so a wide ?from= can't turn into a full-table scan.
+  app.get('/api/roadmap/actuals', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'roadmap-actuals', 60, 60000)) return;
+    const q = (req.query as any) ?? {};
+    for (const k of ['from', 'to']) {
+      if (q[k] && !PLAN_DATE_RE.test(String(q[k]))) return reply.code(400).send({ error: `${k} must be YYYY-MM-DD` });
+    }
+    return getActuals(uid, q.from ? String(q.from) : undefined, q.to ? String(q.to) : undefined);
   });
   app.post('/api/roadmap/regenerate', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
@@ -210,5 +242,65 @@ export async function aiRoutes(app: FastifyInstance) {
   app.get('/api/ai/features', async () => {
     const s = await getSettings();
     return { askLibrary: s.aiAskLibrary, explainBack: s.aiExplainBack };
+  });
+
+  // ── General-purpose chat, with saved history ───────────────────────────────
+  // A missing / unowned conversation is 404, never 403: whether id 12 exists is itself
+  // information about another user's account.
+  const NOT_FOUND = { error: 'That conversation does not exist.' };
+
+  app.get('/api/chat/conversations', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    return { conversations: await listConversations(uid) };
+  });
+
+  app.post('/api/chat/conversations', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'chat-new', 30, 60000)) return;
+    const b = (req.body ?? {}) as { title?: string };
+    return createConversation(uid, b.title ? String(b.title) : undefined);
+  });
+
+  app.get('/api/chat/conversations/:id', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const r = await getMessages(uid, Number((req.params as { id: string }).id));
+    return r ?? reply.code(404).send(NOT_FOUND);
+  });
+
+  app.patch('/api/chat/conversations/:id', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const b = (req.body ?? {}) as { title?: string };
+    if (!b.title || !String(b.title).trim()) return reply.code(400).send({ error: 'title is required' });
+    const r = await renameConversation(uid, Number((req.params as { id: string }).id), String(b.title));
+    return r ?? reply.code(404).send(NOT_FOUND);
+  });
+
+  app.delete('/api/chat/conversations/:id', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const ok = await deleteConversation(uid, Number((req.params as { id: string }).id));
+    return ok ? { ok: true } : reply.code(404).send(NOT_FOUND);
+  });
+
+  // Post a turn and get the answer. A provider failure is a 200 carrying status!=='ok' rather
+  // than an HTTP error: the user's message WAS saved, and the client needs the transcript back
+  // to render it alongside the reason the reply is missing. See the note atop chat.ts — nothing
+  // is ever persisted as an assistant turn on a failure.
+  app.post('/api/chat/conversations/:id/messages', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'chat-send', 30, 60000)) return;
+    const b = (req.body ?? {}) as { content?: string };
+    if (!b.content || !String(b.content).trim()) return reply.code(400).send({ error: 'content is required' });
+    const r = await sendMessage(uid, Number((req.params as { id: string }).id), String(b.content));
+    return r ?? reply.code(404).send(NOT_FOUND);
+  });
+
+  // Re-ask the last question after a failed turn. Takes no body on purpose: the question is
+  // already stored, and re-posting the text would append a second identical user message for one
+  // failure that was never the user's. Shares the send rate limit — it is the same model call.
+  app.post('/api/chat/conversations/:id/retry', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (rateLimited(req, reply, 'chat-send', 30, 60000)) return;
+    const r = await retryLast(uid, Number((req.params as { id: string }).id));
+    return r ?? reply.code(404).send(NOT_FOUND);
   });
 }

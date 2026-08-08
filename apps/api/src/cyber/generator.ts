@@ -3,8 +3,8 @@ import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { generate } from '../ai/provider.js';
-import { genJSON } from '../ai/generation.js';
+import { generate, providerStatus, EmptyResponseError } from '../ai/provider.js';
+import { genJSON, GenRejected } from '../ai/generation.js';
 import { query } from '../db.js';
 import { upsert } from '../dialect.js';
 import { LABS_DIR, sha256, seedLabs } from './service.js';
@@ -13,6 +13,20 @@ import { upsertEmbedding } from '../ai/embeddings.js';
 const exec = promisify(execFile);
 const docker = (args: string[], timeout = 180000) => exec('docker', args, { timeout });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// The difficulty vocabulary is dual, and scoring off the raw string quietly paid an 'advanced'
+// lab the same 100 points as a beginner one. Normalize first, then score.
+const DIFFICULTY: Record<string, 'easy' | 'medium' | 'hard'> = {
+  beginner: 'easy', easy: 'easy', intermediate: 'medium', medium: 'medium', advanced: 'hard', hard: 'hard',
+};
+// Kept in step with the hand-authored corpus, because the two ladders are added into ONE score
+// (getCyberOverview sums labs.points regardless of origin). At 150/200 a generated HARD lab paid
+// less than a hand-written MEDIUM one, and the same as a hand-written hard lab from the original
+// commit — so difficulty stopped predicting reward. Live DB (36 labs) modes: easy 100 (16 of 17),
+// medium 200 (10 of 15), hard 300 (the two labs authored after the ladder widened; jwt-none and
+// pickle-deser still sit at 200 from the initial commit and are the stragglers, not the standard).
+const LAB_POINTS = { easy: 100, medium: 200, hard: 300 } as const;
+const labPoints = (difficulty: string) => LAB_POINTS[DIFFICULTY[String(difficulty ?? '').toLowerCase()] ?? 'easy'];
 
 /** Strip ``` fences and any leading prose so a plain-code generation yields runnable source. */
 function stripFences(s: string): string {
@@ -23,18 +37,85 @@ function stripFences(s: string): string {
 // Content failures the USER can fix by retrying (bad model output) vs infrastructure
 // failures the OPERATOR must fix (Docker/model down). Prefixes drive job status + the
 // message shown in AI Studio, so a lab is never silently "rejected" for an infra reason.
-class LabRejected extends Error { constructor(reason: string) { super('lab rejected: ' + reason); } }
-class LabInfra extends Error { constructor(reason: string) { super('lab error: ' + reason); } }
+class LabRejected extends Error {
+  constructor(reason: string, options?: ErrorOptions) { super('lab rejected: ' + reason, options); this.name = 'LabRejected'; }
+}
+class LabInfra extends Error {
+  constructor(reason: string, options?: ErrorOptions) { super('lab error: ' + reason, options); this.name = 'LabInfra'; }
+}
 
-/** fetch with a hard timeout — a generated (untrusted) app must never stall the worker. */
-async function fetchText(url: string, opts: RequestInit = {}, ms = 6000): Promise<{ ok: boolean; text: string }> {
+/**
+ * Turn a `generate()` / `genJSON()` failure into the RIGHT one of those two.
+ *
+ * The old catch rendered every failure as 'the code model could not be reached through the
+ * configured "<id>" provider', which is false for three of the four ways this can fail:
+ *   • no provider configured — `getProvider()` resolved to the offline heuristic stub, so no
+ *     call was ever attempted. Nothing was unreachable; nothing was reached for.
+ *   • cloud budget exhausted — we refused to spend, before any request left the process.
+ *   • EmptyResponseError — the provider WAS reached, answered 200, and returned no text. This is
+ *     the common reasoning-model case (thinking eats the whole num_predict budget), and it is a
+ *     CONTENT miss that a retry or a different model fixes → 'rejected', matching how
+ *     classifyGenError already treats a bare EmptyResponseError.
+ * Only the fourth — transport/HTTP/timeout — is genuinely "could not be reached".
+ *
+ * Detection is on the error itself (its type, or a message the same repo wrote) rather than on
+ * re-derived provider state, which can drift between the throw and the catch.
+ */
+function classifyModelFailure(e: unknown, role: 'lab-spec' | 'code'): LabRejected | LabInfra {
+  const detail = e instanceof Error ? e.message : String(e);
+  const st = providerStatus();
+  const via = st.provider; // EFFECTIVE id: naming the configured-but-overridden one misdirects.
+  if (e instanceof EmptyResponseError) {
+    return new LabRejected(
+      `the "${via}" provider was reached and answered, but returned no ${role} text (${detail}).`
+      + ` This is what a reasoning model does when its hidden thinking consumes the whole token`
+      + ` budget. Try again, raise the budget, or pick a non-reasoning code model in Settings.`,
+      { cause: e });
+  }
+  if (/requires a real AI provider/i.test(detail)) {
+    return new LabInfra(
+      `no AI model is configured — the effective provider is the offline "heuristic" stub, which`
+      + ` cannot write lab code, so no request was made.`
+      + (st.configuredProvider === 'anthropic' && !st.keyConfigured
+        ? ` The "anthropic" provider is selected but no API key is set.` : '')
+      + ` Set AI_PROVIDER=ollama (local model) or anthropic (with a key), in Settings or .env.`,
+      { cause: e });
+  }
+  if (/token budget/i.test(detail)) {
+    return new LabInfra(
+      `the daily cloud AI budget is used up (${st.cloudTokensUsedToday} of`
+      + ` ${st.dailyTokenBudget} tokens), so the ${role} request was not sent — the "${via}"`
+      + ` provider was never contacted. Raise AI_DAILY_TOKEN_BUDGET or switch to a local model.`,
+      { cause: e });
+  }
+  return new LabInfra(
+    `the ${role} model could not be reached through the configured "${via}" provider (${detail}).`
+    + ` Check that provider in Settings.`,
+    { cause: e });
+}
+
+/**
+ * fetch with a hard timeout — a generated (untrusted) app must never stall the worker.
+ *
+ * `transport` is set only when the request never produced a response at all (connection
+ * refused, socket reset, or our own abort). It is deliberately distinct from a non-2xx
+ * reply: a 500 whose body still leaks the flag is a *valid* exploit, so `ok` is left to
+ * speak for the HTTP status alone. The old bare `catch` collapsed the two, and the
+ * exploit probe then read an empty body as "the flag was not capturable" — blaming the
+ * model for a container that had died under the probe.
+ */
+async function fetchText(url: string, opts: RequestInit = {}, ms = 6000):
+  Promise<{ ok: boolean; text: string; transport: string | null }> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
     const r = await fetch(url, { ...opts, signal: ctrl.signal });
-    return { ok: r.ok, text: await r.text() };
-  } catch {
-    return { ok: false, text: '' };
+    return { ok: r.ok, text: await r.text(), transport: null };
+  } catch (e) {
+    const detail = ctrl.signal.aborted
+      ? `no response within ${ms}ms`
+      : e instanceof Error ? (e.message || e.name) : String(e);
+    return { ok: false, text: '', transport: detail };
   } finally {
     clearTimeout(t);
   }
@@ -103,7 +184,14 @@ export async function generateAndValidateLab(category: string, difficulty: strin
 The exploit object must describe the EXACT request that makes the app print the flag. Use "query" for GET params or "form" for POST form fields (omit the unused one).${practice ? ' The "brief" must be solvable-from-scratch: state the goal without spoiling the technique.' : ''}`;
   let lab: GenLab;
   try { lab = await genJSON<GenLab>(sys, metaUser, 1500); }
-  catch { throw new LabRejected('the model did not return a valid lab spec (JSON). Try again, or pick a more specific topic.'); }
+  catch (e) {
+    // genJSON already separates the two: it raises GenRejected only when the model ANSWERED with
+    // text nobody could parse (after a repair round), and re-throws transport/budget/empty errors
+    // untouched. The old bare `catch {}` discarded that distinction and told the user to "pick a
+    // more specific topic" when the real answer was "your provider is not configured".
+    if (e instanceof GenRejected) throw new LabRejected(e.detail, { cause: e });
+    throw classifyModelFailure(e, 'lab-spec');
+  }
   if (!lab.slug || !lab.title || !lab.exploit?.path) throw new LabRejected('the model omitted required fields (slug / title / exploit). Try again.');
 
   // ── Step 2: the vulnerable app as PLAIN Python (fence-stripped), built to match the
@@ -121,7 +209,7 @@ Hard requirements:
 Output ONLY the raw Python source code. No prose, no explanation, no markdown fences.`;
   let appRaw: string;
   try { appRaw = await generate(sys, appUser, { maxTokens: 3500, temperature: 0.3 }); }
-  catch (e) { throw new LabInfra('the code model could not be reached (' + (e instanceof Error ? e.message : String(e)) + '). Is Ollama running?'); }
+  catch (e) { throw classifyModelFailure(e, 'code'); }
   lab.app_py = stripFences(appRaw);
   lab.flag = 'USE_ENV';
   if (!lab.app_py || lab.app_py.length < 40) throw new LabRejected('the model produced no usable app code. Try again.');
@@ -137,7 +225,7 @@ Output ONLY the raw Python source code. No prose, no explanation, no markdown fe
   const briefFallback = `## Goal\n${lab.summary || 'Exploit the vulnerability in this app and capture the flag.'}\n\nFind and exploit the flaw yourself, then submit the \`praxis{...}\` flag. Stuck? Reveal the walkthrough when you're ready.`;
   const manifest = {
     slug, title: lab.title || slug, category, difficulty,
-    points: difficulty === 'hard' ? 200 : difficulty === 'medium' ? 150 : 100,
+    points: labPoints(difficulty),
     containerPort: 5000, requires: [], flag,
     mode, brief: practice ? (lab.brief || briefFallback) : undefined,
     summary: lab.summary || 'AI-generated vulnerability lab.',
@@ -176,15 +264,23 @@ Output ONLY the raw Python source code. No prose, no explanation, no markdown fe
         reason = 'exploit path escaped the lab host';
       } else {
         for (const [k, v] of Object.entries(lab.exploit.query ?? {})) target.searchParams.set(k, String(v));
-        let res: { ok: boolean; text: string };
+        let res: { ok: boolean; text: string; transport: string | null };
         if (lab.exploit.method === 'GET') {
           res = await fetchText(target.toString(), {}, 8000);
         } else {
           const form = new URLSearchParams(lab.exploit.form ?? lab.exploit.query ?? {});
           res = await fetchText(target.toString(), { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() }, 8000);
         }
-        validated = res.text.includes(flag);
-        reason = validated ? 'ok' : 'the flag was not capturable via the model\'s stated exploit';
+        if (res.transport) {
+          // The app answered /health, then never answered the exploit. We learned nothing
+          // about the exploit itself, so this must not be recorded as a rejected lab —
+          // flag it as infrastructure and say which request died.
+          infra = true;
+          reason = `the lab app stopped answering during exploit replay (${res.transport}), so the walkthrough could not be checked`;
+        } else {
+          validated = res.text.includes(flag);
+          reason = validated ? 'ok' : 'the flag was not capturable via the model\'s stated exploit';
+        }
       }
     }
   } catch (e) {

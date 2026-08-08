@@ -10,6 +10,7 @@ import { validateNotifyPatch } from '../src/notify/routes.js';
 import {
   buildJwtAssertion, inferProvider, maskToken, resetPushAuthCache, sendToDevice, shouldDisable,
 } from '../src/notify/push.js';
+import { deriveTitle, withinBudget } from '../src/ai/chat.js';
 
 test('password hashing round-trips and rejects wrong password', () => {
   const h = hashPassword('correct horse battery staple');
@@ -480,4 +481,51 @@ test('only the token\'s own transport may retire it', async () => {
   assert.equal(result.ok, false);
   assert.equal(shouldDisable(result), false, 'an FCM token survives an Expo rejection');
   assert.match(result.error, /not a valid Expo push token/, 'but the reason is still reported');
+});
+
+// ── Chat: title derivation and the context budget ─────────────────────────────
+
+const stored = (role: 'user' | 'assistant', content: string): any =>
+  ({ id: 1, role, content, provider: null, model: null, createdAt: '' });
+
+test('a chat title comes from the first turn, stripped of markdown and collapsed to one line', () => {
+  assert.equal(deriveTitle('## **Why** is `git rebase` scary?'), 'Why is git rebase scary?');
+  assert.equal(deriveTitle('First line\n\nsecond paragraph'), 'First line second paragraph');
+  assert.equal(deriveTitle('   '), 'New chat', 'a blank first turn still needs a label');
+  assert.equal(deriveTitle(undefined as any), 'New chat');
+});
+
+test('a long first turn is capped so it cannot deform the conversation rail', () => {
+  const t = deriveTitle('x'.repeat(400));
+  assert.equal(t.length, 58, '57 chars plus the ellipsis');
+  assert.ok(t.endsWith('…'));
+  assert.equal(deriveTitle('y'.repeat(60)).length, 60, 'exactly at the limit is left whole');
+});
+
+test('the context budget keeps the newest whole turns, dropping the oldest first', () => {
+  const history = Array.from({ length: 30 }, (_, i) =>
+    stored(i % 2 ? 'assistant' : 'user', `turn ${i}`));
+  const kept = withinBudget(history);
+  assert.equal(kept.length, 20, 'bounded by CONTEXT_TURNS');
+  assert.equal(kept[0].content, 'turn 10', 'oldest dropped, not newest');
+  assert.equal(kept[kept.length - 1].content, 'turn 29', 'chronological order is preserved');
+  assert.deepEqual([...new Set(kept.map((m) => m.role))].sort(), ['assistant', 'user']);
+});
+
+test('the character budget drops old turns even when the turn count is fine', () => {
+  const kept = withinBudget([
+    stored('user', 'a'.repeat(20000)),
+    stored('assistant', 'b'.repeat(20000)),
+    stored('user', 'what did I just ask?'),
+  ]);
+  assert.equal(kept.length, 2, 'the 20k pair cannot both fit under CONTEXT_CHARS');
+  assert.equal(kept[kept.length - 1].content, 'what did I just ask?');
+});
+
+test('one oversized turn is still sent rather than trimmed to nothing', () => {
+  // Silently sending an EMPTY history would read to the user as the model ignoring them.
+  // Better to send the one turn and let the backend's own truncation be the visible limit.
+  const kept = withinBudget([stored('user', 'z'.repeat(50000))]);
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].content.length, 50000);
 });

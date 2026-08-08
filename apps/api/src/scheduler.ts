@@ -48,7 +48,12 @@ export function startScheduler(log: (msg: string) => void) {
   // Backfill embeddings (semantic search) + drain any pending generation jobs, every 10m.
   cron.schedule('*/10 * * * *', async () => {
     kickWorker();
-    const r = await backfillEmbeddings(40).catch(() => ({ embedded: 0 }));
+    // Report the reason rather than flattening every failure to "embedded 0" — a backfill that
+    // throws on every tick otherwise looks exactly like one that had nothing left to do.
+    const r = await backfillEmbeddings(40).catch((e) => {
+      log(`embedding backfill failed: ${e instanceof Error ? e.message : e}`);
+      return { embedded: 0 };
+    });
     if (r.embedded > 0) log(`embedded ${r.embedded} item(s)`);
   });
 

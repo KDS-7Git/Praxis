@@ -22,6 +22,49 @@ async function imageExists(image: string): Promise<boolean> {
   return stdout.trim().length > 0;
 }
 
+/**
+ * Is this container actually running right now?
+ *
+ * Containers are started with `--rm`, so a crash or an OOM kill makes the container VANISH while
+ * the `lab_instances` row still says 'running' for the rest of its TTL. Without this check the UI
+ * shows a green "Live at ..." banner and a countdown for a lab that is gone.
+ */
+async function containerAlive(name: string): Promise<boolean> {
+  try {
+    const { stdout } = await docker(['inspect', '-f', '{{.State.Running}}', name]);
+    return stdout.trim() === 'true';
+  } catch {
+    return false; // `docker inspect` exits non-zero when the container no longer exists.
+  }
+}
+
+/** Mark an instance row dead, and best-effort clean up whatever is left of it. */
+async function reconcileDead(id: number, container: string, network: string) {
+  await docker(['rm', '-f', container]).catch(() => {});
+  await docker(['network', 'rm', network]).catch(() => {});
+  await query(`update lab_instances set status='torn_down' where id=$1`, [id]);
+}
+
+/**
+ * Wait until the lab's mapped port actually answers.
+ *
+ * `docker run -d` returns as soon as the container is created, which is well before the app inside
+ * it binds its port. Returning then means the user opens the URL and gets a connection refused on
+ * a lab we just told them was live. The lab generator already polls like this before publishing.
+ */
+async function waitForPort(port: number, timeoutMs = 30_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2500) });
+      // Any HTTP answer means the socket is being served — 401/402/404 are all "up" for a lab.
+      if (res.status > 0) return true;
+    } catch { /* not listening yet */ }
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  return false;
+}
+
 async function ensureImage(slug: string): Promise<string> {
   const image = `praxis-lab-${slug}`;
   if (!(await imageExists(image))) {
@@ -36,12 +79,17 @@ export async function startLab(userId: number, slug: string) {
   const manifest = await readManifest(slug);
   if (!manifest) throw Object.assign(new Error('Lab template missing'), { statusCode: 500 });
 
-  // Reuse an existing running instance if present.
-  const existing = await query(
-    `select id, access_url from lab_instances where user_id=$1 and lab_id=$2 and status='running'`,
+  // Reuse an existing running instance — but only if its container is genuinely still up.
+  // Handing back the row unconditionally is what made "Restart" a no-op after a crash: the row
+  // said running, so every start returned the URL of a container that no longer existed.
+  const existing = await query<{ id: number; access_url: string; container: string; network: string }>(
+    `select id, access_url, container, network from lab_instances where user_id=$1 and lab_id=$2 and status='running'`,
     [userId, lab.id],
   );
-  if (existing.rows.length) return { instanceId: existing.rows[0].id, accessUrl: existing.rows[0].access_url, reused: true };
+  for (const row of existing.rows) {
+    if (await containerAlive(row.container)) return { instanceId: row.id, accessUrl: row.access_url, reused: true };
+    await reconcileDead(row.id, row.container, row.network);
+  }
 
   const image = await ensureImage(slug);
   const token = randomBytes(4).toString('hex');
@@ -63,6 +111,11 @@ export async function startLab(userId: number, slug: string) {
       '-e', `FLAG=${manifest.flag}`,
       image,
     ]);
+    // Only record the instance once it actually serves traffic. Otherwise the client gets a "Live"
+    // banner for a URL that refuses connections, or for a container that already crash-looped out.
+    if (!(await waitForPort(port))) {
+      throw Object.assign(new Error('The lab container started but never began serving on its port. It may have crashed on boot — try again.'), { statusCode: 503 });
+    }
     const inst = await query<{ id: number }>(
       `insert into lab_instances (user_id, lab_id, status, container, network, access_url, expires_at)
        values ($1,$2,'running',$3,$4,$5,$6) returning id`,
@@ -83,22 +136,36 @@ export async function stopLab(userId: number, instanceId: number) {
     [instanceId, userId],
   );
   const row = res.rows[0];
-  if (row) {
-    await docker(['rm', '-f', row.container]).catch(() => {});
-    await docker(['network', 'rm', row.network]).catch(() => {});
-    await query(`update lab_instances set status='torn_down' where id=$1`, [instanceId]);
+  // No matching running row: say so instead of reporting a stop that never happened.
+  if (!row) return { ok: false, error: 'That lab instance is not running.' };
+
+  // A failed `rm -f` used to be swallowed while the row was flipped to torn_down anyway, which
+  // left the container alive and holding its port, now invisible to the app. Keep the row as-is
+  // when removal fails so the next reap (or stop) tries again.
+  const removed = await docker(['rm', '-f', row.container]).then(() => true).catch(() => false);
+  if (!removed && (await containerAlive(row.container))) {
+    return { ok: false, error: 'Could not stop the lab container. Check that Docker is responding.' };
   }
+  await docker(['network', 'rm', row.network]).catch(() => {});
+  await query(`update lab_instances set status='torn_down' where id=$1`, [instanceId]);
   return { ok: true };
 }
 
 export async function listInstances(userId: number) {
   const res = await query(
-    `select li.id, l.slug, l.title, li.status, li.access_url, li.started_at, li.expires_at
+    `select li.id, l.slug, l.title, li.status, li.access_url, li.started_at, li.expires_at, li.container, li.network
        from lab_instances li join labs l on l.id=li.lab_id
       where li.user_id=$1 and li.status='running' order by li.started_at desc`,
     [userId],
   );
-  return res.rows.map((r) => ({
+  // Reconcile against Docker before answering. `--rm` containers disappear when they crash, and a
+  // row that still says 'running' rendered as a green "Live" card with a ticking countdown.
+  const live: typeof res.rows = [];
+  for (const r of res.rows) {
+    if (await containerAlive(r.container)) live.push(r);
+    else await reconcileDead(r.id, r.container, r.network);
+  }
+  return live.map((r) => ({
     instanceId: r.id, slug: r.slug, title: r.title, status: r.status,
     accessUrl: r.access_url, startedAt: new Date(r.started_at).toISOString(),
     expiresAt: r.expires_at ? new Date(r.expires_at).toISOString() : null,
@@ -123,8 +190,22 @@ export async function submitFlag(userId: number, slug: string, flag: string) {
   const lab = res.rows[0];
   if (!lab) return { correct: false, error: 'Lab not found' };
   const correct = sha256(flag.trim()) === lab.flag_hash;
-  await query('insert into flag_submissions (user_id, lab_id, correct) values ($1,$2,$3)', [userId, lab.id, correct]);
-  if (correct) {
+  // Was this lab already captured? Everything downstream — the points we report and whether this
+  // submission counts as activity — depends on it. Resubmitting a flag you already hold is not a
+  // new solve, and reporting it as one is what let the flag streak be farmed by retyping a flag.
+  const prior = await query(
+    'select 1 as hit from lab_solves where user_id=$1 and lab_id=$2',
+    [userId, lab.id],
+  );
+  const firstSolve = correct && prior.rows.length === 0;
+
+  // Log the attempt for rate-limiting/forensics, but only count a correct one once: the streak in
+  // getCyberOverview reads this table, and a duplicate row there grew the streak while the heatmap
+  // beside it (which is deduped per user+lab) stayed blank for the same day.
+  if (!correct || firstSolve) {
+    await query('insert into flag_submissions (user_id, lab_id, correct) values ($1,$2,$3)', [userId, lab.id, correct]);
+  }
+  if (firstSolve) {
     await query(
       `insert into lab_solves (user_id, lab_id) values ($1,$2) ${upsertNothing('user_id, lab_id', 'lab_id')}`,
       [userId, lab.id],
@@ -142,5 +223,7 @@ export async function submitFlag(userId: number, slug: string, flag: string) {
       [userId, `${slug}-${userId}`, slug],
     );
   }
-  return { correct, points: correct ? lab.points : 0 };
+  // `alreadySolved` lets the client say "correct — you'd already captured this one" instead of
+  // toasting "+300 points" for a re-solve that awarded nothing.
+  return { correct, points: firstSolve ? lab.points : 0, alreadySolved: correct && !firstSolve };
 }

@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { config } from './config.js';
-import { dialect } from './dialect.js';
+import { dialect, setTextCollation } from './dialect.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ISO_DT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/;
@@ -95,9 +95,75 @@ function splitStatements(sqlText: string): string[] {
   return out;
 }
 
+/**
+ * Ask MySQL what charset/collation its own text columns use, and hand it to dialect.ts so
+ * D.asText() can pin the cast to it (see the long note on asText). We probe rather than
+ * hardcode because NO migration declares a charset — five tables declare none at all — so
+ * any literal would be a guess about the deployment, and a wrong guess throws:
+ * ER_CANT_AGGREGATE_2COLLATIONS when it disagrees with the column, ER_UNKNOWN_COLLATION on
+ * MySQL 5.7 / MariaDB where utf8mb4_0900_ai_ci does not exist.
+ *
+ * Preference order: the collation of the column casts are actually compared against
+ * (embeddings.source_id), then the database default, which is what that column will be
+ * created with anyway on a database whose migrations have not run yet.
+ *
+ * Never throws. Returns `ok:false` plus the reason when nothing could be resolved: the
+ * fallback is the BARE CAST, and that is NOT harmless — on a server whose connection
+ * collation differs from its column collation (utf8mb4_general_ci vs utf8mb4_0900_ai_ci
+ * here) the uncollated cast is exactly what raised ER_CANT_AGGREGATE_2COLLATIONS and killed
+ * the embedding backfill. It fails loudly rather than silently wrong, but an unresolved probe
+ * is a real degradation, so the caller must surface it as a WARNING, not as routine info.
+ */
+export async function probeTextCollation(): Promise<{ ok: boolean; detail: string }> {
+  if (dialect !== 'mysql') return { ok: true, detail: 'pg: not applicable' };
+  const reasons: string[] = [];
+  const attempts: Array<[string, string]> = [
+    ['embeddings.source_id',
+     `select character_set_name cs, collation_name co from information_schema.columns
+        where table_schema = database() and table_name = 'embeddings' and column_name = 'source_id'`],
+    ['database default',
+     `select default_character_set_name cs, default_collation_name co from information_schema.schemata
+        where schema_name = database()`],
+  ];
+  for (const [source, sql] of attempts) {
+    try {
+      const { rows } = await query<{ cs: string | null; co: string | null }>(sql);
+      const r = rows[0];
+      if (r && setTextCollation(r.cs, r.co)) return { ok: true, detail: `${r.cs}/${r.co} (from ${source})` };
+      // Query worked but told us nothing usable (missing table on a virgin DB, a non-text
+      // column, a NULL collation). Record it — a probe that resolves nothing must not look
+      // the same as one that was never needed.
+      reasons.push(`${source}: no usable charset/collation`);
+    } catch (e) {
+      // Keep the driver's reason. Swallowing it here is how "asText silently stopped pinning
+      // a collation" would become invisible again.
+      reasons.push(`${source}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return {
+    ok: false,
+    detail: `unresolved (${reasons.join('; ')}) — asText() falls back to an uncollated cast, `
+      + 'which will throw ER_CANT_AGGREGATE_2COLLATIONS on any cross-collation comparison',
+  };
+}
+
+/**
+ * Release the connection pool. The server never needs this — it holds the pool for its
+ * whole life — but a one-shot script or a test run exits only when every socket is closed,
+ * and an idle pooled connection is enough to hang the process indefinitely.
+ */
+export async function closePool(): Promise<void> {
+  const my = mysqlPool, pg = pgPool;
+  mysqlPool = null; pgPool = null;
+  if (my) await my.end();
+  if (pg) await pg.end();
+}
+
 export async function waitForDb(retries = 30, delayMs = 1000): Promise<void> {
   for (let i = 0; i < retries; i++) {
-    try { await query('select 1'); return; }
+    // Probe here as well as in server boot so one-shot scripts and tests — which call
+    // waitForDb() and never migrate() — also get a collation-pinned asText().
+    try { await query('select 1'); await probeTextCollation(); return; }
     catch (err) { if (i === retries - 1) throw err; await new Promise((r) => setTimeout(r, delayMs)); }
   }
 }

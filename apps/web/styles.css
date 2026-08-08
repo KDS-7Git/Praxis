@@ -37,7 +37,7 @@
   --page-read:1500px;         /* ceiling for article-shaped views */
   --gutter:clamp(16px,2.4vw,44px);
   --topbar-h:56px;
-  --measure:72ch;             /* prose line length */
+  --measure:78ch;             /* prose line length (~80–90 chars incl. inline code) */
   /* Code surface + syntax palette — shared by article code blocks and the IDE. */
   --code-bg:#0b0f17; --code-bar:#0d1320; --code-fg:#dbe4f0;
   --syn-kw:#7aa2ff; --syn-st:#7ee0a0; --syn-cm:#68758a; --syn-nu:#e0a86b; --syn-fn:#c4a7ff; --syn-ty:#5ecfd6;
@@ -379,6 +379,11 @@ svg text{font-family:var(--mono)}
 .week-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:15px;display:flex;flex-direction:column;transition:border-color .13s,box-shadow .13s}
 .week-card .week-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
 .week-card h3{font-size:1rem}
+/* Topic labels can be long ("Advanced Data Structures (Segment Tree / BIT)").
+   Chips are nowrap by default, which pushed them past the card edge — inside a
+   week card they truncate instead, keeping the title readable. */
+.week-card .pills{min-width:0}
+.week-card .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;display:inline-block;white-space:nowrap;line-height:1.5}
 .week-card .week-foot{margin-top:auto;padding-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .week-card .wk-open{display:inline-flex;align-items:center;gap:5px;font-size:.78rem;color:var(--dim)}
 .week-card .wk-open:hover{color:var(--accent)}
@@ -836,8 +841,11 @@ body.focus-on .tx-main,body.focus-on .tx-side{overflow:auto}
    under the topbar — "back" should never scroll out of reach. */
 .subbar{position:sticky;top:var(--topbar-h);z-index:12;display:flex;align-items:center;gap:14px;
   margin:calc(-1 * 26px) calc(-1 * var(--gutter)) 22px;padding:9px var(--gutter);
-  background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px) saturate(1.4);
-  -webkit-backdrop-filter:blur(14px) saturate(1.4);border-bottom:1px solid var(--line)}
+  background:var(--bg);border-bottom:1px solid var(--line)}
+@supports (backdrop-filter:blur(1px)){
+  .subbar{background:color-mix(in srgb,var(--bg) 90%,transparent);
+    backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4)}
+}
 .subbar .sb-back{display:inline-flex;align-items:center;gap:7px;color:var(--dim);font-size:.85rem;font-weight:500;
   padding:5px 10px 5px 7px;border-radius:8px;cursor:pointer;white-space:nowrap;transition:color .13s,background .13s}
 .subbar .sb-back:hover{color:var(--accent);background:var(--surface-2)}
@@ -896,12 +904,66 @@ body.focus-on .tx-main,body.focus-on .tx-side{overflow:auto}
 .figblock.fig-fallback .fig-slot{display:block;background:transparent;border:0;padding:0}
 .fig-why{display:flex;align-items:flex-start;gap:7px;font-size:.76rem;color:var(--warn);margin-bottom:6px}
 .figblock figcaption{font-size:.78rem;color:var(--faint);text-align:center}
+/* Download row under a rendered figure. Kept quiet until the figure is hovered:
+   a reader scrolling an article should see the picture, not two grey buttons. */
+.fig-tools{display:flex;gap:6px;opacity:0;transition:opacity .14s}
+.figblock:hover .fig-tools,.fig-tools:focus-within{opacity:1}
+.figblock.is-math .fig-tools{display:none}
+.fig-dl{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;cursor:pointer;
+  font-family:var(--mono);font-size:.68rem;letter-spacing:.03em;color:var(--dim);
+  background:var(--surface-2);border:1px solid var(--line)}
+.fig-dl:hover{color:var(--accent);border-color:var(--accent-line);background:color-mix(in srgb,var(--accent) 7%,var(--surface-2))}
+
+/* ── Custom figure panel: prompt → preview → approve ────────────────────────
+   The preview deliberately reuses .fig-slot, so what you approve is pixel-for-pixel
+   what lands in the article. */
+.figgen{margin:16px 0 8px;padding:16px 18px;border:1px solid var(--accent-line);border-radius:14px;
+  background:color-mix(in srgb,var(--accent) 3%,var(--surface))}
+.figgen[hidden]{display:none}
+.figgen-t{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--dim);margin-bottom:10px}
+.figgen-t b{color:var(--text);font-weight:600}
+.figgen-prompt{width:100%;resize:vertical;min-height:66px}
+.figgen-ctl{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:10px}
+.figgen-note{font-family:var(--mono);font-size:.7rem;color:var(--faint);align-self:center}
+.figgen-out:not(:empty){margin-top:14px}
+.figgen-prev{margin:0;display:flex;flex-direction:column;gap:8px}
+.figgen-prev figcaption{font-size:.8rem;color:var(--dim);text-align:center}
+/* While the next attempt renders, the old one stays visible but must not be clickable —
+   approving a picture that is being replaced is the one confusing outcome here. */
+.figgen-prev.busy{opacity:.45;pointer-events:none}
+.figgen-place{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:.79rem;color:var(--dim)}
+.figgen-place b{color:var(--text)}
+.figgen-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+/* Drawn-figure gallery in AI Studio */
+.figstrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.figcard{margin:0;display:flex;flex-direction:column;gap:7px}
+.figcard .fig-slot{min-height:120px;max-height:190px;padding:12px}
+.figcard .fig-slot img{max-height:160px}
+.figcard figcaption{font-size:.78rem;color:var(--dim);line-height:1.4}
+.figcard .figgen-acts{margin-top:0}
 
 /* ── Table of contents rail ── */
-/* The grid column already bounds the article, so the prose fills its column
-   instead of being boxed a second time by a ch-measure inside it. */
+/* Docs-site anatomy (Stripe docs, MDN, GeeksforGeeks all converge here): the
+   PROSE keeps a readable measure while code, tables and figures use the full
+   column. Capping the whole column would re-box the article; capping nothing
+   gave ~110-character lines, which is well past the 65–90 range prose stays
+   comfortable in. So the cap goes on the text blocks only. */
 .article-layout{display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:52px;align-items:start}
 .article-layout .reader{max-width:none}
+.article-layout .reader>p,
+.article-layout .reader>ul,
+.article-layout .reader>ol,
+.article-layout .reader>h1,
+.article-layout .reader>h2,
+.article-layout .reader>h3,
+.article-layout .reader>h4,
+.article-layout .reader>.md-quote,
+.article-layout .reader>.callout{max-width:var(--measure)}
+/* Code, tables and figures deliberately break the measure — long lines should
+   not wrap, and a comparison table needs its columns. */
+.article-layout .reader>.codeblock,
+.article-layout .reader>.md-tbl,
+.article-layout .reader>.figcard{max-width:min(100%,1080px)}
 @media (max-width:1100px){.article-layout{grid-template-columns:minmax(0,1fr)}.toc-rail{display:none}}
 .toc-rail{position:sticky;top:calc(var(--topbar-h) + 20px);max-height:calc(100vh - var(--topbar-h) - 48px);overflow:auto;
   padding-left:18px;border-left:1px solid var(--line)}
@@ -1619,9 +1681,14 @@ tbody tr:last-child td{border-bottom:0} tbody tr:hover{background:var(--surface-
 #rpbar.go{opacity:1}
 
 /* ── Topbar: richer glass ── */
-.topbar{background:color-mix(in srgb,var(--bg) 70%,transparent);
-  backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);
+/* Opaque by default so scrolling text never shows through; the translucent
+   glass is layered on only where backdrop-filter actually works. */
+.topbar{background:var(--bg);
   border-bottom:1px solid color-mix(in srgb,var(--line) 85%,transparent)}
+@supports (backdrop-filter:blur(1px)){
+  .topbar{background:color-mix(in srgb,var(--bg) 88%,transparent);
+    backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5)}
+}
 .topbar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;
   background:linear-gradient(90deg,transparent,var(--accent-line),transparent);opacity:.55}
 
@@ -1718,4 +1785,47 @@ tbody tr:last-child td{border-bottom:0} tbody tr:hover{background:var(--surface-
 @media (prefers-reduced-motion:reduce){
   #rpbar{transition:none}
   .plan-cta::after,.focus-card::after,#nav a.active::before{animation:none!important}
+}
+
+/* ── Chat: the general-purpose "talk to the model" surface ────────────────── */
+/* A rail of saved conversations beside one tall transcript. The transcript column
+   is the scroller, not the page, so the composer stays reachable while you read
+   back through a long thread. */
+.chat-shell{display:grid;grid-template-columns:264px minmax(0,1fr);gap:16px;align-items:start}
+.chat-rail{position:sticky;top:78px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 104px)}
+.chat-rail .btn{justify-content:center}
+.chat-convs{overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-right:2px}
+.chat-conv{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:9px;cursor:pointer;
+  border:1px solid transparent;transition:background .12s,border-color .12s}
+.chat-conv:hover{background:var(--surface-2)}
+.chat-conv.on{background:var(--accent-soft);border-color:var(--accent-line)}
+.chat-conv .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.84rem}
+.chat-conv.on .t{color:var(--accent)}
+.chat-conv .n{font-family:var(--mono);font-size:.66rem;color:var(--faint)}
+.chat-conv .acts{display:none;gap:2px}
+.chat-conv:hover .acts,.chat-conv.on .acts{display:flex}
+.chat-conv .icon-btn{width:24px;height:24px;border-color:transparent;background:transparent}
+.chat-conv .icon-btn .ic{width:14px;height:14px}
+.chat-conv .icon-btn:hover{background:var(--surface-3);border-color:var(--line)}
+.chat-main{display:flex;flex-direction:column;min-height:calc(100vh - 150px)}
+.chat-log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:18px}
+.chat-log .bubble{max-width:min(760px,88%)}
+.chat-compose{border-top:1px solid var(--line);padding:12px 14px;display:flex;gap:10px;align-items:flex-end}
+.chat-compose textarea{flex:1;resize:none;max-height:190px;line-height:1.55;padding:10px 12px}
+/* A failed turn is never an assistant bubble — it is a banner that says what broke. */
+.chat-note{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:.83rem;line-height:1.55;
+  background:var(--crit-soft);border:1px solid color-mix(in srgb,var(--crit) 34%,transparent);color:var(--text)}
+.chat-note.wait{background:color-mix(in srgb,var(--warn) 11%,transparent);border-color:color-mix(in srgb,var(--warn) 34%,transparent)}
+.chat-note .ic{flex:0 0 auto;color:var(--crit);margin-top:1px}
+.chat-note.wait .ic{color:var(--warn)}
+.chat-note .grow{flex:1;min-width:0}
+.chat-note b{display:block;margin-bottom:2px}
+.chat-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  text-align:center;color:var(--dim);padding:44px 20px}
+.chat-empty .ic{color:var(--faint);width:34px;height:34px}
+@media (max-width:900px){
+  .chat-shell{grid-template-columns:1fr}
+  .chat-rail{position:static;max-height:none}
+  .chat-convs{max-height:212px}
+  .chat-main{min-height:62vh}
 }

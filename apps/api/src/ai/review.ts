@@ -3,7 +3,8 @@
  * reference solution / user code) and fall back to a useful heuristic template when the
  * provider is `heuristic`, so the features work offline.
  */
-import { generate } from './provider.js';
+import { generate, getProvider } from './provider.js';
+import { config } from '../config.js';
 
 export interface EditorialInput { title: string; prompt: string; language?: string | null; solution?: string | null; }
 export interface ReviewInput { prompt?: string | null; language: string; code: string; }
@@ -32,8 +33,12 @@ export async function generateEditorial(o: EditorialInput): Promise<{ editorial:
   const sys = 'You write concise competitive-programming editorials. Output Markdown with sections ## Idea, ## Approach, ## Complexity, ## Pitfalls. Explain the reasoning; do not merely paste the solution. Keep it tight.';
   const user = `Problem: ${o.title}\n\n${o.prompt}\n\n${o.solution ? 'A reference solution (explain its idea, don\'t just repeat it):\n```\n' + String(o.solution).slice(0, 2000) + '\n```' : ''}`;
   try {
-    const md = await generate(sys, user, { maxTokens: 700, temperature: 0.4 });
-    return { editorial: String(md).trim(), provider: 'ai' };
+    // Interactive deadline, not the background-job one — the user is watching a spinner.
+    const md = await generate(sys, user, { maxTokens: 700, temperature: 0.4, timeoutMs: config.ai.chatTimeoutMs });
+    // The EFFECTIVE provider id (ollama / anthropic / …), as interview.ts and explain.ts report it.
+    // The old constant 'ai' told the reader an AI wrote this but never which one, and left the two
+    // graders disagreeing about the shape of the same field.
+    return { editorial: String(md).trim(), provider: getProvider().id };
   } catch {
     return { editorial: heuristicEditorial(o), provider: 'heuristic' };
   }
@@ -54,8 +59,8 @@ export async function reviewCode(o: ReviewInput): Promise<{ review: string; prov
   const sys = 'You are a senior engineer giving a focused code review of a competitive-programming solution. Return concise Markdown bullets under ## Correctness, ## Complexity, ## Style, ## Edge cases. Be specific. Do NOT rewrite the whole solution; point at concrete lines/ideas.';
   const user = `${o.prompt ? 'Problem:\n' + String(o.prompt).slice(0, 1500) + '\n\n' : ''}Language: ${o.language}\nCode:\n\`\`\`\n${String(o.code).slice(0, 4000)}\n\`\`\``;
   try {
-    const md = await generate(sys, user, { maxTokens: 600, temperature: 0.3 });
-    return { review: String(md).trim(), provider: 'ai' };
+    const md = await generate(sys, user, { maxTokens: 600, temperature: 0.3, timeoutMs: config.ai.chatTimeoutMs });
+    return { review: String(md).trim(), provider: getProvider().id };
   } catch {
     return { review: heuristicReview(o), provider: 'heuristic' };
   }

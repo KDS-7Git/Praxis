@@ -86,6 +86,8 @@ back to the default shown.
 | `AI_ENDPOINT` | `http://localhost:11434` | base URL for ollama / openai-compatible servers |
 | `AI_API_KEY` | *(empty)* | bearer token for openai-compatible servers (empty if none) |
 | `AI_GEN_TIMEOUT_MS` | `300000` | generation timeout; raise for slow local models |
+| `AI_CHAT_TIMEOUT_MS` | `90000` | Deadline for INTERACTIVE calls (general chat, mentor hint/follow-up, interviewer turn, Ask, Explain-Back) where someone is watching a spinner. Kept separate from AI_GEN_TIMEOUT_MS: a chat turn on the 300 s generation budget is indistinguishable from a hang. |
+| `AI_THINKING` | `false` | Let reasoning models (Qwen3, DeepSeek-R1, gpt-oss…) emit their chain-of-thought. OFF because Ollama budgets thinking and the visible answer against the SAME token cap, so at conversational caps the think block eats it all and the reply comes back empty. Turn on only with a big model. |
 | `AI_EMBED_ENABLED` | `true` | Local embeddings (semantic search / mentor recall) — always an Ollama-style /api/embeddings endpoint, independent of the chat provider. |
 | `AI_EMBED_ENDPOINT` | `(falls back to AI_ENDPOINT → http://localhost:11434)` | defaults to AI_ENDPOINT if unset |
 | `AI_EMBED_MODEL` | `nomic-embed-text` | ollama pull nomic-embed-text |

@@ -7,9 +7,10 @@
  * "does the explanation match this source?" rather than recalling the topic from weights.
  * Falls back to a keyword-overlap heuristic when no model is available.
  */
-import { generate } from './provider.js';
+import { generate, getProvider } from './provider.js';
 import { parseJSON } from './generation.js';
 import { query } from '../db.js';
+import { config } from '../config.js';
 
 const arr = (x: any, n = 5) => (Array.isArray(x) ? x.map((s) => String(s)).filter(Boolean).slice(0, n) : []);
 
@@ -31,19 +32,37 @@ export async function explainBack(input: { lessonId?: number; topic?: string; te
   const user = `Concept: ${title}\n\nSOURCE (ground truth):\n${source || '(no source text provided — grade against correct, standard knowledge of this concept)'}\n\nLEARNER'S EXPLANATION:\n${text}`;
 
   try {
-    const r = parseJSON<any>(await generate(sys, user, { json: true, maxTokens: 550, temperature: 0.3 }));
+    // A person is sitting in front of a spinner waiting for this, so it gets the INTERACTIVE
+    // deadline. Without it the call inherits the 5-minute generation timeout meant for background
+    // jobs, and a stalled model leaves the button disabled for the full five minutes.
+    const r = parseJSON<any>(await generate(sys, user, { json: true, maxTokens: 550, temperature: 0.3, timeoutMs: config.ai.chatTimeoutMs }));
+    // A missing/garbled score is a PARSE FAILURE, not a grade of zero. `Number(x) || 0` used to
+    // hand the learner a real-looking 0/100 whenever the model omitted the field or wrote prose
+    // into it — the heuristic below at least grades something, and now says why it had to.
+    // Coercing first is not enough of a guard: null, '', false and [] are all finite 0, which is
+    // the same silent zero wearing a different hat, and `"score":null` is what a model emits when
+    // it declines to grade. Only a real number (or a numeric string) counts — a genuine 0 survives.
+    const raw = r.score;
+    const num = typeof raw === 'number' ? raw
+      : (typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
+    const score = Math.round(num);
+    if (!Number.isFinite(score)) throw new Error(`the model returned no usable score (score was ${JSON.stringify(r.score)})`);
     return {
-      score: Math.max(0, Math.min(100, Math.round(Number(r.score) || 0))),
+      score: Math.max(0, Math.min(100, score)),
       strengths: arr(r.strengths), gaps: arr(r.gaps), misconceptions: arr(r.misconceptions),
-      followupQuestion: String(r.followupQuestion || ''), provider: 'ai',
+      // The effective provider id (ollama / anthropic / …), as the interview grader reports it, so
+      // the client can say WHO graded this rather than just "an AI did".
+      followupQuestion: String(r.followupQuestion || ''), provider: getProvider().id, reason: null as string | null,
     };
-  } catch {
-    return heuristicExplain(text, source, title);
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    console.warn('[explain] AI grading failed, using the offline heuristic:', reason);
+    return heuristicExplain(text, source, title, reason);
   }
 }
 
 /** Offline fallback: rough overlap of the explanation with the source's salient terms. */
-function heuristicExplain(text: string, source: string, title: string) {
+function heuristicExplain(text: string, source: string, title: string, reason?: string) {
   const stop = new Set('the a an and or but of to in on for with is are be as it this that these those you your they them we our can will would could not no yes if then else when what which how why into from at by so than more most less'.split(' '));
   const terms = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !stop.has(w)));
   const src = terms(source || title); const exp = terms(text);
@@ -59,5 +78,8 @@ function heuristicExplain(text: string, source: string, title: string) {
     misconceptions: [],
     followupQuestion: 'In one sentence, when would this concept NOT apply — what is its main limitation or failure case?',
     provider: 'heuristic',
+    // Why this grade is not the model's. Without it a keyword-overlap score is indistinguishable
+    // from a real one on screen.
+    reason: reason ? `Graded offline by keyword overlap — the AI grade was unusable: ${reason}` : 'Graded offline by keyword overlap — no AI provider is available.',
   };
 }

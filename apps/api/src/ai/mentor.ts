@@ -182,7 +182,7 @@ function heuristicHint(level: number, problem: { name: string | null; rating: nu
   }
 }
 
-interface ResolvedProblem {
+export interface ResolvedProblem {
   problemId: string; // canonical platform problem id (e.g. resolved LC slug)
   name: string | null;
   rating: number | null;
@@ -197,7 +197,7 @@ interface ResolvedProblem {
  * GraphQL) → Codeforces problemset cache. Freshly fetched problems are cached
  * back into the problems table.
  */
-async function resolveProblem(platform: string, problemId: string): Promise<ResolvedProblem> {
+export async function resolveProblem(platform: string, problemId: string): Promise<ResolvedProblem> {
   const id = problemId.trim();
   const fallback: ResolvedProblem = { problemId: id, name: id, rating: null, tags: [], difficulty: null, statement: null };
 
@@ -250,7 +250,7 @@ async function resolveProblem(platform: string, problemId: string): Promise<Reso
 }
 
 /** A pasted custom question becomes its own grounded pseudo-problem. */
-function customProblem(text: string): ResolvedProblem {
+export function customProblem(text: string): ResolvedProblem {
   const clean = text.trim();
   const firstLine = clean.split('\n')[0].slice(0, 80) || 'Custom question';
   return {
@@ -260,7 +260,7 @@ function customProblem(text: string): ResolvedProblem {
   };
 }
 
-function problemFacts(problem: ResolvedProblem, isCustom: boolean): string {
+export function problemFacts(problem: ResolvedProblem, isCustom: boolean): string {
   return (
     `Problem: ${problem.name}` +
     ` (${[problem.rating != null ? `rating ${problem.rating}` : '', problem.difficulty ?? ''].filter(Boolean).join(', ') || 'difficulty unknown'};` +
@@ -323,10 +323,41 @@ const briefCache = new Map<string, { brief: SolutionBrief; at: number }>();
 /** Test/maintenance hook — drop cached briefs so a rebuild is forced. */
 export function _clearBriefCache() { briefCache.clear(); }
 
+/**
+ * Concrete mechanisms that must never appear in an L0/L1 rung.
+ *
+ * The field gate in `briefSliceForLevel` withholds keyInsight/optimal below their levels, but the
+ * ladder rung for the CURRENT level is passed through verbatim as "target depth" — so a rung the
+ * solver model wrote too deep walks straight past that gate. Observed live: an L1 rung for
+ * "Longest Substring Without Repeating Characters" that named a hash map of last-seen positions,
+ * i.e. the answer, one turn in.
+ *
+ * Prompt wording alone does not hold a 7-9B model to "family of ideas", so this is the
+ * deterministic backstop: at L0/L1 a rung naming a mechanism is replaced by the generic fallback
+ * rung. Crude by design — a false positive costs a slightly blander low-level hint, while a false
+ * negative costs the whole point of the ladder.
+ */
+const MECHANISM_RE = new RegExp(
+  '\\b(' + [
+    'hash\\s*(map|table|set)', 'hashmap', 'dictionary', 'stack', 'queue', 'deque', 'heap',
+    'priority\\s*queue', 'linked\\s*list', 'trie', 'segment\\s*tree', 'fenwick', 'bit\\s*tree',
+    'union[- ]find', 'disjoint\\s*set', 'sliding\\s*window', 'two[- ]pointers?', 'binary\\s*search',
+    'dynamic\\s*programming', 'memoi[sz]ation', 'greedy', 'backtracking', 'divide\\s*and\\s*conquer',
+    'bfs', 'dfs', 'topological', 'dijkstra', 'kadane', 'prefix\\s*sum', 'suffix\\s*array',
+    'bitmask', 'monotonic', 'o\\s*\\(\\s*n', 'o\\s*\\(\\s*1', 'o\\s*\\(\\s*log',
+  ].join('|') + ')\\b',
+  'i',
+);
+
+/** Replace an over-revealing L0/L1 rung with the generic fallback for that level. */
+export function sanitizeLowRungs(ladder: string[]): string[] {
+  return ladder.map((rung, i) => (i <= 1 && MECHANISM_RE.test(rung) ? LADDER_FALLBACK[i] : rung));
+}
+
 export function normalizeBrief(raw: any): SolutionBrief {
   const s = (v: any) => (typeof v === 'string' && v.trim() ? v.trim() : '');
   const rawLadder = Array.isArray(raw?.ladder) ? raw.ladder.map(s) : [];
-  const ladder = LADDER_FALLBACK.map((fb, i) => rawLadder[i] || fb);
+  const ladder = sanitizeLowRungs(LADDER_FALLBACK.map((fb, i) => rawLadder[i] || fb));
   return {
     understood: true,
     restatement: s(raw?.restatement),
@@ -346,7 +377,14 @@ export function briefPrompt(problem: ResolvedProblem, isCustom: boolean): { syst
     'Give the genuinely OPTIMAL approach (best known time/space complexity), not merely one that passes. ' +
     'Respond as JSON with exactly these string fields: ' +
     '{"understood":true|false,"restatement":"what it really asks + binding constraints","bruteForce":"the naive approach AND its big-O","keyInsight":"the single idea that unlocks the optimal","optimal":"optimal algorithm outline AND its big-O","pitfalls":"common wrong/suboptimal approaches and the edge cases people miss","ladder":["L0 reframe the problem, NO approach","L1 name only the FAMILY of ideas","L2 the data structure / invariant","L3 the algorithm skeleton","L4 what to verify in their own code","L5 the full worked solution"]}. ' +
-    'The ladder MUST strictly increase in how much it gives away and every rung must be consistent with your "optimal". Do NOT put code anywhere except possibly the L5 rung.';
+    'The ladder MUST strictly increase in how much it gives away and every rung must be consistent with your "optimal". Do NOT put code anywhere except possibly the L5 rung. ' +
+    // The rung text is passed to the mentor verbatim as "target depth", so an over-eager low rung
+    // leaks past the field gate that protects keyInsight/optimal. Spelling out the ban concretely
+    // (and giving an example of the failure) is what actually keeps L0/L1 generic in practice.
+    'CRITICAL — the L0 and L1 rungs must NOT name any concrete data structure, algorithm, or ' +
+    'technique (no "hash map", "stack", "sliding window", "binary search", "DP", "two pointers", ' +
+    'no complexity target). L0 restates only. L1 may point at a broad family of ideas at most. ' +
+    'Naming the mechanism at L0/L1 hands over the answer and is the single worst failure here.';
   const user = problemFacts(problem, isCustom) + '\nProduce the private solution brief as JSON now.';
   return { system, user };
 }
@@ -386,11 +424,20 @@ export async function getOrBuildBrief(
  * The slice of the private brief the mentor may lean on at a given hint level.
  * Lower levels deliberately see LESS, so a hint physically cannot over-reveal —
  * the ladder stays monotonic no matter how the model phrases things.
+ *
+ * The gate is what the model can SEE, not what it is told to do. Instructing a 7–9B model to
+ * "know the answer but don't say it" does not survive contact with a learner saying "I'm stuck":
+ * the optimal approach is right there in its context and it hands it over. So `optimal` is
+ * withheld outright until L3, where the ladder intends the algorithm skeleton anyway, and the
+ * key insight is withheld until L2. Below that the model literally cannot leak what it was
+ * never given.
  */
 export function briefSliceForLevel(brief: SolutionBrief, level: number): string {
   const parts: string[] = [];
   if (brief.restatement) parts.push(`What the problem really asks: ${brief.restatement}`);
-  if (level >= 1 && brief.keyInsight) parts.push(`Steering only (do NOT name it yet at this level): the unlocking idea is — ${brief.keyInsight}`);
+  // L0/L1 get NO technique at all. The old code passed keyInsight from L1 with a "do NOT name it
+  // yet" caveat — models named it anyway, which is a one-rung leak at the very bottom of the ladder.
+  if (level >= 2 && brief.keyInsight) parts.push(`Steering only — do NOT state this outright, aim the learner at it: ${brief.keyInsight}`);
   if (level >= 2 && brief.bruteForce) parts.push(`Brute force (for contrast): ${brief.bruteForce}`);
   if (level >= 3 && brief.optimal) parts.push(`Optimal approach: ${brief.optimal}`);
   if (level >= 4 && brief.pitfalls) parts.push(`Pitfalls / wrong paths to catch: ${brief.pitfalls}`);
@@ -425,9 +472,12 @@ export function buildFollowupMessages(
   level: number, problem: ResolvedProblem, isCustom: boolean, brief: SolutionBrief,
   profileSummary: string, history: ChatMessage[], question: string,
 ): ChatMessage[] {
+  // Gated by level, exactly like the hint path. This used to dump the WHOLE brief — including
+  // "OPTIMAL approach" — at every level, so a learner who asked one follow-up at level 1 got the
+  // answer handed over in two turns. The system prompt said not to; the model did anyway. Follow-up
+  // is a clarification at the level already unlocked, so it gets the same slice a hint would.
   const ground = brief.understood
-    ? 'PRIVATE SOLUTION BRIEF — your hidden ground truth. NEVER paste it verbatim; it exists so you stay correct and consistent:\n' +
-      `- Restatement: ${brief.restatement}\n- Brute force: ${brief.bruteForce}\n- Key insight: ${brief.keyInsight}\n- OPTIMAL approach: ${brief.optimal}\n- Pitfalls / wrong paths: ${brief.pitfalls}\n`
+    ? `PRIVATE SOLUTION BRIEF — your hidden ground truth for a level-${level} clarification. NEVER paste it verbatim; it exists so you stay correct and consistent:\n${briefSliceForLevel(brief, level)}\n`
     : 'You could NOT reliably derive this problem. Do NOT invent a technique — answer only from the statement/tags and what the learner shared, and admit uncertainty.\n';
   const system =
     "You are Praxis, a competitive-programming mentor mid-conversation. Answer the learner's SPECIFIC follow-up — address exactly what they asked; do NOT restate the whole problem or re-dump a generic solution. " +
@@ -514,13 +564,18 @@ export async function followUpHint(
     : await resolveProblem(input.platform, input.problemId ?? '');
   const profile = await getLearnerProfile(userId);
   // A follow-up is a CLARIFICATION at the level the learner is already on. Cap it at the deepest
-  // level actually EARNED via graded hints for this problem (min level 2 for basic clarifying),
-  // so a client POSTing {level:5} can't skip the hint ladder to the full solution.
+  // level actually EARNED via graded hints for this problem, so a client POSTing {level:5} can't
+  // skip the hint ladder to the full solution.
+  //
+  // No floor. The old `Math.max(2, grantedMax)` floor handed level 2 — key insight and brute force —
+  // to someone who had taken no hints at all, or only an L0 one; combined with the ungated brief
+  // below, two messages were enough to get the answer. Someone who has earned nothing gets the
+  // level-0 slice (restatement only), which is plenty to answer "what does this constraint mean?"
   const grantedRes = await query<{ mx: number }>(
     `select coalesce(max(hint_level),0) as mx from mentor_events where user_id=$1 and platform=$2 and problem_id=$3`,
     [userId, input.platform, problem.problemId]);
-  const grantedMax = Number(grantedRes.rows[0]?.mx ?? 0);
-  const level = Math.min(clampLevel(input.level ?? 2), Math.max(2, grantedMax));
+  const grantedMax = clampLevel(grantedRes.rows[0]?.mx ?? 0);
+  const level = Math.min(clampLevel(input.level ?? grantedMax), grantedMax);
   // Reuse the SAME private brief as the graded hints, so a follow-up stays consistent
   // with everything already said and can correct the learner from real ground truth.
   const brief = await getOrBuildBrief(input.platform, problem, isCustom);

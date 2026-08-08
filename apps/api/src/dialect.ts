@@ -40,6 +40,35 @@ export function jsonMergeKey(col: string, key: string, param: string): string {
     + `json_merge_patch(coalesce(json_extract(${col}, '$.${key}'), json_object()), cast(${param} as json))))`;
 }
 
+/**
+ * Charset + collation that MySQL itself reported for the text columns we compare casts
+ * against (see probeTextCollation() in db.ts, which sets this once during DB init).
+ * Null until probed, and always null on Postgres — asText() then emits a bare cast, which
+ * is what every release before the collation fix emitted.
+ */
+let textCollation: { charset: string; collation: string } | null = null;
+
+/** Only ever fed values read back from information_schema, but this is spliced into SQL
+ *  text, so refuse anything that is not a plain identifier rather than trusting the source. */
+const IDENT = /^[A-Za-z0-9_]+$/;
+
+/**
+ * Record the charset/collation the server reported. Called from db.ts during init.
+ * Returns whether the value was accepted, so the caller can log a skipped probe instead
+ * of leaving a silently-unpinned cast behind.
+ */
+export function setTextCollation(charset: string | null, collation: string | null): boolean {
+  if (dialect !== 'mysql') return false;
+  if (!charset || !collation || !IDENT.test(charset) || !IDENT.test(collation)) return false;
+  textCollation = { charset, collation };
+  return true;
+}
+
+/** What asText() will pin, for logging/diagnostics. Null means "bare cast". */
+export function getTextCollation(): { charset: string; collation: string } | null {
+  return textCollation;
+}
+
 /** Dialect-specific SQL fragments used across the codebase. */
 export const D = {
   dialect,
@@ -84,9 +113,26 @@ export const D = {
     return dialect === 'pg' ? `extract(year from ${col})::int` : `year(${col})`;
   },
   /** Cast a column to text WITHOUT truncation. NOTE: `cast(x as char)` means char(1) in
-   *  Postgres (silently truncates to 1 char) — use this instead of a bare char cast. */
+   *  Postgres (silently truncates to 1 char) — use this instead of a bare char cast.
+   *
+   *  On MySQL the cast also has to pin a collation. A bare `cast(x as char)` inherits the
+   *  CONNECTION collation (utf8mb4_general_ci, what mysql2 resolves `charset:'utf8mb4'` to),
+   *  and comparing that against a utf8mb4_0900_ai_ci column throws
+   *  ER_CANT_AGGREGATE_2COLLATIONS. That is exactly how the embedding backfill silently never
+   *  ran: it threw while collecting rows and both callers swallowed the rejection. The mysql
+   *  CLI defaults to the 0900 collation, so it never reproduced by hand.
+   *
+   *  The collation is NOT hardcoded: no migration declares one, so any literal here would be
+   *  an assumption about a server we do not control. Hardcoding utf8mb4_0900_ai_ci in
+   *  particular breaks MySQL 5.7 and MariaDB, where that name does not exist at all and every
+   *  asText() call — including the two projection-only ones that never needed a collation —
+   *  would raise ER_UNKNOWN_COLLATION. Instead db.ts asks the server what collation the
+   *  compared column actually has; a server can always name its own. Unprobed (script, probe
+   *  failure, pg) falls back to the bare cast this shipped with. */
   asText(col: string): string {
-    return dialect === 'pg' ? `(${col})::text` : `cast(${col} as char)`;
+    if (dialect === 'pg') return `(${col})::text`;
+    if (!textCollation) return `cast(${col} as char)`;
+    return `cast(${col} as char character set ${textCollation.charset}) collate ${textCollation.collation}`;
   },
   /** Random ordering. */
   rand: dialect === 'pg' ? 'random()' : 'rand()',

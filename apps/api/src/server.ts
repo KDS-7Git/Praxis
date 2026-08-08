@@ -4,7 +4,7 @@ import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import fastifyCors from '@fastify/cors';
 import { config } from './config.js';
-import { migrate, waitForDb, query } from './db.js';
+import { migrate, waitForDb, query, probeTextCollation } from './db.js';
 import { ensureDemoUser } from './users/service.js';
 import { setDemoUserId } from './auth/service.js';
 import { syncUser } from './tracker/sync.js';
@@ -33,6 +33,18 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = Fastify({ logger: true, bodyLimit: 2 * 1024 * 1024, trustProxy: true });
 
 await app.register(fastifyCors, { origin: true });
+
+// An empty JSON body means "no fields", not a malformed request. Fastify's default parser
+// rejects it with "Body cannot be empty when content-type is set to 'application/json'" —
+// a 400 raised BEFORE the handler, so a route whose body is genuinely optional (POST
+// /api/chat/conversations/:id/retry takes none) fails with a message about content types
+// instead of its own. Every handler here already reads `(req.body ?? {})`, so mapping empty
+// to {} lets each route's own validation produce the error that actually explains the fault.
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body: string, done) => {
+  if (!body || !body.trim()) return done(null, {});
+  try { done(null, JSON.parse(body)); }
+  catch { done(Object.assign(new Error('The request body is not valid JSON.'), { statusCode: 400 }), undefined); }
+});
 
 // Security headers on every response (defence-in-depth).
 app.addHook('onSend', async (_req, reply, payload) => {
@@ -77,6 +89,13 @@ await app.register(settingsRoutes);
 async function main() {
   await waitForDb();
   await migrate();
+  // Re-probe now that the tables exist: on a virgin database the probe inside waitForDb()
+  // could only see the schema default. Logged so the collation asText() pins is an observed
+  // fact in the boot log rather than an assumption buried in dialect.ts. An unresolved probe
+  // is a WARNING, not info: asText() then emits a bare cast, which throws on every
+  // cross-collation comparison (this is the shape that silently killed the embedding backfill).
+  const coll = await probeTextCollation();
+  app.log[coll.ok ? 'info' : 'warn'](`[db] text collation ${coll.detail}`);
   // Load any settings-driven AI provider/model/endpoint overrides into the sync cache before we
   // start serving, so the very first AI call honours what's stored (not just the boot-time env).
   await refreshRuntimeAi();
@@ -110,24 +129,43 @@ async function main() {
   // Deep-backfill full submission history in the background (rate-limit-safe, resumable).
   // A swallowed rejection here hid the fact that the deep pass aborted on its very first
   // query for months. Log it — the job also records its outcome (see getBackfillStatus).
+  // Each of these background kick-offs needs TWO catches: the inner one for a task that
+  // ran and failed, and an outer one for the dynamic import itself. Without the outer
+  // catch a module that fails to load (syntax error, bad transitive import) rejects with
+  // nothing attached — an unhandled rejection that Node reports without naming the
+  // subsystem, so the feature is simply missing at runtime and the log never says which.
   import('./tracker/backfill.js').then(({ runBackfill }) =>
     runBackfill((m) => app.log.info(`[backfill] ${m}`))
-      .catch((e) => app.log.error(`[backfill] pass failed: ${e}`)));
+      .catch((e) => app.log.error(`[backfill] pass failed: ${e}`)))
+    .catch((e) => app.log.error(`[backfill] module failed to load, deep history will not backfill: ${e}`));
   // Background, non-blocking: seed authored code exercises (derives expected via sandbox)
   // and warm the semantic-search index.
   import('./code/seed.js').then(({ seedCodeExercises }) =>
-    seedCodeExercises((m) => app.log.info(`[code] ${m}`)).catch(() => {}));
+    // Log the reason. Seeding still must not block boot, but an empty catch here meant a
+    // seed that failed on every start was indistinguishable from a seed with nothing to do:
+    // the Code page just had no exercises and the log said nothing at all.
+    seedCodeExercises((m) => app.log.info(`[code] ${m}`))
+      .catch((e) => app.log.warn(`[code] seed failed: ${e instanceof Error ? e.message : e}`)))
+    .catch((e) => app.log.error(`[code] seed module failed to load, the Code page will have no exercises: ${e}`));
   import('./ai/embeddings.js').then(({ backfillEmbeddings }) =>
-    backfillEmbeddings(200).then((r) => r.embedded && app.log.info(`[embed] warmed ${r.embedded} items`)).catch(() => {}));
+    // Log the failure. An empty `.catch(() => {})` here is how a query that threw on EVERY run —
+    // so that nothing was ever embedded and library search was permanently ungrounded — stayed
+    // invisible: the feature reported "the backfill is still running" forever.
+    backfillEmbeddings(200).then((r) => r.embedded && app.log.info(`[embed] warmed ${r.embedded} items`))
+      .catch((e) => app.log.warn(`[embed] warm-up failed: ${e instanceof Error ? e.message : e}`)))
+    .catch((e) => app.log.error(`[embed] module failed to load, library search will stay ungrounded: ${e}`));
   // Populate the upcoming-contest feed right away so the Contests page isn't empty
   // until the first hourly cron / manual sync (contests were previously only refreshed
   // on sync or at :07 past the hour, so a fresh boot showed nothing).
   import('./tracker/sync.js').then(({ refreshContests }) =>
-    refreshContests().then((n) => app.log.info(`[contests] startup refresh: ${n} contests`)).catch((e) => app.log.warn(`[contests] startup refresh failed: ${e}`)));
+    refreshContests().then((n) => app.log.info(`[contests] startup refresh: ${n} contests`)).catch((e) => app.log.warn(`[contests] startup refresh failed: ${e}`)))
+    .catch((e) => app.log.error(`[contests] sync module failed to load, the contest feed will not refresh: ${e}`));
   // One-shot, self-limiting repair: rebuild any mastery row still keyed on a raw platform tag
   // (case-split / aliased duplicates written before mastery was canonicalised).
   import('./tracker/sync.js').then(({ repairMastery }) =>
-    repairMastery((m) => app.log.info(`[mastery] ${m}`)).catch(() => {}));
+    repairMastery((m) => app.log.info(`[mastery] ${m}`))
+      .catch((e) => app.log.warn(`[mastery] repair failed: ${e instanceof Error ? e.message : e}`)))
+    .catch((e) => app.log.error(`[mastery] sync module failed to load, tag-keyed mastery rows stay unrepaired: ${e}`));
   startScheduler((m) => app.log.info(`[scheduler] ${m}`));
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`Praxis on http://localhost:${config.port} (profile=${config.deploymentProfile}, auth=${config.authMode})`);

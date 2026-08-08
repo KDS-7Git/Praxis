@@ -4,7 +4,7 @@ import { enqueueJob, getJob, listJobs, type GenSpec } from './generation.js';
 import { semanticSearch } from './embeddings.js';
 import { getProvider } from './provider.js';
 
-const KINDS = ['content', 'quiz', 'resources', 'resource_text', 'practice', 'code_exercise', 'lab'];
+const KINDS = ['content', 'quiz', 'resources', 'resource_text', 'practice', 'code_exercise', 'lab', 'diagram'];
 
 export async function generationRoutes(app: FastifyInstance) {
   // Kick off a generation job (async — poll the returned jobId).

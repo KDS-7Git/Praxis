@@ -55,9 +55,49 @@ export async function getPlanProgress(userId: number, dateRaw?: string): Promise
   return out;
 }
 
-/** Tick / untick one item. Upsert so re-ticking is idempotent. */
+/**
+ * Was a slate ever pinned for this day — i.e. did the user open the plan on it?
+ * `null` means the LOOKUP failed, which must never be read as "no".
+ */
+async function slateExists(userId: number, date: string): Promise<boolean | null> {
+  try {
+    const r = await query<{ one: number }>(
+      `select 1 as one from plans where user_id=$1 and kind='day' and period=$2 limit 1`, [userId, date],
+    );
+    return r.rows.length > 0;
+  } catch (e) {
+    console.warn(`[plan] could not check whether ${date} has a pinned slate: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
+/**
+ * Tick / untick one item. Upsert so re-ticking is idempotent.
+ *
+ * Guarded by the same rule the slate paths keep: a day either happened and was planned, or it
+ * did not. Without this, a tick was accepted for ANY date — a future day, or a past day the
+ * rest of the app correctly reports as unplanned — and the 200 said it had been recorded
+ * against that day, leaving a progress row as the only trace of a day that never existed.
+ */
 export async function setPlanProgress(userId: number, dateRaw: string, itemKey: string, done: boolean) {
+  // A malformed date used to be rewritten to TODAY by normDate and answered with a 200, so a
+  // bad client stamped its tick on the wrong day and was told it had worked.
+  if (dateRaw && !PLAN_DATE_RE.test(String(dateRaw))) {
+    throw Object.assign(new Error('date must be YYYY-MM-DD'), { statusCode: 400 });
+  }
   const date = normDate(dateRaw);
+  const now = today();
+  if (date > now) {
+    throw Object.assign(new Error(`Cannot record progress for ${date} — that day has not happened yet.`), { statusCode: 400 });
+  }
+  // Past day, and no slate was ever pinned for it: there was no plan to do. An unknown result
+  // (the lookup itself failed) is NOT a rejection — the insert below is the source of truth.
+  if (date < now && (await slateExists(userId, date)) === false) {
+    throw Object.assign(
+      new Error(`No plan was recorded on ${date}, so there is nothing there to tick. Only days you opened the plan on carry a slate.`),
+      { statusCode: 409 },
+    );
+  }
   const key = String(itemKey).slice(0, 191);
   await query(
     `insert into plan_progress (user_id, date, item_key, done, done_at)
@@ -105,8 +145,24 @@ async function acceptedIndex(userId: number): Promise<Map<string, number>> {
  * makes a tick from this morning still refer to the same problem this evening.
  */
 const SLATE_SOLVE = 6; // how many solve items a day's slate carries
+/** Questions in a drill set. Constant, but pinned with the day so history reads back exact. */
+const DRILL_COUNT = 8;
 
-async function persistSlate(userId: number, date: string, slate: { solve: any[]; read: any[]; mixKey?: string }) {
+/**
+ * What the day was planned AROUND, stored with the slate.
+ *
+ * The focus and the drill are derived from the CURRENT week and the CURRENT weakness model
+ * (activeWeekTopicSlugs is documented "always the current period"), so they can only ever
+ * describe today. Recording them with the day is what lets a past day show the focus it
+ * actually had instead of borrowing this week's theme, and what keeps the drill's tick key
+ * (`drill:<domain>:<difficulty>`) matching the one that day's page issued.
+ */
+type SlateMeta = { focus: any | null; drill: any | null };
+
+async function persistSlate(
+  userId: number, date: string,
+  slate: { solve: any[]; read: any[]; mixKey?: string; focus?: any; drill?: any },
+) {
   // A past date is a historical record — never invent a slate for a day that has gone.
   if (date !== today()) return;
   await query(
@@ -143,17 +199,36 @@ async function pinnedSlate(
   mixKey: string,
   /** Most items the CURRENT mix entitles each platform to. Absent platform → 0, i.e. excluded. */
   entitlement: Map<string, number>,
+  /** Today's focus/drill, pinned WITH the day so history can read back what it was planned around. */
+  meta: SlateMeta,
 ) {
+  const isToday = date === today();
   const sel = await query<{ payload: any }>(
     `select payload from plans where user_id=$1 and kind='day' and period=$2`, [userId, date],
-  ).catch(() => ({ rows: [] as any[] }));
+  ).catch((e) => {
+    console.warn(`[plan] could not read the pinned slate for ${date}: ${e instanceof Error ? e.message : String(e)}`);
+    return { rows: [] as any[] };
+  });
+  /** The row exists but cannot be used. NOT the same as "the day was never planned". */
+  let unreadable = false;
   if (sel.rows.length) {
     try {
       const p = typeof sel.rows[0].payload === 'string' ? JSON.parse(sel.rows[0].payload) : sel.rows[0].payload;
       if (p && Array.isArray(p.solve)) {
         const read = Array.isArray(p.read) ? p.read : [];
+        // What this day was planned around, as recorded THEN. Absent on slates pinned before
+        // the plan started storing it — null, not today's, because we do not know.
+        const was: SlateMeta = { focus: p.focus ?? null, drill: p.drill ?? null };
         const kept = p.solve.filter((it: any) => !isStale(it));
         const stale = kept.length !== p.solve.length;
+
+        // A day that has GONE is a record, not a recommendation. Serve exactly what was pinned:
+        // re-balancing it against today's Settings, or topping it up from today's suggestions,
+        // edits history — and persistSlate rightly refuses to write a past day, so the "healed"
+        // list could not even be saved and every visit would produce a different past.
+        if (!isToday) {
+          return { solve: kept, read, ...was, pinned: true, healed: false, sources: [] as SourceStatus[] };
+        }
         // The mix changed under this pin (a new weighting, a platform connected or zeroed).
         // Re-balance rather than rebuild: drop only what the NEW mix cannot justify — items
         // from an excluded platform, and any overflow beyond a platform's fresh entitlement —
@@ -184,7 +259,14 @@ async function pinnedSlate(
         // never revisited once the other sources came back. Re-check and top up.
         const short = kept.length < SLATE_SOLVE;
         if (!stale && !short && !rebalanced && p.mixKey === mixKey) {
-          return { solve: kept, read, pinned: true, healed: false, sources: [] as SourceStatus[] };
+          // Today's slate is good, but if it predates focus/drill pinning it carries no record
+          // of what the day was planned around. Stamp that on now, while "now" is still this
+          // day — tomorrow it is unknowable. Same items, same mix: only the metadata is added.
+          if (!was.focus && !was.drill && (meta.focus || meta.drill)) {
+            await persistSlate(userId, date, { solve: kept, read, mixKey, focus: meta.focus, drill: meta.drill });
+            return { solve: kept, read, ...meta, pinned: true, healed: false, sources: [] as SourceStatus[] };
+          }
+          return { solve: kept, read, ...was, pinned: true, healed: false, sources: [] as SourceStatus[] };
         }
 
         // SELF-HEALING. A pin is meant to keep the day's slate STABLE, not to freeze a stale
@@ -199,16 +281,41 @@ async function pinnedSlate(
           if (seen.has(k) || isStale(c)) continue;
           seen.add(k); kept.push(c);
         }
-        const healed = { solve: kept, read: read.length ? read : fresh.read, mixKey };
+        const healed = {
+          solve: kept, read: read.length ? read : fresh.read, mixKey,
+          focus: was.focus ?? meta.focus, drill: was.drill ?? meta.drill,
+        };
         await persistSlate(userId, date, healed);
         return { ...healed, pinned: true, healed: true, sources: fresh.sources ?? [] };
       }
-    } catch { /* corrupt row → rebuild below */ }
+      unreadable = true;
+      console.warn(`[plan] pinned slate for ${date} has no solve list — treating it as unusable.`);
+    } catch (e) {
+      // Was: a bare `catch {}`. For TODAY that only meant a rebuild, but for a past date it now
+      // decides between "no plan was recorded" and "the record is broken", and those must not
+      // look the same to anyone reading the logs.
+      unreadable = true;
+      console.warn(`[plan] pinned slate for ${date} could not be parsed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  // A day that has gone and left no row was never planned. persistSlate already refuses to
+  // WRITE a slate for a past date, but nothing stopped us from BUILDING one on read — so a
+  // past day rendered six problems generated from today's weaknesses under the heading
+  // "what you actually did", re-invented on every visit. History has to be allowed to be
+  // empty. (Ticks, revisions and real solves are read elsewhere and are untouched by this.)
+  if (!isToday) {
+    return {
+      solve: [], read: [], focus: null, drill: null,
+      pinned: false, healed: false, recorded: false, unreadable, sources: [] as SourceStatus[],
+    };
   }
   const built = await build();
   // Defence in depth: the builder already excludes solved problems, but the slate about to be
   // pinned for a whole day is the last place to take that on trust.
-  const fresh = { solve: built.solve.filter((it: any) => !isStale(it)), read: built.read, mixKey };
+  const fresh = {
+    solve: built.solve.filter((it: any) => !isStale(it)), read: built.read, mixKey,
+    focus: meta.focus, drill: meta.drill,
+  };
   await persistSlate(userId, date, fresh);
   return { ...fresh, pinned: false, healed: false, sources: built.sources ?? [] };
 }
@@ -250,19 +357,35 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
   // it used to be `platforms[0] || 'codeforces'`, i.e. an invented preference.
   const primary = order[0]?.platform ?? null;
 
+  /** Why the decay signal is missing, when it is. Reported, not swallowed. */
+  let decayError: string | null = null;
   const [overview, coverage, weak, revisions, tracks, decay, progress, accepted] = await Promise.all([
     getOverview(userId), getCoverage(userId), computeWeaknesses(userId), getRevisions(userId, 12), getTracks(),
-    getDecayHighlights(userId, 3).catch(() => []),
+    // A failure here must not take the plan down, but it must not read as "nothing is decaying"
+    // in silence either: an empty list is a claim about the user, and a broken query is not.
+    getDecayHighlights(userId, 3).catch((e) => {
+      const error = e instanceof Error ? e.message : String(e);
+      console.warn(`[plan] decay highlights failed, revise reasons will be missing: ${error}`);
+      decayError = error;
+      return [];
+    }),
     getPlanProgress(userId, date),
     acceptedIndex(userId),
   ]);
 
-  // Split the accepted history around the plan date: solved ON/AFTER it → the user did it as
+  // Split the accepted history around the plan date: solved ON that day → the user did it as
   // part of this day's work (show it done); solved BEFORE it → it was never work at all.
+  //
+  // The window is CLOSED at the end of a past day. It used to be open-ended ("solved on or
+  // after"), so a problem solved last night ticked itself on every earlier day that had
+  // offered it, and a past page filled with green for work done days later. Today's window
+  // stays open-ended, so a solve landing seconds from now still counts and a platform clock
+  // running slightly fast cannot un-tick it.
   const dayStart = new Date(`${date}T00:00:00.000Z`).getTime();
-  const solvedOnOrAfter = (key: string) => {
+  const dayEnd = isToday ? Infinity : dayStart + 24 * 3600_000;
+  const solvedOnDate = (key: string) => {
     const at = accepted.get(key);
-    return at !== undefined && at >= dayStart;
+    return at !== undefined && at >= dayStart && at < dayEnd;
   };
   const solvedBefore = (key: string) => {
     const at = accepted.get(key);
@@ -274,15 +397,29 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
 
   // Derive today's focus from the ACTIVE WEEK of the roadmap: prefer the weakest topic that
   // the current week is themed around, so the daily track ladders up to the monthly plan.
-  const weekSlugs = new Set(await activeWeekTopicSlugs(userId).catch(() => []));
+  //
+  // Everything here describes NOW: activeWeekTopicSlugs is always the CURRENT period and the
+  // weakness model is the current one. Asked about a past date it answered anyway, which is how
+  // a day in June came to be captioned with this week's theme. It is computed for today, pinned
+  // with today's slate, and read back from the pin for any other date.
+  const weekSlugs = new Set(isToday ? await activeWeekTopicSlugs(userId).catch(() => []) : []);
   const focusW = (weekSlugs.size ? weak.find((w) => weekSlugs.has(w.tag)) : null) || weak[0] || null;
   const derivedFromWeek = !!(weekSlugs.size && focusW && weekSlugs.has(focusW.tag));
-  const focus = focusW ? {
+  const liveFocus = focusW ? {
     slug: focusW.tag, label: focusW.label, why: focusW.why,
     untouched: focusW.attempted === 0,
     derivedFromWeek,
     also: weak.slice(1, 4).map((w) => ({ slug: w.tag, label: w.label, untouched: w.attempted === 0 })),
   } : null;
+  // The drill follows from the focus ("easier when the focus topic is shaky"), so it is decided
+  // here and pinned with the focus. Its difficulty is part of its tick key, so a past day that
+  // shows a difficulty it never set would silently fail to light up that day's real tick.
+  const liveDrill = {
+    domain: 'dsa',
+    count: DRILL_COUNT,
+    difficulty: !focusW || focusW.score >= 0.6 ? 'beginner' : 'intermediate',
+    planned: true,
+  };
 
   // Solve + Read are PINNED for the date, so their keys (and therefore the user's ticks and
   // auto-completion) stay attached to the same items all day.
@@ -317,10 +454,18 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
     return {
       solve: picked,
       // Read: an article/lesson for today's focus topic.
-      read: await pickReading(focus?.label ?? null),
+      read: await pickReading(liveFocus?.label ?? null),
       sources: perPlat.flatMap((r) => r.sources),
     };
-  }, mixKey, entitlement);
+  }, mixKey, entitlement, { focus: liveFocus, drill: liveDrill });
+
+  /**
+   * What THIS date was planned around. Today's is live; any other date's is whatever was pinned
+   * with its slate — never today's, because a past day cannot have been planned around a week
+   * that had not started. `null` on days pinned before the plan recorded it: unknown, not guessed.
+   */
+  const recorded = (slate as any).recorded !== false;
+  const focus = isToday ? liveFocus : ((slate as any).focus ?? null);
 
   /** Attach the stable key plus its done-state (explicit tick OR observed evidence). */
   const withState = <T extends object>(item: T, key: string, auto = false) => ({
@@ -333,31 +478,52 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
 
   const solve = (slate.solve as any[]).map((p) => {
     const plat = String(p.platform ?? '');
-    return withState(p, planKey.solve(plat, p.id), solvedOnOrAfter(problemKey(plat, p.id)));
+    return withState(p, planKey.solve(plat, p.id), solvedOnDate(problemKey(plat, p.id)));
   });
 
-  // Revise: SRS items due within a day (spaced repetition backbone).
+  // Revise: SRS items due through the end of tomorrow. A rolling `now + 24h` cutoff silently
+  // hid a full queue: seeds land at now+2d, so an item due tomorrow evening fell outside a
+  // window measured from this afternoon, and the card rendered "nothing to revise" while
+  // getRevisions() had eight items. Anchor to the day boundary instead of the clock.
   const now = Date.now();
+  const reviseCutoff = new Date(date + 'T00:00:00Z').getTime() + 2 * 86_400_000;
   const revise = (revisions || [])
-    .filter((r: any) => new Date(r.dueAt).getTime() <= now + 24 * 3600_000)
+    .filter((r: any) => new Date(r.dueAt).getTime() <= reviseCutoff)
     .slice(0, 5)
     .map((r: any) => {
       const { platform, pid } = splitItemId(String(r.itemId));
-      return withState(r, planKey.revise(r.itemId), solvedOnOrAfter(problemKey(platform, pid)));
+      return withState(r, planKey.revise(r.itemId), solvedOnDate(problemKey(platform, pid)));
     });
 
   const read = (slate.read as any[]).map((r) => withState(r, planKey.read(r.id)));
   const dsaTrack = (tracks as any[]).find((t) => t.domain === 'dsa');
 
   // Drill: a short practice set, easier when the focus topic is shaky/untouched.
-  const drill = {
-    domain: 'dsa',
-    count: 8,
-    difficulty: !focusW || focusW.score >= 0.6 ? 'beginner' : 'intermediate',
-  };
+  //
+  // Today's is the live one. A past day gets the one pinned with its slate; failing that (slates
+  // pinned before the drill was recorded) the day's own ticks are the evidence — a stored
+  // `drill:<domain>:<difficulty>` key is proof of what that page issued, and reusing it is what
+  // makes the tick light up instead of orphaning it under a key today happens to prefer. A day
+  // that was never planned gets no drill at all rather than today's.
+  const tickedDrill = Object.keys(progress).find((k) => k.startsWith('drill:'));
+  const drill: { domain: string; count: number; difficulty: string; planned: boolean } | null = (() => {
+    if (!recorded) return null;
+    if (isToday) return liveDrill;
+    const pinned = (slate as any).drill;
+    if (pinned && pinned.domain && pinned.difficulty) {
+      return { domain: String(pinned.domain), count: Number(pinned.count) || DRILL_COUNT, difficulty: String(pinned.difficulty), planned: true };
+    }
+    const parts = tickedDrill ? tickedDrill.split(':') : [];
+    if (parts.length >= 3) return { domain: parts[1], count: DRILL_COUNT, difficulty: parts.slice(2).join(':'), planned: false };
+    // Nothing recorded the drill for this day. Shape kept so the surface still renders, but
+    // `planned:false` says the difficulty is this app's default, not that day's decision.
+    return { ...liveDrill, planned: false };
+  })();
   // A tiny sample so the UI can preview without a second round-trip.
-  const drillSample = await getPracticeSet({ domain: 'dsa', difficulty: drill.difficulty, n: 5 }).catch(() => []);
-  const drillKey = planKey.drill(drill.domain, drill.difficulty);
+  const drillSample = drill
+    ? await getPracticeSet({ domain: drill.domain, difficulty: drill.difficulty, n: 5 }).catch(() => [])
+    : [];
+  const drillKey = drill ? planKey.drill(drill.domain, drill.difficulty) : null;
 
   // Unfinished business: problems you ATTEMPTED but never got accepted. The user
   // asked for these to be visible as weaknesses — they're not "revisions" (you
@@ -411,7 +577,12 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
     .sort((a, b) => b.count - a.count || a.platform.localeCompare(b.platform));
   const failed = sources.filter((s) => !s.ok);
   // Asked for, reachable, but contributed nothing to the list: its share went to the others.
-  const starved = platformMix.filter((m) => m.count === 0 && !failed.some((f) => f.platform === m.platform));
+  // Only meaningful when the platforms were actually ASKED. A pinned day (and any past day) is
+  // served without refetching, so every count is 0 there — reporting that as "answered but had
+  // nothing for you" invented an explanation for a list that was never requested.
+  const starved = sources.length
+    ? platformMix.filter((m) => m.count === 0 && !failed.some((f) => f.platform === m.platform))
+    : [];
 
   const mixNotes: string[] = [];
   if (!platforms.length) {
@@ -437,6 +608,14 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
   if (ignoredWeights.length) {
     mixNotes.push(`Ignored weight(s) for platform(s) you have not connected: ${ignoredWeights.join(', ')}.`);
   }
+  // A broken decay query is not the same as a user with nothing slipping, and the Revise card
+  // draws its reasons from it — say which one this is.
+  if (decayError) {
+    mixNotes.push(`Topic decay could not be computed just now (${decayError}), so the "why revise this" reasons are missing from this plan — they are not a claim that nothing is slipping.`);
+  }
+  if ((slate as any).unreadable) {
+    mixNotes.push(`A plan was recorded for ${date} but its stored slate could not be read, so this day is shown empty. The ticks and solves below are still that day's own.`);
+  }
 
   return {
     date,
@@ -453,6 +632,12 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
     /** 'equal' (default) or 'weighted', straight from Settings. */
     suggestMode,
     mixNotes,
+    /**
+     * False only for a past date that never had a slate pinned — i.e. the user did not open
+     * Praxis that day. The lists are then genuinely empty rather than merely unfilled, and the
+     * client says so instead of showing today's suggestions as that day's history.
+     */
+    recorded,
     /** True when at least one source failed — the plan is thinner than it should be. */
     degraded: failed.length > 0,
     /** Which platform led today's rotation (each takes the lead in turn, day by day). */
@@ -465,12 +650,21 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
     unfinished,
     read,
     learnTrack: dsaTrack ? { slug: dsaTrack.slug, title: dsaTrack.title } : null,
-    drill: { ...drill, sample: (drillSample as any[]).length, key: drillKey, done: progress[drillKey] === true },
+    /** Null only for a day that was never planned — there was no drill to do, so none is shown. */
+    drill: drill && drillKey
+      ? { ...drill, sample: (drillSample as any[]).length, key: drillKey, done: progress[drillKey] === true }
+      : null,
     progress: {
       date,
       ticks: progress,
-      done: [...solve, ...revise, ...read].filter((i: any) => i.done).length,
-      total: solve.length + revise.length + read.length,
+      // The drill is the fourth part of the daily rep ("solve · revise · read · drill"), so it
+      // counts like the other three. It used to be tickable but uncounted: the client could
+      // POST its key and the server stored it, yet the total ignored it — so a day could read
+      // 100% with the drill outstanding. It counts exactly when it is shown (`drill !== null`),
+      // which is the same rule the plan view applies, so the two agree on the denominator.
+      done: [...solve, ...revise, ...read].filter((i: any) => i.done).length
+        + (drillKey && progress[drillKey] === true ? 1 : 0),
+      total: solve.length + revise.length + read.length + (drillKey ? 1 : 0),
     },
     generatedAt: new Date().toISOString(),
   };

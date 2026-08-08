@@ -69,6 +69,7 @@ export function humanDays(days: number): string {
 const MASTER_LABEL = new Map(MASTER_TOPICS.map((t) => [t.slug, t.label]));
 
 interface RawTopicRow {
+  /** CANONICAL slug — raw synonym tags are folded in SQL, before anything is counted. */
   tag: string;
   last_any: string | null;
   last_ok: string | null;
@@ -93,25 +94,110 @@ export interface TopicStat {
 }
 
 /**
+ * Byte-exact string equality for a join key.
+ *
+ * The raw→canonical mapping below is matched on tag TEXT, and MySQL's `utf8mb4_0900_ai_ci`
+ * is case- and accent-INSENSITIVE: under it 'Math' and 'math' are the SAME string, so a
+ * dataset carrying both spellings would match one submission row against TWO mapping rows
+ * and silently double every count — reintroducing precisely the bug this fold exists to
+ * remove. `canonicalTag()` is a case-SENSITIVE JS lookup, so the SQL side has to compare
+ * the same way: byte for byte. (Do not reach for `D.asText()` here — it pins the ai_ci
+ * collation, which is the opposite of what this join needs.)
+ */
+function exactText(expr: string): string {
+  return D.dialect === 'pg' ? `(${expr})::text` : `cast(${expr} as binary)`;
+}
+
+interface TagFold {
+  /** [rawTag, canonicalSlug] pairs, including an identity row for UNTAGGED_TAG. */
+  pairs: [string, string][];
+  /** canonical slug → the raw tag the user hits most, for topics the curriculum cannot label. */
+  label: Map<string, string>;
+}
+
+/**
+ * The user's raw platform tags paired with their canonical slug, so the aggregate below can
+ * fold BEFORE it counts. `canonicalTag()` is JS (a slug regex plus an alias table), so the
+ * mapping cannot be expressed in SQL without duplicating it — and a second copy of that
+ * table would drift. Reading the distinct raw tags first and feeding the mapping back into
+ * the next query keeps canonicalTag() the single source of truth.
+ *
+ * Rows come back most-used first, which is also the label preference: when MASTER_TOPICS has
+ * no label for a slug, the raw spelling the user hits most often is the one shown.
+ */
+async function getTagFold(userId: number): Promise<TagFold> {
+  // `group by jt.tag` would be WRONG here: the connection collation (utf8mb4_general_ci) is
+  // case-insensitive, so MySQL folds 'Math' and 'math' into ONE group and emits whichever
+  // spelling it saw first. The other spelling then has no mapping row, misses the join below
+  // and silently splits back off as its own topic — the exact bug this function exists to
+  // fix, reintroduced one layer down. Grouping on the BYTES keeps the spellings distinct;
+  // min() then picks a representative from a group whose members are all byte-identical.
+  const res = await query<{ raw_tag: string; subs: number }>(
+    `select min(jt.tag) as raw_tag, count(*) as subs
+       from submissions s
+       left join problems p on p.platform=s.platform and p.platform_problem_id=s.platform_problem_id
+       ${D.jsonArrayLeftJoin('p.tags', 'jt', 'tag')}
+      where s.user_id=$1 and jt.tag is not null
+      group by ${exactText('jt.tag')}
+      order by count(*) desc, min(jt.tag)`,
+    [userId],
+  );
+  const pairs: [string, string][] = [[UNTAGGED_TAG, UNTAGGED_TAG]];
+  const label = new Map<string, string>();
+  for (const r of res.rows) {
+    const slug = canonicalTag(r.raw_tag);
+    pairs.push([r.raw_tag, slug]);
+    if (!label.has(slug)) label.set(slug, r.raw_tag);
+  }
+  return { pairs, label };
+}
+
+/**
  * Per-canonical-topic activity with TIME, straight from the user's submission history.
  * The "recent" acceptance window is the topic's last RECENT_WINDOW submissions rather than a
  * calendar window: a user whose history is a year old would have an empty 90-day window and
  * no trend at all, whereas last-N is always well defined. `solvedLast90d` is still reported
  * on the calendar, because that one IS a question about the calendar.
+ *
+ * Raw tags are folded into canonical slugs INSIDE the query — both the `group by` and the
+ * `row_number()` partition key are the canonical slug. Grouping by the raw tag and summing
+ * the per-tag rows in JS afterwards was wrong twice over, because `math` is fed by both
+ * `math` and `number theory`: `solved` is a COUNT(DISTINCT problem), so a problem carrying
+ * two synonym tags was counted once per tag (decay reported 514 solved where /api/coverage
+ * reported 506), and `rn` was ranked per raw tag, so N synonyms produced an N*RECENT_WINDOW
+ * "last 10 submissions" window (math scored 0.90 over 20 submissions, not 1.00 over 10).
+ * Same "fold first, then limit/aggregate" rule that getTagBreakdown (tracker/queries.ts) and
+ * computeWeaknesses (mentor.ts) already follow.
  */
 export async function getTopicStats(userId: number): Promise<Map<string, TopicStat>> {
+  const fold = await getTagFold(userId);
+  // $1 is the user; the raw→canonical mapping binds as $2.. in [rawTag, slug] pairs. Bound
+  // rather than inlined so a tag containing a quote cannot break (or rewrite) the statement.
+  const params: unknown[] = [userId, ...fold.pairs.flat()];
+  const mapping = fold.pairs
+    .map((_, i) => `select $${2 + i * 2} as raw_tag, $${3 + i * 2} as slug`)
+    .join(' union all ');
+  const rawTag = `coalesce(jt.tag, '${UNTAGGED_TAG}')`;
   const res = await query<RawTopicRow>(
     // LEFT joins throughout: an inner join silently DELETED every submission whose problem is
     // untagged (or missing), so ~73% of history — all of AtCoder, most of LeetCode — never
     // reached the decay model and a topic could read "untouched for 2 months" on no evidence.
     // Untagged rows now survive into an explicit UNTAGGED_TAG bucket (dropped from the topic
     // map below, and reported by getUntaggedStats) instead of vanishing.
+    //
+    // `distinct` is what makes one submission count ONCE per canonical topic however many of
+    // its raw tags collapse into that topic: without it the fold would still double `subs`,
+    // and a duplicated row would burn two of the ten slots in the recent window. s.id is in
+    // the projection so only true duplicates of one submission collapse, never two distinct
+    // submissions that happen to share a timestamp and verdict.
     `with tagged as (
-        select coalesce(jt.tag, '${UNTAGGED_TAG}') as tag, s.verdict as verdict, s.submitted_at as submitted_at,
-               s.platform as platform, s.platform_problem_id as pid
+        select distinct coalesce(cm.slug, ${rawTag}) as tag, s.id as sid, s.verdict as verdict,
+               s.submitted_at as submitted_at, s.platform as platform,
+               s.platform_problem_id as pid
           from submissions s
           left join problems p on p.platform=s.platform and p.platform_problem_id=s.platform_problem_id
           ${D.jsonArrayLeftJoin('p.tags', 'jt', 'tag')}
+          left join (${mapping}) cm on ${exactText('cm.raw_tag')} = ${exactText(rawTag)}
          where s.user_id=$1),
       ranked as (
         select t.*, row_number() over (partition by t.tag order by t.submitted_at desc) as rn
@@ -130,22 +216,34 @@ export async function getTopicStats(userId: number): Promise<Map<string, TopicSt
             sum(case when rn > ${RECENT_WINDOW} and verdict='OK' then 1 else 0 end) as prev_ac
        from ranked
       group by tag`,
-    [userId],
+    params,
   );
 
   const now = Date.now();
-  const byCanon = new Map<string, TopicStat & { _labelSubs: number }>();
+  const byCanon = new Map<string, TopicStat>();
+  const canonical = new Set(fold.pairs.map(([, slug]) => slug));
+  const unmapped: string[] = [];
   for (const r of res.rows) {
     if (r.tag === UNTAGGED_TAG) continue; // not a topic — see getUntaggedStats
+    // SQL has already folded, so each canonical slug arrives exactly once and these `+=` add
+    // a single row. canonicalTag stays here as a NET for a raw tag written between the two
+    // queries (a sync running mid-request) that therefore missed the mapping: it is
+    // idempotent on canonical slugs, and merging such a straggler over-counts only the few
+    // rows carrying that brand-new tag rather than dropping them. Self-heals next call.
+    //
+    // That fallback is also the one way this whole fix can quietly stop working — an
+    // unmapped tag comes back as its own group and every count for it doubles again — and it
+    // renders as a perfectly ordinary topic. So say so out loud rather than let a silently
+    // unfolded topic pass for a real one.
+    if (!canonical.has(r.tag)) unmapped.push(r.tag);
     const slug = canonicalTag(r.tag);
     const cur = byCanon.get(slug) ?? {
-      slug, label: MASTER_LABEL.get(slug) ?? r.tag, _labelSubs: -1,
+      // Prefer the canonical curriculum label; otherwise the raw tag the user hits most.
+      slug, label: MASTER_LABEL.get(slug) ?? fold.label.get(slug) ?? r.tag,
       lastSolvedAt: null, lastTouchedAt: null, daysSinceTouch: null,
       subs: 0, ac: 0, solved: 0, solvedLast90d: 0,
       recentSubs: 0, recentAc: 0, prevSubs: 0, prevAc: 0,
     };
-    // Prefer the canonical curriculum label; otherwise the raw tag the user hits most.
-    if (!MASTER_LABEL.has(slug) && Number(r.subs) > cur._labelSubs) { cur.label = r.tag; cur._labelSubs = Number(r.subs); }
     const lastOk = r.last_ok ? new Date(r.last_ok) : null;
     const lastAny = r.last_any ? new Date(r.last_any) : null;
     if (lastOk && (!cur.lastSolvedAt || lastOk > cur.lastSolvedAt)) cur.lastSolvedAt = lastOk;
@@ -156,12 +254,16 @@ export async function getTopicStats(userId: number): Promise<Map<string, TopicSt
     cur.prevSubs += Number(r.prev_subs); cur.prevAc += Number(r.prev_ac);
     byCanon.set(slug, cur);
   }
+  if (unmapped.length) {
+    console.warn(`[decay] ${unmapped.length} tag(s) reached the aggregate without a canonical mapping ` +
+      `and were folded late, so their counts may be inflated: ${unmapped.slice(0, 10).join(', ')}`);
+  }
   for (const s of byCanon.values()) {
     // "Touched" means SOLVED where possible — a failed attempt is contact, not recall.
     const ref = s.lastSolvedAt ?? s.lastTouchedAt;
     s.daysSinceTouch = ref ? Math.max(0, Math.floor((now - ref.getTime()) / 86_400_000)) : null;
   }
-  return byCanon as Map<string, TopicStat>;
+  return byCanon;
 }
 
 export interface UntaggedStat { platform: string; submissions: number; problems: number; }
@@ -259,7 +361,14 @@ export interface TopicDecaySignal {
   daysSinceLastSolve: number | null;
   solved: number;
   recentSolved90d: number;
-  acceptance: number | null;   // acceptance across the topic's last RECENT_WINDOW submissions
+  /**
+   * Acceptance across the CANONICAL topic's last RECENT_WINDOW (10) submissions — all of its
+   * raw synonym tags folded together and each submission counted once. It used to be ranked
+   * per RAW tag and summed, so a topic fed by N synonyms reported a window of N*10 under this
+   * name; `math` read 0.90 over 20 submissions where the honest figure was 1.00 over 10.
+   * null when the topic has fewer than MIN_RATE_SUBS submissions — too few to mean anything.
+   */
+  acceptance: number | null;
   decayScore: number;          // 0 (fresh) → 1 (gone cold and shaky)
   verdict: 'fresh' | 'cooling' | 'stale';
   why: string;

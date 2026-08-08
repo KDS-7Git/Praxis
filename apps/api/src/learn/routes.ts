@@ -24,6 +24,22 @@ export async function learnRoutes(app: FastifyInstance) {
     const uid = requireUser(req, reply); if (uid == null) return;
     return (await getLessonExercise(Number((req.params as any).id))) ?? reply.code(404).send({ error: 'lesson not found' });
   });
+  // Draw one or more extra TikZ figures into this lesson. Queued, not inline: planning + drawing +
+  // a LaTeX compile (plus a repair pass) runs tens of seconds, which is well past what a request
+  // should hold open. The client polls the returned jobId like any other generation job.
+  app.post('/api/learn/lessons/:id/diagram', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    if (getProvider().id === 'heuristic') return reply.code(400).send({ error: 'Diagrams need a real AI provider (Ollama/Claude).' });
+    const id = Number((req.params as any).id);
+    const l = await getLesson(id);
+    if (!l) return reply.code(404).send({ error: 'lesson not found' });
+    const count = Number((req.body as any)?.count);
+    const jobId = await enqueueJob(uid, {
+      kind: 'diagram', target: 'lesson', targetId: id,
+      figures: Number.isFinite(count) ? count : 2,
+    });
+    return { jobId, status: 'queued' };
+  });
   // Generate a fresh coding exercise for this lesson's concept (local AI).
   app.post('/api/learn/lessons/:id/exercise/generate', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;

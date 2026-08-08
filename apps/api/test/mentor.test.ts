@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import {
   clampLevel, normalizeBrief, briefPrompt, briefSliceForLevel,
   buildHintMessages, buildFollowupMessages, getOrBuildBrief, _clearBriefCache,
-  rejectSolved,
+  rejectSolved, sanitizeLowRungs,
   type SolutionBrief,
 } from '../src/ai/mentor.js';
 import { normalizeProblemId, problemKey } from '../src/ai/problemsets.js';
+import { closePool } from '../src/db.js';
+
+// The DB-backed tests below leave pooled connections open, and node:test will not exit
+// while a socket is alive — the run would otherwise pass and then hang until killed.
+test.after(async () => { await closePool(); });
 
 // A resolved-problem shape (the interface is internal; this is structurally compatible).
 const prob = (over: Partial<any> = {}) => ({
@@ -91,8 +96,10 @@ test('briefSliceForLevel reveals strictly more as the level rises (monotonic)', 
   assert.doesNotMatch(slices[0], /PITFALL_marker/);
 
   // Each field appears only at/after its gate level.
-  assert.doesNotMatch(slices[0], /INSIGHT_marker/);
-  assert.match(slices[1], /INSIGHT_marker/);      // key insight from L1
+  // keyInsight is withheld until L2: it used to be handed over at L1 with a "do NOT name it yet"
+  // caveat, and models named it anyway — a one-rung leak at the bottom of the ladder.
+  assert.doesNotMatch(slices[1], /INSIGHT_marker/);
+  assert.match(slices[2], /INSIGHT_marker/);       // key insight from L2
   assert.doesNotMatch(slices[1], /BRUTE_marker/);
   assert.match(slices[2], /BRUTE_marker/);         // brute force from L2
   assert.doesNotMatch(slices[2], /OPTIMAL_marker/);
@@ -107,6 +114,9 @@ test('briefSliceForLevel reveals strictly more as the level rises (monotonic)', 
   const unlocked = (s: string) => MARKERS.filter((m) => m.test(s)).length;
   for (let l = 1; l <= 5; l++) assert.ok(unlocked(slices[l]) >= unlocked(slices[l - 1]), `level ${l} exposes fewer secrets than ${l - 1}`);
   assert.equal(unlocked(slices[0]), 0); // L0 exposes none of them
+  // L1 too: below L2 the model is given the restatement and its own rung and nothing else, so it
+  // cannot leak a technique it was never handed.
+  assert.equal(unlocked(slices[1]), 0);
 
   // Every slice names the target depth for that exact level.
   for (let l = 0; l <= 5; l++) assert.match(slices[l], new RegExp(`level-${l} hint`));
@@ -151,8 +161,12 @@ test('buildFollowupMessages: a follow-up is a bounded clarification, not a deepe
   assert.match(sys, /CLARIFICATION at hint level 2 of 5/);
   assert.match(sys, /do NOT go deeper than a level-2 hint/);
   assert.match(sys, /Do NOT reveal the full solution/);
-  // Ground truth (full optimal) is available to the mentor for steering.
-  assert.match(msgs[1].content, /OPTIMAL_marker/);
+  // The brief is sliced to the CURRENT level, exactly as a hint at that level would be. This
+  // builder used to embed the whole brief — optimal included — at every level, so one follow-up
+  // at level 1 or 2 handed over the answer in two turns while the system prompt asked it not to.
+  assert.doesNotMatch(msgs[1].content, /OPTIMAL_marker/); // gated: optimal unlocks at L3
+  assert.match(msgs[1].content, /INSIGHT_marker/);        // L2 does get steering
+  assert.match(msgs[1].content, /RESTATE_marker/);        // grounding at every level
   // History is threaded and the new question is appended LAST.
   assert.equal(msgs[msgs.length - 1].content, 'Can you explain more?');
   assert.ok(msgs.some((m) => m.content === 'earlier hint'));
@@ -169,6 +183,43 @@ test('buildFollowupMessages: level 5 unlocks a full discussion', () => {
   const sys = buildFollowupMessages(5, prob(), false, fullBrief(), 'p', [], 'Show me')[0].content;
   assert.match(sys, /unlocked \(level 5\)/);
   assert.doesNotMatch(sys, /Do NOT reveal the full solution/);
+});
+
+// The leak the user actually reported: "leaking the soln code directly in 2 turns". Turn 1 is a
+// low-level hint, turn 2 a follow-up — so the follow-up path must never expose more than the hint
+// path at the same level. Asserted for every level rather than spot-checked, because the original
+// bug was precisely that follow-up ignored the level entirely.
+for (const level of [0, 1, 2, 3, 4, 5]) {
+  test(`buildFollowupMessages: L${level} exposes no more than a hint at L${level}`, () => {
+    const brief = fullBrief();
+    const followUser = buildFollowupMessages(level, prob(), false, brief, 'p', [], 'why?')[1].content;
+    const hintUser = buildHintMessages(level, prob(), false, brief, 'p')[1].content;
+    for (const m of [/INSIGHT_marker/, /BRUTE_marker/, /OPTIMAL_marker/, /PITFALL_marker/]) {
+      if (!m.test(hintUser)) {
+        assert.doesNotMatch(followUser, m, `follow-up at L${level} leaks ${m} that a hint withholds`);
+      }
+    }
+  });
+}
+
+test('sanitizeLowRungs: a mechanism named at L0/L1 is replaced by the generic rung', () => {
+  const ladder = [
+    'Restate it: find the longest window with no repeats.',
+    'Use a hash map of last-seen index and slide the left edge.', // too deep for L1
+    'The data structure is a map from char to index.',
+    'skeleton', 'verify', 'full solution',
+  ];
+  const out = sanitizeLowRungs(ladder);
+  assert.doesNotMatch(out[1], /hash map/i, 'L1 must not name a concrete data structure');
+  assert.equal(out[0], ladder[0], 'a clean L0 rung is left alone');
+  assert.equal(out[2], ladder[2], 'L2 and above are allowed to name the mechanism');
+  assert.equal(out[5], ladder[5]);
+});
+
+test('sanitizeLowRungs: complexity targets are treated as mechanisms at L0/L1', () => {
+  const out = sanitizeLowRungs(['Aim for O(n) time.', 'Think about a family of ideas.', 'a', 'b', 'c', 'd']);
+  assert.doesNotMatch(out[0], /O\(n\)/, 'a complexity target at L0 gives away the approach');
+  assert.equal(out[1], 'Think about a family of ideas.', 'a genuinely generic L1 rung survives');
 });
 
 test('buildFollowupMessages: a very long question is truncated', () => {
@@ -207,7 +258,7 @@ test('getOrBuildBrief never caches an un-understood brief (so it retries)', asyn
 // and a distinctive phrase from that level's stated goal (LEVEL_GOAL).
 const LEVEL_TABLE = [
   { level: 0, present: [] as RegExp[],                                          absent: [/INSIGHT_marker/, /BRUTE_marker/, /OPTIMAL_marker/, /PITFALL_marker/], goal: /Reframe the problem/ },
-  { level: 1, present: [/INSIGHT_marker/],                                      absent: [/BRUTE_marker/, /OPTIMAL_marker/, /PITFALL_marker/],                 goal: /family/ },
+  { level: 1, present: [] as RegExp[],                                          absent: [/INSIGHT_marker/, /BRUTE_marker/, /OPTIMAL_marker/, /PITFALL_marker/], goal: /family/ },
   { level: 2, present: [/INSIGHT_marker/, /BRUTE_marker/],                      absent: [/OPTIMAL_marker/, /PITFALL_marker/],                                 goal: /data structure or invariant/ },
   { level: 3, present: [/INSIGHT_marker/, /BRUTE_marker/, /OPTIMAL_marker/],    absent: [/PITFALL_marker/],                                                   goal: /algorithm skeleton/ },
   { level: 4, present: [/INSIGHT_marker/, /BRUTE_marker/, /OPTIMAL_marker/, /PITFALL_marker/], absent: [],                                                   goal: /point at the specific bug/ },

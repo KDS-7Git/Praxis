@@ -50,8 +50,16 @@ export async function upsertEmbedding(sourceType: string, sourceId: string, cont
   return true;
 }
 
-/** Semantic search over embedded items. Cosine similarity computed in JS. */
-export async function semanticSearch(queryText: string, opts: { sourceType?: string; limit?: number } = {}) {
+/**
+ * Semantic search over embedded items. Cosine similarity computed in JS.
+ *
+ * `perType` caps how many hits any one source type may contribute, which a plain top-k cannot do
+ * and which matters more than it sounds: problems outnumber prose ~2:1 here and are indexed as
+ * just `name + tags`, so their cosines sit in a narrow high band. A top-60 for "what is the two
+ * pointer technique?" came back sixty problems and zero explanations. Capping per type surfaces
+ * the best row from every class in one embed and one sweep.
+ */
+export async function semanticSearch(queryText: string, opts: { sourceType?: string; limit?: number; perType?: number } = {}) {
   if (!config.ai.embedEnabled) return [];
   const vec = await embedOne(queryText);
   if (!vec) return [];
@@ -60,6 +68,16 @@ export async function semanticSearch(queryText: string, opts: { sourceType?: str
     .filter((r) => !opts.sourceType || r.sourceType === opts.sourceType)
     .map((r) => ({ sourceType: r.sourceType, sourceId: r.sourceId, content: r.content, score: Math.round(cosine(vec, r.vec) * 1000) / 1000 }))
     .sort((a, b) => b.score - a.score);
+  if (opts.perType && opts.perType > 0) {
+    const seen = new Map<string, number>();
+    const capped = scored.filter((r) => {
+      const n = seen.get(r.sourceType) ?? 0;
+      if (n >= opts.perType!) return false;
+      seen.set(r.sourceType, n + 1);
+      return true;
+    });
+    return capped.slice(0, opts.limit ?? capped.length);
+  }
   return scored.slice(0, opts.limit ?? 10);
 }
 

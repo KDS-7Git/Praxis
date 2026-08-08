@@ -174,6 +174,9 @@ const ICON_PATHS = {
   save: '<path d="M5 3.5h11L20.5 8v11.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 5 3.5Z"/><path d="M8 3.5v6h7v-6M8 20.5V14h8v6.5"/>',
   trash: '<path d="M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5 7.5 20a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-13.5"/><path d="M10.5 10.5v7M13.5 10.5v7"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  chat: '<path d="M20.5 13.5a3 3 0 0 1-3 3h-6L7 20v-3.5H6a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3h11.5a3 3 0 0 1 3 3Z"/><path d="M7.5 8h9M7.5 11.5h5.5"/>',
+  pencil: '<path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10Z"/><path d="m14.5 6.5 3 3"/>',
+  download: '<path d="M12 3.5v11"/><path d="m8 11 4 4 4-4"/><path d="M4.5 19.5h15"/>',
   unlock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 7.5-1.9"/>',
   warn: '<path d="M12 3.5 21.5 20h-19L12 3.5Z"/><path d="M12 9.5v5M12 17.3h.01"/>',
 };
@@ -202,6 +205,7 @@ const NAV_GROUPS = [
     { v: 'resources', label: 'Resources', icon: 'resources', desc: 'Curated references' },
   ] },
   { sec: 'Level up', items: [
+    { v: 'chat', label: 'Chat', icon: 'chat', desc: 'Ask the model anything' },
     { v: 'mentor', label: 'AI Mentor', icon: 'mentor', desc: 'Hints, never spoilers' },
     { v: 'interview', label: 'Interview', icon: 'interview', desc: 'Mock rounds with a scorecard' },
     { v: 'generate', label: 'AI Studio', icon: 'studio', desc: 'Generate your own content' },
@@ -338,7 +342,7 @@ const langLabel = (l) => LANG_LABEL[l] || (l ? l.charAt(0).toUpperCase() + l.sli
 // Inline formatting. Code spans are lifted out first so nothing reformats inside them.
 function mdInline(t) {
   const spans = [];
-  let s = String(t ?? '').replace(/`([^`]+)`/g, (m, c) => { spans.push(c); return ` ${spans.length - 1} `; });
+  let s = String(t ?? '').replace(/`([^`]+)`/g, (m, c) => { spans.push(c); return `\u0000${spans.length - 1}\u0000`; });
   s = esc(s);
   s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+[^)]*)?\)/g, (m, alt, src) => `<img src="${src}" alt="${alt}" loading="lazy">`)
     .replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+[^)]*)?\)/g, (m, txt, href) =>
@@ -348,7 +352,7 @@ function mdInline(t) {
     .replace(/~~([^~]+)~~/g, '<del>$1</del>')
     .replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>')
     .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
-  return s.replace(/ (\d+) /g, (m, i) => `<code>${esc(spans[+i])}</code>`);
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${esc(spans[+i])}</code>`);
 }
 
 const slugifyHeading = (t) => String(t).toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 60);
@@ -548,6 +552,60 @@ function figureHtml(kind, source) {
   // `[>=Stealth]` reaches LaTeX as `[&gt;=Stealth]` and pgfkeys rejects it.
 
 }
+// ── Downloading a figure ────────────────────────────────────────────────────
+// Every picture on the site is a real vector file the reader can keep — for slides,
+// for notes, for a print-out. SVG is what the server produced, so SVG is what is
+// handed over unaltered; the .tex source goes with it, because a figure you cannot
+// edit is only half a figure.
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  // Revoke late: Firefox cancels an in-flight download if the object URL dies too soon.
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+/** A filename that survives every filesystem, derived from the caption. */
+function fileSlug(s, fallback) {
+  const t = String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return t || fallback || 'figure';
+}
+function downloadTex(source, name) {
+  saveBlob(new Blob([String(source || '')], { type: 'application/x-tex' }), `${fileSlug(name)}.tex`);
+}
+/**
+ * Download the rendered SVG behind a figure URL.
+ *
+ * Two shapes reach here: `/api/figures/<hash>.svg` and, when the server's cache directory
+ * was unwritable, an inline `data:` URI. Both are fetchable, so one path handles both —
+ * and a failed fetch must say so rather than silently produce nothing.
+ */
+async function downloadFigure(url, name) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    saveBlob(await res.blob(), `${fileSlug(name)}.svg`);
+  } catch (e) {
+    toast(`Could not download the figure — ${e && e.message ? e.message : 'the image could not be fetched'}.`, 'err');
+  }
+}
+// LaTeX source is handed to the download button BY REFERENCE, not stuffed into a data-
+// attribute. A tikzpicture is multi-line and full of backslashes and braces; round-tripping
+// it through HTML escaping to get it back out again is a class of bug with no upside.
+const _texSrc = new Map();
+function texRef(source) { const k = 'tx' + (++_codeUid); _texSrc.set(k, String(source || '')); return k; }
+// Delegated so it covers figures rendered into articles, previews, and the Studio strip alike.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-figdl]');
+  if (b) { e.preventDefault(); downloadFigure(b.dataset.figdl, b.dataset.figname || 'figure'); return; }
+  const t = e.target.closest('[data-texdl]');
+  if (!t) return;
+  e.preventDefault();
+  const src = _texSrc.get(t.dataset.texdl);
+  if (!src) { toast('The LaTeX source for that figure is no longer in memory — reload the page.', 'err'); return; }
+  downloadTex(src, t.dataset.figname || 'figure');
+});
+
 // Render every figure on the page as it comes into view.
 function bindFigures(root) {
   const scope = root || view();
@@ -561,7 +619,13 @@ function bindFigures(root) {
     const slot = el.querySelector('.fig-slot');
     const r = await post('/api/figures', { kind: el.dataset.kind, source });
     if (r && r.url) {
-      slot.innerHTML = `<img src="${esc(r.url)}" alt="${el.dataset.kind === 'math' ? 'Equation' : 'Diagram'}" loading="lazy">`;
+      const cap = el.previousElementSibling && /^figure\b/i.test(el.previousElementSibling.textContent || '')
+        ? el.previousElementSibling.textContent : el.dataset.kind;
+      slot.innerHTML = `<img src="${esc(r.url)}" alt="${el.dataset.kind === 'math' ? 'Equation' : 'Diagram'}" loading="lazy">`
+        + `<div class="fig-tools">`
+        + `<button type="button" class="fig-dl" data-figdl="${esc(r.url)}" data-figname="${esc(cap)}" title="Download this figure as SVG">${icon('download', 13)}<span>SVG</span></button>`
+        + `<button type="button" class="fig-dl" data-texdl="${texRef(source)}" data-figname="${esc(cap)}" title="Download the LaTeX source">${icon('download', 13)}<span>.tex</span></button>`
+        + `</div>`;
       return;
     }
     // No TeX, a bad diagram, or a timeout: show the source instead of an error
@@ -644,6 +708,16 @@ function mdArticle(src) {
   return { html, headings };
 }
 
+// Show tab `k` of code-tab group `g`. The ONLY place that switches a group, because the
+// copy button's target has to move with the visible panel — a click handler and a separate
+// restore path each doing three of the four steps is how Copy ended up pinned to panel 0
+// while a different language was on screen.
+function showCodeTab(g, k) {
+  document.querySelectorAll(`.cb-tab[data-g="${g}"]`).forEach((t) => t.classList.toggle('on', t.dataset.k === k));
+  document.querySelectorAll(`.cb-panel[data-g="${g}"]`).forEach((p) => p.classList.toggle('on', p.dataset.k === k));
+  document.querySelectorAll(`.codetabs[data-tabs="${g}"] .cb-copy`).forEach((cp) => { cp.dataset.copy = `${g}-${k}`; });
+}
+
 // Re-select the reader's preferred language in every code-tab group on the page.
 function restoreCodeLang() {
   let want = null; try { want = localStorage.getItem('praxis_code_lang'); } catch { /* ignore */ }
@@ -652,8 +726,7 @@ function restoreCodeLang() {
   groups.forEach((g) => {
     const t = [...document.querySelectorAll(`.cb-tab[data-g="${g}"]`)].find((x) => x.textContent.trim() === want);
     if (!t || t.classList.contains('on')) return;
-    document.querySelectorAll(`.cb-tab[data-g="${g}"]`).forEach((x) => x.classList.toggle('on', x === t));
-    document.querySelectorAll(`.cb-panel[data-g="${g}"]`).forEach((p) => p.classList.toggle('on', p.dataset.k === t.dataset.k));
+    showCodeTab(g, t.dataset.k);
   });
 }
 
@@ -671,10 +744,7 @@ document.addEventListener('click', (e) => {
   }
   const tab = e.target.closest('.cb-tab');
   if (tab) {
-    const g = tab.dataset.g, k = tab.dataset.k;
-    document.querySelectorAll(`.cb-tab[data-g="${g}"]`).forEach((t) => t.classList.toggle('on', t === tab));
-    document.querySelectorAll(`.cb-panel[data-g="${g}"]`).forEach((p) => p.classList.toggle('on', p.dataset.k === k));
-    const cp = tab.closest('.cb-bar')?.querySelector('.cb-copy'); if (cp) cp.dataset.copy = `${g}-${k}`;
+    showCodeTab(tab.dataset.g, tab.dataset.k);
     // Only this block switches. Ganging every block on the page together made
     // it impossible to compare two languages side by side while reading, and
     // silently moved code the reader had already scrolled past. The Settings
@@ -693,12 +763,31 @@ function openReader(list, index) {
     let o = $('readerOverlay');
     if (!o) { o = document.createElement('div'); o.id = 'readerOverlay'; o.className = 'reader-overlay'; document.body.appendChild(o); o.onclick = (e) => { if (e.target === o) close(); }; }
     o.innerHTML = `<div class="reader-modal">
-      <div class="reader-bar"><span class="mono faint">Article ${i + 1} / ${list.length}</span><span class="grow"></span><button class="icon-btn" id="rdrClose" aria-label="Close">${icon('x', 16)}</button></div>
-      <div class="reader-scroll"><article class="reader wide"><h1 class="reader-h1">${esc(it.title)}</h1>${(it.topic || it.domain) ? `<div class="mono faint" style="font-size:.74rem;margin:0 0 14px">${esc(it.domain || '')}${it.topic ? ' · ' + esc(it.topic) : ''}</div>` : ''}${md(it.body || '')}</article></div>
+      <div class="reader-bar"><span class="mono faint">Article ${i + 1} / ${list.length}</span><span class="grow"></span><button class="btn ghost sm" id="rdrFig" title="Draw new LaTeX/TikZ figures for this article">${icon('spark', 14)} ${figuresIn(it.body) ? 'Add another diagram' : 'Add a diagram'}</button><button class="btn ghost sm" id="rdrCf" title="Describe a figure in your own words, preview it, then add it">${icon('image', 14)} Custom figure</button><button class="icon-btn" id="rdrClose" aria-label="Close">${icon('x', 16)}</button></div>
+      <div class="reader-scroll"><article class="reader wide"><h1 class="reader-h1">${esc(it.title)}</h1>${(it.topic || it.domain) ? `<div class="mono faint" style="font-size:.74rem;margin:0 0 14px">${esc(it.domain || '')}${it.topic ? ' · ' + esc(it.topic) : ''}</div>` : ''}<div id="rdrFigOut"></div><div id="rdrCfMount" hidden></div>${md(it.body || '')}</article></div>
       <div class="reader-nav"><button class="btn ghost" id="rdrPrev"${i <= 0 ? ' disabled' : ''}>← Prev</button><span class="grow"></span><span class="mono faint" style="font-size:.72rem">Esc to close · ← → to page</span><span class="grow"></span><button class="btn" id="rdrNext"${i >= list.length - 1 ? ' disabled' : ''}>Next →</button></div>
     </div>`;
     o.querySelector('.reader-scroll').scrollTop = 0;
+    // The overlay renders its own markdown, so it must bind its own figures — otherwise
+    // every ```tikz fence in a text resource sits at "rendering…" forever.
+    bindFigures(o);
     $('rdrClose').onclick = close; $('rdrPrev').onclick = () => go(-1); $('rdrNext').onclick = () => go(1);
+    $('rdrFig').onclick = () => addDiagrams(it.id, {
+      target: 'resource', btn: $('rdrFig'), out: $('rdrFigOut'),
+      // Re-render in place from the row we hold, refreshed from the server.
+      refresh: async () => {
+        const fresh = ((await api('/api/resources')).resources || []).find((x) => Number(x.id) === Number(it.id));
+        if (fresh && fresh.body) { it.body = fresh.body; render(); }
+      },
+    });
+    $('rdrCf').onclick = () => toggleFigurePanel($('rdrCfMount'), {
+      target: 'resource', targetId: Number(it.id), title: it.title,
+      // The overlay owns its markdown, so re-render the whole article from the fresh body.
+      onInserted: async () => {
+        const fresh = ((await api('/api/resources')).resources || []).find((x) => Number(x.id) === Number(it.id));
+        if (fresh && fresh.body) { it.body = fresh.body; render(); }
+      },
+    });
   };
   if (_readerKey) document.removeEventListener('keydown', _readerKey);
   _readerKey = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
@@ -1226,6 +1315,249 @@ async function loadSuggestions(p) {
   if ($('suggPlat')) $('suggPlat').innerHTML = platBadge(p);
   const el2 = $('suggBody'); if (el2) el2.innerHTML = suggBodyHtml(sugg);
 }
+// ── Chat: a plain conversation with the configured model ────────────────────
+// The one AI surface that is not grounded in a problem or a lesson. Threads are saved server-side
+// and resumable, so #/chat/<id> is a real address you can bookmark or reload into.
+//
+// The rule that shapes this whole view: a turn that failed is NEVER drawn as an assistant bubble.
+// The API answers 200 with `status !== 'ok'` precisely so the question comes back intact next to the
+// reason the reply is missing, and it never writes an assistant row on failure (see chat.ts). A
+// bubble here would undo that — a canned apology is indistinguishable from a real answer after a
+// reload, which is exactly the durable "error that reads as success" this feature was built around.
+let _chat = { id: null, conv: null, msgs: [], convs: [], err: null, busy: false };
+
+const chatBubble = (m) => m.role === 'user'
+  ? `<div class="bubble me">${esc(m.content)}</div>`
+  : `<div class="bubble ai"><div class="who">${esc(m.provider || 'assistant')}${m.model ? ' · ' + esc(m.model) : ''}</div>${md(m.content)}</div>`;
+
+// Two shades of "no answer", both retryable. 'err' is a failure that just happened, so it carries
+// the provider's own reason. 'wait' is a question found unanswered on load — the failure was in an
+// earlier session and its reason is long gone, but the gap is still real and must not read as a
+// message still in flight.
+const chatNote = (kind, title, body) => `<div class="chat-note${kind === 'wait' ? ' wait' : ''}">${icon('warn', 17)}
+  <div class="grow"><b>${esc(title)}</b>${esc(body)}</div>
+  <button class="btn ghost sm" id="chatRetry">${icon('refresh', 14)} Retry</button></div>`;
+
+const chatConvRow = (c, activeId) => `<div class="chat-conv${Number(c.id) === Number(activeId) ? ' on' : ''}" data-cid="${c.id}" title="${esc(c.title)} · updated ${esc(relPast(c.updatedAt))}">
+  <span class="t">${esc(c.title)}</span><span class="n">${c.messageCount || 0}</span>
+  <span class="acts"><button class="icon-btn" data-cren="${c.id}" title="Rename">${icon('pencil', 14)}</button><button class="icon-btn" data-cdel="${c.id}" title="Delete">${icon('trash', 14)}</button></span></div>`;
+
+const autoGrowChat = (ta) => { ta.style.height = 'auto'; ta.style.height = Math.min(190, ta.scrollHeight) + 'px'; };
+
+// CHAT_VIEW_CONTINUES
+function drawChatHead() {
+  if (!$('chatTitle')) return;
+  $('chatTitle').textContent = _chat.conv ? _chat.conv.title : 'New chat';
+  $('chatMeta').textContent = _chat.conv
+    ? `${_chat.msgs.length} message${_chat.msgs.length === 1 ? '' : 's'} · updated ${relPast(_chat.conv.updatedAt)}`
+    : 'nothing is saved until you send something';
+}
+
+function drawChatConvs() {
+  const el = $('chatConvs'); if (!el) return;
+  el.innerHTML = _chat.convs.length
+    ? _chat.convs.map((c) => chatConvRow(c, _chat.id)).join('')
+    : '<div class="empty" style="padding:16px 4px">No saved chats yet.</div>';
+  el.querySelectorAll('.chat-conv').forEach((row) => {
+    row.onclick = (e) => { if (e.target.closest('[data-cren],[data-cdel]')) return; location.hash = '#/chat/' + row.dataset.cid; };
+  });
+  el.querySelectorAll('[data-cren]').forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation();
+    const id = Number(b.dataset.cren), c = _chat.convs.find((x) => Number(x.id) === id);
+    const t = prompt('Rename this chat:', c ? c.title : ''); if (t == null || !t.trim()) return;
+    const r = await api('/api/chat/conversations/' + id, { method: 'PATCH', body: JSON.stringify({ title: t }) });
+    if (r.error) return toast(r.error, 'err');
+    if (c) { c.title = r.title; c.updatedAt = r.updatedAt; }
+    if (Number(_chat.id) === id) { _chat.conv = r; drawChatHead(); }
+    drawChatConvs();
+  });
+  el.querySelectorAll('[data-cdel]').forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation();
+    if (!confirm('Delete this chat and its whole transcript? This cannot be undone.')) return;
+    const id = Number(b.dataset.cdel);
+    const r = await del('/api/chat/conversations/' + id);
+    if (r.error) return toast(r.error, 'err');
+    _chat.convs = _chat.convs.filter((x) => Number(x.id) !== id);
+    // Deleting the OPEN thread has to clear the transcript too. Leaving it on screen would show a
+    // conversation that no longer exists, over a composer whose next send would 404.
+    if (Number(_chat.id) === id) {
+      _chat = { ..._chat, id: null, conv: null, msgs: [], err: null };
+      history.replaceState(null, '', '#/chat');
+      drawChatHead(); drawChatLog();
+    }
+    drawChatConvs();
+    toast('Chat deleted', 'ok');
+  });
+}
+
+/** Draw the transcript. `pending` shows the in-flight turn; everything else is settled state. */
+function drawChatLog(pending) {
+  const el = $('chatLog'); if (!el) return;
+  let html = _chat.msgs.map(chatBubble).join('');
+  if (!_chat.msgs.length && !pending) {
+    html = `<div class="chat-empty">${icon('chat', 34)}<div><b>Ask anything.</b>
+      <div class="faint" style="margin-top:5px;max-width:46ch">Code, a concept, a paragraph you want rewritten — this one is not scoped to a problem. The thread is saved, so you can come back to it.</div></div></div>`;
+  }
+  if (pending) {
+    html += '<div class="bubble ai"><span class="spinner"></span> thinking…</div>';
+  } else if (_chat.err) {
+    html += chatNote('err', 'The reply did not come back.', _chat.err);
+  } else if (_chat.msgs.length && _chat.msgs[_chat.msgs.length - 1].role === 'user') {
+    // A trailing user turn with nothing after it is the durable trace of a failure: the question
+    // was committed, the model never answered, and no assistant row was invented to cover it.
+    html += chatNote('wait', 'This question was never answered.',
+      'The turn failed and nothing was saved as a reply — the reason was reported at the time. Your question is still here, so a retry costs nothing.');
+  }
+  el.innerHTML = html;
+  const rb = $('chatRetry'); if (rb) rb.onclick = retryChat;
+  el.scrollTop = el.scrollHeight;
+}
+
+/** Mirror a conversation's server-side state into the rail without re-fetching the list. */
+function syncChatConv(conv) {
+  if (!conv) return;
+  const c = _chat.convs.find((x) => Number(x.id) === Number(conv.id));
+  if (c) { c.title = conv.title; c.updatedAt = conv.updatedAt; c.messageCount = _chat.msgs.length; }
+}
+
+/**
+ * Re-read the thread from the server.
+ *
+ * Used whenever the local copy might have diverged — a transport failure mid-send, a retry that
+ * found nothing to do. What is stored is the only version that counts, so it wins over anything
+ * this page thinks it knows.
+ */
+async function refreshChatThread() {
+  if (_chat.id == null) { drawChatHead(); drawChatLog(); return; }
+  const r = await api('/api/chat/conversations/' + _chat.id);
+  if (!r.error) { _chat.conv = r.conversation; _chat.msgs = r.messages || []; syncChatConv(r.conversation); }
+  drawChatHead(); drawChatConvs(); drawChatLog();
+}
+
+/**
+ * Fold a send/retry response into the transcript.
+ *
+ * The invariant: an assistant bubble appears only when the server actually stored one. Every other
+ * outcome — no provider, budget spent, an empty reply, a dead endpoint — becomes `_chat.err` and is
+ * drawn as a banner. `status` is the discriminator; `error` is only ever the reason text.
+ */
+async function applyTurn(r) {
+  _chat.msgs = _chat.msgs.filter((m) => m.id); // drop the optimistic echo; the stored row replaces it
+  // No `status` at all means the request never reached the handler (network, 4xx/5xx). Whether the
+  // question was saved is unknowable from here, so re-read rather than guess.
+  if (!r.status) { _chat.err = r.error || 'The request failed and the server said nothing about why.'; return refreshChatThread(); }
+  if (r.status === 'nothing-to-retry') { toast(r.error || 'Already answered.'); return refreshChatThread(); }
+
+  if (r.userMessage && !_chat.msgs.some((m) => Number(m.id) === Number(r.userMessage.id))) _chat.msgs.push(r.userMessage);
+  if (r.conversation) _chat.conv = r.conversation;
+  if (r.status === 'ok' && r.reply) { _chat.msgs.push(r.reply); _chat.err = null; }
+  else _chat.err = r.error || `The turn ended as "${r.status}" and no reason was given.`;
+  syncChatConv(_chat.conv);
+  drawChatHead(); drawChatConvs(); drawChatLog();
+}
+
+const chatBusy = (on) => {
+  _chat.busy = on;
+  const b = $('chatSend'), ta = $('chatIn');
+  if (b) b.disabled = on;
+  if (ta) { ta.disabled = on; if (!on) ta.focus(); }
+};
+
+async function sendChat() {
+  if (_chat.busy) return;
+  const ta = $('chatIn'), text = ta.value.trim();
+  if (!text) return;
+  chatBusy(true); _chat.err = null;
+
+  // A draft thread has no row yet: the conversation is created only when there is something to put
+  // in it, so opening Chat and wandering off does not litter the rail with empty threads.
+  if (_chat.id == null) {
+    const c = await post('/api/chat/conversations', {});
+    if (c.error) { chatBusy(false); return toast(c.error, 'err'); }
+    _chat.id = c.id; _chat.conv = c;
+    _chat.convs.unshift({ ...c, messageCount: 0 });
+    // replaceState, not location.hash: the address must become bookmarkable/reloadable, but a real
+    // hash change would re-route and tear down the view mid-send.
+    history.replaceState(null, '', '#/chat/' + c.id);
+    drawChatConvs();
+  }
+
+  ta.value = ''; autoGrowChat(ta);
+  // Echo the question straight away. The server commits it before it calls the model, so this is
+  // what is stored either way — and it is replaced by the real row when the response lands.
+  _chat.msgs.push({ id: 0, role: 'user', content: text, provider: null, model: null });
+  drawChatHead(); drawChatLog(true);
+
+  await applyTurn(await post(`/api/chat/conversations/${_chat.id}/messages`, { content: text }));
+  chatBusy(false);
+}
+
+async function retryChat() {
+  if (_chat.busy || _chat.id == null) return;
+  chatBusy(true); _chat.err = null;
+  drawChatLog(true);
+  // No body: the question is already stored, and re-posting the text would append a second copy of
+  // it for a failure that was never the user's.
+  await applyTurn(await post(`/api/chat/conversations/${_chat.id}/retry`, {}));
+  chatBusy(false);
+}
+
+async function vChat(idStr) {
+  const id = /^\d+$/.test(String(idStr || '')) ? Number(idStr) : null;
+  view().innerHTML = loading('Loading chat…');
+  const [list, ai] = await Promise.all([api('/api/chat/conversations'), api('/api/ai/status')]);
+  if (list.error) {
+    view().innerHTML = head('Chat', 'A plain conversation with your configured model.')
+      + `<section class="card"><div class="card-body"><div class="chat-note">${icon('warn', 17)}<div class="grow"><b>Your saved chats could not be loaded.</b>${esc(list.error)}</div></div></div></section>`;
+    return;
+  }
+
+  let opened = null;
+  if (id != null) {
+    opened = await api('/api/chat/conversations/' + id);
+    // A stale bookmark to a deleted (or someone else's) thread lands here. Say so and fall back to
+    // a fresh draft — rendering an empty transcript would look like a conversation that loaded.
+    if (opened.error) { toast(opened.error, 'err'); location.hash = '#/chat'; return; }
+  }
+
+  _chat = {
+    id: opened ? Number(opened.conversation.id) : null,
+    conv: opened ? opened.conversation : null,
+    msgs: opened ? (opened.messages || []) : [],
+    convs: list.conversations || [],
+    err: null, busy: false,
+  };
+
+  const offline = ai.provider === 'heuristic';
+  view().innerHTML = head('Chat', 'Free-form conversation with your configured model — saved, and resumable.',
+    `<span class="chip"${offline ? ' style="color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)"' : ''}>${esc(ai.provider || 'unknown')}${offline ? ' · offline' : (ai.model ? ' · ' + esc(ai.model) : '')}</span>`)
+    + `<div class="chat-shell">
+      <aside class="chat-rail">
+        <button class="btn" id="chatNew">${icon('plus', 15)} New chat</button>
+        <div class="chat-convs" id="chatConvs"></div>
+      </aside>
+      <section class="card chat-main">
+        <div class="card-head"><h2 id="chatTitle"></h2><span class="hint" id="chatMeta"></span></div>
+        <div class="chat-log" id="chatLog"></div>
+        <div class="chat-compose">
+          <textarea id="chatIn" rows="1" placeholder="Ask anything — Enter sends, Shift+Enter for a new line…"></textarea>
+          <button class="btn" id="chatSend">${icon('arrowRight', 15)} Send</button>
+        </div>
+      </section></div>`;
+
+  drawChatHead(); drawChatConvs(); drawChatLog();
+
+  $('chatNew').onclick = () => { if (_chat.id == null) $('chatIn').focus(); else location.hash = '#/chat'; };
+  $('chatSend').onclick = sendChat;
+  const ta = $('chatIn');
+  ta.oninput = () => autoGrowChat(ta);
+  ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } };
+  // The offline stub cannot answer anything, and chat.ts refuses the turn rather than faking one.
+  // Say that up front instead of letting the first send be the way they find out.
+  if (offline) toast('No chat model is configured — pick a provider in Settings.', 'err');
+  ta.focus();
+}
+
 async function vMentor(presetPlatform, presetProblem) {
   view().innerHTML = loading('Loading mentor…');
   const [profile, sugg, revs, ai, hist] = await Promise.all([api('/api/mentor/profile'), suggestionsAcrossPlatforms(10), api('/api/mentor/revisions'), api('/api/ai/status'), api('/api/mentor/history?limit=30')]);
@@ -1267,6 +1599,14 @@ async function vMentor(presetPlatform, presetProblem) {
     const r = await post('/api/mentor/hint', custom
       ? { platform: 'custom', custom: cq, level: hintLevel, code: $('hcode').value || undefined }
       : { platform: $('hp').value, problemId: pid, level: hintLevel, code: $('hcode').value || undefined });
+    // A failed hint must not become a conversation. Building `convo` from an error response
+    // produced a blank bubble headed "Mentor · Lundefined · undefined" that the follow-up box
+    // then happily continued from.
+    if (r.error || !r.hint) {
+      $('chat').innerHTML = `<div class="bubble ai err">${esc(r.error || 'The mentor returned an empty reply. Try again, or lower the hint level.')}</div>`;
+      convo = null;
+      return;
+    }
     const pinfo = r.problem && r.problem.name ? `${r.problem.name}${r.problem.tags && r.problem.tags.length ? ` [${r.problem.tags.slice(0, 4).join(', ')}]` : ''}` : '';
     convo = { platform: custom ? 'custom' : $('hp').value, problemId: (r.problem && r.problem.id) || pid,
       customText: custom ? cq : undefined, eventId: r.eventId, code: $('hcode').value || undefined, level: r.level,
@@ -1281,7 +1621,7 @@ async function vMentor(presetPlatform, presetProblem) {
     $('fuQ').value = ''; convo.msgs.push({ role: 'user', content: q }); drawConvo(true);
     const r = await post('/api/mentor/followup', { platform: convo.platform, problemId: convo.problemId, custom: convo.customText, question: q, level: convo.level,
       transcript: convo.msgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content })) });
-    convo.msgs.push({ role: 'assistant', content: r.answer || 'No answer — is the AI provider running?' });
+    convo.msgs.push({ role: 'assistant', content: r.answer || r.error || 'No answer — is the AI provider running?' });
     $('saveHint').textContent = icon('save', 14) + ' Save to history'; $('saveHint').disabled = false;
     drawConvo();
     if (autoSaveOn()) saveConvo(true);
@@ -1610,7 +1950,11 @@ async function vLesson(id) {
         <div class="article-actions">
           <button class="btn ${doneAlready ? 'ghost' : ''}" id="done">${icon('check', 15)} ${doneAlready ? 'Completed' : 'Mark complete'}</button>
           ${quiz ? `<button class="btn ghost" id="quizBtn">${icon('practice', 15)} Take the quiz</button>` : ''}
+          <button class="btn ghost" id="addFig" title="Draw new LaTeX/TikZ figures for this lesson">${icon('spark', 15)} ${figuresIn(l.body) ? 'Add another diagram' : 'Add a diagram'}</button>
+          <button class="btn ghost" id="cfBtn" title="Describe a figure in your own words, preview it, then add it">${icon('image', 15)} Custom figure</button>
         </div>
+        <div id="figOut"></div>
+        <div id="cfMount" hidden></div>
         <nav class="pager">
           ${prev ? `<a class="pg prev" href="#/lesson/${prev.id}"><span class="pg-k">${icon('arrowLeft', 14)} Previous</span><span class="pg-t">${esc(prev.title)}</span></a>` : '<span></span>'}
           ${next ? `<a class="pg next" href="#/lesson/${next.id}"><span class="pg-k">Next ${icon('arrowRight', 14)}</span><span class="pg-t">${esc(next.title)}</span></a>` : '<span></span>'}
@@ -1638,6 +1982,20 @@ async function vLesson(id) {
     toast('Lesson complete!', 'ok');
   };
   if (quiz && $('quizBtn')) $('quizBtn').onclick = () => startLessonQuiz(quiz, track);
+  $('addFig').onclick = () => addDiagrams(id);
+  $('cfBtn').onclick = () => toggleFigurePanel($('cfMount'), {
+    target: 'lesson', targetId: Number(id), title: l.title,
+    // Re-render the body in place so the figure the reader just approved is right there,
+    // in its section, without a refresh that would lose their scroll position.
+    onInserted: async () => {
+      const fresh = await api('/api/learn/lessons/' + id);
+      if (fresh && fresh.body) {
+        const a = $('articleBody');
+        if (a) { a.innerHTML = mdArticle(fresh.body).html; restoreCodeLang(); bindFigures(); }
+        $('addFig').innerHTML = icon('spark', 15) + ' Add another diagram';
+      }
+    },
+  });
   $('ebBtn').onclick = async () => {
     const text = $('ebText').value.trim(); if (text.length < 20) return toast('Write a couple of sentences first.', 'err');
     $('ebBtn').disabled = true; $('ebOut').innerHTML = '<span class="spinner"></span> grading…';
@@ -1646,7 +2004,14 @@ async function vLesson(id) {
     if (r.error) { $('ebOut').innerHTML = `<div class="banner warn">${esc(r.error)}</div>`; return; }
     const list = (a, label) => (a && a.length) ? `<div class="sec-head" style="margin:12px 2px 6px">${label}</div><ul class="list">${a.map((x) => `<li><span class="grow" style="white-space:normal">${esc(x)}</span></li>`).join('')}</ul>` : '';
     const sc = r.score ?? 0, col = sc >= 75 ? 'var(--good)' : sc >= 45 ? 'var(--warn)' : 'var(--crit)';
-    $('ebOut').innerHTML = `<div class="banner ${sc >= 60 ? 'ok' : 'warn'}"><b style="font-size:1.25rem;color:${col}">${sc}/100</b><span class="grow" style="white-space:normal">${sc >= 75 ? 'Strong understanding.' : sc >= 45 ? 'Getting there — close the gaps below.' : 'Key ideas are missing — re-read and try again.'}</span></div>${list(r.strengths, '✓ You nailed')}${list(r.gaps, '△ Gaps')}${list(r.misconceptions, '✗ Misconceptions')}${r.followupQuestion ? `<div class="explain" style="margin-top:12px"><b>Follow-up:</b> ${esc(r.followupQuestion)}</div>` : ''}`;
+    // Say WHO graded this. A keyword-overlap fallback score looks identical to a model grade on
+    // screen, so a learner could read "40/100 — key ideas are missing" as a verdict on their
+    // understanding when it actually means the model never answered. `reason` is set only on the
+    // offline path, and it carries the cause.
+    const who = r.reason
+      ? `<div class="banner warn" style="margin-top:8px">${icon('warn', 14)}<span class="grow" style="white-space:normal">${esc(r.reason)}</span></div>`
+      : r.provider && r.provider !== 'heuristic' ? `<div class="faint" style="margin-top:8px;font-size:.82rem">Graded by ${esc(r.provider)}</div>` : '';
+    $('ebOut').innerHTML = `<div class="banner ${sc >= 60 ? 'ok' : 'warn'}"><b style="font-size:1.25rem;color:${col}">${sc}/100</b><span class="grow" style="white-space:normal">${sc >= 75 ? 'Strong understanding.' : sc >= 45 ? 'Getting there — close the gaps below.' : 'Key ideas are missing — re-read and try again.'}</span></div>${list(r.strengths, '✓ You nailed')}${list(r.gaps, '△ Gaps')}${list(r.misconceptions, '✗ Misconceptions')}${r.followupQuestion ? `<div class="explain" style="margin-top:12px"><b>Follow-up:</b> ${esc(r.followupQuestion)}</div>` : ''}${who}`;
   };
   // load matched exercise
   const ex = await api(`/api/learn/lessons/${id}/exercise`);
@@ -1659,10 +2024,252 @@ async function vLesson(id) {
     pb.innerHTML = `<p class="dim">No pre-made exercise matched. Generate one for this concept:</p><button class="btn" id="genEx">${icon('spark', 14)} Generate a coding problem</button>`;
   }
   const genBtn = $('genEx');
-  if (genBtn) genBtn.onclick = async () => { genBtn.disabled = true; genBtn.innerHTML = '<span class="spinner"></span> generating…'; const r = await post(`/api/learn/lessons/${id}/exercise/generate`, {}); if (r.error) { toast(r.error, 'err'); genBtn.disabled = false; return; } toast('Generating in AI Studio — check back shortly'); pollJobToExercise(r.jobId, pb); };
+  if (genBtn) genBtn.onclick = async () => { const was = genBtn.innerHTML; genBtn.disabled = true; genBtn.innerHTML = '<span class="spinner"></span> generating…'; const r = await post(`/api/learn/lessons/${id}/exercise/generate`, {}); if (r.error) { toast(r.error, 'err'); genBtn.disabled = false; genBtn.innerHTML = was; return; } toast('Generating in AI Studio — check back shortly');
+    // Re-enable on the way out: a failed generation the user cannot retry from is a dead end.
+    await pollJobToExercise(r.jobId, pb);
+    genBtn.disabled = false; genBtn.innerHTML = was;
+  };
 }
+/** ```tikz / ```math fences already in a body — mirrors figureCount() on the server. */
+function figuresIn(body) { return (String(body || '').match(/^```(?:tikz|latex|tex|math)\s*$/gim) || []).length; }
+/**
+ * Draw extra TikZ figures into the article the reader is on. Every figure is planned,
+ * drawn, LaTeX-compiled and repaired server-side, so this can run tens of seconds —
+ * it is a queued job, polled like any other. Works whether or not the lesson already
+ * has figures: the generator is handed the existing captions and proposes different ones.
+ */
+async function addDiagrams(id, opts = {}) {
+  const target = opts.target || 'lesson';
+  const btn = opts.btn || $('addFig'), out = opts.out || $('figOut');
+  const label = (t) => icon('spark', 15) + ' ' + t;
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> drawing…';
+  const url = target === 'resource' ? `/api/resources/${id}/diagram` : `/api/learn/lessons/${id}/diagram`;
+  const r = await post(url, { count: 2 });
+  if (r.error || !r.jobId) { toast(r.error || 'Could not queue the job', 'err'); btn.disabled = false; btn.innerHTML = label('Add a diagram'); return; }
+  out.innerHTML = `<div class="banner">${icon('spark', 15)}<span class="grow" style="white-space:normal">Planning and compiling figures — this takes a minute. Figures that do not compile are dropped rather than shipped broken.</span></div>`;
+  // Each figure is planned, drawn and then actually COMPILED by LaTeX (with one repair pass on
+  // a compile error), so two figures on a local model is minutes, not seconds. Wait properly.
+  const j = await awaitJob(r.jobId);
+  btn.disabled = false;
+  btn.innerHTML = label(j.status === 'done' ? 'Add another diagram' : 'Add a diagram');
+  if (j.status === 'timeout') { out.innerHTML = '<div class="banner warn">Still working — follow the job in AI Studio.</div>'; return; }
+  if (j.status !== 'done') { out.innerHTML = `<div class="banner warn"><span class="grow" style="white-space:normal">${esc(j.error || 'Generation ' + j.status)}. Try again.</span></div>`; return; }
+  const d = jobResult(j);
+  // `added: 0` is a real outcome, not a success: every candidate figure failed to compile and
+  // was dropped. Saying "✓ Added 0 figures" was the bug — it reads as success.
+  out.innerHTML = d.added
+    ? `<div class="banner ok"><span class="grow" style="white-space:normal">✓ Added ${d.added} figure${d.added === 1 ? '' : 's'}${(d.captions || []).length ? ': ' + d.captions.map(esc).join('; ') : ''}</span></div>`
+    : '<div class="banner warn"><span class="grow" style="white-space:normal">No figure survived compilation, so nothing was added — the article is unchanged. Trying again often works; a different model works better.</span></div>';
+  if (!d.added) return;
+  // Re-render the article so the new fences become pictures without a manual refresh.
+  if (opts.refresh) { await opts.refresh(); return; }
+  const l = await api('/api/learn/lessons/' + id);
+  if (l && l.body) { const a = $('articleBody'); if (a) { a.innerHTML = mdArticle(l.body).html; restoreCodeLang(); bindFigures(); } }
+}
+// ── Custom figures: describe a picture, look at it, then decide ─────────────
+// Three properties make this worth putting in front of a reader, and each one is
+// load-bearing:
+//   • Nothing is written until the picture has been SEEN. The server enforces it —
+//     /api/figures/draft draws and returns, /api/figures/attach is the only writer —
+//     so this side is free to be a pure preview.
+//   • The words you typed survive a regenerate. You refine a prompt; you do not
+//     retype it. The textarea is never cleared, not on success and not on failure.
+//   • Every failure says what went wrong and offers the retry that might fix it.
+//     "No picture appeared" is the one outcome this must never produce.
+let _figCaps = null;
+async function figureCaps() {
+  if (!_figCaps) {
+    const r = await api('/api/figures/status');
+    _figCaps = {
+      available: r.available === true,
+      detail: r.detail || r.error || '',
+      styles: (Array.isArray(r.styles) && r.styles.length) ? r.styles : ['auto'],
+    };
+  }
+  return _figCaps;
+}
+const FIG_STYLE_LABEL = {
+  auto: 'Auto — let the AI pick', flow: 'Flow / pipeline', structure: 'Structure / parts',
+  timeline: 'Timeline / sequence', compare: 'Side-by-side compare', tree: 'Tree / hierarchy',
+  stack: 'Layered stack', plot: 'Plot / axes',
+};
+const FIG_DOMAINS = ['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber', 'systemdesign', 'webdev', 'devops', 'aiml'];
+const FIG_PLACEHOLDER = 'e.g. show how a TCP handshake goes back and forth between client and server, with the flag on each arrow';
+
+/** Open the panel, or close it again — built once, so the prompt survives a toggle. */
+async function toggleFigurePanel(mount, opts = {}) {
+  if (!mount) return;
+  if (mount.dataset.built === '1') {
+    mount.hidden = !mount.hidden;
+    if (!mount.hidden) { const ta = mount.querySelector('.figgen-prompt'); if (ta) ta.focus(); }
+    return;
+  }
+  await buildFigurePanel(mount, opts);
+}
+
+/**
+ * Render the prompt → preview → approve panel into `mount`.
+ *
+ * opts: { target?: 'lesson'|'resource', targetId?, title?, showDomain?, onInserted? }
+ * With a target the panel can splice the approved figure into that article; without one
+ * (AI Studio) it is a standalone picture to look at and download.
+ */
+async function buildFigurePanel(mount, opts = {}) {
+  const caps = await figureCaps();
+  mount.dataset.built = '1';
+  mount.hidden = false;
+  mount.className = 'figgen';
+  // No TeX on the box is not a thing to discover after typing a paragraph.
+  if (!caps.available) {
+    mount.innerHTML = `<div class="banner warn"><span class="grow" style="white-space:normal">${icon('warn', 15)} Figures cannot be drawn on this server — the LaTeX toolchain is missing.${caps.detail ? ' ' + esc(caps.detail) : ''}</span></div>`;
+    return;
+  }
+  const canInsert = !!(opts.target && opts.targetId);
+  mount.innerHTML = `
+    <div class="figgen-t">${icon('image', 14)} <span>Describe the figure you want${opts.title ? ` for <b>${esc(opts.title)}</b>` : ''}</span></div>
+    <textarea class="figgen-prompt" rows="3" placeholder="${esc(FIG_PLACEHOLDER)}"></textarea>
+    <div class="figgen-ctl">
+      ${opts.showDomain ? `<div class="field"><label>Subject</label><select class="figgen-dom"><option value="auto">Auto-detect</option>${FIG_DOMAINS.map((d) => `<option value="${d}">${esc(dmeta(d).label)}</option>`).join('')}</select></div>` : ''}
+      <div class="field"><label>Form</label><select class="figgen-style">${caps.styles.map((s) => `<option value="${esc(s)}">${esc(FIG_STYLE_LABEL[s] || humanize(s))}</option>`).join('')}</select></div>
+      <button class="btn sm figgen-go">${icon('spark', 14)} Draw it</button>
+      <span class="grow"></span>
+      <span class="figgen-note">${canInsert ? 'Nothing is added until you approve the preview.' : 'Ctrl+Enter to draw'}</span>
+    </div>
+    <div class="figgen-out"></div>`;
+
+  const ta = mount.querySelector('.figgen-prompt');
+  const out = mount.querySelector('.figgen-out');
+  const go = mount.querySelector('.figgen-go');
+  let last = null;
+
+  const setBusy = (on) => {
+    go.disabled = on;
+    go.innerHTML = on ? '<span class="spinner"></span> drawing…' : icon('spark', 14) + (last ? ' Draw again' : ' Draw it');
+  };
+  const placeLine = (d) => !canInsert ? '' : `<div class="figgen-place">${icon('list', 13)} ${d.anchor
+    ? `Goes under <b>${esc(d.anchor)}</b> — the section it fits best.`
+    : 'Goes at the end of the article — no section matched it closely.'}</div>`;
+
+  const renderPreview = (d, busy) => {
+    out.innerHTML = `${busy ? `<div class="banner"><span class="spinner"></span><span class="grow" style="white-space:normal">Drawing another one — below is the previous attempt.</span></div>` : ''}
+      <figure class="figgen-prev${busy ? ' busy' : ''}">
+        <div class="fig-slot"><img src="${esc(d.url)}" alt="${esc(d.caption || 'Generated figure')}"></div>
+        <figcaption><b>Figure — ${esc(d.caption || '')}</b>${d.repaired ? ' <span class="badge">repaired once</span>' : ''}</figcaption>
+      </figure>
+      ${placeLine(d)}
+      <div class="figgen-acts">
+        ${canInsert ? `<button class="btn sm figgen-ins">${icon('check', 14)} Add it to the article</button>` : ''}
+        <button class="btn ghost sm figgen-again">${icon('refresh', 14)} Regenerate</button>
+        <span class="grow"></span>
+        <button class="btn ghost sm" data-figdl="${esc(d.url)}" data-figname="${esc(d.caption || 'figure')}" title="Download the rendered figure">${icon('download', 14)} SVG</button>
+        <button class="btn ghost sm" data-texdl="${texRef(d.tikz || '')}" data-figname="${esc(d.caption || 'figure')}" title="Download the LaTeX/TikZ source">${icon('download', 14)} .tex</button>
+      </div>`;
+    if (busy) return;
+    const ins = out.querySelector('.figgen-ins'); if (ins) ins.onclick = insert;
+    out.querySelector('.figgen-again').onclick = draw;
+  };
+
+  // A failed draw keeps whatever picture we already had — you lose the attempt, not the work.
+  const fail = (msg) => {
+    const banner = `<div class="banner warn"><span class="grow" style="white-space:normal">${esc(msg)}</span></div>`;
+    if (last) { renderPreview(last, false); out.insertAdjacentHTML('afterbegin', banner); return; }
+    out.innerHTML = banner + `<div class="figgen-acts"><button class="btn ghost sm figgen-again">${icon('refresh', 14)} Try again</button></div>`;
+    out.querySelector('.figgen-again').onclick = draw;
+  };
+
+  const insert = async () => {
+    if (!last) return;
+    const b = out.querySelector('.figgen-ins'); const was = b.innerHTML;
+    b.disabled = true; b.innerHTML = '<span class="spinner"></span> adding…';
+    // The source goes back for re-screening and re-compilation; the server does not take
+    // the browser's word for what compiles.
+    const r = await post('/api/figures/attach', {
+      target: opts.target, targetId: opts.targetId,
+      tikz: last.tikz, caption: last.caption, concept: last.concept, anchor: last.anchor,
+    });
+    b.disabled = false; b.innerHTML = was;
+    if (r.error) { toast(r.error, 'err'); out.insertAdjacentHTML('afterbegin', `<div class="banner warn"><span class="grow" style="white-space:normal">${esc(r.error)}</span></div>`); return; }
+    // `persisted:false` means the row was updated but the on-disk copy was not. The figure
+    // IS in the article; pretending the save was total would be the lie.
+    toast(r.persisted === false ? 'Figure added — but the article file on disk could not be updated.' : '✓ Figure added.', r.persisted === false ? 'warn' : 'ok');
+    out.innerHTML = `<div class="banner ok"><span class="grow" style="white-space:normal">✓ Added under <b>${esc(r.anchor || 'the end of the article')}</b> — this article now has ${r.figures} figure${r.figures === 1 ? '' : 's'}. Describe another one above to keep going.</span></div>`;
+    last = null; setBusy(false);
+    if (opts.onInserted) await opts.onInserted(r);
+  };
+
+  const draw = async () => {
+    const prompt = ta.value.trim();
+    if (prompt.length < 8) { toast('Describe the figure you want — one sentence is enough.', 'err'); ta.focus(); return; }
+    setBusy(true);
+    if (last) renderPreview(last, true);
+    else out.innerHTML = `<div class="banner"><span class="spinner"></span><span class="grow" style="white-space:normal">Writing the TikZ and compiling it. On a local model this takes up to a minute — a picture that will not compile is reported, never shipped broken.</span></div>`;
+    const body = { prompt, style: mount.querySelector('.figgen-style').value };
+    if (canInsert) { body.target = opts.target; body.targetId = opts.targetId; }
+    const dom = mount.querySelector('.figgen-dom');
+    if (dom && dom.value && dom.value !== 'auto') body.domain = dom.value;
+    const r = await post('/api/figures/draft', body);
+    if (r.error || !r.jobId) { setBusy(false); fail(r.error || 'Could not queue the drawing job.'); return; }
+    const j = await awaitJob(r.jobId);
+    setBusy(false);
+    if (j.status === 'timeout') { fail('Still drawing after 20 minutes. It is not lost — follow the job in AI Studio → Jobs.'); return; }
+    if (j.status === 'rejected') { fail(`${j.error || 'LaTeX refused the picture twice.'} Rewording it, or a different form, usually works.`); return; }
+    if (j.status !== 'done') { fail(j.error || `The drawing job ended as "${j.status}".`); return; }
+    const d = jobResult(j);
+    if (!d || !d.url) { fail('The job finished without a picture — nothing was drawn. Try again with a more concrete description.'); return; }
+    last = d; setBusy(false);
+    renderPreview(d, false);
+    if (opts.onDrawn) opts.onDrawn(d);
+  };
+
+  go.onclick = draw;
+  ta.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); draw(); } };
+  ta.focus();
+}
+
+/**
+ * Wait for a generation job to reach a terminal state.
+ *
+ * The old pollers looped a fixed 40–80 times at 3s and then simply RETURNED, leaving the
+ * spinner up: a local 9B model that needs six minutes looked identical to a crash. Two things
+ * changed. The deadline is now generous enough for a local model (20 min), and running out of
+ * it is a reported outcome — `{status:'timeout'}` — not silence. The interval backs off so a
+ * long job costs ~90 requests instead of 400.
+ *
+ * Resolves with the job row, or `{status:'timeout'}`. Never rejects.
+ */
+async function awaitJob(jobId, maxMs = 20 * 60 * 1000) {
+  const started = Date.now();
+  let consecutiveErrors = 0;
+  while (Date.now() - started < maxMs) {
+    const elapsed = Date.now() - started;
+    await new Promise((r) => setTimeout(r, elapsed < 60e3 ? 2500 : elapsed < 5 * 60e3 ? 6000 : 12000));
+    const j = await api('/api/generate/jobs/' + jobId);
+    // A transient fetch failure must not be read as "the job died"; only give up if the
+    // endpoint keeps failing, which means the API itself is gone.
+    if (!j || !j.status) { if (++consecutiveErrors >= 5) return { status: 'error', error: 'Lost contact with the server while the job was running.' }; continue; }
+    consecutiveErrors = 0;
+    if (['done', 'error', 'rejected'].includes(j.status)) return j;
+  }
+  return { status: 'timeout' };
+}
+
+/** Parse a job's `result`, which the API may hand back as JSON text or as an object. */
+function jobResult(j) {
+  try { return typeof j.result === 'string' ? JSON.parse(j.result) : (j.result || {}); } catch { return {}; }
+}
+
 async function pollJobToExercise(jobId, mount) {
-  for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 3000)); const j = await api('/api/generate/jobs/' + jobId); if (['done', 'error', 'rejected'].includes(j.status)) { if (j.status === 'done' && j.result) { const slug = (typeof j.result === 'string' ? JSON.parse(j.result) : j.result).slug; mount.innerHTML = `<div class="banner ok">✓ Generated! <a href="#/code/${esc(slug)}">Open the exercise →</a></div>`; } else mount.innerHTML = `<div class="banner warn">Generation ${j.status}. Try again.</div>`; return; } }
+  const j = await awaitJob(jobId);
+  if (j.status === 'done') {
+    const slug = jobResult(j).slug;
+    mount.innerHTML = slug
+      ? `<div class="banner ok">✓ Generated! <a href="#/code/${esc(slug)}">Open the exercise →</a></div>`
+      : `<div class="banner ok">✓ Generated — find it in <a href="#/studio">AI Studio</a>.</div>`;
+    return;
+  }
+  mount.innerHTML = j.status === 'timeout'
+    ? `<div class="banner warn">Still generating after 20 minutes. It is not lost — watch it in <a href="#/studio">AI Studio → Jobs</a>.</div>`
+    : `<div class="banner warn">Generation ${esc(j.status)}${j.error ? ': ' + esc(j.error) : '.'}</div>`;
 }
 // The tracks index already carries {id, slug} — resolve directly instead of
 // fetching every track's detail payload in a loop (that was 31 requests).
@@ -1990,7 +2597,7 @@ function confirmSubmit() {
 // practice questions grade through the practice endpoint.
 async function submitTest() {
   const t = _test; if (!t || t.submitted) return;
-  t.submitted = true; clearSession();
+  t.submitted = true;
   if (t.timer) { clearInterval(t.timer); t.timer = null; }
   t.integrity = focusIntegrity();
   if (_focus) { endFocus(); view().className = 'page'; } // leave the exam's focus mode
@@ -2004,18 +2611,35 @@ async function submitTest() {
     if (q.src.k === 'quiz') { (byQuiz[q.src.quizId] ??= {})[q.src.i] = orig(q, t.answers[i]); }
     else practice.push({ questionId: q.src.id, answer: orig(q, t.answers[i]) });
   });
+  // A grading call that fails must NOT be scored. Without this, a dropped request left every
+  // row with no review, which renderReport counted as wrong and presented as a confident 0%
+  // — and the session had already been cleared, so the answers were gone.
+  const failures = [];
   const quizRes = {}, quizIds = Object.keys(byQuiz);
   await Promise.all(quizIds.map(async (qid) => {
     const size = Math.max(...Object.keys(byQuiz[qid]).map(Number)) + 1;
     const arr = Array.from({ length: size }, (_, i) => byQuiz[qid][i] ?? -1);
     const r = await post(`/api/learn/quizzes/${qid}/submit`, { answers: arr });
-    (r.review || []).forEach((rv) => { quizRes[`${qid}:${rv.i}`] = rv; });
+    if (r.error || !Array.isArray(r.review)) { failures.push(r.error || 'quiz grading returned no review'); return; }
+    r.review.forEach((rv) => { quizRes[`${qid}:${rv.i}`] = rv; });
   }));
   let practiceRes = {};
   if (practice.length) {
     const r = await post('/api/practice/submit', { answers: practice });
-    (r.review || []).forEach((rv) => { practiceRes[rv.questionId] = rv; });
+    if (r.error || !Array.isArray(r.review)) failures.push(r.error || 'practice grading returned no review');
+    else r.review.forEach((rv) => { practiceRes[rv.questionId] = rv; });
   }
+  if (failures.length) {
+    t.submitted = false; // let the user retry; the paper and their answers are untouched
+    persistTest();
+    $('txMain') && ($('txMain').innerHTML = `<div class="empty"><b>Could not grade your paper.</b>
+      <div class="faint" style="margin:8px 0">${esc(failures[0])}</div>
+      <div class="faint">Your answers are safe. Fix the connection and submit again.</div>
+      <div style="margin-top:12px"><button class="btn" id="txRegrade">Submit again</button></div></div>`);
+    const again = $('txRegrade'); if (again) again.onclick = () => submitTest();
+    return;
+  }
+  clearSession();
   // Stitch the two review streams back into paper order.
   const rows = t.paper.map((q, i) => {
     const rv = q.src.k === 'quiz' ? quizRes[`${q.src.quizId}:${q.src.i}`] : practiceRes[q.src.id];
@@ -2290,14 +2914,20 @@ async function vCode() {
       const g = items.filter((e) => tierOf(e.difficulty) === t).sort((a, b) => a.title.localeCompare(b.title));
       if (!g.length) continue;
       plan.push({ head: TIER_LABEL[t], col: TIER_COL[t], count: g.length });
-      g.forEach((e) => plan.push({ ex: e }));
+      // A few exercises share a title and differ only in the language their
+      // starter/reference is written in. With the language badge gone, those
+      // rows would be visually identical — so the starter language is shown
+      // only where it is the thing that tells two rows apart.
+      const titleCount = {};
+      g.forEach((e) => { titleCount[e.title] = (titleCount[e.title] || 0) + 1; });
+      g.forEach((e) => plan.push({ ex: e, starter: titleCount[e.title] > 1 ? e.language : null }));
     }
     if (exIO) { exIO.disconnect(); exIO = null; }
     listEl.innerHTML = '';
     if (!plan.length) { listEl.innerHTML = `<div class="empty">No exercises match${q ? ' your search' : ''}.</div>`; return; }
     const nodeHtml = (n) => n.head
       ? `<div class="ex-group-head" style="--dcol:${n.col}">${esc(n.head)}<span class="ct">${n.count}</span></div>`
-      : `<div class="row-link" data-ex="${esc(n.ex.slug)}">${diffBadge(n.ex.difficulty)}<span class="grow">${esc(n.ex.title)}</span>${n.ex.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">solve ${icon('arrowRight', 13)}</span></div>`;
+      : `<div class="row-link" data-ex="${esc(n.ex.slug)}">${diffBadge(n.ex.difficulty)}<span class="grow">${esc(n.ex.title)}</span>${n.starter ? `<span class="chip">${esc(n.starter)} starter</span>` : ''}${n.ex.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">solve ${icon('arrowRight', 13)}</span></div>`;
     const sentinel = document.createElement('div'); sentinel.className = 'ex-sentinel';
     const more = document.createElement('div'); more.className = 'ex-more'; more.innerHTML = '<span class="spinner"></span> loading more…';
     listEl.appendChild(sentinel); listEl.appendChild(more);
@@ -2447,7 +3077,7 @@ async function vExercise(slug) {
   };
   $('exReset').onclick = () => { $('exCode').value = starterFor($('exLang').value); pristine = true; enhanceEditor($('exCode'), $('exLang').value, { gutter: true }); $('exResult').innerHTML = ''; $('exOut').textContent = 'Reset to starter.'; setStatus($('exStatus'), 'reset', 'ok'); };
   $('exGenEd').onclick = async () => { const b = $('exGenEd'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> writing…'; $('exEdOut').innerHTML = ''; const r = await post(`/api/code/exercises/${slug}/editorial`, {}); b.disabled = false; b.innerHTML = icon('spark', 14) + ' Regenerate editorial'; if (r.error) { toast(r.error, 'err'); return; } $('exEdOut').innerHTML = md(r.editorial || '') + (r.provider === 'heuristic' ? '<p class="faint" style="font-size:.74rem">Template editorial — configure a local AI model for a tailored one.</p>' : ''); };
-  $('exReview').onclick = async () => { const b = $('exReview'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> reviewing…'; $('exReviewOut').innerHTML = loading('reviewing your code…'); const r = await post('/api/code/review', { language: $('exLang').value, code: $('exCode').value, slug }); b.disabled = false; b.innerHTML = icon('search', 14) + ' Review my code'; if (r.error) { $('exReviewOut').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; } $('exReviewProv').textContent = r.provider === 'ai' ? 'AI review' : 'heuristic checks'; $('exReviewOut').innerHTML = md(r.review || ''); };
+  $('exReview').onclick = async () => { const b = $('exReview'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> reviewing…'; $('exReviewOut').innerHTML = loading('reviewing your code…'); const r = await post('/api/code/review', { language: $('exLang').value, code: $('exCode').value, slug }); b.disabled = false; b.innerHTML = icon('search', 14) + ' Review my code'; if (r.error) { $('exReviewOut').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; } $('exReviewProv').textContent = r.provider && r.provider !== 'heuristic' ? `AI review · ${r.provider}` : 'heuristic checks'; $('exReviewOut').innerHTML = md(r.review || ''); };
   $('exRun').onclick = async () => { $('exResult').innerHTML = ''; $('exTermLabel').textContent = 'Output'; await runInto($('exOut'), $('exStatus'), $('exDot'), { language: $('exLang').value, code: $('exCode').value, stdin: $('exIn').value }, 'ran'); };
   $('exSub').onclick = async () => {
     $('exTermLabel').textContent = 'Judge'; $('exResult').innerHTML = ''; $('exOut').innerHTML = '<span class="spinner"></span> judging…';
@@ -2561,7 +3191,9 @@ async function vGenerate() {
   // Ask the Library is toggle-gated in Settings; when it is off the server
   // refuses the call, so the card must not be offered at all.
   const feat = await aiFeatures();
-  view().innerHTML = head('AI Studio', `Generate lessons, quizzes, practice, resources, exercises &amp; labs — locally with ${esc(ai.genModel || ai.provider)}.`, `<span class="chip">${esc(ai.provider)}</span>`) + `
+  // "locally" is only true of ollama — a cloud provider must not be described as local.
+  const local = ai.provider === 'ollama' || ai.provider === 'heuristic';
+  view().innerHTML = head('AI Studio', `Generate lessons, quizzes, practice, resources, exercises &amp; labs — ${local ? 'locally with' : 'with'} ${esc(ai.genModel || ai.provider)}.`, `<span class="chip">${esc(ai.provider)}</span>`) + `
     ${feat.askLibrary === false ? '' : `<section class="card mb"><div class="card-head"><h2>Ask the Library</h2><span class="hint">answers grounded in your own content, with citations</span></div><div class="card-body"><div class="row"><input id="ssQ" placeholder="ask a question — or search problems, lessons, labs, resources…" style="flex:1"><button class="btn" id="askBtn">${icon('spark', 14)} Ask</button><button class="btn ghost" id="ssBtn">Search</button></div><div id="ssOut" style="margin-top:10px"></div></div></section>`}
     <section class="card mb"><div class="card-head"><h2>Generate</h2></div><div class="card-body">
       <div class="row" style="align-items:flex-end">
@@ -2574,7 +3206,10 @@ async function vGenerate() {
         <div class="field"><label>Difficulty</label><select id="gDiff">${['beginner', 'intermediate', 'advanced', 'easy', 'medium', 'hard'].map((d) => `<option value="${d}">${humanize(d)}</option>`).join('')}</select></div>
         <div class="field" id="wCount"><label>Count</label><select id="gCount"><option>4</option><option>5</option><option>6</option></select></div>
         <button class="btn" id="gBtn"${off ? ' disabled' : ''}>Generate</button></div>
-      <p class="faint" style="font-size:.78rem;margin-top:8px">Jobs run locally on Ollama (one at a time). Labs are auto-exploited to validate before publishing — every category is delivered as an isolated, self-contained challenge.</p></div></section>
+      <p class="faint" style="font-size:.78rem;margin-top:8px">Jobs run one at a time on ${esc(ai.provider)}${ai.genModel ? ` (${esc(ai.genModel)})` : ''}. Labs are auto-exploited to validate before publishing — every category is delivered as an isolated, self-contained challenge.</p></div></section>
+    <section class="card mb"><div class="card-head"><h2>Concept diagram</h2><span class="hint">describe what you want to understand — get a LaTeX-drawn picture of it</span></div><div class="card-body">
+      <div id="cdMount"></div>
+      <div id="cdRecent"></div></div></section>
     <section class="card"><div class="card-head"><h2>Jobs</h2><button class="btn ghost sm" id="gRef">${icon('refresh', 14)} Refresh</button></div><div class="card-body" style="padding:6px 18px"><div id="gJobs">${jobRows(jobs.jobs || [])}</div></div></section>`;
   const sync = () => { const f = GEN_FIELDS[$('gKind').value]; $('wLang').style.display = f.includes('language') ? '' : 'none'; $('wCat').style.display = f.includes('category') ? '' : 'none'; $('wMode').style.display = f.includes('mode') ? '' : 'none'; $('wDom').style.display = f.includes('domain') ? '' : 'none'; $('wCount').style.display = f.includes('count') ? '' : 'none'; };
   $('gKind').onchange = sync; sync();
@@ -2597,8 +3232,12 @@ async function vGenerate() {
     refresh();
     if (k === 'lab') pollLabJob(r.jobId);
   };
-  const refresh = async () => { const j = await api('/api/generate/jobs'); if ($('gJobs')) { $('gJobs').innerHTML = jobRows(j.jobs || []); bindJobs(); } };
+  const refresh = async () => { const j = await api('/api/generate/jobs'); if ($('gJobs')) { $('gJobs').innerHTML = jobRows(j.jobs || []); bindJobs(); } if ($('cdRecent')) $('cdRecent').innerHTML = figureStrip(j.jobs || []); };
   bindJobs();
+  // The concept-diagram card is the standalone half of the figure feature: no article to
+  // attach to, so it is a picture to look at, keep and download.
+  buildFigurePanel($('cdMount'), { showDomain: true, onDrawn: refresh });
+  if ($('cdRecent')) $('cdRecent').innerHTML = figureStrip(jobs.jobs || []);
   $('gRef').onclick = refresh;
   if ($('ssBtn')) $('ssBtn').onclick = async () => { const q = $('ssQ').value.trim(); if (!q) return; $('ssOut').innerHTML = '<span class="spinner"></span>'; const r = await api('/api/search?q=' + encodeURIComponent(q)); $('ssOut').innerHTML = (r.results || []).length ? `<ul class="list">${r.results.map((x) => `<li><span class="badge">${esc(x.sourceType)}</span><span class="grow">${esc(x.content || x.sourceId)}</span><span class="meta">${x.score}</span></li>`).join('')}</ul>` : '<div class="empty">No matches (embeddings may still be warming).</div>'; };
   if ($('askBtn')) $('askBtn').onclick = async () => {
@@ -2612,16 +3251,68 @@ async function vGenerate() {
   if ($('ssQ')) $('ssQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('askBtn').click(); } };
   pageTimer = setInterval(refresh, 6000);
 }
+/**
+ * Every diagram this account has drawn to a prompt, newest first — each one still
+ * downloadable. A figure job writes nothing, so without this strip the picture would
+ * exist only until the tab was closed.
+ */
+function figureStrip(jobs) {
+  const figs = (jobs || [])
+    .filter((j) => j.kind === 'figure' && j.status === 'done')
+    .map((j) => jobResult(j))
+    .filter((d) => d && d.url)
+    .slice(0, 9);
+  if (!figs.length) return '';
+  return `<div class="sec-head">${icon('image', 14)} Diagrams you have drawn <span class="ln"></span><span class="ct">${figs.length}</span></div>
+    <div class="figstrip">${figs.map((d) => `<figure class="figcard">
+      <div class="fig-slot"><img src="${esc(d.url)}" alt="${esc(d.caption || 'Diagram')}" loading="lazy"></div>
+      <figcaption>${esc(d.caption || 'Diagram')}${d.target ? ` <span class="faint">· ${esc(d.title || d.target)}</span>` : ''}</figcaption>
+      <div class="figgen-acts">
+        <button class="btn ghost sm" data-figdl="${esc(d.url)}" data-figname="${esc(d.caption || 'figure')}" title="Download the rendered figure">${icon('download', 13)} SVG</button>
+        <button class="btn ghost sm" data-texdl="${texRef(d.tikz || '')}" data-figname="${esc(d.caption || 'figure')}" title="Download the LaTeX/TikZ source">${icon('download', 13)} .tex</button>
+      </div></figure>`).join('')}</div>`;
+}
 function jobOpenHash(kind, result) {
   if (!result) return '';
   const r = typeof result === 'string' ? (() => { try { return JSON.parse(result); } catch { return {}; } })() : result;
   if (r.type === 'lesson' || kind === 'content') return r.id ? `#/lesson/${r.id}` : '#/learn';
   if (r.type === 'code_exercise' || kind === 'code_exercise') return r.slug ? `#/code/${r.slug}` : '#/code';
   if (r.type === 'lab' || kind === 'lab') return r.slug ? `#/cyber/${r.slug}` : '#/cyber';
+  // A figure job draws but never writes, so there is only somewhere to go when it was
+  // drawn FOR an article — and even then only if it was actually added.
+  if (kind === 'figure') return r.target === 'lesson' && r.targetId ? `#/lesson/${r.targetId}` : '';
   if (kind === 'quiz') return '#/learn';
   if (kind === 'practice') return '#/practice';
   if (kind === 'resources' || kind === 'resource_text') return '#/resources';
   return '';
+}
+/**
+ * Say what a finished job actually produced.
+ *
+ * The meta column used to show `String(result).slice(0, 30)` — the first 30 characters of raw
+ * JSON — so a job that added six resources and one that added none read the same. Each generator
+ * returns its own shape, so translate per kind and fall back to nothing rather than to noise.
+ */
+function jobSummary(kind, result) {
+  const r = (() => { try { return typeof result === 'string' ? JSON.parse(result || '{}') : (result || {}); } catch { return {}; } })();
+  const n = (v) => (typeof v === 'number' ? v : Array.isArray(v) ? v.length : null);
+  const plural = (c, one, many) => `${c} ${c === 1 ? one : many || one + 's'}`;
+  switch (kind) {
+    case 'lesson':
+    case 'resource_text': {
+      const f = n(r.figures);
+      return f ? plural(f, 'figure') : 'no figures';
+    }
+    case 'quiz': { const q = n(r.questions); return q == null ? '' : plural(q, 'question'); }
+    case 'practice': { const i = n(r.inserted); return i == null ? '' : `${plural(i, 'question')}${r.difficulty ? ' · ' + r.difficulty : ''}`; }
+    case 'resources': { const i = n(r.inserted); return i == null ? '' : plural(i, 'link'); }
+    case 'code_exercise': { const t = n(r.tests); return `${t == null ? '' : plural(t, 'test')}${r.validated ? ' ✓' : ''}`.trim(); }
+    case 'lab': return `${r.difficulty || ''}${r.validated ? ' ✓ exploitable' : ''}`.trim();
+    case 'diagram': { const a = n(r.added); return a ? plural(a, 'figure') + ' added' : 'none compiled'; }
+    // A drawn figure is a draft, not an edit — say so, or the Jobs list implies an article changed.
+    case 'figure': return `${r.caption ? String(r.caption).slice(0, 46) : 'drawn'} · preview`;
+    default: return '';
+  }
 }
 function jobRows(jobs) {
   if (!jobs.length) return '<div class="empty">No jobs yet.</div>';
@@ -2629,30 +3320,23 @@ function jobRows(jobs) {
   return jobs.map((j) => {
     const spec = typeof j.spec === 'string' ? JSON.parse(j.spec || '{}') : (j.spec || {});
     const isFail = j.status === 'rejected' || j.status === 'error';
-    const info = j.result ? (typeof j.result === 'string' ? j.result : JSON.stringify(j.result)) : (j.error || '');
     const open = j.status === 'done' ? jobOpenHash(j.kind, j.result) : '';
+    const sum = j.status === 'done' ? jobSummary(j.kind, j.result) : '';
     const label = esc(spec.topic || spec.language || spec.category || spec.domain || '');
     // Failed jobs show their FULL reason wrapped inline (it used to be cut to 40 chars in a hover title).
     const errLine = isFail && j.error ? `<div class="faint" style="font-size:.76rem;white-space:normal;margin-top:3px;line-height:1.45">${esc(j.error)}</div>` : '';
-    return `<div class="row-link"${open ? ` data-open="${open}"` : ' style="cursor:default"'} style="align-items:flex-start"><span class="vd" style="color:${col[j.status] || 'var(--dim)'};margin-top:1px">${esc(j.status)}${j.status === 'running' ? ' <span class="spinner"></span>' : ''}</span><span class="badge" style="margin-top:1px">${esc(j.kind)}</span><span class="grow" style="white-space:normal">${label}${errLine}</span><span class="meta">${open ? 'open →' : (isFail ? '' : esc(String(info).slice(0, 30)))}</span></div>`;
+    return `<div class="row-link"${open ? ` data-open="${open}"` : ' style="cursor:default"'} style="align-items:flex-start"><span class="vd" style="color:${col[j.status] || 'var(--dim)'};margin-top:1px">${esc(j.status)}${j.status === 'running' ? ' <span class="spinner"></span>' : ''}</span><span class="badge" style="margin-top:1px">${esc(j.kind)}</span><span class="grow" style="white-space:normal">${label}${errLine}</span><span class="meta">${sum ? esc(sum) : ''}${sum && open ? ' · ' : ''}${open ? 'open →' : ''}</span></div>`;
   }).join('');
 }
 function bindJobs() { view().querySelectorAll('#gJobs [data-open]').forEach((r) => r.onclick = () => location.hash = r.dataset.open); }
 // Watch a lab-generation job to completion and surface the FULL outcome (labs were silently
 // "queued" then rejected with a truncated, hidden reason).
 async function pollLabJob(jobId) {
-  for (let i = 0; i < 80; i++) {
-    await new Promise((r) => setTimeout(r, 3000));
-    const j = await api('/api/generate/jobs/' + jobId);
-    if (!j || !j.status) continue;
-    if (j.status === 'done') {
-      let slug = null; try { const o = typeof j.result === 'string' ? JSON.parse(j.result) : j.result; slug = o && o.slug; } catch { /* ignore */ }
-      toast(slug ? '✓ Lab published — open it from the Jobs list.' : '✓ Lab published!', 'ok');
-      return;
-    }
-    if (j.status === 'rejected') { toast('Lab not published: ' + (j.error || 'it failed the automated exploit check. Try again or tweak the topic.'), 'err'); return; }
-    if (j.status === 'error') { toast('Lab generation error: ' + (j.error || 'the AI/Docker backend was unavailable.'), 'err'); return; }
-  }
+  const j = await awaitJob(jobId);
+  if (j.status === 'done') { toast(jobResult(j).slug ? '✓ Lab published — open it from the Jobs list.' : '✓ Lab published!', 'ok'); return; }
+  if (j.status === 'rejected') { toast('Lab not published: ' + (j.error || 'it failed the automated exploit check. Try again or tweak the topic.'), 'err'); return; }
+  if (j.status === 'timeout') { toast('The lab is still building after 20 minutes — follow it in AI Studio → Jobs.', 'warn'); return; }
+  toast('Lab generation error: ' + (j.error || 'the AI/Docker backend was unavailable.'), 'err');
 }
 
 // ── Cyber Range ──
@@ -2685,7 +3369,7 @@ async function vCyber() {
   view().querySelectorAll('[data-track]').forEach((c) => c.onclick = () => location.hash = `#/learn/${c.dataset.track}`);
   view().querySelectorAll('.tile-card[data-slug]').forEach((c) => c.onclick = () => location.hash = `#/cyber/${c.dataset.slug}`);
   view().querySelectorAll('.startTile').forEach((b) => b.onclick = (e) => { e.stopPropagation(); _autostartLab = b.dataset.slug; location.hash = `#/cyber/${b.dataset.slug}`; });
-  view().querySelectorAll('.stopLab').forEach((b) => b.onclick = async (e) => { e.stopPropagation(); await post(`/api/labs/instances/${b.dataset.id}/stop`); toast('Lab stopped'); vCyber(); });
+  view().querySelectorAll('.stopLab').forEach((b) => b.onclick = async (e) => { e.stopPropagation(); const r = await post(`/api/labs/instances/${b.dataset.id}/stop`); if (!r || r.error || r.ok === false) toast((r && (r.error || r.detail)) || 'Could not stop the lab — try again.', 'err'); else toast('Lab stopped', 'ok'); vCyber(); });
   // Cyber-only activity heatmap (lab flag captures), independent of the coding dashboard.
   const cyEl = $('cyhm');
   if (cyEl) { const h = await api('/api/heatmap?platform=lab'); const r = heatmap(h.cells || []); cyEl.innerHTML = r.svg; bindHeat(cyEl, r.map); }
@@ -2725,13 +3409,25 @@ async function renderLab(slug) {
     btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = '<span class="spinner"></span> provisioning…';
     const r = await post(`/api/labs/${slug}/start`, {});
     if (r.error) { btn.disabled = false; btn.innerHTML = old; return toast('Start failed: ' + r.error, 'err'); }
-    toast(practice ? 'Challenge is live — the task is now shown.' : 'Lab is live — open the link and start hacking.', 'ok');
+    // The button says "Restart" once an instance exists, but the server reuses a healthy container
+    // rather than rebuilding it. Say which happened — a green "Lab is live" for an untouched
+    // container is how a hung lab looked like a successful restart.
+    toast(
+      r.reused ? 'That lab was already running — reusing the same session. Stop it first if you want a fresh container.'
+        : practice ? 'Challenge is live — the task is now shown.'
+        : 'Lab is live — open the link and start hacking.',
+      r.reused ? 'warn' : 'ok',
+    );
     await renderLab(slug); // re-render: brief becomes visible + live countdown starts
   };
   if ($('startLab')) $('startLab').onclick = () => doStart($('startLab'));
   if ($('startLab2')) $('startLab2').onclick = () => doStart($('startLab2'));
-  if ($('subFlag')) $('subFlag').onclick = async () => { const flag = $('flagIn').value.trim(); if (!flag) return toast('Paste a flag first'); const r = await post(`/api/labs/${slug}/flag`, { flag }); if (r.correct) { toast(`✓ Correct! +${r.points} points`, 'ok'); renderLab(slug); } else toast('Not the flag — keep trying.', 'err'); };
-  if ($('revealSol')) $('revealSol').onclick = async () => { if (!confirm('Reveal the full solution walkthrough? Try solving it yourself first.')) return; const r = await post(`/api/labs/${slug}/solution`, {}); $('solBox').innerHTML = `<article class="reader wide">${md((r && r.guide) || '')}</article>`; toast('Solution revealed'); };
+  // A transport/HTTP failure is NOT a wrong flag: api() returns {error} with no `correct`
+  // key, and reporting that as "keep trying" sends the user off to re-type an answer that
+  // may well have been right. Same for the reveal — an error must not toast success over
+  // an empty panel.
+  if ($('subFlag')) $('subFlag').onclick = async () => { const flag = $('flagIn').value.trim(); if (!flag) return toast('Paste a flag first'); const r = await post(`/api/labs/${slug}/flag`, { flag }); if (r.error || typeof r.correct !== 'boolean') return toast(r.error || 'Could not check that flag — try again.', 'err'); if (r.correct) { toast(r.alreadySolved ? '✓ Correct — but you had already captured this one, so no new points.' : `✓ Correct! +${r.points} points`, r.alreadySolved ? 'warn' : 'ok'); renderLab(slug); } else toast('Not the flag — keep trying.', 'err'); };
+  if ($('revealSol')) $('revealSol').onclick = async () => { if (!confirm('Reveal the full solution walkthrough? Try solving it yourself first.')) return; const r = await post(`/api/labs/${slug}/solution`, {}); if (!r || r.error || !r.guide) return toast((r && r.error) || 'The walkthrough is not available for this lab.', 'err'); $('solBox').innerHTML = `<article class="reader wide">${md(r.guide)}</article>`; toast('Solution revealed'); };
 
   // Live time-remaining countdown while an instance is running.
   if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
@@ -2743,7 +3439,9 @@ async function renderLab(slug) {
       if (ms <= 0) { box.innerHTML = `<div class="banner warn">${icon('clock', 14)} This lab session expired — start it again.</div>`; if (pageTimer) { clearInterval(pageTimer); pageTimer = null; } return; }
       const mm = Math.floor(ms / 60000), ss = Math.floor((ms % 60000) / 1000), warn = ms < 5 * 60000;
       box.innerHTML = `<div class="banner ok" style="align-items:center;gap:10px"><span class="pchip"><span class="dot"></span></span> Live at <a href="${esc(running.accessUrl)}" target="_blank" rel="noopener">${esc(running.accessUrl)}</a><span class="chip" style="margin-left:auto;font-family:var(--mono);color:${warn ? 'var(--crit)' : 'var(--accent)'}">${icon('clock', 13)} ${mm}:${String(ss).padStart(2, '0')} left</span><button class="btn ghost sm" id="stopLabBtn">Stop</button></div>`;
-      const sb = $('stopLabBtn'); if (sb) sb.onclick = async () => { await post(`/api/labs/instances/${running.instanceId}/stop`); toast('Lab stopped'); renderLab(slug); };
+      // Stop can genuinely fail (Docker unresponsive, row already gone). Toasting "Lab stopped"
+      // regardless left the user believing a still-running container had been torn down.
+      const sb = $('stopLabBtn'); if (sb) sb.onclick = async () => { const r = await post(`/api/labs/instances/${running.instanceId}/stop`); if (!r || r.error || r.ok === false) toast((r && (r.error || r.detail)) || 'Could not stop the lab — try again.', 'err'); else toast('Lab stopped', 'ok'); renderLab(slug); };
     };
     paint(); pageTimer = setInterval(paint, 1000);
   }
@@ -3421,7 +4119,7 @@ async function vRoadmap(period) {
       <h3>${esc(w.theme)}</h3>
       <div class="pills" style="margin:7px 0">${(w.topics || []).map((t) => `<span class="chip">${esc(t.label)}</span>`).join('') || '<span class="faint mono" style="font-size:.74rem">consolidation</span>'}</div>
       <div class="week-foot"><span class="mono faint" style="font-size:.72rem">target ${w.targetSolves} solves</span>
-        ${active ? '<a class="btn ghost sm" href="#/plan">Today\'s track</a>' : `<a class="wk-open" href="#/roadmap/week/${esc(w.period)}">review ${icon('arrowRight', 12)}</a>`}</div>
+        ${active ? '<a class="btn ghost sm" href="#/plan">Today\'s track</a>' : `<a class="wk-open" href="#/roadmap/week/${esc(w.period)}?period=${esc(m.period)}">review ${icon('arrowRight', 12)}</a>`}</div>
       ${active && (r.activeWeek.contests || []).length ? `<div class="faint" style="font-size:.75rem;margin-top:7px">${icon('contests', 12)} ${r.activeWeek.contests.map((c) => esc(c.name)).join(', ')}</div>` : ''}
     </div>`;
   };
@@ -3459,19 +4157,39 @@ async function vRoadmap(period) {
 }
 
 // A past week, reviewed: the plan that was set, next to what actually landed.
-async function vRoadmapWeek(weekKey) {
+async function vRoadmapWeek(weekKey, fromMonth) {
   view().innerHTML = loading('Loading that week…');
-  // Ask for the month that owns this week — /api/roadmap with no period always
-  // returns the current one, so reviewing an archived week found nothing.
-  const monthOfWeek = (() => {
+  // Ask for the month that owns this week — /api/roadmap with no period always returns the
+  // current one, so reviewing an archived week found nothing. A week spans at most two months
+  // and the server files it under EVERY month it touches (weeksOfMonth walks each day), so the
+  // month of its Monday alone is not enough: the first week of a month usually starts in the
+  // previous one, which often has no plan at all. Try both, nearest-owner first.
+  //
+  // `fromMonth` (?period= on the link) is tried FIRST when present, because buildMonth re-slices
+  // the topic pool per month: a week that straddles M-1/M is filed under both with a different
+  // theme and target in each. Resolving by date alone could therefore open the same week card the
+  // user clicked and show them a different plan than the one on it.
+  const weekMonday = (() => {
     const [y, wn] = String(weekKey).split('-W').map(Number);
-    if (!y || !wn) return '';
+    if (!y || !wn) return null;
     const jan4 = new Date(Date.UTC(y, 0, 4));
-    const mon = new Date(jan4); mon.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + (wn - 1) * 7);
-    return `${mon.getUTCFullYear()}-${String(mon.getUTCMonth() + 1).padStart(2, '0')}`;
+    const d = new Date(jan4); d.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + (wn - 1) * 7);
+    return d;
   })();
-  const r = await api('/api/roadmap' + (monthOfWeek ? '?period=' + encodeURIComponent(monthOfWeek) : ''));
-  const wk = ((r.month || {}).weeks || []).find((w) => w.period === weekKey);
+  const mkOf = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  const candidates = [];
+  if (fromMonth && /^\d{4}-\d{2}$/.test(fromMonth)) candidates.push(fromMonth);
+  if (weekMonday) {
+    const sun = new Date(weekMonday); sun.setUTCDate(weekMonday.getUTCDate() + 6);
+    for (const mk of [mkOf(weekMonday), mkOf(sun)]) if (!candidates.includes(mk)) candidates.push(mk);
+  }
+  let r = null, wk = null;
+  for (const mk of candidates.length ? candidates : ['']) {
+    const got = await api('/api/roadmap' + (mk ? '?period=' + encodeURIComponent(mk) : ''));
+    const found = ((got.month || {}).weeks || []).find((w) => w.period === weekKey);
+    if (found) { r = got; wk = found; break; }
+    if (!r) r = got;
+  }
   if (!wk) { view().innerHTML = head('Week', '') + `<div class="empty">No plan recorded for ${esc(weekKey)}.</div>`; return; }
   // ISO week → its seven dates, so we can ask what happened on each.
   const [y, wnum] = weekKey.split('-W').map(Number);
@@ -3522,6 +4240,10 @@ async function vPlan(dateArg) {
   const p = await api('/api/plan' + (dateArg ? '?date=' + encodeURIComponent(dateArg) : ''));
   if (p.error) { view().innerHTML = head('Daily Plan', '') + `<div class="empty">${esc(p.error)}</div>`; return; }
   const D = p.date, past = p.isToday === false;
+  // A past day with no slate on record was never planned — say that, rather than dressing
+  // today's live suggestions up as that day's history. Anything derived from TODAY's state
+  // (focus, decay, drill) is meaningless for such a day and is left out entirely.
+  const unrecorded = past && p.recorded === false;
   const solve = p.solve || [], revise = p.revise || [], read = p.read || [];
   const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -3562,22 +4284,25 @@ async function vPlan(dateArg) {
         <a class="hintlink" href="#/mentor/${esc(u.platform)}/${encodeURIComponent(u.id)}" title="Get a hint to finally crack this">${icon('bulb', 13)} hint</a></li>`).join('')}</ul>
         <p class="faint" style="font-size:.76rem;margin:8px 2px 0">Finish one of these and — because you fought for it — it goes straight into your revision ladder.</p></div></section>` : '';
 
+  // A past day with no slate on record was never planned — say that, rather than dressing
+  // today's suggestions up as that day's history.
   view().innerHTML = head(past ? shortDate(D) : 'Today',
-    past ? `What you actually did on ${esc(D)}.` : `Your plan for ${esc(shortDate(D))} — one focused rep across solve · revise · read · drill.`,
+    unrecorded ? `No plan was recorded on ${esc(D)} — you did not open Praxis that day.`
+      : past ? `What you actually did on ${esc(D)}.` : `Your plan for ${esc(shortDate(D))} — one focused rep across solve · revise · read · drill.`,
     `<a class="btn ghost sm" href="#/plan/${shiftDate(D, -1)}" title="Previous day">${icon('arrowLeft', 14)}</a>
      ${past ? `<a class="btn ghost sm" href="#/plan">Today</a><a class="btn ghost sm" href="#/plan/${shiftDate(D, 1)}" title="Next day">${icon('arrowRight', 14)}</a>` : ''}
      <span class="chip">${icon('flame', 13)} ${p.streak} day streak</span>
      <span class="chip">${p.coverage ? p.coverage.percent + '% covered' : ''}</span>`) + `
-    ${p.focus ? `<section class="card mb focus-card"><div class="card-body">
+    ${p.focus && !unrecorded ? `<section class="card mb focus-card"><div class="card-body">
         <div class="focus-body">
           <div class="focus-glyph">${icon('target', 24)}</div>
           <div class="focus-txt"><div class="kicker">Today's focus${p.focus.untouched ? ' · <span style="color:var(--warn)">new topic</span>' : ''}${p.focus.derivedFromWeek ? ' · <a href="#/roadmap" style="color:var(--violet)">from this week\'s plan</a>' : ''}</div>
             <h2>${esc(p.focus.label)}</h2><p class="dim">${esc(p.focus.why)}</p>
             ${(p.focus.also || []).length ? `<div class="pills" style="margin-top:9px">${p.focus.also.map((a) => `<span class="chip">${esc(a.label)}${a.untouched ? ' · new' : ''}</span>`).join('')}</div>` : ''}</div>
         </div>${focusChain}</div></section>` : ''}
-    <div class="plan-prog mb"><div class="plan-prog-bar"><i id="planBar"></i></div><span class="mono faint" id="planProg"></span></div>
-    ${(decayCard || unfinishedCard) ? `<div class="weakness-grid mb">${decayCard}${unfinishedCard}</div>` : ''}
-    <div class="plan-grid">
+    ${unrecorded ? '' : `<div class="plan-prog mb"><div class="plan-prog-bar"><i id="planBar"></i></div><span class="mono faint" id="planProg"></span></div>`}
+    ${!unrecorded && (decayCard || unfinishedCard) ? `<div class="weakness-grid mb">${decayCard}${unfinishedCard}</div>` : ''}
+    ${unrecorded ? `<div class="empty" style="padding:38px 20px">Nothing was planned for this day. Days are recorded when you open the plan — your solves, revisions and ticks from that day are still counted everywhere else.</div>` : `<div class="plan-grid">
       <section class="card"><div class="card-head"><h2>${icon('code', 16)} Solve</h2><span class="hint">${solve.length} at your level</span></div>
         <div class="card-body" style="padding:6px 18px"><ul class="list">${solve.map((s) => `<li>${planChk(s)}<span class="diff dim">${s.rating || s.difficulty || ''}</span><span class="grow"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></span>${platBadge(s.platform)}<a class="hintlink" href="#/mentor/${esc(s.platform)}/${encodeURIComponent(s.id)}" title="Get a hint for this exact problem">${icon('bulb', 13)} hint</a></li>`).join('') || '<div class="empty">Connect a platform for picks.</div>'}</ul></div></section>
 
@@ -3594,13 +4319,15 @@ async function vPlan(dateArg) {
           ${p.learnTrack ? `<li style="align-items:flex-start"><span class="pchk" style="visibility:hidden"></span><span class="grow" style="white-space:normal"><a href="#/learn/${esc(p.learnTrack.slug)}">${esc(p.learnTrack.title)}</a><div class="faint" style="font-size:.76rem;margin-top:2px"><span class="chip" style="font-size:.66rem">Track</span> full course</div></span></li>` : ''}</ul></div></section>
 
       <section class="card"><div class="card-head"><h2>${icon('practice', 16)} Drill</h2><span class="hint">keep fundamentals sharp</span></div>
-        <div class="card-body"><p class="dim" style="margin-top:0">${p.drill.count} ${esc(humanize(p.drill.difficulty))} ${esc(domLabel(p.drill.domain))} questions — a quick timed set.</p>
+        <div class="card-body"><p class="dim" style="margin-top:0;display:flex;gap:9px;align-items:flex-start">${planChk(p.drill)}<span>${p.drill.count} ${esc(humanize(p.drill.difficulty))} ${esc(domLabel(p.drill.domain))} questions — a quick timed set.</span></p>
           <a class="btn ghost" href="#/practice?domain=${esc(p.drill.domain)}&difficulty=${esc(p.drill.difficulty)}&n=${p.drill.count}">Start the drill ${icon('arrowRight', 14)}</a></div></section>
-    </div>
+    </div>`}
     <section class="card" style="margin-top:16px"><div class="card-head"><h2>Coverage</h2><a href="#/coverage">full topic map ${icon('arrowRight', 13)}</a></div><div class="card-body"><div class="cov-mini">${covBar(p.coverage || {})}</div></div></section>`;
 
   // Progress is server truth: a tick POSTs, and auto-done items already count.
-  const items = [...solve, ...revise, ...read];
+  // The drill belongs in here too — it is the fourth part of the rep the header promises,
+  // and the server counts it in progress.total.
+  const items = [...solve, ...revise, ...read, ...(p.drill && p.drill.key ? [p.drill] : [])];
   const state = new Map(items.map((x) => [x.key, !!x.done]));
   const updateProg = () => {
     const done = [...state.values()].filter(Boolean).length;
@@ -3707,7 +4434,18 @@ function renderInterview() {
     if (text) { _iv.msgs.push({ role: 'user', content: text }); box.value = ''; }
     drawIvChat(true);
     const r = await post('/api/interview/turn', { problem: obj, transcript: _iv.msgs, message: text || '(asks for a hint)', wantHint: !!wantHint, code: ivCode() });
-    _iv.msgs.push({ role: 'assistant', content: r.text || '…' }); drawIvChat();
+    // The server always answers with SOMETHING (interviewerSay falls back to a canned line),
+    // so a missing `text` means the request itself failed. Pushing "…" for that turned a
+    // network error into dialogue the interviewer never said — and that placeholder was then
+    // posted to /evaluate and graded. Roll the turn back instead so the user can just resend.
+    if (r.error || !r.text) {
+      if (text) { _iv.msgs.pop(); box.value = text; }
+      if (wantHint) _iv.hints = Math.max(0, (_iv.hints || 1) - 1);
+      drawIvChat();
+      toast(r.error || 'The interviewer did not respond — send that again.', 'err');
+      return;
+    }
+    _iv.msgs.push({ role: 'assistant', content: r.text }); drawIvChat();
     if ($('ivHintN')) $('ivHintN').textContent = _iv.hints || 0;
     persistInterview();
   };
@@ -3728,8 +4466,8 @@ function renderInterview() {
     const bar = (label, v) => `<div class="score-row"><span class="s-lab">${label}</span><span class="s-track"><i style="width:${(v || 0) * 10}%;background:${(v || 0) >= 7 ? 'linear-gradient(90deg,var(--good),var(--cyan))' : (v || 0) >= 4 ? 'var(--warn)' : 'var(--crit)'}"></i></span><span class="s-num mono">${v}/10</span></div>`;
     const vcol = { strong: 'var(--good)', mixed: 'var(--warn)', weak: 'var(--crit)' }[r.verdict] || 'var(--dim)';
     const lst = (items, cls, icon) => (items && items.length) ? `<ul class="list" style="margin-top:4px">${items.map((x) => `<li style="padding:5px 4px"><span style="color:${cls}">${icon}</span><span class="grow" style="white-space:normal">${esc(x)}</span></li>`).join('')}</ul>` : '';
-    $('ivResult').innerHTML = `<section class="card"><div class="card-head"><h2>Scorecard <span class="badge" style="color:${vcol};border-color:color-mix(in srgb,${vcol} 45%,transparent)">${esc(r.verdict || '')}</span></h2><span class="chip">${esc(r.provider === 'ai' ? 'AI evaluation' : 'offline heuristic')} · ${fmtClock(_iv.seconds)}${_iv.lastSubmit ? ' · judge ' + _iv.lastSubmit.passed + '/' + _iv.lastSubmit.total : ''}</span></div><div class="card-body">
-      ${r.provider !== 'ai' ? `<div class="banner warn" style="margin-bottom:12px">${icon('bulb', 14)} <span style="white-space:normal">This was scored by the <b>offline heuristic</b> — it reads your transcript for complexity/edge-case/data-structure discussion and penalises low effort (so an empty attempt scores ~2). Connect a real model (<code>AI_PROVIDER=ollama</code> or <code>anthropic</code>) for a nuanced, AI-written evaluation.</span></div>` : ''}
+    $('ivResult').innerHTML = `<section class="card"><div class="card-head"><h2>Scorecard <span class="badge" style="color:${vcol};border-color:color-mix(in srgb,${vcol} 45%,transparent)">${esc(r.verdict || '')}</span></h2><span class="chip">${esc(r.provider && r.provider !== 'heuristic' ? 'evaluated by ' + r.provider : 'offline heuristic')} · ${fmtClock(_iv.seconds)}${_iv.lastSubmit ? ' · judge ' + _iv.lastSubmit.passed + '/' + _iv.lastSubmit.total : ''}</span></div><div class="card-body">
+      ${r.provider === 'heuristic' ? `<div class="banner warn" style="margin-bottom:12px">${icon('bulb', 14)} <span style="white-space:normal">This was scored by the <b>offline heuristic</b> — it reads your transcript for complexity/edge-case/data-structure discussion and penalises low effort (so an empty attempt scores ~2). Connect a real model (<code>AI_PROVIDER=ollama</code> or <code>anthropic</code>) for a nuanced, AI-written evaluation.</span></div>` : ''}
       <div class="score-grid">${bar('Correctness', r.correctness)}${bar('Approach', r.approach)}${bar('Communication', r.communication)}${bar('Overall', r.overall)}</div>
       ${(integrity.away || integrity.exits || _iv.hints) ? `<div class="iv-integrity">${icon('flag', 13)} <b>Session integrity:</b> ${[integrity.away ? `left the tab ${integrity.away}×` : '', integrity.exits ? `exited full-screen ${integrity.exits}×` : '', _iv.hints ? `${_iv.hints} hint${_iv.hints > 1 ? 's' : ''} taken` : ''].filter(Boolean).join(' · ')}. Real interviewers weigh this.</div>` : ''}
       <p style="margin:12px 0 0;color:var(--text)">${esc(r.feedback || '')}</p>
@@ -3811,11 +4549,17 @@ function resumeTest(data) {
 function resumeActiveSession() {
   const s = loadSession(); if (!s) return false;
   const g = document.createElement('div'); g.id = 'focusGuard'; g.className = 'focus-guard';
-  const label = s.kind === 'interview' ? 'interview' : 'timed test';
+  // An untimed practice paper is NOT a proctored session: there is no clock to keep
+  // running and nothing to escape by reloading, so saying "the clock kept going"
+  // was simply false. Only a timed paper (or an interview) has a wall clock.
+  const timed = s.kind === 'interview' || !!(s.data && s.data.limitSec);
+  const label = s.kind === 'interview' ? 'interview' : timed ? 'timed test' : 'practice paper';
   g.innerHTML = `<div class="fg-box">
-    <div class="fg-icon">${icon('clock', 30)}</div>
+    <div class="fg-icon">${icon(timed ? 'clock' : 'list', 30)}</div>
     <h2>You have a ${esc(label)} in progress</h2>
-    <p>Your ${esc(label)} is still running — the clock kept going. Resume to continue where you left off, or discard it.</p>
+    <p>${timed
+      ? `Your ${esc(label)} is still running — the clock kept going. Resume to continue where you left off, or discard it.`
+      : 'Your answers were saved. Pick up where you left off, or discard the paper and start fresh.'}</p>
     <div class="fg-actions"><button class="btn" id="fgResumeSession">${icon('play', 15)} Resume ${esc(label)}</button>
       <button class="btn ghost" id="fgDiscardSession">Discard</button></div>
   </div>`;
@@ -3851,7 +4595,7 @@ async function doSync() {
 }
 
 // ── router ──
-const CRUMB = { dashboard: 'Dashboard', roadmap: 'Roadmap', plan: 'Daily Plan', activity: 'Activity', contests: 'Contests', learn: 'Learn', coverage: 'Coverage', code: 'Code Lab', practice: 'Practice', resources: 'Resources', mentor: 'AI Mentor', interview: 'Interview', generate: 'AI Studio', cyber: 'Cyber Range', settings: 'Settings', lesson: 'Lesson' };
+const CRUMB = { dashboard: 'Dashboard', roadmap: 'Roadmap', plan: 'Daily Plan', activity: 'Activity', contests: 'Contests', learn: 'Learn', coverage: 'Coverage', code: 'Code Lab', practice: 'Practice', resources: 'Resources', chat: 'Chat', mentor: 'AI Mentor', interview: 'Interview', generate: 'AI Studio', cyber: 'Cyber Range', settings: 'Settings', lesson: 'Lesson' };
 // Per-route width mode. Workspace routes (an IDE, a lab, a live test) claim the
 // whole shell so collapsing the sidebar actually buys usable pixels; reading
 // routes stay narrow because prose has an optimal measure. Everything else is
@@ -3860,11 +4604,18 @@ const CRUMB = { dashboard: 'Dashboard', roadmap: 'Roadmap', plan: 'Daily Plan', 
 const ROUTE_WIDTH = {
   code: ['', 'w-full'], cyber: ['', 'w-read'], lesson: ['w-read', 'w-read'],
   interview: ['w-full', 'w-full'], settings: ['w-read', 'w-read'], learn: ['', 'w-read'],
+  // Chat is a workspace: the rail plus a tall transcript wants the pixels a collapsed sidebar frees.
+  chat: ['w-full', 'w-full'],
 };
 let pageTimer = null;
 function router() {
   if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
   if (_focus) endFocus(); // navigating away always leaves proctored focus mode
+  // An untimed practice paper is abandoned by walking away from it — there is no
+  // clock and no proctoring, so it must not survive as a "session in progress"
+  // that blocks the next app load. A timed paper is deliberately NOT dropped here:
+  // being unable to escape it by navigating or reloading is the whole point.
+  if (_test && !_test.submitted && !_test.limitSec) { _test = null; clearSession(); }
   rpStart();
   // Split off any ?query before routing, so a deep-link like
   // #/practice?domain=dsa&n=8 routes to `practice` and the params reach the view.
@@ -3883,12 +4634,13 @@ function router() {
   $('sidebar').classList.remove('open');
   const routes = {
     dashboard: vDashboard,
-    roadmap: () => (parts[1] === 'week' ? vRoadmapWeek(parts[2]) : vRoadmap(parts[1])),
+    roadmap: () => (parts[1] === 'week' ? vRoadmapWeek(parts[2], routeQuery.get('period')) : vRoadmap(parts[1])),
     plan: () => vPlan(parts[1]), coverage: vCoverage, activity: vActivity, contests: () => (!parts[1] ? vContests()
       : parts[1] === 'analysis' ? vContestAnalysis()
       : vContestDetail(parts[1], decodeURIComponent(parts.slice(2).join('/')))), mentor: () => vMentor(parts[1], parts.slice(2).join('/')), interview: vInterview, practice: () => vPractice(routeQuery), resources: vResources, generate: vGenerate, settings: () => vSettings(parts[1]),
     learn: () => parts[1] ? vTrack(parts[1]) : vLearn(), lesson: () => vLesson(parts[1]),
     code: () => parts[1] ? vExercise(parts[1]) : vCode(), cyber: () => parts[1] ? vLab(parts[1]) : vCyber(),
+    chat: () => vChat(parts[1]),
   };
   window.scrollTo(0, 0);
   (routes[v] || vDashboard)();
