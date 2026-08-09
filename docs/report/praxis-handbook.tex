@@ -1258,7 +1258,52 @@ Content is file-seeded (idempotent) at boot:
 % =====================================================================
 This section records the substantial changes made in the most recent development cycles.
 
-\subsection{Whole-surface audit (current cycle)}
+\subsection{Readable figures, and the stale-navigation race (current cycle)}
+Three defects, two of which share the shape this codebase keeps re-learning: something failing
+while looking like it worked.
+
+\textbf{Generated diagrams were unreadable.} Figures compiled, so every gate passed, and what
+shipped was a TCP handshake whose \code{SYN} and \code{ACK} were overprinted into one blob and a
+binary-search array whose ten cells were stacked on the same point. The fix works on three fronts:
+the generation prompt now dictates a concrete layout scaffold (a style block reserving box width,
+mandatory \code{positioning} placement, arrows drawn between \emph{names}) and carries a worked
+example, because a small local model follows a shown shape far better than a stated rule;
+\code{lintTikz()} became a readability gate with nine rules, each written against a real failing
+specimen; and the repair loop widened from one pass to four, since a layout fix and a syntax fix can
+each be needed and a small model often fixes one collision by introducing another. Verified by
+regenerating the same prompts end to end: the handshake now draws as three labelled rows, and the
+cache-hierarchy and separate-chaining figures come out correct.
+
+\textbf{A stale view could clobber the page you had just opened.} Every view paints a placeholder,
+awaits \code{api()}, then writes the result — but nothing tied that write back to the route that
+asked for it. Changing route while those fetches were in flight let the \emph{old} view's late write
+land in the container the new view already owned: the address bar said \code{\#/chat} and the
+dashboard was on screen. It needed only a click within a few hundred milliseconds of a load, and it
+could affect any of the 16 routes. The guard sits in \code{api()} — the one place every view's data
+passes through — which stamps each call with a navigation counter and \textbf{throws} for a response
+whose navigation the user has left. Throwing rather than returning an error value is the load-bearing
+choice: 11 views paint an error box straight from \code{api()}'s return, so a stale \emph{error} on
+top of the new page is the same bug wearing a different hat. Long-lived work opts out explicitly
+(\code{keepAcrossNav}), which is what keeps the generation-job poller reporting ``Lab published''
+after you have left AI Studio. Proved by a browser test that holds the dashboard's fetches back and
+navigates away: with the guard removed the coverage page is replaced by ``Dashboard'', with it in
+place coverage survives.
+
+Separately, a bare-URL first visit rendered the dashboard \emph{twice} — assigning
+\code{location.hash} queued a \code{hashchange} that ran \code{router()} a second time, so every
+boot fetch raced its own duplicate. \code{history.replaceState} makes the URL bookmarkable without
+announcing a navigation that never happened.
+
+\textbf{AI Studio dumped everything at once.} The job list rendered all 30 rows with each failure
+reason inline at full length, and the diagram strip was capped by a bare \code{.slice(0, 9)} with no
+way to reach anything older — while its header counted the \emph{sliced} length, so it under-reported
+how many diagrams existed. Both now show six with a ``show all'' control reusing the existing
+\code{.ex-more} idiom, the header counts the true total, and long failure reasons fold behind a
+\code{<details>} summary so they stay reachable without being a wall of text. The expansion state
+lives outside the rendered subtree deliberately: the six-second refresh rebuilds both lists
+wholesale, so state kept inside them would collapse under the reader mid-scroll.
+
+\subsection{Whole-surface audit (previous cycle)}
 Rather than fixing reported bugs, this cycle audited every surface --- including the ones nobody
 had complained about --- and confirmed 15 defects by reading the code path and reproducing the
 outcome. Almost all of them turned out to be one recurring shape, so it is worth naming:

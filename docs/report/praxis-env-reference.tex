@@ -33,7 +33,7 @@ Copy \texttt{.env.example} to \texttt{apps/api/.env} and fill it in; \texttt{.en
 \section*{Database}
 \begin{longtable}{@{}p{0.28\textwidth}p{0.20\textwidth}p{0.46\textwidth}@{}}
 \toprule \textbf{Variable} & \textbf{Default} & \textbf{What to set} \\ \midrule \endhead
-\texttt{\small DATABASE\_URL} & \texttt{\scriptsize postgres://praxis:praxis@localhost:5432/praxis} & \RaggedRight\small REQUIRED. There is deliberately no fallback: Praxis refuses to start rather than guess, because a wrong guess starts cleanly against the wrong data, which is far harder to notice than a crash. The URL scheme selects the driver: postgres:// uses pg, mysql:// uses mysql2. Migrations exist for both (apps/api/migrations/\{pg,mysql\}) and run on start. \\
+\texttt{\small DATABASE\_URL} & \texttt{\scriptsize postgres://praxis:praxis@localhost:5432/praxis} & \RaggedRight\small Optional, but you almost always want to set it. When unset, Praxis falls back to the bundled docker Postgres (postgres://praxis:praxis@localhost:5432/praxis) and logs a loud warning naming the database it chose — because a SILENT guess starts cleanly against the wrong data, which is far harder to notice than a crash. The warning is the guard; do not rely on the fallback in production. The URL scheme selects the driver: postgres:// uses pg, mysql:// uses mysql2. Migrations exist for both (apps/api/migrations/\{pg,mysql\}) and run on start. \\
 \addlinespace[2pt]
 \texttt{\small DB\_PROVIDER} & \texttt{\scriptsize postgres} & \RaggedRight\small Optional cross-check. If set it must agree with the URL scheme, otherwise the process refuses to start rather than silently picking a winner. postgres | mysql \\
 \addlinespace[2pt]

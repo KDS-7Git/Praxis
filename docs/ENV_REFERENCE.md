@@ -27,7 +27,7 @@ back to the default shown.
 
 | Variable | Default | What to set |
 |---|---|---|
-| `DATABASE_URL` | `postgres://praxis:praxis@localhost:5432/praxis` | REQUIRED. There is deliberately no fallback: Praxis refuses to start rather than guess, because a wrong guess starts cleanly against the wrong data, which is far harder to notice than a crash. The URL scheme selects the driver: postgres:// uses pg, mysql:// uses mysql2. Migrations exist for both (apps/api/migrations/{pg,mysql}) and run on start. |
+| `DATABASE_URL` | `postgres://praxis:praxis@localhost:5432/praxis` | Optional, but you almost always want to set it. When unset, Praxis falls back to the bundled docker Postgres (postgres://praxis:praxis@localhost:5432/praxis) and logs a loud warning naming the database it chose — because a SILENT guess starts cleanly against the wrong data, which is far harder to notice than a crash. The warning is the guard; do not rely on the fallback in production. The URL scheme selects the driver: postgres:// uses pg, mysql:// uses mysql2. Migrations exist for both (apps/api/migrations/{pg,mysql}) and run on start. |
 | `DB_PROVIDER` | `postgres` | Optional cross-check. If set it must agree with the URL scheme, otherwise the process refuses to start rather than silently picking a winner. postgres \| mysql |
 | `DB_SETUP` | `docker` | Where that database lives. Affects diagnostics only: it tailors the error you get when connection setup fails so the message names the right next step. docker = the bundled container (docker compose --profile all-in-one up -d db) local  = a server you run and manage yourself |
 
