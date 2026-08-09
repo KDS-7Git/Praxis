@@ -114,6 +114,23 @@ gen_jobs         (id, user_id, kind, spec jsonb, status, result jsonb, error, pr
 The learner profile is derived on demand from `mastery` + `submissions` rather than stored, so
 there is no `learner_profile` table.
 
+## General-purpose chat
+
+```sql
+chat_conversations  (id, user_id, title varchar(191) NOT NULL, created_at, updated_at)
+                    -- threads; title derived from the first user turn, renameable, never NULL
+chat_messages       (id, conversation_id, role 'user'|'assistant', content text,
+                     provider, model, created_at)
+                    -- append-only transcript; provider/model are per ASSISTANT row, never per
+                    -- thread, so a fallback cannot relabel history a different model wrote
+```
+
+Two tables rather than one JSON blob per thread: a transcript is append-only and read back a page
+at a time, so one turn is inserted — and a *failed* turn is not inserted — without rewriting the
+whole conversation, and a long thread cannot overflow a JSON column and lose its earlier half.
+`chat_messages` rows are never written with `role='assistant'` on a failed turn; the failure is
+reported to the client instead (see `docs/AI_ASSISTANT.md`).
+
 ## Planning (roadmap & daily plan)
 
 ```sql
@@ -126,8 +143,32 @@ plan_progress    (user_id, date, item_key, done, done_at,
 
 `plan_progress` (migration 012) is what makes a day's checklist survive a reload — items are keyed
 by a stable `item_key` rather than by list position, so regenerating the plan does not silently
-re-tick or un-tick unrelated work. `plan_versions` keeps each superseded plan instead of
-overwriting it, which is what `GET /api/roadmap/history` reads.
+re-tick or un-tick unrelated work. Progress used to live in `localStorage` keyed by **array index**,
+so a tick pointed at "slot 3" and re-attached itself to whatever later occupied that slot.
+`plan_versions` keeps each superseded plan instead of overwriting it, which is what
+`GET /api/roadmap/history` reads; `savePlan()` archives with an `insert … select` *before* the
+upsert, and that archive step is deliberately allowed to fail without blocking the save — losing a
+history row is recoverable, losing the plan the user is about to work from is not.
+
+**A day with no row is a day that did not happen.** The absence of a `plans` row for a past date is
+information, and `GET /api/plan?date=<past>` used to discard it: with nothing stored it rebuilt the
+day from *today's* live suggestions and returned it indistinguishably from a real record, so a day
+the user never opened Praxis showed a full slate they had supposedly been set. It now returns
+`recorded: false` and empty solve/read lists, while keeping the ticks, revisions and actual solves —
+those are real history regardless of whether a slate was pinned. The write path is guarded to match:
+progress against a **future** date is a 400, against an unrecorded past day a **409**, and a
+malformed date a 400 rather than being silently rewritten to today — so a stray `plan_progress` row
+can never become the only trace of a day that never existed. A *failed* slate lookup is not treated
+as a rejection: only a definite "no slate" blocks the write, since the insert is the source of truth.
+
+Because a week can straddle a month boundary, `weeksOfMonth()` lists it under **both** months, and
+`buildMonth()` re-slices the topic pool per month — so the same week appears in two months' `weeks[]`
+arrays with a **different theme and target in each**. Its standalone `plans` row, however, is keyed
+by the ISO week alone (`kind='week', period='2026-W31'`), so only one of those two versions is ever
+persisted: whichever month built it first, recorded in the payload's own `month` field. That is why
+the client passes the owning month explicitly (`#/roadmap/week/<key>?period=<month>`) instead of
+re-deriving one from the week's Monday — a date-derived lookup can land on the other month and show
+the user a different plan than the card they clicked.
 
 ## App settings
 
@@ -151,6 +192,13 @@ flag_submissions (id, user_id, lab_id, submitted_flag, correct bool, at)
 lab_solves       (user_id, lab_id, solved_at, PRIMARY KEY(user_id, lab_id))
 lab_reveals      (user_id, lab_id, revealed_at, PRIMARY KEY(user_id, lab_id))
 ```
+
+`lab_reveals` is the gate for a practice lab's walkthrough, and `revealLabSolution()` is its only
+writer. Because that writer refuses to record a reveal for a lab the learner has not attempted, a
+reveal row *implies* an attempt — so the read path checks `revealed` alone rather than re-deriving
+attempt state, which could only let the two disagree. Both refusals (`not-started`,
+`no-walkthrough`) are checked **before** the insert: the earlier order recorded the reveal and then
+returned no guide, permanently charging the learner for something never delivered.
 
 ## Code Lab
 
@@ -196,3 +244,6 @@ permanent failure — a rejection from the other transport is not evidence the d
   `plan_progress(user_id, date)`, `idx_plan_versions_lookup` on
   `plan_versions(user_id, kind, period, id)`, and `idx_push_devices_user` on
   `push_devices(user_id, disabled)`.
+- Chat (017) indexes the two access paths it actually has: `idx_chat_conv_user` on
+  `chat_conversations(user_id, updated_at)` for the most-recently-used thread rail, and
+  `idx_chat_msg_conv` on `chat_messages(conversation_id, id)` for reading one transcript in order.

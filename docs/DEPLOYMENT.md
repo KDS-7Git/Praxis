@@ -1,71 +1,121 @@
-# Deployment — one codebase, many topologies
+# Deployment — one codebase, a few real topologies
 
-The whole point: **test everything on your PC now, deploy anywhere later, no code changes.**
-A single environment variable, `DEPLOYMENT_PROFILE`, selects which components run where. Under
-the hood it just picks a Docker Compose profile + a service-routing table.
+**Read this first.** Parts of this document used to describe a design that was never built. It
+has been rewritten against the code. Where something is aspirational it is now labelled
+**(not implemented)** rather than shown as a working command.
+
+## What can actually move off a box
+
+Only two things are relocatable today, and both are plain env vars:
+
+| Component | How it moves | Var |
+|---|---|---|
+| **Database** | point the API at any reachable Postgres/MySQL | `DATABASE_URL` |
+| **AI inference** | point the API at an Ollama / OpenAI-compatible host | `AI_ENDPOINT`, `AI_EMBED_ENDPOINT` |
+
+Everything else runs in the single API process. The Code Lab judge and the Cyber Range always
+use the Docker socket of whatever machine runs the API. `LAB_ORCHESTRATOR_URL` exists in
+`config.ts` but **nothing reads it** — labs cannot be offloaded.
+
+> `DEPLOYMENT_PROFILE` is a **label, not a switch.** It is read once (`config.ts`), reported in
+> the boot log and `GET /api/health`, and no code branches on it. Any string is accepted.
 
 ## The profiles
 
-| Profile | Web | API | Workers | DB/Redis | AI | Labs | For |
-|---------|-----|-----|---------|----------|----|----|-----|
-| `all-in-one` | PC | PC | PC | PC | cloud/local | PC | **Default. Dev + testing.** Everything on one machine. |
-| `pc-only` | PC | PC | PC | PC | local on PC | PC | Powerful always-on desktop. |
-| `pi-only` | Pi | Pi | Pi | Pi | **cloud only** | ⚠️ limited | Low-power always-on. No local LLM, labs run remote/cloud. |
-| `hybrid` | Pi | Pi | **PC** (heavy) + Pi (light) | Pi | local on PC | **PC** | Pi is the always-on front door; PC (woken on demand) does AI + labs. |
-| `cloud` | cloud | cloud | cloud | managed | cloud | cloud | When you outgrow home hardware. |
+`DEPLOYMENT_PROFILE` is documentation for humans; the Compose `--profile` names are what
+actually gate containers. **They are not the same list.**
 
-## How the switch works
+| `DEPLOYMENT_PROFILE` value | Compose profile | Starts |
+|---|---|---|
+| `all-in-one` (default) | `--profile all-in-one` | `db` + `api` |
+| `pc-only` | `--profile pc-only` | `db` + `api` |
+| `pi-only` | `--profile pi` &nbsp;← **note the spelling** | `db` + `api` |
+| `cloud` | `--profile cloud` | `db` + `api` |
+| `hybrid` | *(no such Compose profile)* | — |
 
-- Compose profiles gate which containers start (`--profile hybrid`).
-- A small **service registry** (env-driven) tells each component where its dependencies live:
-  ```
-  AI_ENDPOINT=http://pc.local:11434     # hybrid: PC on the LAN
-  LAB_ORCHESTRATOR_URL=http://pc.local:9000
-  DATABASE_URL=postgres://…@pi.local:5432/praxis
-  ```
-- Because the API is stateless and workers are already separate processes, moving "workers" from
-  Pi to PC is a compose-file placement change, not a code change.
-
-## Hybrid topology (Pi + PC) — the recommended end state
-
-```
-        Internet / LAN
-             │
-     ┌───────▼────────┐        Wake-on-LAN when heavy job queued
-     │  Raspberry Pi  │───────────────────────────────┐
-     │  (always on)   │                                ▼
-     │  · web + API   │                       ┌─────────────────┐
-     │  · Postgres    │◀── job results ───────│   Home PC        │
-     │  · Redis queue │─── heavy jobs ───────▶│  · AI worker     │
-     │  · light sync  │                       │  · local LLM     │
-     │  · notifications│                      │  · lab containers│
-     └────────────────┘                       └─────────────────┘
-```
-
-- **Pi** handles the 24/7 duties that are cheap: serving the app, running scheduled syncs,
-  contest crawling, sending notifications, holding the database.
-- **PC** is registered as a worker for the `heavy` queue (AI inference, content generation, lab
-  spin-up). Idle by default; woken via Wake-on-LAN when a heavy job lands, with a graceful
-  fallback to the cloud AI provider if the PC is unreachable.
-
-## Reverse proxy & access
-
-- `infra/deploy/caddy` (or Traefik) terminates TLS and routes `/` → web, `/api` → API,
-  `/ws` → WebSocket. Same config regardless of profile; only upstream hosts change.
-- Remote access without opening ports: **Tailscale/WireGuard** overlay so your phone hits the Pi
-  securely from anywhere. Documented in the deploy runbook.
+All four Compose profiles are attached to **both** services, so they currently start exactly the
+same two containers. There is no worker service and no `pc-worker` profile: `docker compose
+--profile pc-worker up -d` matches nothing and starts nothing.
 
 ## Bringing it up
 
 ```bash
-# Dev / testing — everything local
-DEPLOYMENT_PROFILE=all-in-one docker compose --profile all-in-one up -d
+# Everything on one machine (dev + default)
+docker compose --profile all-in-one up -d
+# open http://localhost:4000
 
-# Later, on the Pi
-DEPLOYMENT_PROFILE=hybrid docker compose --profile pi up -d
-# …and on the PC
-DEPLOYMENT_PROFILE=hybrid docker compose --profile pc-worker up -d
+# Just the database, API from source (what most local work uses)
+docker compose --profile all-in-one up -d db
+cd apps/api && npm install && npm start      # tsx; migrations auto-run on boot
 ```
 
-Health checks, backups (nightly `pg_dump` to the PC/NAS), and update procedure live in
-`infra/deploy/RUNBOOK.md` (added in Phase 1).
+Migrations run automatically and idempotently at startup. Postgres and MySQL are both supported
+via the dialect layer; Compose only ships Postgres 16.
+
+> **Compose caveat for split setups.** `docker-compose.yml` hardcodes
+> `DATABASE_URL=postgres://praxis:praxis@db:5432/praxis` and does **not** pass `AI_ENDPOINT`
+> through to the `api` service. Pointing a *containerised* API at a remote DB or a remote Ollama
+> requires editing that file. Running the API directly with `npm start` reads `apps/api/.env`
+> normally and needs no edit.
+
+## Pi + laptop-GPU topology (the practical split)
+
+```
+        LAN
+         │
+ ┌───────▼────────┐                    ┌──────────────────────┐
+ │  Raspberry Pi  │   AI_ENDPOINT      │  Laptop / desktop     │
+ │  (always on)   │───────────────────▶│  · Ollama (GPU)       │
+ │  · web + API   │◀── completions ────│    :11434 on the LAN  │
+ │  · Postgres    │                    └──────────────────────┘
+ │  · scheduler   │
+ │  · labs/judge  │   ← these stay on the Pi; they follow the API
+ └────────────────┘
+```
+
+- **Pi** serves the app, holds the database, runs the cron scheduler, and — if you want them —
+  runs the Code Lab judge and Cyber Range containers.
+- **Laptop** contributes Ollama only. Ollama binds `127.0.0.1` by default; set
+  `OLLAMA_HOST=0.0.0.0:11434` for the Pi to reach it.
+- **When the laptop is asleep**, AI calls fail over to the `heuristic` provider (canned text) and
+  the rest of the app keeps working. Note it does **not** fall back to a cloud provider.
+
+`AI_ENDPOINT` can also be set at runtime in **Settings → AI**, which persists an override that
+beats the environment with no restart — handy when the laptop's DHCP address moves.
+
+Full hardware requirements, a Pi-sized `.env`, and the per-subsystem cost table live in the
+handbook: `docs/report/praxis-handbook.tex` § *Deployment → Raspberry Pi*.
+
+## Pi tuning switches
+
+| Var | Effect |
+|---|---|
+| `SCHEDULER_ENABLED=false` | Disables all seven cron jobs at once. The blunt instrument. |
+| `BACKFILL_ENABLED=false` | Skips the deep full-history pull (the 15-min job). |
+| `SYNC_EVERY_MIN=120` | Default 30 is aggressive for a Pi. |
+| `AI_EMBED_ENABLED=false` | Stops the embeddings loop. Must be the literal string `false` — it is compared with `===`, so `0` reads as true. |
+| `FIGURES_CONCURRENCY=1` | One LaTeX process at a time. |
+| `FIGURES_PREWARM=false` | Never prewarm on a Pi — it compiles the whole corpus serially at boot. |
+
+Note `CONTEST_SYNC_EVERY_MIN` is parsed but never read; the contest job is hardcoded hourly.
+
+## Not implemented
+
+These appear in older drafts of this document and in `docs/ARCHITECTURE.md`'s target diagram.
+None of them exist in the code today:
+
+- **Redis / BullMQ queues and a separate worker process.** Background work is an in-process
+  `node-cron` scheduler; the generation queue is the `gen_jobs` table drained by a single-flight
+  worker.
+- **A `pc-worker` service or any heavy-job offload.** See the table at the top.
+- **Wake-on-LAN.** Zero references in the codebase.
+- **Cloud fallback when the local AI host is unreachable.** It degrades to `heuristic`.
+- **`pgvector`.** Embeddings are stored as JSON and cosine similarity is computed in JS on both
+  dialects.
+- **A shipped reverse-proxy config** (`infra/deploy/caddy`) and **`infra/deploy/RUNBOOK.md`**.
+  `infra/` contains only `docker/api.Dockerfile`, `docker/runner/Dockerfile`, and
+  `deploy/rls.sql`.
+
+For TLS and remote access, terminate with Caddy/Traefik/nginx in front of `:4000`, or use a
+Tailscale/WireGuard overlay so a phone can reach the Pi without opening ports. Both are standard
+setups; neither is shipped in this repo.

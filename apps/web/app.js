@@ -57,27 +57,55 @@ function markActiveNav() {
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === v));
   document.querySelectorAll('.nav-group').forEach((g) => g.classList.toggle('has-active', !!g.querySelector('a.active')));
 }
+// ── Navigation generation ──────────────────────────────────────────────────
+// Every view is async in the same shape: paint a placeholder, await api(), write the
+// real content. Nothing tied that write back to the route that asked for it, so a hash
+// change while those fetches were in flight let the OLD view's late write land in the
+// container the NEW view already owned — the address bar said #/chat and the dashboard
+// was on screen. It needed only a click within a few hundred ms of a page load, and it
+// could affect any route.
+//
+// api() is the one place every view's data passes through, so the check lives here: a
+// response belonging to a navigation the user has left never returns to its caller. It
+// THROWS rather than returning an error value, because unwinding is the only thing that
+// stops both writes — 11 views paint an `{error}` box straight from api()'s return, and
+// a stale error box on top of the new page is the same bug wearing a different hat.
+// Nothing in this file wraps `await api()` in try/catch, so the throw always unwinds to
+// the top of the stale view; the listener below keeps that off the console.
+let _nav = 0;
+const NAV_STALE = Symbol('nav-stale');
+window.addEventListener('unhandledrejection', (e) => { if (e.reason === NAV_STALE) e.preventDefault(); });
+
+// `keepAcrossNav: true` opts a call out of the check. It is for work whose whole point is
+// to outlive the view that started it — the generation-job poller reports "Lab published"
+// long after you have left AI Studio — not a way to silence an inconvenient unwind.
 async function api(path, opts = {}) {
-  const headers = Object.assign({}, opts.headers);
+  const { keepAcrossNav, ...init } = opts;
+  const gen = _nav;
+  const headers = Object.assign({}, init.headers);
   if (activeUser()) headers['X-Praxis-User'] = activeUser();
-  if (opts.body) headers['Content-Type'] = 'application/json';
+  if (init.body) headers['Content-Type'] = 'application/json';
+  let out;
   try {
-    const res = await fetch(path, { ...opts, headers });
+    const res = await fetch(path, { ...init, headers });
     let body = null;
     try { body = await res.json(); } catch { /* non-JSON (HTML error page, empty, timeout) */ }
     // Never swallow failures into {}: surface a real error string so callers' `r.error`
     // is meaningful (empty toasts / "undefined" messages came from returning {} here).
-    if (!res.ok) return body && typeof body === 'object'
-      ? { error: body.error || body.message || `${res.status} ${res.statusText}`, ...body }
-      : { error: `${res.status} ${res.statusText || 'request failed'}` };
-    return body ?? {};
+    out = !res.ok
+      ? (body && typeof body === 'object'
+        ? { error: body.error || body.message || `${res.status} ${res.statusText}`, ...body }
+        : { error: `${res.status} ${res.statusText || 'request failed'}` })
+      : (body ?? {});
   } catch (e) {
-    return { error: 'Network error — could not reach the server.' + (e && e.message ? ` (${e.message})` : '') };
+    out = { error: 'Network error — could not reach the server.' + (e && e.message ? ` (${e.message})` : '') };
   }
+  if (!keepAcrossNav && gen !== _nav) throw NAV_STALE;
+  return out;
 }
-const post = (p, b) => api(p, { method: 'POST', body: JSON.stringify(b || {}) });
-const put = (p, b) => api(p, { method: 'PUT', body: JSON.stringify(b || {}) });
-const del = (p) => api(p, { method: 'DELETE' });
+const post = (p, b, o) => api(p, { method: 'POST', body: JSON.stringify(b || {}), ...o });
+const put = (p, b, o) => api(p, { method: 'PUT', body: JSON.stringify(b || {}), ...o });
+const del = (p, o) => api(p, { method: 'DELETE', ...o });
 
 let toastT;
 function toast(msg, kind) {
@@ -2243,7 +2271,7 @@ async function awaitJob(jobId, maxMs = 20 * 60 * 1000) {
   while (Date.now() - started < maxMs) {
     const elapsed = Date.now() - started;
     await new Promise((r) => setTimeout(r, elapsed < 60e3 ? 2500 : elapsed < 5 * 60e3 ? 6000 : 12000));
-    const j = await api('/api/generate/jobs/' + jobId);
+    const j = await api('/api/generate/jobs/' + jobId, { keepAcrossNav: true });
     // A transient fetch failure must not be read as "the job died"; only give up if the
     // endpoint keeps failing, which means the API itself is gone.
     if (!j || !j.status) { if (++consecutiveErrors >= 5) return { status: 'error', error: 'Lost contact with the server while the job was running.' }; continue; }
@@ -3186,6 +3214,9 @@ const CYBER_CATEGORIES = [['web', 'Web exploitation'], ['crypto', 'Cryptography'
 const KIND_LABEL = { content: 'lesson', resources: 'web resources (links)', resource_text: 'text resource (article)', code_exercise: 'code exercise' };
 async function vGenerate() {
   view().innerHTML = loading();
+  // Each visit starts collapsed. Expansion is a reading decision about the list in front of
+  // you, not a preference worth carrying to the next visit.
+  _jobsShown = JOBS_PAGE; _figsShown = FIGS_PAGE;
   const [ai, jobs] = await Promise.all([api('/api/ai/status'), api('/api/generate/jobs')]);
   const off = ai.provider === 'heuristic';
   // Ask the Library is toggle-gated in Settings; when it is off the server
@@ -3210,7 +3241,7 @@ async function vGenerate() {
     <section class="card mb"><div class="card-head"><h2>Concept diagram</h2><span class="hint">describe what you want to understand — get a LaTeX-drawn picture of it</span></div><div class="card-body">
       <div id="cdMount"></div>
       <div id="cdRecent"></div></div></section>
-    <section class="card"><div class="card-head"><h2>Jobs</h2><button class="btn ghost sm" id="gRef">${icon('refresh', 14)} Refresh</button></div><div class="card-body" style="padding:6px 18px"><div id="gJobs">${jobRows(jobs.jobs || [])}</div></div></section>`;
+    <section class="card"><div class="card-head"><h2>Jobs</h2><button class="btn ghost sm" id="gRef">${icon('refresh', 14)} Refresh</button></div><div class="card-body" style="padding:6px 18px"><div id="gJobs">${jobRows(jobs.jobs || [], _jobsShown)}</div></div></section>`;
   const sync = () => { const f = GEN_FIELDS[$('gKind').value]; $('wLang').style.display = f.includes('language') ? '' : 'none'; $('wCat').style.display = f.includes('category') ? '' : 'none'; $('wMode').style.display = f.includes('mode') ? '' : 'none'; $('wDom').style.display = f.includes('domain') ? '' : 'none'; $('wCount').style.display = f.includes('count') ? '' : 'none'; };
   $('gKind').onchange = sync; sync();
   $('gBtn').onclick = async () => {
@@ -3232,12 +3263,16 @@ async function vGenerate() {
     refresh();
     if (k === 'lab') pollLabJob(r.jobId);
   };
-  const refresh = async () => { const j = await api('/api/generate/jobs'); if ($('gJobs')) { $('gJobs').innerHTML = jobRows(j.jobs || []); bindJobs(); } if ($('cdRecent')) $('cdRecent').innerHTML = figureStrip(j.jobs || []); };
-  bindJobs();
+  const refresh = async () => {
+    const j = await api('/api/generate/jobs');
+    if ($('gJobs')) { $('gJobs').innerHTML = jobRows(j.jobs || [], _jobsShown); bindJobs(refresh); }
+    if ($('cdRecent')) { $('cdRecent').innerHTML = figureStrip(j.jobs || [], _figsShown); bindFigs(refresh); }
+  };
+  bindJobs(refresh);
   // The concept-diagram card is the standalone half of the figure feature: no article to
   // attach to, so it is a picture to look at, keep and download.
   buildFigurePanel($('cdMount'), { showDomain: true, onDrawn: refresh });
-  if ($('cdRecent')) $('cdRecent').innerHTML = figureStrip(jobs.jobs || []);
+  if ($('cdRecent')) { $('cdRecent').innerHTML = figureStrip(jobs.jobs || [], _figsShown); bindFigs(refresh); }
   $('gRef').onclick = refresh;
   if ($('ssBtn')) $('ssBtn').onclick = async () => { const q = $('ssQ').value.trim(); if (!q) return; $('ssOut').innerHTML = '<span class="spinner"></span>'; const r = await api('/api/search?q=' + encodeURIComponent(q)); $('ssOut').innerHTML = (r.results || []).length ? `<ul class="list">${r.results.map((x) => `<li><span class="badge">${esc(x.sourceType)}</span><span class="grow">${esc(x.content || x.sourceId)}</span><span class="meta">${x.score}</span></li>`).join('')}</ul>` : '<div class="empty">No matches (embeddings may still be warming).</div>'; };
   if ($('askBtn')) $('askBtn').onclick = async () => {
@@ -3256,21 +3291,26 @@ async function vGenerate() {
  * downloadable. A figure job writes nothing, so without this strip the picture would
  * exist only until the tab was closed.
  */
-function figureStrip(jobs) {
-  const figs = (jobs || [])
+function figureStrip(jobs, shown = Infinity) {
+  const all = (jobs || [])
     .filter((j) => j.kind === 'figure' && j.status === 'done')
     .map((j) => jobResult(j))
-    .filter((d) => d && d.url)
-    .slice(0, 9);
-  if (!figs.length) return '';
-  return `<div class="sec-head">${icon('image', 14)} Diagrams you have drawn <span class="ln"></span><span class="ct">${figs.length}</span></div>
+    .filter((d) => d && d.url);
+  if (!all.length) return '';
+  // Count the whole set, render a slice. The old hard `.slice(0, 9)` did both at once, so the
+  // header reported "9" however many you had drawn and everything older was unreachable.
+  const figs = all.slice(0, shown);
+  const hidden = all.length - figs.length;
+  return `<div class="sec-head">${icon('image', 14)} Diagrams you have drawn <span class="ln"></span><span class="ct">${all.length}</span></div>
     <div class="figstrip">${figs.map((d) => `<figure class="figcard">
       <div class="fig-slot"><img src="${esc(d.url)}" alt="${esc(d.caption || 'Diagram')}" loading="lazy"></div>
       <figcaption>${esc(d.caption || 'Diagram')}${d.target ? ` <span class="faint">· ${esc(d.title || d.target)}</span>` : ''}</figcaption>
       <div class="figgen-acts">
         <button class="btn ghost sm" data-figdl="${esc(d.url)}" data-figname="${esc(d.caption || 'figure')}" title="Download the rendered figure">${icon('download', 13)} SVG</button>
         <button class="btn ghost sm" data-texdl="${texRef(d.tikz || '')}" data-figname="${esc(d.caption || 'figure')}" title="Download the LaTeX/TikZ source">${icon('download', 13)} .tex</button>
-      </div></figure>`).join('')}</div>`;
+      </div></figure>`).join('')}</div>${hidden > 0
+    ? `<div class="ex-more" data-figsmore style="cursor:pointer">Show all ${all.length} diagrams (${hidden} more)</div>`
+    : ''}`;
 }
 function jobOpenHash(kind, result) {
   if (!result) return '';
@@ -3314,21 +3354,57 @@ function jobSummary(kind, result) {
     default: return '';
   }
 }
-function jobRows(jobs) {
+/**
+ * How much of each Studio list is on screen. Deliberately module-scope rather than a local or
+ * a `<details open>` attribute: `refresh` below rebuilds both subtrees wholesale every 6
+ * seconds, so any state kept inside them is wiped mid-read — the list would silently collapse
+ * under the reader. Reset per visit in vGenerate.
+ */
+let _jobsShown = 6;
+let _figsShown = 6;
+const JOBS_PAGE = 6;
+const FIGS_PAGE = 6;
+
+function jobRows(jobs, shown = Infinity) {
   if (!jobs.length) return '<div class="empty">No jobs yet.</div>';
   const col = { done: 'var(--good)', error: 'var(--crit)', rejected: 'var(--warn)', running: 'var(--accent)', queued: 'var(--dim)' };
-  return jobs.map((j) => {
+  const rows = jobs.slice(0, shown).map((j) => {
     const spec = typeof j.spec === 'string' ? JSON.parse(j.spec || '{}') : (j.spec || {});
     const isFail = j.status === 'rejected' || j.status === 'error';
     const open = j.status === 'done' ? jobOpenHash(j.kind, j.result) : '';
     const sum = j.status === 'done' ? jobSummary(j.kind, j.result) : '';
     const label = esc(spec.topic || spec.language || spec.category || spec.domain || '');
-    // Failed jobs show their FULL reason wrapped inline (it used to be cut to 40 chars in a hover title).
-    const errLine = isFail && j.error ? `<div class="faint" style="font-size:.76rem;white-space:normal;margin-top:3px;line-height:1.45">${esc(j.error)}</div>` : '';
+    // A failed job's reason must stay reachable in full, but a few long ones stacked up were most
+    // of the wall of text this list had become — so anything long folds behind its own summary.
+    const errLine = isFail && j.error
+      ? (j.error.length > 160
+        ? `<details style="margin-top:3px"><summary class="dim" style="cursor:pointer;font-size:.76rem">why it failed</summary><div class="faint" style="font-size:.76rem;white-space:normal;line-height:1.45;margin-top:3px">${esc(j.error)}</div></details>`
+        : `<div class="faint" style="font-size:.76rem;white-space:normal;margin-top:3px;line-height:1.45">${esc(j.error)}</div>`)
+      : '';
     return `<div class="row-link"${open ? ` data-open="${open}"` : ' style="cursor:default"'} style="align-items:flex-start"><span class="vd" style="color:${col[j.status] || 'var(--dim)'};margin-top:1px">${esc(j.status)}${j.status === 'running' ? ' <span class="spinner"></span>' : ''}</span><span class="badge" style="margin-top:1px">${esc(j.kind)}</span><span class="grow" style="white-space:normal">${label}${errLine}</span><span class="meta">${sum ? esc(sum) : ''}${sum && open ? ' · ' : ''}${open ? 'open →' : ''}</span></div>`;
   }).join('');
+  const hidden = jobs.length - Math.min(shown, jobs.length);
+  return rows + (hidden > 0
+    ? `<div class="ex-more" data-jobsmore style="cursor:pointer">Show all ${jobs.length} jobs (${hidden} more)</div>`
+    : '');
 }
-function bindJobs() { view().querySelectorAll('#gJobs [data-open]').forEach((r) => r.onclick = () => location.hash = r.dataset.open); }
+// Re-bound after every refresh, so the "show all" control never outlives the markup it points at.
+// `:not([data-bound])` matches the house idiom in renderExercises and avoids re-assigning every
+// row's handler on each 6-second tick.
+function bindJobs(onMore) {
+  view().querySelectorAll('#gJobs [data-open]:not([data-bound])').forEach((r) => {
+    r.dataset.bound = '1';
+    r.onclick = () => location.hash = r.dataset.open;
+  });
+  const m = view().querySelector('#gJobs [data-jobsmore]');
+  if (m) m.onclick = () => { _jobsShown = Infinity; if (onMore) onMore(); };
+}
+// The strip's own controls. The SVG/.tex download buttons are document-delegated (see texRef
+// above), so this only has to reattach the "show all" affordance after each re-render.
+function bindFigs(onMore) {
+  const m = view().querySelector('#cdRecent [data-figsmore]');
+  if (m) m.onclick = () => { _figsShown = Infinity; if (onMore) onMore(); };
+}
 // Watch a lab-generation job to completion and surface the FULL outcome (labs were silently
 // "queued" then rejected with a truncated, hidden reason).
 async function pollLabJob(jobId) {
@@ -4609,6 +4685,9 @@ const ROUTE_WIDTH = {
 };
 let pageTimer = null;
 function router() {
+  // Bump FIRST: everything below belongs to the new navigation, and any api() still in
+  // flight for the previous one is stale from this line onwards. See api().
+  _nav++;
   if (pageTimer) { clearInterval(pageTimer); pageTimer = null; }
   if (_focus) endFocus(); // navigating away always leaves proctored focus mode
   // An untimed practice paper is abandoned by walking away from it — there is no
@@ -4675,9 +4754,15 @@ applyNav(localStorage.getItem(NAV_KEY) === '1');
 $('navCollapse').onclick = toggleNav;
 if ($('railToggle')) $('railToggle').onclick = toggleNav;
 applyPrefs();
-api('/api/health').then((h) => { const v = $('verline'); if (v) v.textContent = `${h.profile || 'local'} · v0.3`; });
+// Boot-time chrome, not a view: it is issued before the first router() call, so without the
+// opt-out the very next line would age it out and the version line would never fill in.
+api('/api/health', { keepAcrossNav: true }).then((h) => { const v = $('verline'); if (v) v.textContent = `${h.profile || 'local'} · v0.3`; });
 renderUserPick();
-if (!location.hash) location.hash = '#/dashboard';
+// replaceState, NOT location.hash: assigning the hash queues a hashchange, so a bare-URL
+// first visit ran router() twice — once here and once from the queued event — firing every
+// dashboard fetch twice against each other. replaceState makes the URL bookmarkable without
+// announcing a navigation that never happened.
+if (!location.hash) history.replaceState(null, '', '#/dashboard');
 router();
 // If a live interview/test was interrupted (e.g. a refresh), offer to resume it
 // on top of whatever route loaded — you can't shed a session by reloading.

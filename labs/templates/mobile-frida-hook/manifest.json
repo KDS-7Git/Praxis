@@ -6,7 +6,7 @@
   "points": 300,
   "containerPort": 5000,
   "requires": [],
-  "flag": "undefined",
+  "flag": "praxis{h00k3d_th3_cl13nt_s1d3_pr3m1um_ch3ck}",
   "mode": "practice",
   "summary": "A mobile-style app left a debug instrumentation bridge enabled that lets callers override a method's return value at runtime -- exactly what a Frida hook does. Hook isPro() to true and unlock premium.",
   "brief": "## The task\nThis build shipped with a **debug instrumentation bridge** still enabled. Explore it, learn how it lets you override a method's return value at runtime (as a dynamic-instrumentation tool like **Frida** would), and use it to make the premium check pass.\n\n1. Start the lab and explore what the process exposes.\n2. Find the debug bridge and figure out how it overrides a method's return value.\n3. Hook the premium check so the app believes you are Pro.\n4. Read the premium endpoint to capture the `praxis{...}` flag.\n\n## Rules\n- Everything you need is served by the app (index, `/source`, `/debug`).\n- This is your own app -- authorized practice.\n- Stuck? Reveal the full walkthrough at any time, but try it yourself first.",

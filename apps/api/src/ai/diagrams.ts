@@ -7,8 +7,15 @@
 // model that emits plausible-looking TikZ is easy; a model that emits *compiling*
 // TikZ is not, and an article is strictly worse with a broken fence in it than
 // with no fence at all (the reader gets a "could not render" box plus a wall of
-// source). So every candidate goes through renderFigure, gets exactly one repair
-// attempt fed the real LaTeX error, and is dropped on the floor if it still fails.
+// source). So every candidate goes through renderFigure and is dropped on the
+// floor if it still fails.
+//
+// Compiling turned out to be a floor, not a bar. A figure that builds perfectly can
+// still stack three arrows on one line until their labels are a smudge, or centre ten
+// array cells on top of each other — both were real generated output, and both are
+// invisible to LaTeX because neither is an error. So `lintTikz` gates READABILITY as
+// well as validity, and the repair loop runs several times: a layout fix and a syntax fix
+// can each be needed, and a small model often fixes one collision by introducing another.
 import { renderFigure } from '../figures/render.js';
 import { generate } from './provider.js';
 
@@ -44,9 +51,73 @@ const RULES = `HARD REQUIREMENTS for the TikZ you write:
 - CRITICAL: you may only write (name) in a path if that exact name was declared earlier by a
   \\node[...] (name) {...}; or \\coordinate (name);. Inventing a name you never declared is the
   single most common way these figures fail. Declare every node first, then draw the arrows.
-- Prefer positioning (below=of, right=of) over hand-computed coordinates where you can.
 - It must be a real EXPLANATORY picture: boxes, arrows, an array with indices, a tree, a state
-  machine, a timeline, a layered stack, a plot of growth. Not decoration, not a title card.`;
+  machine, a timeline, a layered stack, a plot of growth. Not decoration, not a title card.
+
+LAYOUT RULES — these decide whether the picture is READABLE, and they are not optional.
+A figure that compiles but overlaps itself is worse than no figure, so:
+- START with a style block that reserves space for text. Copy this opening line and adapt only
+  the sizes:
+  \\begin{tikzpicture}[>=Stealth, node distance=1.2cm and 2.8cm, font=\\small,
+    box/.style={draw, rounded corners=2pt, minimum width=2.3cm, minimum height=0.85cm,
+                align=center, inner sep=4pt, fill=gray!8}]
+- EVERY labelled block must carry that style: \\node[box] (a) {Client};
+  A node with no minimum width will be smaller than its own text and collide with its neighbour.
+- PLACE NODES WITH THE positioning LIBRARY, never by pinning one node onto another:
+  RIGHT: \\node[box, right=of a] (b) {Server};
+  RIGHT: \\node[box, below=of a] (c) {Queue};
+  FORBIDDEN: \\node[box] (b) at (a.east) {Server};   <- centres b ON a's edge; they overlap by half
+  FORBIDDEN: \\node[box] (b) at (a) {Server};        <- draws b directly on top of a
+  Absolute \\node ... at (x,y) is allowed ONLY for a coordinate grid you compute yourself (an
+  array of cells, a plot); if you use it, keep centres at least 2.4cm apart horizontally and
+  1.0cm apart vertically, or the boxes will touch.
+- CONNECT NODES BY NAME AND LET TikZ CLIP THE LINE: \\draw[->] (a) -- (b);
+  Do NOT write anchors like (a.east) -- (b.west) yourself. If a is ABOVE b, an east-to-west
+  arrow travels sideways and crosses the picture diagonally. Plain (a) -- (b) always meets the
+  two borders correctly, whichever way round they ended up.
+- NEVER put two arrows on the SAME path between the same pair of nodes — their labels print on
+  top of each other and become an unreadable smudge. Note that "same path" includes two arrows
+  bent identically: to[bend left=20] twice is one arc drawn twice. It also includes (a) to (b)
+  bent left and (b) to (a) bent right, which are the same arc walked in opposite directions.
+  For a protocol exchange, PREFER giving each message its own row:
+      \\node[box] (c1) {Client};  \\node[box, right=of c1] (s1) {Server};
+      \\node[box, below=of c1] (c2) {Client};  \\node[box, right=of c2] (s2) {Server};
+      \\draw[->] (c1) -- node[above]{SYN} (s1);
+      \\draw[<-] (c2) -- node[above]{SYN-ACK} (s2);
+  If you must reuse one pair, every arc must differ in BOTH direction and angle:
+      \\draw[->] (a) to[bend left=30] node[above]{first} (b);
+      \\draw[->] (a) to[bend right=15] node[below]{second} (b);
+- Do not connect two nodes that have another node sitting BETWEEN them: with a right=of b
+  right=of c, an arrow from a to c is a straight line through b and its label lands inside b.
+  Step along the chain instead, or bend the long arrow around with to[bend left=25].
+- Put an arrow's label BESIDE the arrow, never along it: a horizontal arrow takes
+  node[above]{…} or node[below]{…}; a vertical arrow takes node[right]{…} or node[left]{…}.
+  Getting this backwards slides the label into the box at the far end and prints it over that
+  box's own text. Keep each label under about 14 characters, and remember it needs ROOM: a
+  labelled arrow wants ~2.6cm of gap, which is why node distance is wider across than down.
+- Write < and > as maths: $<$ and $>$. Bare < and > in node text are typeset by LaTeX as the
+  inverted marks ¡ and ¿, so "> target" silently becomes "¿ target".
+- Every node you declare must be connected to at least one other node by an arrow. A box nobody
+  points at is a loose end the reader cannot interpret — either wire it in or leave it out.
+- Text longer than ~18 characters needs text width=2.6cm (or more) plus align=center, otherwise
+  it runs straight out of its box.`;
+
+/** A worked example is worth more than another paragraph of rules to a small local model. */
+const GOOD_EXAMPLE = `Here is a CORRECT figure. Match this shape — a style block, named nodes placed
+with the positioning library, and arrows drawn between names:
+
+\\begin{tikzpicture}[>=Stealth, node distance=1.2cm and 2.8cm, font=\\small,
+  box/.style={draw, rounded corners=2pt, minimum width=2.3cm, minimum height=0.85cm,
+              align=center, inner sep=4pt, fill=gray!8}]
+  \\node[box] (req) {Request};
+  \\node[box, right=of req] (cache) {Cache};
+  \\node[box, right=of cache] (db) {Database};
+  \\node[box, below=of cache] (resp) {Response};
+  \\draw[->] (req) -- node[above]{lookup} (cache);
+  \\draw[->] (cache) -- node[above]{miss} (db);
+  \\draw[->] (db) to[bend right=18] node[below]{row} (resp);
+  \\draw[->] (cache) -- node[right]{hit} (resp);
+\\end{tikzpicture}`;
 
 /** Ask for a small JSON plan first. Packing TikZ inside JSON is where local models break,
  *  so the plan carries no LaTeX at all — the drawing comes back as plain text, per figure. */
@@ -98,31 +169,242 @@ export function cleanTikz(text: string): string {
 }
 
 /**
- * Catch the dominant failure mode without paying for a LaTeX run: a path that references
- * `(foo)` when no `\node (foo)` / `\coordinate (foo)` was ever declared. LaTeX reports this
- * as "No shape named `foo' is known", so the compile would catch it too — but naming the
- * offending node up front makes the repair pass markedly more reliable than handing the model
- * a pgf error and hoping it reads the line number.
+ * Catch what a compile cannot: a picture that builds perfectly and is still unreadable.
  *
- * Deliberately conservative: it only inspects parenthesised names in path-drawing commands, and
- * a name it cannot classify is treated as fine. A false positive would drop a figure that
- * actually compiles, which is worse than the compile telling us a beat later.
+ * `renderFigure` only answers "is this valid LaTeX". It has nothing to say about two boxes drawn
+ * on top of each other, or three arrows sharing one line with their labels printed into a smudge —
+ * and those were the actual defects in generated figures, not syntax errors. Every rule below was
+ * written against a real failing specimen, and each returns the sentence handed to the repair pass,
+ * so the model is told which line to fix rather than being asked to try again.
+ *
+ * Deliberately conservative: rules that cannot be decided statically return nothing. A false
+ * positive costs a real figure (we drop it after the repair budget), which is worse than letting
+ * the compiler have the last word.
  */
 export function lintTikz(source: string): string | null {
   const declared = new Set<string>();
   for (const m of source.matchAll(/\\(?:node|coordinate)\b[^;]*?\(\s*([A-Za-z][\w\- ]*?)\s*\)/g)) declared.add(m[1].trim());
-  // \foreach \i in {…} { \node (o\i) … } builds names at expansion time; any reference
-  // containing a macro is unknowable statically, so such figures are left to the compiler.
-  if (/\\foreach/.test(source)) return null;
-  for (const path of source.matchAll(/\\(?:draw|path|arrow)\b([^;]*);/g)) {
-    for (const ref of path[1].matchAll(/\(\s*([A-Za-z][\w\-]*?)\s*(?:\.[\w ]+)?\s*\)/g)) {
-      const name = ref[1].trim();
-      if (declared.has(name)) continue;
-      // Coordinates, arithmetic and TikZ keywords also live in parentheses.
-      if (/^(?:current|page|bounding|north|south|east|west|center|left|right|above|below|origin)$/i.test(name)) continue;
-      return `You wrote (${name}) in a path, but no \\node or \\coordinate named "${name}" is declared.`
-        + ` Declared names are: ${[...declared].join(', ') || '(none)'}.`;
+
+  // ── Placement: pinning a node onto another node's anchor ───────────────────
+  // `\node (b) at (a.east) {…}` centres b ON that point, so b overlaps a by half its own width.
+  // A chain of these (`at (a1.east)`, `at (a2.east)`, …) is how a ten-cell array renders as one
+  // illegible smear. This is the single most damaging thing a model does here, and it always
+  // compiles cleanly, so nothing downstream would ever have caught it.
+  const pinned = source.match(/\\node\b[^;]*?\bat\s*\(\s*([A-Za-z][\w\-]*)\s*(?:\.\s*[\w ]+)?\s*\)/);
+  if (pinned && declared.has(pinned[1])) {
+    return `You placed a node with "at (${pinned[1]}${/\./.test(pinned[0]) ? '.<anchor>' : ''})", which centres it on `
+      + `"${pinned[1]}" so the two boxes overlap. Place it with the positioning library instead — `
+      + `right=of ${pinned[1]} or below=of ${pinned[1]} — and set node distance in the tikzpicture options.`;
+  }
+
+  // Two nodes given the SAME `at (…)` argument sit exactly on top of each other. Models reach
+  // for this when several things belong "in" one container — three chained entries all placed at
+  // ($(b.west)!0.5!(b.east)$) — and the result is one blob with the last label winning. Compared
+  // as normalised text because the expression, not its geometry, is what was duplicated.
+  //
+  // Coordinates containing a macro are exempt: `at (0.65*\i,0.35)` inside two \foreach loops is
+  // the same TEXT but a different point on every iteration, and it is also how the house style
+  // overdraws a row of cells to recolour them. Flagging that rejected some of the best figures
+  // in the curriculum, which is the exact failure this lint exists to avoid causing.
+  const placements = new Map<string, number>();
+  for (const m of source.matchAll(/\\node\b[^;]*?\bat\s*(\([^;]*?\))\s*\{/g)) {
+    const at = m[1].replace(/\s+/g, '');
+    if (/\\[A-Za-z]/.test(at)) continue;
+    const n = (placements.get(at) ?? 0) + 1;
+    placements.set(at, n);
+    if (n > 1) {
+      return `Two or more nodes are placed at exactly the same point "${at}", so they are drawn on top `
+        + `of each other. Give each one its own position — chain them with right=of / below=of, or space `
+        + `their coordinates apart by at least 2.4cm horizontally.`;
     }
+  }
+
+  // `below of=x` is the pre-2010 syntax. It ignores `node distance` as set for the positioning
+  // library and places nodes centre-to-centre, so boxes with any height overlap. The modern
+  // `below=of x` is what the rest of the prompt asks for, and mixing the two silently is how a
+  // figure ends up half-spaced and half-stacked.
+  const legacy = source.match(/\b(above|below|left|right)\s+of\s*=/);
+  if (legacy) {
+    return `You used the obsolete "${legacy[1]} of=" syntax, which positions centre-to-centre and makes `
+      + `boxes overlap. Write "${legacy[1]}=of <node>" instead (note the equals sign before "of").`;
+  }
+
+  // ── Text that cannot fit the box it is in ──────────────────────────────────
+  // A node with no minimum width is sized to its content, but a long string still overruns the
+  // shape when the author fixed a width elsewhere; either way, unwrapped long text is the
+  // "everything overlaps" symptom at the label level.
+  for (const m of source.matchAll(/\\node\b([^;{]*)\{([^{}]{34,})\}/g)) {
+    const opts = m[1];
+    if (!/text width|align\s*=/.test(opts)) {
+      return `The node text "${m[2].slice(0, 40).trim()}…" is too long to fit its box. Add `
+        + `text width=2.8cm and align=center to that node, or shorten the label.`;
+    }
+  }
+
+  // `<` and `>` are not comparison signs in LaTeX text mode — the default font maps them to the
+  // inverted marks ¡ and ¿, so a label reading "> target" is typeset as "¿ target". It compiles,
+  // which is exactly why nothing downstream ever noticed; the reader just sees a wrong glyph.
+  // Only NODE TEXT is typeset, so only node text is checked. A `<` inside a pgf expression
+  // (`\ifthenelse(\i>0 …)`, a `.style={}` block) is arithmetic and must be left alone.
+  for (const m of source.matchAll(/\bnode\b[^;{]*\{([^{}]*)\}/g)) {
+    const text = m[1];
+    if (!/[<>]/.test(text)) continue;
+    if (/\\i\b|\\x\b|&&|\|\||ifthenelse|\\the\b/.test(text)) continue;   // pgf maths, not prose
+    if (/\$[^$]*[<>]/.test(text)) continue;                              // already in maths mode
+    return `The node text "${text.slice(0, 40)}" uses a bare < or >, which LaTeX prints as the inverted `
+      + `marks ¡ and ¿ in text mode. Write them as maths — $<$ and $>$ — or use the words "less than" `
+      + `and "greater than".`;
+  }
+
+  // `\foreach` builds names at expansion time, so anything below that counts references or
+  // duplicate edges would be guessing. The rules above are still exact, which is why they run first.
+  if (/\\foreach/.test(source)) return null;
+
+  // ── Edges: undeclared targets, self-loops, and doubled-up arrows ───────────
+  const KEYWORDS = /^(?:current|page|bounding|north|south|east|west|center|left|right|above|below|origin)$/i;
+  const edges = new Map<string, number>();
+  // Labels anchored at the same node on the same side. Two arrows fanning OUT of one box with
+  // node[right] on both put their labels at the same offset from the same origin, so they print
+  // over each other — "Hash Function" written twice as one smear. Different endpoints do not
+  // help: the label sits near the source, not the target.
+  const labelSpots = new Set<string>();
+  for (const path of source.matchAll(/\\(?:draw|path|arrow)\b([^;]*);/g)) {
+    const body = path[1];
+    const ends: string[] = [];
+    for (const ref of body.matchAll(/\(\s*([A-Za-z][\w\-]*?)\s*(?:\.[\w ]+)?\s*\)/g)) {
+      const name = ref[1].trim();
+      if (KEYWORDS.test(name)) continue;
+      if (!declared.has(name)) {
+        return `You wrote (${name}) in a path, but no \\node or \\coordinate named "${name}" is declared.`
+          + ` Declared names are: ${[...declared].join(', ') || '(none)'}.`;
+      }
+      ends.push(name);
+    }
+    if (ends.length >= 2) {
+      const [a, b] = [ends[0], ends[ends.length - 1]];
+      if (a === b) return `You drew an arrow from "${a}" back to itself. Connect two different nodes.`;
+      // Two paths between the same pair only avoid each other if they take DIFFERENT arcs, so
+      // the arc itself is part of the identity. Checking merely "is it bent" was not enough:
+      // the model dutifully bent both, wrote `to[bend left=20]` twice, and the two labels landed
+      // on the same spot again — a rule that accepts its own broken fix is worse than no rule.
+      //
+      // The side has to be canonicalised against traversal order, because (a)->(b) bend left and
+      // (b)->(a) bend right are the SAME arc walked in opposite directions.
+      const pair = [a, b].sort();
+      const bend = body.match(/\bbend\s+(left|right)\s*(?:=\s*(\d+))?/);
+      const free = /\bout\s*=|\bcontrols\b/.test(body);
+      let arc = 'straight';
+      if (free) arc = 'free' + (edges.size + 1);          // hand-steered: assume the author meant it
+      else if (bend) {
+        const side = (a === pair[0]) ? bend[1] : (bend[1] === 'left' ? 'right' : 'left');
+        arc = `${side}${bend[2] ?? '30'}`;
+      }
+      const key = `${pair.join('->')}|${arc}`;
+      const n = (edges.get(key) ?? 0) + 1;
+      edges.set(key, n);
+      if (n > 1) {
+        return `You drew ${n} arrows between "${a}" and "${b}" along the SAME path (${arc === 'straight'
+          ? 'both straight' : `both bent ${arc.replace(/(\d+)/, ' $1')}`}), so their labels print on top of `
+          + `each other and become an unreadable smudge. Each one needs its OWN arc — use a different `
+          + `direction AND a different angle (to[bend left=25] for one, to[bend right=25] for the next) — `
+          + `or give each message its own pair of nodes at its own height.`;
+      }
+      // ── Two labels pinned to the same corner of the same node ────────────
+      const lab = body.match(/\bnode\b\s*\[([^\]]*)\]\s*\{([^{}]*)\}/);
+      if (lab) {
+        const side = (lab[1].match(/\b(above|below|left|right)\b/) ?? [, 'midway'])[1];
+        const text = lab[2].replace(/\s+/g, ' ').trim().toLowerCase();
+        if (text && labelSpots.has(`${a}|t|${text}`)) {
+          return `Two arrows leave "${a}" carrying the SAME label "${lab[2].trim()}". Both labels are drawn `
+            + `near "${a}", so they land on top of each other and print as one smear. If the two arrows mean `
+            + `the same thing, say it once: label only one of them, or drop the repeated word.`;
+        }
+        if (labelSpots.has(`${a}|s|${side}`)) {
+          return `Two labelled arrows leave "${a}" with the label on the same side ([${side}]), so both `
+            + `labels are drawn at the same place and overlap into one smear. Put them on opposite sides `
+            + `of "${a}", or route one arrow the other way so its label has its own space.`;
+        }
+        if (text) labelSpots.add(`${a}|t|${text}`);
+        labelSpots.add(`${a}|s|${side}`);
+      }
+      // ── Label placed along the arrow instead of beside it ────────────────
+      // On a HORIZONTAL arrow, node[right] shifts the label further along the line — into the
+      // box at the far end — where it prints over that box's own text. Sideways arrows want
+      // above/below; only vertical ones want left/right. Both were "midpoint" sitting on top of
+      // a neighbouring node in real output.
+      const rel = relPlacement(source, a, b);
+      const sideways = /\bnode\b[^;]*?\[[^\]]*\b(left|right)\b[^\]]*\]/.test(body);
+      const stacked = /\bnode\b[^;]*?\[[^\]]*\b(above|below)\b[^\]]*\]/.test(body);
+      if (rel === 'x' && sideways) {
+        return `"${a}" and "${b}" sit side by side, so an arrow label marked [right] or [left] is pushed `
+          + `ALONG the arrow and lands on top of one of the boxes. Use node[above]{…} (or [below]) for a `
+          + `horizontal arrow.`;
+      }
+      if (rel === 'y' && stacked) {
+        return `"${a}" and "${b}" are stacked vertically, so an arrow label marked [above] or [below] is `
+          + `pushed along the arrow into one of the boxes. Use node[right]{…} (or [left]) for a vertical arrow.`;
+      }
+      // ── Arrows that skip over a node in the same row ─────────────────────
+      // With A right=of B right=of C, an edge A--C is a straight line THROUGH B: the line
+      // crosses the box and its midway label prints on top of B's own text. This produced a
+      // stray label sitting inside an unrelated box, which reads as the picture mislabelling
+      // itself. Only same-axis chains are considered, so a deliberate diagonal is left alone.
+      const between = chainSkips(source, a, b);
+      if (between) {
+        return `The arrow from "${a}" to "${b}" passes straight through "${between}", which sits between `
+          + `them, so the line crosses that box and its label lands on top of it. Route it around with `
+          + `to[bend left=25], or connect the neighbouring nodes step by step instead.`;
+      }
+      // Nodes stacked vertically joined by .east/.west travel sideways and cross the figure
+      // diagonally — the X-shaped handshake. Plain (a) -- (b) always meets the right borders.
+      const stackedVertically = new RegExp(`\\\\node\\b[^;]*?(?:below|above)\\s*=\\s*of\\s+${a}\\b[^;]*?\\(\\s*${b}\\s*\\)`).test(source)
+        || new RegExp(`\\\\node\\b[^;]*?\\(\\s*${b}\\s*\\)[^;]*?(?:below|above)\\s*=\\s*of\\s+${a}\\b`).test(source);
+      if (stackedVertically && /\.\s*(?:east|west)\b/.test(body)) {
+        return `"${b}" sits directly above or below "${a}", but you joined them with .east/.west anchors, `
+          + `so the arrow runs sideways across the picture. Write \\draw[->] (${a}) -- (${b}); with no `
+          + `anchors and let TikZ meet the correct borders.`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Which axis separates `a` and `b`, if the positioning library put them there: 'x' side by side,
+ * 'y' stacked, or null when it cannot be told from the source alone.
+ */
+function relPlacement(source: string, a: string, b: string): 'x' | 'y' | null {
+  const axis = (r: string) => (r === 'left' || r === 'right' ? 'x' : 'y');
+  for (const m of source.matchAll(/\\node\b([^;]*?)\(\s*([A-Za-z][\w\-]*)\s*\)/g)) {
+    const rel = m[1].match(/\b(above|below|left|right)\s*=\s*(?:[^,\]]*?\s+)?of\s+([A-Za-z][\w\-]*)/);
+    if (!rel) continue;
+    if ((m[2] === b && rel[2] === a) || (m[2] === a && rel[2] === b)) return axis(rel[1]);
+  }
+  return null;
+}
+
+/**
+ * If `a` and `b` are both placed relative to the same neighbour on the SAME axis, is there a
+ * node sitting between them? Returns its name, or null.
+ *
+ * Only the one-hop case is decided — `x right=of m` and `y right=of m` puts x and y on top of
+ * each other anyway, so the interesting shape is `mid` between `a` and `b`. Anything requiring
+ * real geometry (mixed axes, explicit coordinates, shifted nodes) returns null and is left to
+ * the compiler, because a wrong guess here costs a figure that would have been fine.
+ */
+function chainSkips(source: string, a: string, b: string): string | null {
+  // name -> { rel, of } for nodes placed with the positioning library.
+  const placed = new Map<string, { rel: string; of: string }>();
+  for (const m of source.matchAll(/\\node\b([^;]*?)\(\s*([A-Za-z][\w\-]*)\s*\)/g)) {
+    const rel = m[1].match(/\b(above|below|left|right)\s*=\s*(?:[\d.]+\s*(?:cm|mm|pt)?\s+)?of\s+([A-Za-z][\w\-]*)/);
+    if (rel) placed.set(m[2], { rel: rel[1], of: rel[2] });
+  }
+  const axis = (r: string) => (r === 'left' || r === 'right' ? 'x' : 'y');
+  for (const [mid, p] of placed) {
+    if (mid === a || mid === b) continue;
+    const q = placed.get(b);
+    // a --> mid --> b, all along one axis and all in the same direction.
+    if (p.of === a && q && q.of === mid && q.rel === p.rel && axis(p.rel) === axis(q.rel)) return mid;
   }
   return null;
 }
@@ -156,47 +438,60 @@ export async function drawOneVerbose(
   lesson: { title: string; domain?: string },
   plan: DiagramPlan,
 ): Promise<DrawOutcome> {
-  const system = `You write TikZ figures for a programming curriculum. You output raw TikZ and nothing else.\n${RULES}`;
+  const system = `You write TikZ figures for a programming curriculum. You output raw TikZ and nothing else.\n${RULES}\n\n${GOOD_EXAMPLE}`;
   const ask = `Lesson: "${lesson.title}"${lesson.domain ? ` (${lesson.domain})` : ''}\n`
     + `Draw this figure.\nCaption: ${plan.caption}\nIt must show: ${plan.concept}\n\n`
+    + `Before you write it: list the boxes you need, decide where each one sits relative to the`
+    + ` previous one (right=of / below=of), and only then draw the arrows between them by name.\n`
     + `Output the tikzpicture now, with no explanation.`;
   const notPicture = 'The model replied with prose instead of a TikZ picture. Rewording the request usually fixes it.';
 
   let source = cleanTikz(await generate(system, ask, { maxTokens: 1600, temperature: 0.3 }));
   if (!source.startsWith('\\begin{tikzpicture}')) return { diagram: null, error: notPicture };
 
-  // A lint hit means the compile is already doomed, so skip it and go straight to repair.
-  const lint = lintTikz(source);
-  let r: Awaited<ReturnType<typeof renderFigure>> = lint
-    ? { ok: false, error: lint }
-    : await renderFigure({ kind: 'tikz', source });
-  // No TeX on this box is not the model's fault and retrying cannot help.
-  if (!r.ok && r.unavailable) return { diagram: null, unavailable: true, error: r.error };
-
+  // Up to four repair rounds (five attempts). One was too few once layout joined syntax as a failure mode: a
+  // figure often trips the readability lint, gets that fixed, and only then reaches the compiler
+  // — with a single pass, that first fix consumed the entire budget and a good figure was lost.
+  // Five is calibrated, not arbitrary: at two, a 7B model fixing one collision would introduce
+  // another and the figure was dropped, and a dropped figure is a worse outcome for the reader
+  // than a slightly plain one. Each round costs a model call, so this is the ceiling worth paying
+  // on the interactive path.
+  const ROUNDS = 5;
   let repaired = false;
-  if (!r.ok) {
-    // One repair pass, fed the ACTUAL error. Models fix "Undefined control sequence
-    // \draww" reliably; they cannot fix an error they were never shown.
-    const why = [r.error, ...(r.log ?? [])].join('\n').slice(0, 900);
+  let r: Awaited<ReturnType<typeof renderFigure>> | null = null;
+  for (let attempt = 0; attempt < ROUNDS; attempt++) {
+    // Lint first: a lint hit means the compile is either doomed or would succeed at producing
+    // something unreadable, and the lint message names the offending node where a LaTeX log
+    // could not.
+    const lint = lintTikz(source);
+    r = lint ? { ok: false, error: lint } : await renderFigure({ kind: 'tikz', source });
+    if (r.ok) break;
+    // No TeX on this box is not the model's fault and retrying cannot help.
+    if (r.unavailable) return { diagram: null, unavailable: true, error: r.error };
+    if (attempt === ROUNDS - 1) break;
+
+    // Feed back the ACTUAL problem. Models fix "Undefined control sequence \draww" and
+    // "these two arrows collide" reliably; they cannot fix what they were never shown.
+    const why = [r.error, ...((r as { log?: string[] }).log ?? [])].join('\n').slice(0, 900);
     const fixed = cleanTikz(await generate(
       system,
-      `This TikZ failed to compile:\n\n${source}\n\nLaTeX said:\n${why}\n\n`
-      + `Fix it and output the corrected tikzpicture only. If a construct is the problem, replace it`
-      + ` with a simpler one that still shows: ${plan.concept}`,
+      `This TikZ was rejected:\n\n${source}\n\nThe problem:\n${why}\n\n`
+      + `Fix exactly that and output the corrected tikzpicture only. Keep everything that was already`
+      + ` right. If a construct is the problem, replace it with a simpler one that still shows: ${plan.concept}`,
       { maxTokens: 1600, temperature: 0.2 },
     ));
     if (!fixed.startsWith('\\begin{tikzpicture}')) return { diagram: null, error: notPicture };
-    r = await renderFigure({ kind: 'tikz', source: fixed });
-    if (!r.ok) {
-      return {
-        diagram: null,
-        unavailable: r.unavailable,
-        error: r.unavailable ? r.error
-          : `LaTeX could not compile the picture, even after a repair pass. ${r.error}`,
-      };
-    }
     source = fixed;
     repaired = true;
+  }
+
+  if (!r || !r.ok) {
+    return {
+      diagram: null,
+      unavailable: r?.unavailable,
+      error: r?.unavailable ? r.error
+        : `The picture could not be made readable, even after ${ROUNDS - 1} repair passes. ${r?.error ?? ''}`.trim(),
+    };
   }
   return { diagram: { ...plan, tikz: source, url: r.url, repaired } };
 }

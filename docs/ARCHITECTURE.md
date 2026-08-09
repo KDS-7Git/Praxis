@@ -41,6 +41,7 @@ peeled off into its own service later without touching callers.
 | `contests` | Unified contest calendar, reminders | integrations, scheduler |
 | `learn` | Tracks, lessons, practice tests, mastery model | content, ai |
 | `mentor` | Personalization profile, hints, revision scheduling | ai, tracker |
+| `chat` | General-purpose conversation threads + saved transcripts | ai, DB |
 | `cyber` | Cyber tracks + lab lifecycle | labs orchestrator, ai |
 | `notify` | Fan-out to push / email / Telegram, device registry | scheduler, DB |
 | `figures` | LaTeX/TikZ → SVG rendering + content-addressed cache | filesystem, TeX toolchain |
@@ -105,10 +106,17 @@ reported to the client as `matchMethod`, and the window's origin as `window.star
 correlation this heuristic should not present itself as ground truth.
 
 **`ai/decay.ts`** is the one scorer that knows *when* a topic was last touched, rather than only how
-much of it you have done (`GET /api/decay`). Staleness is flat for a three-week grace period (a week
-off is rest, not decay) and then ramps linearly — linear, not exponential, because the number is
+much of it you have done. Staleness is flat for a three-week grace period (a week off
+is rest, not decay) and then ramps linearly — linear, not exponential, because the number is
 shown to the user as a reason. Untagged history is bucketed and reported separately instead of being
 dropped, so a topic can never read "untouched" merely because the platform supplied no tags.
+
+The same signal is served in two shapes, which is intentional rather than duplication:
+`GET /api/decay` returns the flat `{ topics }` the daily plan consumes, and `GET /api/coverage/decay`
+returns the full report (`decaying`, `steady`, `summary`, `counts`, `methodology`) because decay is
+also a coverage dimension. Every join in the module is a `LEFT` join — an inner join silently
+dropped every submission whose problem is untagged, roughly 73% of history, and the resulting
+scores looked entirely plausible.
 
 ## Why these technologies
 
@@ -143,6 +151,17 @@ Everything below is already true in the single-user build, so scaling is turning
 All environment parsing lives in `apps/api/src/config.ts`; no other module reads `process.env`
 directly for its own settings. Two consequences worth knowing:
 
+**The text collation is asked for, not assumed.** On MySQL, `D.asText()` pins a charset and
+collation that `probeTextCollation()` (`db.ts`) reads off the live server at boot, because the bare
+`cast(x as char)` it used to emit raised `ER_CANT_AGGREGATE_2COLLATIONS` and killed the embedding
+backfill. The value is not hardcoded: no migration declares one, and a literal `utf8mb4_0900_ai_ci`
+does not exist on MySQL 5.7 or MariaDB, where it would make every `asText()` call fail with
+`ER_UNKNOWN_COLLATION`. The probe never throws — it returns the reason it failed, and `server.ts`
+logs an unresolved probe as a **warning**, since falling back to the bare cast is a degradation
+rather than a neutral default. `ai/decay.ts` deliberately goes the other way with `exactText()`
+(`cast(… as binary)`): the pinned collation is case-insensitive, so it would match `'Math'` and
+`'math'` to two mapping rows and double every count.
+
 **The database is never guessed.** `DATABASE_URL` is required and has no fallback. If it is unset,
 `resolveDb()` throws at import time and the process dies before serving anything — a wrong guess
 starts *cleanly* against the wrong data, which is far worse than refusing to start. The URL scheme
@@ -171,7 +190,35 @@ integration adapter → normalizes to the canonical `submissions` shape → upse
 
 **Stuck-on-a-problem hint:** web sends the problem + the user's current attempt → `mentor`
 builds a prompt from the user's *personalization profile* (recent mistakes, preferred hint depth)
-→ AI Gateway routes to the active provider → returns a **hint at the right altitude**, never the
-full solution unless explicitly unlocked.
+→ `ai/provider.ts` resolves the active provider per call (settings → env → gating) → returns a
+**hint at the right altitude**, never the full solution unless explicitly unlocked.
+
+**A chat turn that fails:** web posts the message → `chat` commits the *user* row first →
+calls the resolved provider directly (never `chatWithFallback`, because output here is persisted)
+→ on failure it writes **nothing** and answers `200` with a typed `status` and a human-readable
+reason → the client renders the saved question with the reason beside it and a Retry that
+re-answers the stored row rather than re-asking. This asymmetry — commit the question, withhold
+the answer — is what keeps a failed turn from ever reading as a reply.
+
+**A response that arrives after you have navigated away:** every view in `apps/web/app.js` has the
+same shape — paint a placeholder, `await api()`, write the real content — so a hash change while
+those fetches are in flight let the *old* view's late write land in the container the *new* view
+already owned. `api()` is the one place every view's data passes through, so the check lives there:
+a monotonic `_nav` counter is sampled per call, and a response belonging to a navigation the user
+has left never returns to its caller. It **throws** a `NAV_STALE` sentinel rather than returning an
+error value, because unwinding is the only thing that stops *both* writes — many views paint an
+`{error}` box straight from `api()`'s return, and a stale error box on top of the new page is the
+same bug wearing a different hat. `keepAcrossNav: true` opts out the calls whose whole point is to
+outlive their view, such as the generation-job poller that still reports "Lab published" after you
+have left AI Studio.
+
+**An error that renders as success:** the recurring client-side defect class, and the reason the
+rule below is stated as a rule. `api()` faithfully returns `{error}`; a handler that does not check
+it goes on to build its success UI from the failed response, so the user sees not an error but a
+*wrong answer stated confidently* — a 0% scorecard for a paper that was never graded, "Solution
+revealed" over a blank panel. Worse, several such paths also **committed** the bad state (cleared
+the session, advanced the hint level, appended a placeholder turn that was then graded), so a retry
+could not recover. Every handler therefore branches on the error *first* and leaves surrounding
+state untouched, so retrying replays the same step rather than skipping it.
 
 See [`DEPLOYMENT.md`](DEPLOYMENT.md) for how these components map onto machines.

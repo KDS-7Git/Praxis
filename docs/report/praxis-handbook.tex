@@ -115,6 +115,9 @@ single dark, coder-native dashboard and layers learning and coaching on top.
         recommendations.
   \item \textbf{AI Mentor} — Socratic hints (levels L0--L5, never spoilers), follow-ups,
         custom-question grounding, and spaced-repetition scheduling of ``peeked'' solves.
+  \item \textbf{AI Chat} — a general-purpose conversation with the configured provider, with
+        saved, resumable, renameable threads. The one AI surface that is \emph{not} grounded in
+        a problem or a lesson, and the one whose failures are never written to history.
   \item \textbf{AI Studio} — local generation of lessons, quizzes, practice, resources, code
         exercises, and \emph{auto-validated} cyber labs.
   \item \textbf{Cyber Range} — a catalogue of intentionally-vulnerable, containerised security
@@ -181,8 +184,9 @@ DB & Postgres 16 (default) or MySQL 8 — \code{pg} / \code{mysql2} drivers, han
 Auth & JWT (\code{jsonwebtoken}); demo/single-user mode by default \\
 Crypto & AES-256-GCM secret encryption with a server pepper (\code{crypto.ts}) \\
 Scheduler & \code{node-cron} in-process (BullMQ-ready) \\
-AI & Provider abstraction: \code{heuristic} (offline), \code{ollama} (local), \code{anthropic}; embeddings for semantic search \\
-Sandboxing & Docker (Code Lab runner image; Cyber Range lab containers via host socket) \\
+AI & Provider abstraction: \code{heuristic} (offline stub), \code{ollama} (local), \code{anthropic}, \code{openai-compatible}; embeddings for semantic search \\
+Figures & \code{latex}$\rightarrow$\code{dvisvgm} (fallback \code{pdflatex}$\rightarrow$\code{pdftocairo}): TikZ/math compiled to content-addressed SVG \\
+Sandboxing & Docker (Code Lab runner image; Cyber Range lab containers via host socket); TeX restricted mode for figures \\
 Web & Vanilla JS SPA (no framework, no build), custom CSS design system, bundled woff2 fonts \\
 Mobile & Expo $\sim$51, React Native 0.74 \\
 Content & JSON seed files under \code{content/} + Docker lab templates under \code{labs/templates/} \\
@@ -280,22 +284,64 @@ One \code{PlatformAdapter} interface (\code{adapter.ts}: \code{fetchProfile}, \c
   \item \textbf{routes.ts} — labs list/overview/detail/solution/start/stop/flag.
 \end{itemize}
 
+A practice lab (\code{mode='practice'}, versus \code{guided}) hides its task brief until the learner
+has attempted it and its walkthrough until they explicitly reveal it, and all of that state is
+per-user. Three lines carry the policy:
+\code{attempted = started || Boolean(lab.solved) || revealed}, then
+\code{briefVisible = !isPractice || attempted} and \code{guideVisible = !isPractice || revealed}.
+
+Folding \code{solved} and \code{revealed} into \code{attempted} is what makes the old
+self-contradictory payload unrepresentable. Checking the running-instance row alone told a learner
+who had already \emph{captured the flag} that they had not tried yet; and because a reveal can only
+be recorded behind a real attempt, two rows written by earlier ungated code came back as
+\code{revealed:true} with \code{hasSolution:true} and \code{guide:null} --- the reveal button
+disappeared and the walkthrough never arrived, with no reason given. \code{guideVisible} therefore
+reads \code{revealed} \emph{alone} on purpose: the write gate is the whole gate, so re-checking
+attempt state on read could only let the two disagree.
+
+\begin{infobox}
+\small\textbf{Do not charge for a reveal you cannot deliver.} \code{revealLabSolution()} refuses
+with \code{409} and a typed \code{reason} --- \code{'not-started'} or \code{'no-walkthrough'} ---
+and it performs both checks \textbf{before} inserting into \code{lab\_reveals}. The old order
+inserted first and then returned \code{\{ guide: null, revealed: true \}} with a \code{200}: the
+client toasted ``the walkthrough is not available'', the reveal was permanently on record, and the
+button never came back. One more instance of the same shape --- a failure delivered as a success ---
+and the most expensive kind, because the cost was irreversible.
+
+The companion fix is \code{hasWalkthrough = Boolean(String(guide ?? '').trim())}. Whitespace is not
+a walkthrough: a plain \code{Boolean(guide)} called a lab whose \code{guide} column held an empty
+string solvable-by-reveal, pointing the client at an action that could only ever refuse. A blank
+guide is a lab-\emph{authoring} defect, so the refusal says exactly that and asks for the lab to be
+reported, rather than blaming the learner's progress.
+\end{infobox}
+
 \subsection{ai/}
 \begin{itemize}
-  \item \textbf{provider.ts} — \code{getProvider()}, \code{chatWithFallback()} (degrades to heuristic), \code{generate()} (heavy model; throws offline), \code{embed}/\code{embedOne}, \code{providerStatus()}. Classes: \code{AnthropicProvider}, \code{OllamaProvider}, \code{OpenAICompatProvider}, \code{HeuristicProvider}.
-  \item \textbf{mentor.ts} (651\,ln) — \code{getLearnerProfile}, \code{computeAuthenticity} (peek detection $\to$ SRS), \code{generateHint} (L0--L5, telemetry), \code{followUpHint}, save/delete/get history, \code{computeWeaknesses} (per-tag scoring + untouched topics), \code{getSuggestions} (weakness-driven picks), \code{getRevisions}, \code{reviewRevision} (SM-2-lite).
+  \item \textbf{provider.ts} — \code{getProvider()}, \code{chatWithFallback()} (degrades to heuristic), \code{generate()} (heavy model; throws offline), \code{embed}/\code{embedOne}, \code{providerStatus()}, \code{refreshRuntimeAi()}, \code{MODELS} (per-role registry), \code{EmptyResponseError}. Classes: \code{AnthropicProvider}, \code{OllamaProvider}, \code{OpenAICompatProvider}, \code{HeuristicProvider}.
+  \item \textbf{mentor.ts} (1{,}445\,ln) — \code{getLearnerProfile}, \code{computeAuthenticity} (peek detection $\to$ SRS), the private \code{SolutionBrief} + \code{briefSliceForLevel} (the level gate), \code{generateHint} (L0--L5, telemetry), \code{followUpHint} (capped at the earned level), save/delete/get history, \code{computeWeaknesses}, \code{getSuggestions}, \code{getRevisions}, \code{reviewRevision} (SM-2-lite).
   \item \textbf{problemsets.ts} — public problem catalogues (6\,h cache): \code{canonicalTag}, \code{cfProblemset}, \code{lcProblemsByTopic}, \code{gfgProblemsByCategory}, \code{atcoderProblemset}, \code{lcTopicFor}, \code{gfgCategoryFor}.
   \item \textbf{topics.ts} — \code{MASTER\_TOPICS} (28 canonical topics, 4 groups), \code{getCoverage()} (strong/learning/weak/untouched + \%), \code{untouchedTopics()}.
   \item \textbf{plan.ts} — \code{getDailyPlan()} (focus/solve/revise/read/drill; interleaves suggestions across connected platforms).
   \item \textbf{embeddings.ts} — \code{upsertEmbedding}, \code{semanticSearch} (in-JS cosine), \code{backfillEmbeddings}.
-  \item \textbf{generation.ts} — \code{parseJSON}/\code{genJSON}; \code{enqueueJob}, \code{getJob}, \code{listJobs}, \code{resetRunningJobs}, \code{kickWorker}; generators (content/quiz/resources/practice/code/lab); single-flight \code{processQueue} (\code{done}/\code{rejected}/\code{error}).
+  \item \textbf{generation.ts} — \code{parseJSON}/\code{genJSON}; \code{enqueueJob}, \code{getJob}, \code{listJobs}, \code{resetRunningJobs}, \code{kickWorker}, \code{attachFigure}; the \code{GENERATORS} registry (nine kinds: content/quiz/resources/resource\_text/practice/code\_exercise/lab/diagram/figure); single-flight \code{processQueue} and \code{classifyGenError} (\code{done}/\code{rejected}/\code{error}).
+  \item \textbf{diagrams.ts} — \code{generateDiagrams}/\code{insertDiagrams} (illustrate a generated lesson), \code{drawFromPrompt} (draw one figure to a user's brief), \code{FIGURE\_STYLES}; every candidate is compile-proved with one repair pass.
+  \item \textbf{ask.ts} / \textbf{explain.ts} — Ask the Library (grounded RAG over the corpus) and Explain-Back (Feynman grader); both Settings-gated.
+  \item \textbf{chat.ts} — general-purpose chat. Thread CRUD (\code{listConversations}, \code{createConversation}, \code{renameConversation}, \code{deleteConversation}), \code{getMessages}, \code{sendMessage}, \code{retryLast}, plus \code{deriveTitle} and \code{withinBudget} (the 20-turn / 24k-char context trim). Calls the provider \emph{directly} — never \code{chatWithFallback()} — because a canned apology here would be persisted as an assistant turn.
   \item \textbf{gen-routes.ts} — \code{/api/generate}, \code{/api/generate/jobs[/:id]}, \code{/api/search}.
   \item \textbf{roadmap.ts} — \code{getRoadmap()} (month $\to$ week $\to$ today hierarchy, persisted in \code{plans}), \code{activeWeekTopicSlugs()} (drives the daily focus), \code{getPostmortem()} (last rated contest, feeds focus back). Heuristic + optional LLM coach note.
   \item \textbf{review.ts} — \code{generateEditorial()} (idea/approach/complexity/pitfalls) and \code{reviewCode()} (correctness/complexity/style/edge cases); LLM-preferred, heuristic fallback.
-  \item \textbf{interview.ts} — \code{startInterview()} (weakness-relevant problem + opening), \code{interviewTurn()} (Socratic reply/nudge), \code{evaluateInterview()} (scores correctness/approach/communication).
+  \item \textbf{interview.ts} — \code{startInterview()} (\code{pickExercise} narrows weak-topic $\to$ level $\to$ any; or a whiteboard problem resolved to real statement/tags), \code{interviewTurn()} (Socratic reply/nudge), \code{evaluateInterview()} (LLM scorecard with a heuristic fallback that is labelled, never silent); \code{interviewerBrief} withholds the optimal algorithm at every turn.
+  \item \textbf{decay.ts} — topic decay model behind \route{GET}{/api/decay} and the revisions feed (mastery has no time term, so freshness is computed from real solve history).
   \item \textbf{transfer.ts} — \code{getPatternTransfer()} — same-topic unsolved problems on a \emph{different} connected platform (tag-based, from enriched tags).
   \item \textbf{routes.ts} — \code{/api/ai/status}, \code{/api/coverage}, \code{/api/coverage/transfer}, \code{/api/plan}, \code{/api/roadmap[/regenerate|/postmortem]}, \code{/api/interview/\{start,turn,evaluate\}}, and the \code{/api/mentor/*} surface.
   \item \textbf{tracker/enrich.ts} — also LLM-tags platforms with no meta API (AtCoder) when a real provider is configured.
+\end{itemize}
+
+\subsection{figures/}
+\begin{itemize}
+  \item \textbf{render.ts} — \code{renderFigure()} (screen $\to$ cache lookup $\to$ compile), \code{figureHash()} (sha256 of \code{kind\textbackslash 0source}), \code{readCachedSvg()}, \code{probeToolchain()}/\code{toolchainSync()}, \code{extractLogErrors()}. Holds the \code{BANNED} denylist, the sandboxed \code{run()} helper, the concurrency gate and the in-flight collapse map.
+  \item \textbf{routes.ts} — \code{figureRoutes()}: \code{/api/figures/status}, \code{POST /api/figures} (compile/cache), \code{POST /api/figures/draft} (queue a prompt-driven draft), \code{POST /api/figures/attach} (the only writer), \code{GET /api/figures/:file} (the unauthenticated SVG asset).
+  \item \textbf{prewarm.ts} — optionally compiles the corpus's existing figures at boot (\code{FIGURES\_PREWARM}) so the first reader does not pay for the first compile.
 \end{itemize}
 
 % =====================================================================
@@ -320,15 +366,28 @@ GET & /api/rating & rating series by platform \\
 GET & /api/tags & skill graph \\
 GET & /api/submissions & recent submissions (\code{?limit}) \\
 GET & /api/platforms & connected + supported + info \\
+GET & /api/platforms/progress & per-platform sync progress (cursor position, how far back) \\
 POST/DELETE & /api/platforms[/:platform] & connect / disconnect \\
+POST & /api/platforms/code-backfill & kick a submission-code backfill pass in the background \\
 POST & /api/sync & \code{\{max?\}} $\to$ per-platform summaries \\
 GET & /api/contests & upcoming feed + platform counts \\
 GET & /api/contests/coach & recent + next + virtual-round suggestion \\
+GET & /api/contests/analysis[/:platform/:contestId] & post-contest analysis list / one deep dive: problems attempted, pacing, topics missed \\
 GET & /api/ai/status & provider/model/embeddings status \\
+GET & /api/ai/features & which toggle-gated AI features are on \\
+POST & /api/ask & grounded RAG answer + citations (Ask the Library) \\
+POST & /api/mentor/explain & Explain-Back: grade a self-explanation \\
+GET & /api/decay & topic-decay candidates behind the revisions feed \\
 GET & /api/coverage & topic coverage (strong/learning/weak/untouched) \\
 GET & /api/coverage/transfer & cross-platform pattern-transfer pairs \\
-GET & /api/plan & today's plan (focus derived from the active week) \\
-GET & /api/roadmap [/regenerate,/postmortem] & month$\to$week$\to$day hierarchy + contest post-mortem \\
+GET & /api/coverage/decay & the full decay report (scores + reasons), not just the feed slice \\
+GET & /api/plan & today's plan; \code{?date=YYYY-MM-DD} inspects a past day (400 on a bad date) \\
+GET/POST & /api/plan/progress & that day's ticks / set one (\code{\{date?,itemKey,done\}}) \\
+POST & /api/plan/item & same write, accepting \code{key} as well as \code{itemKey} \\
+GET & /api/roadmap [/regenerate,/postmortem] & month$\to$week$\to$day hierarchy + contest post-mortem; \code{?period=YYYY-MM} returns a stored past month \emph{as-is}, never rebuilt \\
+GET & /api/roadmap/history & which plan periods exist — the index for browsing history \\
+GET & /api/roadmap/day/:date & what the user actually did that day (makes a past day clickable) \\
+GET & /api/roadmap/actuals & a \emph{range} of actual days (\code{?from\&to}); span clamped to 366 \\
 POST & /api/interview/\{start,turn,evaluate\} & mock-interview flow + scorecard \\
 POST & /api/code/exercises/:slug/editorial & on-demand editorial \\
 POST & /api/code/review & AI review of the user's code \\
@@ -339,6 +398,10 @@ POST & /api/mentor/followup & conversation-aware follow-up \\
 GET & /api/mentor/suggestions & weakness-driven problem picks (\code{?platform}) \\
 GET & /api/mentor/revisions & SRS items due \\
 POST & /api/mentor/revise & \code{\{itemId,quality\}} $\to$ reschedule \\
+GET/POST & /api/chat/conversations & saved threads / open a new one \\
+GET/PATCH/DELETE & /api/chat/conversations/:id & transcript / rename / delete (404 if not yours) \\
+POST & /api/chat/conversations/:id/messages & \code{\{content\}} $\to$ turn; \code{status!=='ok'} on a provider failure \\
+POST & /api/chat/conversations/:id/retry & re-answer the stored question (\emph{no body}) \\
 GET & /api/learn/tracks[/:slug] & tracks / track detail \\
 GET & /api/learn/lessons/:id[/exercise] & lesson / matched exercise \\
 POST & /api/learn/lessons/:id/complete, /exercise/generate & progress / queue gen \\
@@ -353,6 +416,17 @@ GET & /api/code/exercises[/:slug] & list / detail (+2 samples + gated editorial)
 POST & /api/code/exercises/:slug/submit & judge (pass/fail per test only) \\
 POST & /api/generate & \code{\{kind,...\}} (needs real provider) \\
 GET & /api/generate/jobs[/:id], /search & job status / semantic search \\
+GET & /api/figures/status & toolchain availability + kinds + styles \\
+POST & /api/figures & \code{\{kind,source\}} $\to$ \code{\{url,hash,cached\}} (compile or cache hit) \\
+POST & /api/figures/draft & queue a prompt-driven figure job — \emph{writes nothing} \\
+POST & /api/figures/attach & the only writer: re-screens + re-compiles, then splices into the article \\
+GET & /api/figures/<sha256>.svg & the cached SVG asset (unauthenticated, immutable) \\
+POST & /api/learn/lessons/:id/diagram, /api/resources/:id/diagram & add a diagram to an existing article \\
+GET/PUT & /api/settings & app settings incl.\ the AI provider/model overrides \\
+GET/PUT & /api/notify/settings, /api/notify/devices & reminder channels + push device registration \\
+DELETE & /api/notify/devices/:id & retire one push device (only via its own transport) \\
+POST & /api/notify/test & send a real reminder now, over the stored or a supplied channel set \\
+POST & /api/notify/telegram/discover & resolve the user's chat id from recent bot updates; 503 with \code{unavailable} when no \code{TELEGRAM\_BOT\_TOKEN} is set \\
 GET & /api/labs, /api/cyber/overview & labs + running / cyber dashboard \\
 GET & /api/labs/:slug & client-safe lab (gated guide) \\
 POST & /api/labs/:slug/\{start,flag,solution\} & launch / submit flag / reveal \\
@@ -380,6 +454,7 @@ contests / contest\_reminders & upcoming feed / scheduled reminders \\
 mastery & per-tag skill graph (\code{score}, \code{solved}, \code{attempts}) \\
 srs\_state & spaced-repetition (\code{ease}, \code{interval\_days}, \code{due\_at}, \code{reason}) \\
 mentor\_events & hint telemetry + saved \code{hint}/\code{code} (005) \\
+chat\_conversations / chat\_messages & (017) general-purpose chat: threads (\code{title}, \code{updated\_at}) + append-only turns. \code{provider}/\code{model} are per \emph{assistant} row, never per thread, so a fallback cannot relabel history a different model wrote \\
 tracks / lessons / quizzes / lesson\_progress / quiz\_attempts & learn curriculum + progress \\
 resources & curated + AI \code{body} (006) \\
 practice\_questions / practice\_attempts & MCQ bank + attempts \\
@@ -388,27 +463,89 @@ gen\_jobs & AI generation job queue (\code{status}, \code{result}, \code{error})
 embeddings & JSON-array vectors (cosine in app) \\
 labs / lab\_instances / lab\_solves / flag\_submissions / lab\_reveals (007) & cyber labs (flag hash only) + lifecycle \\
 plans & (010) persisted monthly roadmap + derived weekly plans (\code{kind}, \code{period}, \code{payload}) \\
+plan\_versions & (012) every superseded plan payload, newest first --- what makes a regenerate reversible \\
+plan\_progress & (012) daily-plan ticks keyed \code{(user\_id, date, item\_key)} --- a \emph{content} key, not a list position \\
 notifications & delivery log \\
 \bottomrule
 \end{longtable}}
 Migration deltas: \textbf{003} submission source + backfill cursor; \textbf{004} \code{activity\_days};
 \textbf{005} saved mentor hints; \textbf{006} resource bodies; \textbf{007} practice-mode labs + reveals;
-\textbf{008} \code{solved\_count}; \textbf{009} \code{tags\_enriched}; \textbf{010} \code{plans} (roadmap).
+\textbf{008} \code{solved\_count}; \textbf{009} \code{tags\_enriched}; \textbf{010} \code{plans} (roadmap);
+\textbf{011} \code{app\_settings}; \textbf{012} daily-plan progress (per user/day/\emph{item}, not array index);
+\textbf{013} resumable submission-fetch cursor; \textbf{014} topic-tag hygiene; \textbf{015} stable quiz
+identity; \textbf{016} \code{push\_devices}; \textbf{017} \code{chat\_conversations}/\code{chat\_messages}.
+
+\subsection{Regeneration must not destroy what it replaces}
+Two of those deltas exist for the same reason. Regenerating a month used to overwrite
+\code{plans.payload} in place, so the plan a user had already been working to simply vanished;
+\code{savePlan()} now copies the outgoing row into \code{plan\_versions} with an
+\code{insert~...~select} \emph{before} the upsert, and \route{GET}{/api/roadmap/history} reads it
+back. That archiving step is wrapped in \code{.catch(() => \{\})} --- ``archiving must never block
+the save'' --- which is the right trade here and worth stating plainly: a failed archive loses
+history, whereas a failed \emph{save} loses the plan the user is about to work from.
+
+The companion bug was subtler. The daily plan was recomputed on every request with no persistence
+at all, and the client ticked items in \code{localStorage} \textbf{keyed by array index} --- so a
+tick pointed at ``slot 3'', not at a problem, and drifted the moment the plan changed underneath
+it. Ticks re-attached themselves to whatever now occupied that slot, which reads as a checklist
+that silently re-ticks work you never did. \code{plan\_progress} keys on a stable content key
+instead (\code{'solve:codeforces:1934A'}, \code{'read:res:1712'}), so a tick survives regeneration
+because it was never about position in the first place.
+
+\begin{infobox}
+\small\textbf{The collation the server has to be asked for.} On MySQL, \code{D.asText()} does not
+emit a bare \code{cast(x as char)} --- it pins a charset and collation probed from the live server
+at boot (\code{probeTextCollation()}, \code{db.ts}). The bare cast is what raised
+\code{ER\_CANT\_AGGREGATE\_2COLLATIONS} and killed the embedding backfill on a server whose
+connection collation differed from its column collation. The value is \emph{not} hardcoded: no
+migration declares one, and a literal \code{utf8mb4\_0900\_ai\_ci} does not exist at all on MySQL
+5.7 or MariaDB, where it would turn every \code{asText()} call into \code{ER\_UNKNOWN\_COLLATION}.
+So the probe asks the server what collation the compared column actually has --- a server can
+always name its own --- trying \code{embeddings.source\_id} first, then the schema default. It
+never throws; it returns the reason it failed, and \code{server.ts} logs an unresolved probe as a
+\textbf{warning} rather than as routine info, because falling back to the bare cast is a real
+degradation and not a neutral default.
+
+Decay deliberately goes the \emph{other} way. \code{exactText()} bypasses the pinned collation with
+\code{cast(expr as binary)} precisely because \code{utf8mb4\_0900\_ai\_ci} is case-insensitive:
+under it \code{'Math'} and \code{'math'} are the same string, so one submission would join two
+mapping rows and double every count. Both helpers are correct; they want opposite things, and the
+comment on each says which.
+\end{infobox}
 
 % =====================================================================
 \section{Frontend (Web SPA)}
 % =====================================================================
-The web client (\code{apps/web/app.js}, $\sim$1.3k lines, no framework, no build step) is a
-hash-routed SPA served statically by the API.
+The web client (\code{apps/web/app.js}, $\sim$4.8k lines, plus \code{styles.css} at $\sim$1.8k;
+no framework, no build step) is a hash-routed SPA served statically by the API.
 
 \subsection{Core systems}
 \begin{itemize}
   \item \textbf{Router} — \code{router()} maps \code{\#/<view>/<arg\ldots>} to a \code{v*()} view
         function; sets the terminal-style \code{\textasciitilde/path} breadcrumb; clears the
-        page timer between views.
-  \item \textbf{\code{api()} / \code{post()} / \code{del()}} — fetch wrappers that attach the
-        \code{X-Praxis-User} header and \emph{never} swallow errors: a non-OK or non-JSON
-        response returns a normalised \code{\{error\}} so callers always have a real message.
+        page timer between views. A query string after the hash is parsed into
+        \code{routeQuery}, so a view can be addressed with parameters
+        (\code{\#/roadmap/week/2026-W31?period=2026-07}).
+  \item \textbf{\code{api()} / \code{post()} / \code{put()} / \code{del()}} — fetch wrappers that
+        attach the \code{X-Praxis-User} header and \emph{never} swallow errors: a non-OK or
+        non-JSON response returns a normalised \code{\{error\}} so callers always have a real
+        message.
+  \item \textbf{The stale-navigation guard.} Every view has the same shape — paint a placeholder,
+        \code{await api()}, write the real content — and nothing tied that write back to the route
+        that asked for it. A hash change while those fetches were in flight let the \emph{old}
+        view's late write land in the container the \emph{new} view already owned: the address bar
+        said \code{\#/chat} and the dashboard was on screen. It needed only a click within a few
+        hundred milliseconds of a page load, and it could hit any route. \code{api()} is the one
+        place every view's data passes through, so the check lives there: a monotonic \code{\_nav}
+        counter is sampled per call, and a response belonging to a navigation the user has left
+        never returns to its caller. It \textbf{throws} a \code{NAV\_STALE} sentinel rather than
+        returning an error value, because unwinding is the only thing that stops \emph{both}
+        writes --- many views paint an \code{\{error\}} box straight from \code{api()}'s return, and
+        a stale error box on top of the new page is the same bug wearing a different hat. An
+        \code{unhandledrejection} listener keeps the deliberate unwind off the console.
+        \code{keepAcrossNav: true} opts out exactly the calls whose point is to outlive their
+        view --- the generation-job poller still reports ``Lab published'' long after you have
+        left AI Studio --- and is not a way to silence an inconvenient unwind.
   \item \textbf{Heatmap} — SVG calendar/month renderers (\code{heatmap}, \code{heatmapMonths})
         with a per-platform hover tooltip that labels every unit (submissions/solved) so no
         cell is a bare number.
@@ -418,6 +555,23 @@ hash-routed SPA served statically by the API.
         test-chips, solve timer).
   \item \textbf{Reader overlay} — \code{openReader()} shows text articles full-screen with the
         article title as a heading and Prev/Next (buttons + arrow keys, Esc to close).
+        \code{mdArticle()} additionally returns the heading list it collected while rendering, so
+        the on-page contents rail is built from the same pass that produced the HTML rather than
+        from a second scan that could disagree with it.
+  \item \textbf{Multi-language code tabs} — \code{groupCodeTabs()} folds consecutive fenced blocks
+        in different languages into one tabbed widget, and the reader's language choice is
+        persisted (\code{praxis\_code\_lang}) and re-applied to every group on the page by
+        \code{restoreCodeLang()}. \code{showCodeTab(g,k)} is the \emph{only} place that switches a
+        group: activating a tab means moving the tab highlight, the visible panel, \emph{and} the
+        copy button's target together. A click handler and a separate restore path each doing
+        three of those four steps is exactly how Copy ended up pinned to panel 0 while a different
+        language was on screen.
+  \item \textbf{Test engine} — timed papers persist to \code{localStorage} so a reload resumes
+        rather than discards a sitting. Only a paper with a clock is a resumable
+        \emph{session}: \code{persistTest()} returns early when there is no \code{limitSec}, and
+        the session label is derived from the stored limit rather than assumed, so an abandoned
+        untimed practice run cannot gate the next load behind a ``resume your timed test'' prompt
+        it was never eligible for.
   \item \textbf{Motion} — staggered page-entrance animation, count-up stat numbers
         (\code{countUp}), a blinking terminal caret on the brand, hover glows; all gated behind
         \code{prefers-reduced-motion}.
@@ -431,7 +585,10 @@ hash-routed SPA served statically by the API.
 \toprule
 \textbf{Route} & \textbf{Function} & \textbf{Purpose} \\ \midrule
 \code{\#/dashboard} & \code{vDashboard} & Unified profile, stats, heatmap, rating chart, skill graph, contest radar, recent submissions, ``Start daily plan'' CTA \\
-\code{\#/plan} & \code{vPlan} & Daily plan: focus topic, multi-platform Solve (w/ per-problem hint links), Revise, Read, Drill; per-day checklist \\
+\code{\#/plan} & \code{vPlan} & Daily plan: focus topic, multi-platform Solve (w/ per-problem hint links), Revise, Read, Drill; per-day checklist, ticks persisted server-side \\
+\code{\#/roadmap} & \code{vRoadmap}/\code{vRoadmapWeek} & Month $\rightarrow$ week $\rightarrow$ day hierarchy, all visible; \code{\#/roadmap/<YYYY-MM>} browses a past month and \code{\#/roadmap/week/<key>?period=<month>} opens one week \emph{as filed under that month} \\
+\code{\#/interview} & \code{vInterview} & Mock-interview room: one grounded problem, turn-by-turn transcript, scorecard \\
+\code{\#/lesson/<id>} & \code{vLesson} & A single lesson opened directly (article, quiz, matched exercise) \\
 \code{\#/coverage} & \code{vCoverage} & Canonical topic grid with strong/learning/weak/untouched status \\
 \code{\#/activity} & \code{vActivity} & Per-source activity explorer (authoritative solved counts) \\
 \code{\#/contests} & \code{vContests} & Upcoming feed + Contest coach + platform filters \\
@@ -440,6 +597,7 @@ hash-routed SPA served statically by the API.
 \code{\#/practice} & \code{vPractice} & Timed/untimed MCQ sets + weak-spot resources \\
 \code{\#/resources} & \code{vResources} & Curated resources + article reader overlay \\
 \code{\#/mentor} & \code{vMentor} & AI Mentor chat (deep-linkable to a specific problem), suggestions, revisions, history \\
+\code{\#/chat} & \code{vChat} & General-purpose chat: thread rail + transcript; \code{\#/chat/<id>} deep-links a saved thread \\
 \code{\#/generate} & \code{vGenerate} & AI Studio generation jobs + semantic search \\
 \code{\#/cyber} & \code{vCyber}/\code{vLab} & Cyber Range: stats, learning paths, labs by category, lab runner \\
 \code{\#/settings} & \code{vSettings} & Platform connections (+ cookie hint), profiles, preferences, system info \\
@@ -450,30 +608,418 @@ hash-routed SPA served statically by the API.
 \section{Artificial Intelligence \& Tooling}
 % =====================================================================
 \subsection{Provider abstraction}
-All model calls go through \code{apps/api/src/ai/provider.js}, which supports three backends
-selected by \code{AI\_PROVIDER}:
+All model calls go through \code{apps/api/src/ai/provider.ts}, which implements one
+\code{AIProvider} interface (\code{id} + \code{chat()}) four times:
 \begin{itemize}
-  \item \code{heuristic} — no model; deterministic templated output (offline default, keeps
-        every page working with no LLM).
   \item \code{ollama} — a local model (\code{AI\_MODEL}, e.g.\ \code{qwen2.5-coder:7b}) at
-        \code{AI\_ENDPOINT}; privacy-preserving, self-hosted.
+        \code{AI\_ENDPOINT}; privacy-preserving, self-hosted, the default target.
   \item \code{anthropic} — the Claude API (\code{ANTHROPIC\_API\_KEY}) for higher-quality output.
+  \item \code{openai-compatible} — any \code{/v1/chat/completions} server (vLLM, LM Studio,
+        llama.cpp, OpenRouter), optionally bearer-authenticated with \code{AI\_API\_KEY}.
+  \item \code{heuristic} — the \textbf{no-model stub}. It holds no model and reaches no network;
+        its \code{chat()} returns a single fixed sentence telling the operator to configure a
+        provider. It is deliberately \emph{not} a templated imitation of an answer: it must never
+        echo the prompt, because mentor prompts embed the private solution brief.
 \end{itemize}
-A \code{chatWithFallback} path degrades gracefully; a daily token budget
-(\code{AI\_DAILY\_TOKEN\_BUDGET}) and privacy flag (\code{AI\_PRIVACY}) bound usage.
+
+\subsubsection{How one is selected}
+Selection is \textbf{override-then-env}, resolved on every call:
+\begin{enumerate}
+  \item An \code{aiProvider}/\code{aiModel}/\code{aiEndpoint} override written in Settings and
+        persisted in \code{app\_settings} wins. \code{refreshRuntimeAi()} loads these into a
+        synchronous cache at boot and whenever the AI settings are written, so \code{getProvider()}
+        can stay sync and never touch the DB.
+  \item Otherwise the boot-time \code{AI\_PROVIDER}/\code{AI\_MODEL}/\code{AI\_ENDPOINT} env.
+\end{enumerate}
+Two rules then override the choice. \code{AI\_PRIVACY=local-only} refuses \code{anthropic}
+outright (privacy beats a contradictory config), and selecting \code{anthropic} without a key
+falls through to the heuristic. The resolved instance is cached against a signature of
+provider+model+endpoint, so changing any of them in Settings takes effect on the next call with
+no restart. \code{providerStatus()} reports the \emph{effective} id alongside the raw configured
+one and whether it came from \code{settings} or \code{env} — the distinction matters, because
+``anthropic selected but keyless'' and ``heuristic configured'' look identical otherwise.
+
+\begin{infobox}
+\small\textbf{An empty answer is a failure, not an answer.} A reasoning model (Qwen3, DeepSeek-R1,
+gpt-oss) served by Ollama splits output into \code{message.thinking} and \code{message.content},
+and \code{num\_predict} budgets the two \emph{together}. At conversational caps (mentor 400,
+interviewer 220) the hidden chain-of-thought consumed the whole budget and \code{content} came back
+\code{""} — a 200 OK carrying nothing, which every caller rendered as an empty bubble. This is the
+``the AI is frozen'' report. Three things fix it: \code{think:false} is sent unless
+\code{AI\_THINKING=true}; a reasoning trace is salvaged as the answer if that is all there is; and
+anything still blank raises \code{EmptyResponseError} so \code{chatWithFallback} degrades and
+\code{generate()} records a real failure.
+\end{infobox}
+
+\noindent\code{chatWithFallback()} is the interactive path: it applies the
+\code{AI\_CHAT\_TIMEOUT\_MS} deadline, and on any error returns the heuristic sentence with
+\code{fellBack:true} so the caller can substitute its own offline answer rather than surface the
+stub. \code{generate()} is the background path: it uses the heavier \code{genModel}, and
+\emph{throws} rather than falling back, so a generation job records an error instead of shipping
+the stub's sentence as content. A per-role registry (\code{MODELS.chat/gen/fast}) means call sites
+name a role, never a model string, and a daily token budget
+(\code{AI\_DAILY\_TOKEN\_BUDGET}) plus \code{AI\_PRIVACY} bound cloud usage.
+
+\subsection{The mentor: grounding and the level gate}
+A hint is never improvised from the problem title. \code{resolveProblem()} grounds it in the
+stored \code{problems} row (statement, real topic tags, difficulty), and difficulty buckets such as
+GfG's ``medium'' are explicitly \emph{not} treated as topic tags. From that, the mentor computes a
+private \textbf{solution brief} once per problem — restatement, key insight, brute force, optimal
+approach, pitfalls, and a six-rung hint ladder — and reuses it for every subsequent hint and
+follow-up so the advice stays mutually consistent. When there is no grounding at all (no tags, no
+statement) the brief is left empty rather than fabricated, and the mentor falls back to generic
+per-level guidance instead of inventing a technique.
+
+The brief is the secret, so it is never handed to the model whole.
+\code{briefSliceForLevel(brief, level)} withholds each field until the level that has earned it:
+the key insight and brute force appear at L2, the optimal approach only at L3, pitfalls at L4.
+A low-level hint therefore \emph{physically cannot} over-reveal — the content is not in the
+context window to leak.
+
+\begin{infobox}
+\small\textbf{The guard that stops a two-message solution.} \code{/api/mentor/followup} is a
+clarification channel, and it used to accept the client's own \code{level}. Posting
+\code{\{level:5\}} returned the full worked solution without taking a single graded hint. The
+level is now clamped to \code{max(hint\_level)} actually recorded in \code{mentor\_events} for
+that user and problem — the deepest rung genuinely earned. There is deliberately \textbf{no
+floor}: the earlier \code{Math.max(2, granted)} handed L2 (key insight + brute force) to someone
+who had taken no hints at all, which combined with the then-ungated brief made two messages enough
+to get the answer. Someone who has earned nothing now gets the L0 slice — a restatement — which is
+still plenty to answer ``what does this constraint mean?''
+\end{infobox}
+
+\subsection{General chat: the surface with no grounding}
+Every other AI feature is anchored to something — a problem row, a lesson, a lab, an exercise.
+\code{ai/chat.ts} is the plain ``talk to the model'' surface at \code{\#/chat}, and the absence of
+grounding changes both what it needs and what it may do.
+
+What it needs is \textbf{persistence}: a thread survives a reload, is renameable, and is
+deep-linkable. Two tables rather than one JSON blob per thread
+(\code{chat\_conversations}, \code{chat\_messages}) because a transcript is append-only — rows let
+one turn be inserted, and a \emph{failed} turn not be inserted, without rewriting the conversation,
+and a long thread cannot silently overflow a JSON column and lose its earlier half. A title is
+derived from the first user turn (markdown stripped, collapsed to one line, capped at 60 chars) and
+only while the title is still the \code{New chat} placeholder, so a thread you renamed is never
+retitled under you. Ownership is enforced on every read and write, and a thread you do not own
+answers \textbf{404, not 403} — whether conversation 12 exists is itself information about someone
+else's account.
+
+History is bounded \emph{twice} on the way to the model: the last \code{CONTEXT\_TURNS}~=~20 turns
+\emph{and} at most \code{CONTEXT\_CHARS}~=~24{,}000 characters, oldest dropped first, whole turns
+only. Either bound alone lets a long thread grow past the model's real window and be truncated by
+the backend instead — which reads to the user as the assistant quietly forgetting the start of the
+conversation. A single oversized turn is still sent rather than trimmed to nothing, because an
+empty history reads as the model ignoring the question.
+
+\begin{infobox}
+\small\textbf{The one surface that must not fall back.} Chat deliberately does \emph{not} call
+\code{chatWithFallback()}. Everywhere else a canned heuristic sentence is the right degradation —
+it is transient, it is labelled, and a generic nudge beats a dead page. Here the output is
+\textbf{written to the database as \code{role='assistant'}}, and after one reload a canned apology
+is indistinguishable from a real answer: the same error-path-as-success trap as the empty bubble,
+except durable. So chat calls the provider directly and reports the fault instead. A failed turn is
+an HTTP \textbf{200} carrying \code{status\,!==\,'ok'} — the question \emph{was} saved and the client
+needs the transcript back to render it beside the reason — one of \code{no-provider}, \code{budget},
+\code{empty}, \code{failed} or \code{nothing-to-retry}, each with a human-readable \code{error}
+naming the fault and its fix. \textbf{No assistant row is ever written on a failure.}
+\end{infobox}
+
+That contract is visible in the UI, and the two cases are deliberately not the same colour: a turn
+that just failed shows a \emph{red} note carrying the provider's own reason plus a Retry button,
+while a question found unanswered \emph{on load} shows an \emph{amber} one — that failure happened in
+an earlier session and its reason is gone, but the gap is real and must not read as a reply still in
+flight. Neither is ever rendered as an assistant bubble.
+
+\route{POST}{/api/chat/conversations/:id/retry} takes \textbf{no body} on purpose. The naive
+client-side retry re-posts the message text, which appends a second identical user turn for a
+failure that was never the user's — a transcript showing you asking twice. Instead the stored
+trailing user row is re-answered in place, and both the first attempt and the retry run through the
+same internal \code{answerTurn()}, so the two cannot drift. A retry with nothing pending returns
+\code{nothing-to-retry} rather than asking the model the same question again.
+
+\begin{infobox}
+\small\textbf{A bodyless POST is not a malformed one.} Because \code{/retry} sends no body,
+Fastify's stock JSON parser rejected it \emph{before the handler ran} with ``Body cannot be empty
+when content-type is set to \code{application/json}'' — a 400 about content types for a route whose
+body is genuinely optional. \code{server.ts} now registers a parser that maps an empty body to
+\code{\{\}} (every handler already reads \code{(req.body\,??\,\{\})}) and reports malformed JSON in
+plain words. Found by an integration test, not through the UI: the web client's \code{post()} helper
+always sends \code{JSON.stringify(b || \{\})}, so the browser could never reach the bug.
+\end{infobox}
+
+\subsection{Mock interview}
+\subsubsection{Choosing the problem}
+\code{startInterview()} runs in \code{code} mode (a judgeable seeded exercise) or
+\code{whiteboard} mode (an external problem, notes only); \code{auto} picks one. In code mode
+\code{pickExercise()} narrows in three real steps, each a genuine narrowing rather than a claim:
+\begin{enumerate}
+  \item the learner's weakest topics (from \code{computeWeaknesses}) text-matched against exercise
+        title/prompt at their difficulty band — exercises carry no tag column, so a text match is
+        the honest available mechanism;
+  \item failing that, any exercise in the right band (the band comes from distinct solved count:
+        $<$50 beginner, $<$300 intermediate, else advanced);
+  \item failing that, any seeded exercise.
+\end{enumerate}
+An in-process memory of the last five slugs per user keeps back-to-back interviews from repeating
+a problem, and the chosen step is returned as \code{selectedBecause} so the pick is auditable in
+the UI. This replaced an \code{order by rand()} draw that contradicted the module's own docstring.
+Whiteboard mode resolves the suggested problem to its real statement and tags \emph{before} the
+interviewer speaks, because presenting a problem ``in 2--3 sentences'' from a bare title is
+invention — and whatever it invents becomes the premise for every later hint and the final review.
+
+\subsubsection{Producing the review}
+The interviewer sees a deliberately reduced brief: \code{interviewerBrief()} passes the
+restatement, the key insight (to steer, never to state) and the pitfalls, but \textbf{withholds
+the optimal algorithm at every turn}. The mentor path established that a 7--9B model hands over
+whatever is in its context the moment someone says ``I'm stuck'', however the system prompt is
+worded; the fix is to keep it out of context.
+
+\code{evaluateInterview()} scores the attempt from the transcript \emph{plus} the candidate's
+code, the automated judge result (\code{passed/total}), the number of hints requested, and an
+integrity signal, returning correctness / approach / communication / overall, a
+\code{verdict} of strong\,|\,mixed\,|\,weak, and explicit strengths and mistakes. If the model call
+fails, \code{heuristicEval()} produces a real scorecard offline — but the result is
+\textbf{labelled} \code{provider:'heuristic'} rather than passed off as the model's judgement.
+Falling back is correct; doing it silently is the recurring bug class this codebase keeps
+re-learning.
+
+\subsection{Topic decay: the scorer that knows \emph{when}}
+\code{mastery.score} has no notion of time, so a topic drilled hard in March and untouched since
+still reads ``strong''. \code{ai/decay.ts} is the counterweight. Staleness is \textbf{flat} for a
+21-day grace period --- a week off is rest, not decay --- and then ramps \textbf{linearly}, not
+exponentially, for a specific reason: the number is shown to the user as a justification, and an
+exponential curve produces alarming jumps that are hard to defend in a sentence.
+
+\code{toSignal()} scores \code{decayScore = stale$\times$0.55 + invested$\times$0.2 +
+shaky$\times$0.25}. Time dominates because that is the entire point of the module; \emph{invested}
+(solved count, capped at 20) softens it, since more built there means more to lose; \emph{shaky} is
+\code{1 - acceptance}, and an unknown acceptance is deliberately substituted with \code{0.6} so a
+topic with too little data sits neutral rather than being condemned by silence.
+
+Two endpoints serve the same signal in different shapes, which is easy to mistake for duplication:
+\route{GET}{/api/decay} returns the flat \code{\{ topics: TopicDecaySignal[] \}} that the daily plan
+consumes, while \route{GET}{/api/coverage/decay} returns the full report
+(\code{decaying}, \code{steady}, \code{summary}, \code{counts}, \code{methodology},
+\code{generatedAt}) because decay is also a coverage dimension. The flat one carries a single
+\code{decayScore} plus a three-way \code{verdict} (\code{fresh}/\code{cooling}/\code{stale}) --- all
+a ``you are quietly losing this'' nudge needs --- and a \code{why} string, so the nudge can always
+explain itself.
+
+\begin{infobox}
+\small\textbf{Two counting bugs, one root cause: comparing tags the way SQL wants to.}
+\code{canonicalTag()} is JavaScript --- a slug regex plus an alias table --- so the fold cannot be
+expressed in SQL without duplicating it, and a second copy would drift. Instead the distinct raw
+tags are read first and fed back into the next query, keeping one source of truth. That leaves the
+comparison itself, which broke twice in opposite directions. \code{group by jt.tag} folded
+\code{'Math'} and \code{'math'} into one group under the case-insensitive connection collation and
+emitted whichever spelling it saw first --- the other spelling then had no mapping row and split
+back off as its own topic. The join then had the mirror failure: matched case-insensitively, one
+submission hit \emph{two} mapping rows and doubled the count. Both are fixed by comparing bytes
+(\code{exactText}).
+
+Separately, every join here is a \code{LEFT} join. An inner join silently deleted every submission
+whose problem is untagged or missing --- about \textbf{73\%} of history, all of AtCoder and most of
+LeetCode --- so the scores were computed over a quarter of the data and looked entirely plausible.
+Untagged history is bucketed under \code{\_\_untagged\_\_} and reported, never dropped, so a topic
+can never read ``untouched'' merely because a platform supplied no tags.
+\end{infobox}
 
 \subsection{Where AI is used today}
 \begin{longtable}{@{}p{3.6cm}p{10.6cm}@{}}
 \toprule
 \textbf{Feature} & \textbf{What the model does} \\ \midrule
 AI Mentor & Socratic, level-gated hints (L0--L5) grounded in the real problem statement/tags; follow-up chat; custom-question hinting; an L4 code-review path (bug-spotting on the user's own code). \\
+General chat & Free-form conversation with the configured provider, saved as resumable threads. The only ungrounded surface --- and therefore the only one where a fabricated ``sorry, I could not answer'' would be \emph{persisted}, so a failed turn stores nothing and says why. \\
 AI Studio & Two-step generation (small JSON metadata + plain-text body/code) of lessons, quizzes, practice questions, resources, code exercises, and \emph{auto-validated} cyber labs. \\
 Cyber lab validation & Generated labs are built, run isolated, and \emph{auto-exploited} to prove the flag is capturable before publishing. \\
 Semantic search & Embeddings (\code{AI\_EMBED\_*}) index content for the AI-Studio search box. \\
 Weakness/coverage & Heuristic (not LLM): per-tag acceptance/solve-rate/peek scoring drives suggestions; untouched canonical topics count as weaknesses. \\
 Tag enrichment & Uses each platform's problem-meta API (not an LLM) to backfill topic tags for tagless solved problems so coverage is accurate. \\
+Mock interview & Picks a weakness-relevant seeded exercise (never at random), runs a Socratic loop with the optimal algorithm withheld, and produces a scorecard from transcript + code + judge result. \\
+Figures & Writes TikZ for a lesson's diagrams, or one figure to a free-text brief; the model's output is never trusted --- it is compile-proved, and a failed compile is repaired once and then dropped. \\
 \bottomrule
 \end{longtable}
+
+% =====================================================================
+\section{Figure Rendering Subsystem}
+% =====================================================================
+Articles need real diagrams — a recursion tree, a segment-tree layout, a network topology — and
+the corpus is authored in Markdown with \code{tikz} fences. \code{apps/api/src/figures/render.ts}
+compiles those to SVG on demand. Nothing is committed: the SVG is derived, cached, and reproducible
+from its source.
+
+\subsection{Content addressing}
+A figure's identity is \code{sha256(kind\textbackslash 0source)} — so the same picture is compiled
+once, ever, across every article that uses it. \code{renderFigure()} checks the cache
+(\code{FIGURES\_DIR}, default \code{<repo>/data/figures}), collapses concurrent requests for the
+same hash into one compile via an in-flight promise map, and serves the result at
+\route{GET}{/api/figures/<sha256>.svg} with \code{immutable} caching. That route is intentionally
+unauthenticated and, unlike every other API route, has no user scope: a hash is not guessable, the
+payload is a picture, and requiring a token would stop the SVG loading in an \code{<img>} tag, in
+the mobile WebView, and in a downloaded page. The filename is validated against
+\code{/\^{}[a-f0-9]\{64\}\textbackslash.svg\$/} before it touches the filesystem, so the route
+cannot be walked out of the cache directory.
+
+\subsection{Threat model and the sandbox}
+\textbf{The premise: TeX is a programming language, and here it runs on model output.} A figure's
+source is written by an LLM, and in the prompt-driven flow it is written by an LLM
+\emph{steered by a free-text user brief}. Treating that as trusted code would hand an author of
+prompts a file-read and shell-exec primitive on the server. Every defence below assumes the source
+is hostile.
+
+\begin{longtable}{@{}p{4.3cm}p{9.9cm}@{}}
+\toprule
+\textbf{Defence} & \textbf{What it stops} \\ \midrule
+\code{BANNED} source denylist & Rejected \emph{before} a compiler starts: \code{\textbackslash write18},
+\code{\textbackslash immediate\textbackslash write}, \code{\textbackslash input},
+\code{\textbackslash include}, \code{\textbackslash openin/\textbackslash openout},
+\code{\textbackslash read}, \code{\textbackslash catcode}, \code{\textbackslash csname},
+\code{\textbackslash directlua}, \code{\textbackslash special}, \code{\textbackslash usepackage},
+\code{\textbackslash RequirePackage}, \code{shell-escape}, \code{\textbackslash ShellEscape},
+\code{\textbackslash pdfshellescape}. Shell-out, file exfiltration, and pulling in a package the
+preamble did not sanction. \\
+\code{-no-shell-escape} & The engine's own shell-exec, independent of what the source asks for
+--- belt and braces with the denylist. \\
+\code{openin\_any=p}, \code{openout\_any=p} & TeX's ``paranoid'' file mode: no reading outside the
+CWD, no writing to dotfiles or absolute paths. This is the backstop if a denylist pattern is ever
+evaded. \\
+\code{-interaction=nonstopmode}, \code{</dev/null} & A macro error prompting for input would
+otherwise block until the timeout. \\
+Throwaway \code{HOME}, \code{TEXMFHOME}, \code{TEXMFVAR}, \code{TEXMFCONFIG}, \code{TEXMFOUTPUT}
+& Points every writable TeX path at the per-compile temp dir, so a compile cannot leave anything
+behind in the real \code{\$HOME} or poison a config that a later compile would read. \\
+Per-compile \code{mkdtemp} & Source, aux, log and output all live in a directory removed in a
+\code{finally}. No cross-compile state. \\
+\code{detached:true} + \code{kill(-pid)} & TeX spawns children; killing only the parent leaves them
+running. The process group is signalled as a unit, \code{SIGKILL} after a \code{SIGTERM} grace
+period. \\
+\code{FIGURES\_TIMEOUT\_MS} (10\,s) & \code{\textbackslash loop} without an exit, or a pathological
+macro expansion. A runaway compile cannot hang the box. \\
+\code{FIGURES\_MAX\_SOURCE} (20\,KiB), \code{FIGURES\_MAX\_SVG} (4\,MiB) & Absurd input, and a
+compile that succeeds into a gigabyte of paths. \\
+\code{FIGURES\_CONCURRENCY} (2), \code{FIGURES\_MAX\_QUEUE} (16) & LaTeX is CPU-heavy; unbounded
+parallelism is a self-inflicted denial of service. Beyond the queue bound, load is shed with a
+stated reason. \\
+Stripped environment & Only \code{PATH} and the TeX vars are passed through; nothing from the API
+process's own environment (tokens, \code{DATABASE\_URL}) is visible to a compiler. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Two engine paths}
+The preferred path is \code{latex}$\rightarrow$\code{dvisvgm} (DVI carries no fonts, and dvisvgm
+emits clean SVG with \code{--no-fonts} converting glyphs to paths, so a diagram renders identically
+on a machine with none of the fonts installed). If the DVI route is unavailable, the fallback is
+\code{pdflatex}$\rightarrow$\code{pdftocairo -svg}. \code{probeToolchain()} caches which pair
+exists, and \route{GET}{/api/figures/status} reports it so the UI can say ``LaTeX is not installed''
+instead of silently showing no pictures. Compiler errors are not surfaced raw: \code{extractLogErrors()}
+pulls the \code{!}-prefixed lines out of the \code{.log} so the reason reaches whoever asked.
+
+\begin{infobox}
+\small\textbf{Rendering must not depend on a writable disk.} If \code{FIGURES\_DIR} cannot be
+created or written — a read-only container, a bad mount — \code{renderFigure()} still returns the
+figure, as a \code{data:image/svg+xml;base64} URI instead of a URL. The picture appears; only the
+cache is lost. The alternative, failing the whole article because a cache directory was
+unwritable, is the same error-path-as-success trap in reverse.
+\end{infobox}
+
+\subsection{Illustrating a generated lesson}
+The other direction: rather than a reader asking for a picture, \code{planDiagrams()} reads a
+generated lesson and decides what is worth drawing, and \code{generateDiagrams()} draws each
+candidate. Drawing is deliberately \emph{sequential} — compiles are already capped at
+\code{FIGURES\_CONCURRENCY} and a local model serves one request at a time, so fanning out only
+queues the work deeper. A figure that will not compile is dropped, never thrown: the function
+returns fewer diagrams, and an empty list honestly means ``no diagrams this time''.
+
+\code{drawOneVerbose()} is the prove-it loop, and its ordering is the interesting part.
+\code{lintTikz()} runs \emph{before} the compiler, because a lint hit means the compile is either
+already doomed or — worse — about to succeed at producing something unreadable. If the toolchain is
+absent it bails at once: retrying cannot install LaTeX. Otherwise the figure gets up to
+\textbf{four} repair passes, each fed \emph{the actual problem}: a model fixes ``Undefined control
+sequence \code{\textbackslash draww}'' and ``these two arrows collide'' reliably, but it cannot fix
+what it was never shown. Four is calibrated rather than arbitrary --- at one pass, a layout fix
+consumed the whole budget before the source ever reached the compiler, and at two a small model
+would fix one collision by introducing another. The returned \code{DrawOutcome} separates
+\emph{unavailable} from \emph{rejected} from \emph{failed} so a user watching a spinner is told which
+of the three actually happened.
+
+\begin{infobox}
+\small\textbf{Compiling is the floor, not the bar.} \code{renderFigure()} answers exactly one
+question: is this valid LaTeX. It has nothing to say about two boxes drawn on top of each other, or
+three arrows sharing one line with their labels overprinted into a smudge --- and those, not syntax
+errors, were what actually reached readers. A generated TCP handshake compiled cleanly and rendered
+\code{SYN} and \code{ACK} as a single illegible blob; a binary-search figure chained ten cells with
+\code{at (array1.east)}, which centres each cell on its neighbour's edge, and produced one smear.
+
+So \code{lintTikz()} gates \textbf{readability} alongside validity, and every rule in it was written
+against a real failing specimen: a node pinned onto another node's anchor, two nodes given the same
+coordinate, the obsolete \code{below of=} syntax (centre-to-centre, so boxes overlap), two arrows on
+the same arc between one pair, an arrow whose straight line passes through a third box, an edge
+label placed \emph{along} its arrow instead of beside it, two arrows leaving one node under the same
+label, and bare \code{<}/\code{>} in node text --- which LaTeX silently typesets as \code{¡} and
+\code{¿}. Each returns the sentence handed to the repair pass, naming the offending node, because a
+model repairs ``\code{(b)} overlaps \code{(a)}'' far more reliably than a pgf error with a line
+number.
+
+The rules are deliberately conservative in one direction only. Anything undecidable statically ---
+a \code{\textbackslash foreach} that builds names at expansion time, a coordinate containing a macro
+--- returns nothing and is left to the compiler. That exemption is not tidiness: flagging
+\code{at (0.65*\textbackslash i,0.35)} as a duplicate coordinate rejected some of the best figures in
+the curriculum, and a lint that destroys good work is worse than the defect it was added to catch.
+\end{infobox}
+
+Placement is not an afterthought. \code{insertDiagrams()} splices each figure in \textbf{after the
+first paragraph} under its anchor heading — not directly beneath the heading, where the picture
+would be divorced from the sentence that sets it up, and not at the end of the section, where the
+reader has already finished the idea unaided. \code{anchorInsertPoint()} treats a fenced code block
+as that first paragraph, since splicing into a \code{```} fence would corrupt both. An anchor that
+matches nothing appends rather than guessing.
+
+\code{FIGURE\_STYLES} — \code{auto}, \code{flow}, \code{structure}, \code{timeline}, \code{compare},
+\code{tree}, \code{stack}, \code{plot} — steers the form; \code{auto} is the empty brief that lets the
+model choose. \route{GET}{/api/figures/status} reports the list up front so the UI never offers a
+style the server does not know.
+
+\begin{infobox}
+\small\textbf{The reader's words are the brief.} \code{briefFromPrompt()} turns free text into a
+caption and a concept, and falls back to the raw prompt when the model returns junk. It then
+\emph{re-appends the user's original words} to the brief, because a model rewrite that quietly
+drifted is the one way this feature ends up drawing something other than what was asked for.
+\end{infobox}
+
+\subsection{Prompt-driven figures: draft, then attach}
+A user can ask for a picture in words (``show me how the two pointers converge''). That flow is
+split across two endpoints, and the split is the security boundary:
+
+\begin{itemize}
+  \item \route{POST}{/api/figures/draft} enqueues a \code{figure} generation job that
+        \textbf{draws but writes nothing}. The model proposes TikZ, it is screened and compiled, and
+        the job result carries the rendered URL, the caption and the TikZ source. No article row is
+        touched. The user looks at the picture and decides.
+  \item \route{POST}{/api/figures/attach} is the \textbf{only writer}. Given an approved draft it
+        splices the figure into the lesson or resource body.
+\end{itemize}
+
+\noindent Attach does not trust the TikZ that comes back through the browser. It
+\textbf{re-screens it against \code{BANNED} and re-compiles it} server-side, and only the source it
+compiled itself is persisted. The reason is that the draft made a round trip through the client:
+whatever the model originally produced, what arrives at \code{attach} is a request body, and a
+request body is user input. Anything else would mean a user could take a legitimate draft, swap the
+source for \code{\textbackslash input\{/etc/passwd\}}, and have the server persist and render it —
+the model's screening at draft time would have been checking a value nobody ended up using. Because
+figures are content-addressed, re-compiling honest input is nearly free: same source, same hash,
+cache hit.
+
+This is also why a draft job is not simply written on completion. Generation jobs are fire-and-forget
+and a model asked for a diagram will sometimes produce something confidently wrong; a preview step
+puts a human between ``the model drew it'' and ``the corpus contains it''.
+
+\subsection{Downloads}
+Every rendered figure carries two download affordances: \textbf{SVG} (fetched from the cache URL, or
+decoded from the data URI) and \textbf{.tex}, the exact TikZ source that produced it. They are present
+in the article renderer, in the draft preview, and on an AI Studio figure job card — a figure job
+writes nothing, so without the source download the picture would be unrecoverable once the job list
+is cleared. The \code{.tex} source is handed to the button by reference rather than embedded in a
+\code{data-} attribute, since TikZ contains the quotes and braces that attribute escaping mangles.
 
 % =====================================================================
 \section{Environment Configuration}
@@ -524,6 +1070,158 @@ cd apps/api && npm install && npm start           # tsx; migrations auto-run on 
 Migrations run automatically at startup (idempotent). Postgres and MySQL are both supported;
 set \code{DATABASE\_URL} accordingly.
 
+\subsection{Raspberry Pi — requirements}
+Praxis runs on a Pi because the always-on parts are cheap: a Fastify process, Postgres, and a
+cron loop. What is \emph{not} cheap is LLM inference, the multi-language judge image, and LaTeX
+figure compilation. The two supported Pi topologies differ only in where those three live.
+
+\begin{longtable}{@{}p{3.4cm}p{5.3cm}p{5.3cm}@{}}
+\toprule
+& \textbf{Pi-only} & \textbf{Pi + laptop GPU} \\ \midrule
+Board & Pi 4 (4\,GB) minimum; \textbf{Pi 5 (8\,GB) recommended} & Pi 4 (2--4\,GB) is enough \\
+OS & Raspberry Pi OS \textbf{64-bit} (Bookworm) — arm64 is required, the images have no 32-bit variant & same \\
+Storage & \textbf{SSD/NVMe over USB3 strongly preferred}; 32\,GB+ if the Code Lab image is built (JDK+Go+g++ $\approx$ 1\,GB) & 16\,GB+; no runner image needed if the laptop judges \\
+Database & Postgres 16 on the Pi (\code{postgres:16-alpine} is multi-arch) & either box; keep it on the Pi so it survives the laptop sleeping \\
+AI & \code{heuristic} (no LLM), or a 1--3\,B model — expect slow, low-quality generation & \textbf{Ollama on the laptop}, reached over the LAN \\
+Figures & optional; install TeX only if you want diagrams & same, or leave off \\
+Swap & raise \code{CONF\_SWAPSIZE} to 2048 if 4\,GB & default is fine \\
+\bottomrule
+\end{longtable}
+
+\begin{infobox}
+\textbf{The honest constraint.} There is \emph{no worker-offload mechanism in the codebase} — no
+queue transport, no \code{pc-worker} service, no Wake-on-LAN. The only work that can genuinely
+move off the Pi is (a)~\textbf{the database}, via \code{DATABASE\_URL}, and (b)~\textbf{AI
+inference}, via \code{AI\_ENDPOINT} / \code{AI\_EMBED\_ENDPOINT}. The Code Lab judge and the
+Cyber Range always use the Docker socket of whatever machine runs the API:
+\code{LAB\_ORCHESTRATOR\_URL} exists in \code{config.ts} but nothing reads it.
+\end{infobox}
+
+\subsection{Pi-only setup}
+\begin{lstlisting}[language=bash]
+# 0) 64-bit Raspberry Pi OS. Confirm, or nothing below works:
+uname -m            # must print aarch64
+
+# 1) Docker (for Postgres, and optionally the Code Lab / Cyber Range sandboxes)
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker "$USER" && newgrp docker
+
+# 2) Node 20 LTS (the repo pins only node:18 in the Dockerfile; 20 is the safer host runtime)
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt-get install -y nodejs
+
+# 3) Database
+docker compose --profile all-in-one up -d db     # postgres:16-alpine, data in ./data/db
+
+# 4) API (serves the web SPA too; migrations run automatically at boot)
+cd apps/api && npm install && npm start
+\end{lstlisting}
+
+\noindent A Pi-sized \code{apps/api/.env}. The three \code{FIGURES}/\code{SCHEDULER} lines are the
+ones that matter — they are what stops a 4\,GB board thrashing:
+\begin{lstlisting}[language=bash]
+HOST=0.0.0.0
+PORT=4000
+DATABASE_URL=postgres://praxis:praxis@localhost:5432/praxis
+AUTH_MODE=demo
+JWT_SECRET=<change-me>
+ENCRYPTION_PEPPER=<change-me>
+
+AI_PROVIDER=heuristic     # no LLM on-board; everything AI degrades to canned text
+AI_EMBED_ENABLED=false    # must be the literal string false (compared ==, not parsed)
+
+FIGURES_CONCURRENCY=1     # one LaTeX process at a time
+FIGURES_PREWARM=false     # never prewarm on a Pi: it compiles the whole corpus serially
+BACKFILL_ENABLED=false    # skip the deep full-history pull
+SYNC_EVERY_MIN=120        # default 30 is aggressive for a Pi
+\end{lstlisting}
+
+\begin{infobox}
+\textbf{If the Pi is still struggling}, set \code{SCHEDULER\_ENABLED=false}. That single switch
+returns early in \code{scheduler.ts} and disables all seven cron jobs at once — per-user sync,
+hourly contest refresh, the every-minute reminder dispatch, lab reaping, the 10-minute
+embeddings/generation tick, the 15-minute deep backfill, and tag enrichment. Sync then happens
+only when you press \textbf{Sync} in the UI.
+\end{infobox}
+
+\subsection{Pi + laptop GPU (recommended)}
+The Pi stays the always-on front door — it serves the app, holds the database, and runs the
+scheduler. The laptop contributes exactly one thing: \textbf{Ollama}. When the laptop is asleep,
+AI calls fail over to the \code{heuristic} provider and the rest of the app keeps working.
+
+\begin{lstlisting}[language=bash]
+# ---- On the laptop (the GPU box) ----
+# Ollama binds to 127.0.0.1 by default; it must listen on the LAN for the Pi to reach it.
+sudo systemctl edit ollama      # add:
+#   [Service]
+#   Environment="OLLAMA_HOST=0.0.0.0:11434"
+sudo systemctl restart ollama
+ollama pull qwen2.5-coder:7b    # chat / generation
+ollama pull nomic-embed-text    # embeddings (768-dim, matches AI_EMBED_DIM)
+
+# Verify from the Pi that the laptop is reachable:
+curl http://<laptop-ip>:11434/api/tags
+\end{lstlisting}
+
+\noindent Then on the Pi, point the two AI endpoints at the laptop:
+\begin{lstlisting}[language=bash]
+AI_PROVIDER=ollama
+AI_ENDPOINT=http://<laptop-ip>:11434        # chat + generation
+AI_EMBED_ENDPOINT=http://<laptop-ip>:11434  # embeddings (separate var, same host here)
+AI_MODEL=qwen2.5-coder:7b
+AI_EMBED_ENABLED=true
+AI_EMBED_MODEL=nomic-embed-text
+\end{lstlisting}
+
+\begin{infobox}
+\textbf{No restart needed.} \code{AI\_ENDPOINT} can also be set at runtime in
+\textbf{Settings $\rightarrow$ AI}, which persists an override in \code{app\_settings} that beats
+the environment; the provider cache invalidates on a \code{provider|model|endpoint} change. This
+is the easier path when the laptop's DHCP address moves — give it a static lease if you can.
+\end{infobox}
+
+\noindent\textbf{Two caveats specific to this split.}
+\begin{itemize}
+  \item \code{docker-compose.yml} does \emph{not} pass \code{AI\_ENDPOINT} through to the
+        \code{api} service, and hardcodes \code{DATABASE\_URL} to \code{db:5432}. Running the API
+        in Compose therefore needs a file edit; running it directly with \code{npm start} (as
+        above) reads \code{apps/api/.env} normally and needs none.
+  \item \code{AI\_PRIVACY=local-only} demotes \emph{only} the \code{anthropic} provider to
+        \code{heuristic}. It does \textbf{not} block \code{openai-compatible}, so a
+        ``local-only'' install pointed at a hosted OpenAI-compatible URL still sends data off-box.
+\end{itemize}
+
+\subsection{Optional extras on a Pi}
+\begin{longtable}{@{}p{3.6cm}p{10.8cm}@{}}
+\toprule
+\textbf{Subsystem} & \textbf{Cost on a Pi, and how to opt out} \\ \midrule
+Code Lab judge & First run builds \code{praxis-runner} from \code{infra/docker/runner} — Alpine plus
+\code{g++}, \code{openjdk21}, \code{go}, \code{python3}, \code{nodejs}, roughly 700\,MB--1\,GB, with a
+10-minute build timeout that a Pi 4 can approach. Each submission spawns one container per test case,
+serially, capped at \code{--memory=256m --cpus=0.75}. Trim the Dockerfile to
+\code{python3 nodejs bash} if you only need interpreted languages. \\
+Cyber Range & 36 lab templates, each its own \code{python:3.11-alpine} image built lazily on first
+launch, \code{--memory=256m --cpus=0.5}, reaped every 5 minutes. Fine on a Pi one lab at a time. \\
+Figures (TikZ) & Needs a TeX toolchain: \code{latex}+\code{dvisvgm} preferred,
+\code{pdflatex}+\code{pdftocairo} as fallback. Install
+\code{texlive-latex-recommended texlive-pictures dvisvgm poppler-utils} ($\approx$ 500\,MB).
+Missing TeX is handled gracefully — \route{GET}{/api/health} reports \code{figures.available:false}
+and diagrams fall back to a code block. \\
+Embeddings & Every embedding row is loaded into the Node heap and cosine similarity is computed in
+JS, so this is the main RAM pressure on a 2--4\,GB board. \code{AI\_EMBED\_ENABLED=false} disables
+the backfill loop and semantic search. \\
+\bottomrule
+\end{longtable}
+
+\begin{infobox}
+\textbf{\code{DEPLOYMENT\_PROFILE} is a label, not a switch.} It is read in exactly one place and
+surfaces in the boot log and \route{GET}{/api/health}; no code branches on it. Topology is decided
+entirely by \code{DATABASE\_URL}, \code{AI\_ENDPOINT}, and the scheduler/backfill toggles. Set it
+for your own bookkeeping, but do not expect it to move work anywhere. Note also that the Compose
+profile is spelled \code{pi} (not \code{pi-only}), and that \code{--profile pc-worker} matches no
+service — that command starts nothing.
+\end{infobox}
+
 \subsection{Mobile / Android}
 \code{apps/mobile} is an \textbf{Expo SDK 51 (managed) / React Native 0.74} client that shares
 the REST API. It currently ships two screens (Dashboard, Contests) via a lightweight
@@ -560,7 +1258,110 @@ Content is file-seeded (idempotent) at boot:
 % =====================================================================
 This section records the substantial changes made in the most recent development cycles.
 
-\subsection{Curriculum expansion \& AI overhaul (latest cycle)}
+\subsection{Whole-surface audit (current cycle)}
+Rather than fixing reported bugs, this cycle audited every surface --- including the ones nobody
+had complained about --- and confirmed 15 defects by reading the code path and reproducing the
+outcome. Almost all of them turned out to be one recurring shape, so it is worth naming:
+
+\begin{infobox}
+\small\textbf{The bug class: an error path that renders as success.} A handler calls \code{api()}, which faithfully returns \code{\{error\}} --- and the caller
+never looks. It proceeds to build its success UI from the failed response. What the user sees is
+not an error message but a \emph{wrong answer stated confidently}: an empty mentor bubble headed
+\code{Mentor \textperiodcentered\ Lundefined}, a 0\% scorecard for a paper that was never graded,
+``Solution revealed'' over a blank panel, a wrong flag reported for what was actually a 500. The
+cost is worse than a crash, because nothing signals that the result should be distrusted --- and
+several of these also \emph{committed} the bad state (cleared the session, advanced the hint
+level, appended a \code{``\ldots''} turn to a transcript that then got graded), so a retry could
+not recover. Every fix below therefore branches on the error \emph{first} and leaves the
+surrounding state untouched, so retrying replays the same step rather than skipping it.
+\end{infobox}
+
+\begin{itemize}
+  \item \textbf{Client, 10 fixes} — the copy button now moves with the visible code tab
+        (\code{showCodeTab()} as the single switch point); untimed practice no longer writes a
+        resumable ``timed test'' session; Studio pollers wait out the job (20-minute budget,
+        backoff, and give up only on \emph{repeated} contact loss rather than one blip); the mentor
+        hint, test submission, interview turn, lab-solution reveal, and flag-submission handlers
+        all branch on the error before touching state; the daily-plan Drill became tickable.
+  \item \textbf{Roadmap week links} — the week card carries its owning month
+        (\code{?period=}) instead of the client re-deriving one from the week's Monday. A week that
+        straddles a month boundary is listed under \emph{both} months, and \code{buildMonth()}
+        re-slices the topic pool per month, so it appears in two months' \code{weeks[]} with a
+        different theme and target in each --- while its standalone \code{plans} row is keyed by the
+        ISO week alone, so only one of the two is ever persisted. A date-derived lookup could
+        therefore open the card the user clicked and show them the \emph{other} month's version ---
+        or, on the first week of a month, a month with no stored plan at all, which dead-ended. The
+        supplied period is regex-validated (\code{\^{}\textbackslash d\{4\}-\textbackslash d\{2\}\$}) before use.
+  \item \textbf{Generation errors are typed, not sniffed} — a \code{GenRejected}/\code{GenInfra}
+        pair mirroring the lab generator's, with \code{classifyGenError()} branching on the error
+        \emph{type} rather than matching substrings of a message. Content-quality failures are now
+        recorded as \code{rejected} with a sentence the user can act on, instead of as
+        infrastructure \code{error} leaking a raw MySQL or JS message. Re-generating a quiz on the
+        same topic no longer dies on a UNIQUE constraint (\code{uniqueTitle()} plus a
+        conflict-tolerant insert as the backstop for the read-then-write race), and a
+        resources/practice run that inserted nothing reports
+        \code{inserted}/\code{duplicate}/\code{unusable} instead of being visually identical to one
+        that added six items.
+  \item \textbf{A past day is history, not a re-run} — \code{GET /api/plan?date=<past>} used to
+        rebuild the day from \emph{today's} live suggestions and present the result as what had been
+        planned. It now returns \code{recorded:false} for a day that never had a slate pinned, and
+        keeps the ticks and actual solves, which are real history. Writing progress against a
+        future date is a 400 and against an unrecorded past day a 409, and a malformed date is
+        rejected rather than silently rewritten to today, so a stray progress row can no longer be
+        the only trace of a day that never existed.
+  \item \textbf{Decay canonicalises before it counts} — raw platform tags are folded to canonical
+        slugs \emph{inside} the SQL, with both the \code{group by} and the \code{row\_number()}
+        partition keyed on the canonical slug. Summing per-raw-tag aggregates afterwards inflated
+        solved counts and widened the recent window. Tags that reach the aggregate with no mapping
+        are logged rather than dropped.
+  \item \textbf{Untagged submissions stopped disappearing} — \code{D.jsonArrayLeftJoin()} keeps
+        rows whose tag array is empty, and callers bucket them under an explicit
+        \code{UNTAGGED\_TAG}. The inner-join form silently deleted a submission from every
+        tag-based aggregate the moment its problem had no tags, which hid roughly 73\% of history
+        --- all of AtCoder, most of LeetCode --- from the weakness and decay engines. A gap that is
+        visible is worth far more than one that is merely absent.
+  \item \textbf{\code{D.afterFirst()} replaces \code{afterLast()}}, whose two branches silently
+        disagreed: the Postgres form took the segment after the first delimiter but stopped at the
+        next, while the MySQL form took everything after the \emph{last} one. For
+        \code{item\_id = 'platform:problemId'}, where a problem id may itself contain a colon
+        (AtCoder and GfG slugs do), both were wrong. It now matches \code{splitItemId()}: split
+        once, keep the whole remainder.
+  \item \textbf{Verification} — 91 API tests passing, \code{tsc --noEmit} clean, and a sweep of
+        every static \code{GET} the client issues (32 endpoints) returning 200. Two process-level
+        traps worth recording: two \code{tsx watch} instances were fighting over port 4000, so the
+        API had been serving \emph{stale code} while changes were being verified against it; and
+        because the integration suite runs against that live server, editing any file under
+        \code{apps/api/} mid-run triggers a reload that fails the in-flight tests for reasons that
+        have nothing to do with the code.
+\end{itemize}
+
+\subsection{General-purpose chat (previous cycle)}
+\begin{itemize}
+  \item \textbf{A plain ``talk to the model'' surface} — \code{ai/chat.ts} with migration
+        \textbf{017} (\code{chat\_conversations}, \code{chat\_messages}), view \code{\#/chat} with a
+        thread rail, rename/delete, and deep-linkable \code{\#/chat/<id>}. See \emph{General chat:
+        the surface with no grounding} above for the design.
+  \item \textbf{The never-fabricate-a-reply contract} — chat is the one surface whose output is
+        \emph{persisted}, so it does not use \code{chatWithFallback()}: a failed turn returns a 200
+        carrying a typed \code{status} and a human-readable reason, and writes \textbf{no} assistant
+        row. Red note for a live failure, amber for one found unanswered on load.
+  \item \textbf{\code{/retry} re-answers rather than re-asks} — the stored trailing question is
+        answered in place through the same \code{answerTurn()}, so a retry cannot append a duplicate
+        user turn or drift from the first attempt.
+  \item \textbf{Empty JSON bodies no longer 400 before the handler} (\code{server.ts}) — Fastify's
+        stock parser rejected bodyless POSTs with a message about content types; an empty body now
+        parses to \code{\{\}} so each route's own validation reports the real fault, and malformed
+        JSON says so in plain words. Caught by an integration test — the web client always sends
+        \code{JSON.stringify(b || \{\})}, so the browser could not reach it.
+  \item \textbf{Tests} — 91 passing (up from 80): unit coverage of \code{deriveTitle} and the
+        \code{withinBudget} context trim, and six live integration tests asserting the
+        \emph{invariants} (a failed turn persists no assistant row; a non-owner gets 404, not 403;
+        retry leaves exactly one user row) so they hold whether the configured model answers, times
+        out, or is absent. Scratch threads are cleaned up via \code{t.after} so a failing assertion
+        cannot leave rows in a real user's conversation rail.
+\end{itemize}
+
+\subsection{Curriculum expansion \& AI overhaul (previous cycle)}
 See the companion dossier \code{docs/report/praxis-ai-and-curriculum.tex} for the full write-up.
 \begin{itemize}
   \item \textbf{11 new self-contained tracks} (226 lessons, $\sim$285k words), taking the platform to
@@ -726,6 +1527,8 @@ history) make several high-leverage AI features cheap to add. Proposed, roughly 
 \subsection{Interaction \& reach}
 \begin{enumerate}[leftmargin=1.5em, resume]
   \item \textbf{Conversational daily check-in} — a chat/voice coach that reads the plan and nudges.
+        \emph{Partly unblocked:} the general chat surface (\code{\#/chat}) now exists with saved
+        threads; what remains is grounding a thread in the day's plan and initiating the nudge.
   \item \textbf{Multi-modal intake} — OCR a contest problem from a screenshot into the Mentor.
   \item \textbf{Guided lab exploitation} — Socratic, level-gated hints for Cyber-Range labs,
         mirroring the DSA Mentor.
