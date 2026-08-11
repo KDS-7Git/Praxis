@@ -12,6 +12,8 @@ import { getDailyPlan, getPlanProgress, setPlanProgress, PLAN_DATE_RE } from './
 import { getRoadmap, getPostmortem, getRoadmapHistory, getDayDetail, getActuals, MONTH_RE } from './roadmap.js';
 import { getTopicDecay, getTopicDecayReport } from './decay.js';
 import { startInterview, interviewTurn, evaluateInterview } from './interview.js';
+import { initialState } from './interview-phase.js';
+import { clampLevel } from './mentor.js';
 import { listConversations, createConversation, renameConversation, deleteConversation, getMessages, sendMessage, retryLast } from './chat.js';
 
 export async function aiRoutes(app: FastifyInstance) {
@@ -149,7 +151,10 @@ export async function aiRoutes(app: FastifyInstance) {
     }
     // No platform given → let startInterview draw from the user's own platforms (see below);
     // this used to hardcode 'codeforces', so every "just start an interview" was a CF interview.
-    return startInterview(uid, plat || undefined, mode, level, String(b.company || '').trim() || undefined);
+    const started = await startInterview(uid, plat || undefined, mode, level, String(b.company || '').trim() || undefined);
+    // The round opens in the `clarify` phase. The client echoes this back on every turn, exactly
+    // like the transcript, and the server re-validates it (normalizeState) rather than trusting it.
+    return { ...started, state: initialState() };
   });
   /** Companies we can actually source an interview for — real tagged problems or a known style. */
   app.get('/api/interview/companies', async (req, reply) => {
@@ -163,17 +168,35 @@ export async function aiRoutes(app: FastifyInstance) {
   });
   app.post('/api/interview/turn', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
-    if (rateLimited(req, reply, 'iv-turn', 30, 60000)) return;
-    const b = (req.body ?? {}) as { problem?: any; transcript?: any[]; message?: string; wantHint?: boolean; code?: string };
+    // 20, not 30: a turn is now two model calls (the silent examiner, then the interviewer), and
+    // 20/min is still an order of magnitude above human interview pace.
+    if (rateLimited(req, reply, 'iv-turn', 20, 60000)) return;
+    const b = (req.body ?? {}) as {
+      problem?: any; transcript?: any[]; message?: string; wantHint?: boolean; code?: string;
+      state?: any; mode?: string; level?: number; company?: string; hintCount?: number;
+    };
     if (!b.message) return reply.code(400).send({ error: 'message is required' });
-    return interviewTurn({ problem: b.problem ?? {}, transcript: capTranscript(b.transcript), message: String(b.message).slice(0, 4000), wantHint: !!b.wantHint, code: b.code ? String(b.code).slice(0, 10000) : undefined });
+    return interviewTurn({
+      problem: b.problem ?? {}, transcript: capTranscript(b.transcript),
+      message: String(b.message).slice(0, 4000), wantHint: !!b.wantHint,
+      code: b.code ? String(b.code).slice(0, 10000) : undefined,
+      // Client-held, never trusted: normalizeState validates the phase against the enum, clamps the
+      // counters, and refuses to rewind below the floor implied by the transcript itself.
+      state: b.state,
+      mode: b.mode === 'code' ? 'code' : 'whiteboard',
+      // Level and company reached the OPENING message only, so from turn two an L5 staff round was
+      // prompted byte-identically to an L1 warm-up and the company profile never reached the room.
+      level: clampLevel(b.level),
+      company: String(b.company ?? '').trim().slice(0, 64),
+      hintCount: Math.max(0, Math.min(50, Number(b.hintCount) || 0)),
+    });
   });
   app.post('/api/interview/evaluate', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
     if (rateLimited(req, reply, 'iv-eval', 10, 60000)) return;
-    const b = (req.body ?? {}) as { problem?: any; transcript?: any[]; code?: string; hintCount?: number; submit?: { passed: number; total: number } | null; integrity?: { away?: number; exits?: number } };
+    const b = (req.body ?? {}) as { problem?: any; transcript?: any[]; code?: string; hintCount?: number; submit?: { passed: number; total: number } | null; integrity?: { away?: number; exits?: number }; state?: any };
     const integrity = { away: Math.max(0, Number(b.integrity?.away) || 0), exits: Math.max(0, Number(b.integrity?.exits) || 0) };
-    return evaluateInterview({ problem: b.problem ?? {}, transcript: capTranscript(b.transcript), code: b.code ? String(b.code).slice(0, 10000) : undefined, hintCount: Number(b.hintCount) || 0, submit: b.submit || null, integrity });
+    return evaluateInterview({ problem: b.problem ?? {}, transcript: capTranscript(b.transcript), code: b.code ? String(b.code).slice(0, 10000) : undefined, hintCount: Number(b.hintCount) || 0, submit: b.submit || null, integrity, state: b.state });
   });
 
   app.get('/api/mentor/profile', async (req, reply) => {

@@ -17,6 +17,12 @@ import { levelSpec, preferHard, byHardness, type LevelSpec } from './levels.js';
 import { twistProblem, twistedProblemId, generateCompanyProblem, type TwistedProblem } from './twist.js';
 import { gfgProblemsByCompany } from './problemsets.js';
 import { gfgTagFor, companyStyleBrief } from './companies.js';
+import {
+  PHASES, advancePhase, composeTurn, fallbackTurn, initialState, isSatisfied, maxTurnsFor,
+  mergeProbed, normalizeState, oneQuestion, phaseIndexOf, phaseSpec,
+  type IvState, type Phase,
+} from './interview-phase.js';
+import { assessAnswer, noAssessment } from './interview-examiner.js';
 
 interface Msg { role: 'user' | 'assistant'; content: string; }
 
@@ -43,20 +49,26 @@ async function interviewerSay(sys: string, user: string, fallback: string): Prom
  * left the model with no structural record of what IT had already said. A 7B local model handed
  * that blob reliably re-asked its previous question almost verbatim — the "it repeats itself /
  * ignores my answer" bug. Passing genuine alternating user/assistant messages is what makes the
- * model treat its own prior questions as already asked. A light presence/frequency penalty
- * discourages the remaining near-duplicates.
+ * model treat its own prior questions as already asked.
  */
 async function interviewerTurnChat(
   msgs: ChatMessage[], sys: string, fallback: string,
+  opts: { maxTokens?: number; temperature?: number; json?: boolean } = {},
 ): Promise<{ text: string; provider: string }> {
   const id = getProvider().id;
   if (id === 'heuristic') return { text: fallback, provider: 'heuristic' };
   try {
     const text = String(await chat([{ role: 'system', content: sys }, ...msgs], {
-      maxTokens: 220,
-      // A pinch more spread than the old 0.5: identical prompts at low temperature are exactly
-      // what produced identical questions two turns running.
-      temperature: 0.7,
+      // 320, not 220: the speaking turn now returns {"ack","question"} and two JSON fields do not
+      // fit in 220. A truncated JSON reply is not a harmless degradation — on Ollama it lands in the
+      // reasoning-trace salvage path, which returns the model's *thinking* as the interviewer's line
+      // under the real provider id, so it looks like a genuine turn and is replayed forever.
+      maxTokens: opts.maxTokens ?? 320,
+      // Back down from 0.7. That was raised to fight repetition, but temperature only varies
+      // WORDING — which is how the repeat slipped past the already-asked list in the first place
+      // (fresh phrasing, same question). Repetition is the topic ledger's job now.
+      temperature: opts.temperature ?? 0.5,
+      json: opts.json,
       model: MODELS.chat, timeoutMs: config.ai.chatTimeoutMs,
     })).trim();
     return text ? { text, provider: id } : { text: fallback, provider: 'heuristic' };
@@ -80,7 +92,7 @@ async function interviewerTurnChat(
  * the actual problem. Everything the interviewer says is now grounded in the same resolved
  * statement + private brief the mentor uses.
  */
-async function groundProblem(p: any): Promise<{ platform: string; problem: ResolvedProblem; isCustom: boolean }> {
+async function groundProblem(p: any): Promise<{ platform: string; problem: ResolvedProblem; isCustom: boolean; extension?: string }> {
   // A twisted problem exists nowhere upstream — the statement the client holds IS the problem.
   // It must be checked BEFORE the slug and platform branches, both of which would try to
   // re-resolve it and hand back the original the twist was derived from.
@@ -89,6 +101,10 @@ async function groundProblem(p: any): Promise<{ platform: string; problem: Resol
     if (text) {
       return {
         platform: 'twist', isCustom: true,
+        // The twist's verbal follow-up survives the rebuild. groundProblem reconstructs the problem
+        // field-by-field, which is why `extension` — generated at start, documented as the
+        // interviewer's mid-round escalation, advertised in the UI — reached no prompt at all.
+        extension: String(p?.extension ?? '').trim() || undefined,
         problem: {
           problemId: String(p?.id ?? 'twist'), name: probName(p), rating: null,
           tags: [], difficulty: p?.difficulty ?? null, statement: text.slice(0, 4000),
@@ -134,20 +150,38 @@ async function groundProblem(p: any): Promise<{ platform: string; problem: Resol
 }
 
 /**
- * What the INTERVIEWER may see. Deliberately withholds `optimal` — the full algorithm and its
- * complexity — at every turn. An interviewer never legitimately reveals it, and the mentor path
+ * What the SPEAKING interviewer may see. Deliberately withholds `optimal` — the full algorithm and
+ * its complexity — at every turn. An interviewer never legitimately reveals it, and the mentor path
  * taught us that a 7–9B model hands over whatever is in its context the moment someone says
- * "I'm stuck", no matter how the system prompt is worded. Restatement grounds it, keyInsight lets
- * it judge whether the candidate is on track and nudge, pitfalls let it spot a wrong path.
+ * "I'm stuck", no matter how the system prompt is worded. Correctness judgement is not lost by this:
+ * it moved to `assessAnswer`, a call that sees `optimal` and never speaks (interview-examiner.ts).
+ *
+ * `pitfalls` is now phase-gated, and that is a bug fix rather than a tidy-up. It is defined as
+ * "common WRONG approaches / edge cases", so during the approach discussion it was the only
+ * concrete material in the speaker's context — and an interviewer told to probe, holding nothing but
+ * a list of edge cases, probes edge cases. That is the mechanical origin of the "it keeps asking
+ * about k > n" loop. Edge cases belong to the phases where edge cases are the point.
  */
-function interviewerBrief(brief: SolutionBrief): string {
-  if (!brief.understood) {
+function interviewerBrief(brief: SolutionBrief, phase: Phase, extension?: string): string {
+  // `understood` is a hardcoded literal in normalizeBrief, not a measurement, so it cannot gate
+  // this: an empty brief arrives flagged `understood: true` and used to render the header
+  // "PRIVATE GROUND TRUTH" above the single line "- What it really asks: " with nothing after the
+  // colon — maximum asserted confidence over zero content. Gate on actual content instead.
+  if (!brief.restatement.trim() && !brief.optimal.trim()) {
     return 'You could NOT reliably derive this problem. Judge only what the candidate actually says and writes, ask them to justify their claims, and do NOT assert that an approach is right or wrong on a guess.\n';
   }
+  const edgePhase = phase === 'complexity' || phase === 'dryrun';
   const parts = [
     `- What it really asks: ${brief.restatement}`,
     brief.keyInsight ? `- The unlocking idea (NEVER state it; only steer toward it): ${brief.keyInsight}` : '',
-    brief.pitfalls ? `- Wrong/suboptimal paths and missed edge cases to watch for: ${brief.pitfalls}` : '',
+    edgePhase && brief.pitfalls ? `- Wrong/suboptimal paths and missed edge cases to watch for: ${brief.pitfalls}` : '',
+    // The L5 twist's follow-up was generated, documented as "the interviewer's follow-up to raise
+    // verbally", advertised in the UI — and read by nobody. It reaches a prompt now, gated so it
+    // cannot leak into the statement before the candidate has committed to an approach.
+    extension && !edgePhase && phase !== 'clarify' && phase !== 'approach'
+      ? `- A FOLLOW-UP you may raise once their approach is committed (never before, never as part of the statement): ${extension}` : '',
+    extension && edgePhase
+      ? `- A FOLLOW-UP you may raise now that their approach is committed: ${extension}` : '',
   ].filter(Boolean);
   return 'PRIVATE GROUND TRUTH — never quoted, never revealed, used only to stay correct:\n' + parts.join('\n') + '\n';
 }
@@ -554,47 +588,207 @@ export async function startInterview(
   };
 }
 
-export async function interviewTurn(o: { problem: any; transcript: Msg[]; message: string; wantHint?: boolean; code?: string }) {
-  const { platform, problem, isCustom } = await groundProblem(o.problem);
+/**
+ * One interviewer turn: JUDGE, then SPEAK.
+ *
+ * The old single call could not do this job. It had no reference solution (withheld on purpose), no
+ * notion of where in the round it was, and an action set of exactly {probe, push} — so "yes, that's
+ * correct, now write it" was not a producible output and the round never advanced. Now:
+ *
+ *   1. `assessAnswer` judges the last message against `optimal` and never speaks. It must produce a
+ *      witness input before it may call anything wrong, and it answers "unclear" when the candidate
+ *      was merely imprecise — which is what stops the interviewer objecting to a reading of the
+ *      candidate's words that the candidate did not mean.
+ *   2. `isSatisfied` decides in CODE whether the phase closes; a flawed answer cannot close one.
+ *   3. The speaker gets the verdict, the credit, the symptom and the witness — never the fix, never
+ *      the reference algorithm — plus one explicit MOVE for that verdict.
+ */
+export async function interviewTurn(o: {
+  problem: any; transcript: Msg[]; message: string; wantHint?: boolean; code?: string;
+  state?: unknown; mode?: 'code' | 'whiteboard'; level?: number; company?: string; hintCount?: number;
+}) {
+  const { platform, problem, isCustom, extension } = await groundProblem(o.problem);
   const brief = await getOrBuildBrief(platform, problem, isCustom).catch(() => null);
-  const sys = `You are a technical interviewer in a LIVE coding interview for "${problem.name ?? probName(o.problem)}". You are the INTERVIEWER, not a solver.
-STRICT RULES — follow them exactly:
-- NEVER reveal the solution: no algorithm/technique that solves it, no pseudocode, no code, no step-by-step method — not even partially.
-- ${o.wantHint
-    ? 'The candidate ASKED for a hint: give exactly ONE tiny nudge (a guiding question or a direction to think in), never the actual approach or code.'
-    : 'The candidate did NOT ask for a hint: do NOT give any hint, approach, or answer. Only ask a probing question or push them to the next step.'}
-- If they are stuck, ask what they have tried and why; make THEM reason. Do not solve it for them.
-- Ground every word in the problem facts below. If the candidate asserts something about the problem that those facts contradict, correct that specific point plainly without giving away the approach.
-- Reply in 1-3 short sentences, Socratic and specific.`;
-  const codeCtx = o.code && o.code.trim() ? `\n[Candidate's current code]\n${o.code.slice(0, 2000)}\n` : '';
-  const fb = o.wantHint
-    ? 'A small nudge: think about what information you\'re recomputing — is there a structure that would let you look it up instead? What would that do to your complexity?'
-    : 'Okay. What\'s the time and space complexity of that, and how would you handle the tricky cases (empty input, duplicates, overflow)?';
-  const ground = problemFacts(problem, isCustom) + (brief ? interviewerBrief(brief) : '');
+  const mode = o.mode === 'code' ? 'code' : 'whiteboard';
+  const modeWord = mode === 'code' ? 'coding' : 'whiteboard';
 
-  // Real alternating turns. The problem facts ride on the FIRST user message (so they stay in
-  // context without being re-sent every turn), then the actual back-and-forth follows with its
-  // true roles — this is what stops the model re-asking a question it already asked.
-  const hist = (o.transcript || []).filter((m) => (m?.content ?? '').trim());
-  const msgs: ChatMessage[] = [{ role: 'user', content: `${ground}\nThe interview starts now. Greet nothing — just conduct it.` }];
+  // The client pushes the candidate's message into its transcript AND posts it as `message`, so the
+  // assembled array used to end with the same user turn twice — with the operator-level directives
+  // glued to the duplicate. Drop the echo.
+  let hist = (o.transcript || []).filter((m) => (m?.content ?? '').trim());
+  const last = hist[hist.length - 1];
+  if (last && last.role === 'user' && last.content.trim() === String(o.message ?? '').trim()) {
+    hist = hist.slice(0, -1);
+  }
+
+  const state = normalizeState(o.state, hist);
+  const spec = phaseSpec(state.phase);
+  const a = await assessAnswer({
+    problem, isCustom, brief, spec, state, transcript: hist,
+    message: o.message, code: o.code, wantHint: o.wantHint,
+  });
+  const adv = advancePhase({ ...state, probed: mergeProbed(state.probed, a.settles, a.opens) },
+    { satisfied: isSatisfied(a), mode });
+  const nextState: IvState = adv.state;
+  const speakingPhase = adv.advanced ? adv.spec : adv.prevSpec;
+
+  // Facts and the private brief live in the SYSTEM message now. They used to sit in a `user` message
+  // while the system prompt said "Ground every word in the problem facts below" — a deictic that
+  // resolved to nothing, since the system message ended two lines later. Worse, it meant the block
+  // headed "PRIVATE GROUND TRUTH — never revealed" was spoken in the candidate's own voice.
+  const sys = `You are the interviewer in a live ${modeWord} interview for "${problem.name ?? probName(o.problem)}". You are the INTERVIEWER, not a solver and not a grader — you speak to the candidate.
+
+WHAT YOU MAY NEVER DO:
+- NEVER reveal the solution: no algorithm/technique that solves it, no pseudocode, no code, no step-by-step method — not even partially.
+- NEVER state the fix for a mistake. Name the symptom, or hand them the input that breaks it, and let them find it themselves.
+- NEVER contradict the EXAMINER'S JUDGEMENT you are given below. It was produced by tracing the candidate's own words against the reference solution, which you do not have. Your own hunch about their approach does not override it. If it says their answer is correct, you say so out loud.
+- NEVER re-raise a topic listed as settled, in any wording.
+
+EVERY TURN HAS EXACTLY TWO PARTS:
+1. "ack" — one short sentence naming, specifically, what the candidate just got right, in their own terms. Not flattery, not a summary: name the thing. If the judgement credits nothing, say briefly what is still not established instead — never invent credit.
+2. "question" — ONE question. Not two. No "also", no "and how would you…", no second question mark. It must move the CURRENT PHASE forward, and it must not touch a settled topic.
+
+Reply ONLY as JSON: {"ack":"...","question":"..."}
+Each field is at most two sentences of plain speech — no markdown, no lists, no code.
+
+${problemFacts(problem, isCustom)}${brief ? interviewerBrief(brief, speakingPhase.id, extension) : ''}`;
+
+  const codeCtx = o.code && o.code.trim() ? `\n[Candidate's current code]\n${o.code.slice(0, 2000)}\n` : '';
+  const idx = phaseIndexOf(speakingPhase.id);
+  const budget = maxTurnsFor(adv.prevSpec, mode);
+  const settled = nextState.probed.filter((p) => p.settled).map((p) => p.topic);
+  const open = nextState.probed.filter((p) => !p.settled).map((p) => p.topic);
+  const witnessLine = a.witness
+    ? `${a.witness.input} → their algorithm returns ${a.witness.theirs}, the correct answer is ${a.witness.expected}`
+    : '—';
+
+  // The already-asked list, un-decapitated. `slice(0, 160)` kept each turn's OPENING and threw away
+  // its trailing clause — which, in English and emphatically in this interviewer's voice ("Wait, I
+  // think there's a misunderstanding about…"), is where the question lives. Measured on the round
+  // that motivated this: two consecutive entries whose kept slice contained no question mark at all,
+  // so the model was shown a list of preambles, dutifully varied its phrasing, and re-asked the same
+  // question. Taking the TAIL keeps the question and drops the framing.
+  const tails = hist.filter((m) => m.role === 'assistant').slice(-3)
+    .map((m) => `- ${m.content.replace(/\s+/g, ' ').slice(-200)}`).join('\n');
+
+  const move = turnMove(a, adv, mode, !!o.wantHint, o.hintCount || 0);
+  const directive = `
+
+[EXAMINER'S JUDGEMENT of the message above — private, never quote or mention it]
+Verdict: ${a.verdict}${a.precision === 'ambiguous' ? ' — their statement is not precise enough to be judged' : ''}
+Genuinely correct: ${a.correct.join(' | ') || 'nothing yet'}
+Not yet committed to: ${a.missing.join(' | ') || '—'}
+Flaw to raise: ${a.flaw || '—'}
+Input that breaks it: ${witnessLine}
+${a.note ? `Examiner's note: ${a.note}\n` : ''}[ROUND STATE]
+Phase ${idx + 1}/${PHASES.length}: ${speakingPhase.label} — ${speakingPhase.goal}
+This phase closes when: ${speakingPhase.satisfied}
+This is turn ${adv.advanced ? 1 : state.turnsInPhase + 1} of ${budget} in this phase.
+SETTLED — never raise again, in any wording: ${settled.join(', ') || 'nothing yet'}
+Still open: ${open.join(', ') || 'nothing'}${tails ? `\nQuestions you have already asked (do not repeat them or paraphrase them):\n${tails}` : ''}
+
+${move}`;
+
+  // msgs[0] must stay `user` (Anthropic requires a user-first array). What it must NOT say is that
+  // the interview is starting — that clause was the only temporal statement in the whole turn path,
+  // it asserted t=0 on every single call, and it is why turn four still opened like turn one.
+  const msgs: ChatMessage[] = [{
+    role: 'user',
+    content: `[Round context] A live ${modeWord} round${o.level ? ` at level ${o.level}` : ''}${o.company ? ` for a ${o.company} interview` : ''}. You are MID-INTERVIEW, at phase ${idx + 1} of ${PHASES.length} (${speakingPhase.label}). Do not greet, do not restate the problem, do not start over.`,
+  }];
   for (const m of hist) msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content });
-  // Explicitly name what has already been asked. Belt-and-braces on top of the real roles: a small
-  // local model still drifts toward its favourite question, and naming them is cheap.
-  const asked = hist.filter((m) => m.role === 'assistant').map((m) => m.content).slice(-4);
-  const antiRepeat = asked.length
-    ? `\n\n[You have ALREADY asked these — do not ask any of them again, and do not paraphrase them. Move the interview forward to something new:]\n${asked.map((a) => `- ${a.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}`
-    : '';
-  msgs.push({ role: 'user', content: `${o.message}${codeCtx}${antiRepeat}` });
-  return interviewerTurnChat(msgs, sys, fb);
+  msgs.push({ role: 'user', content: `${o.message}${codeCtx}${directive}` });
+
+  const fb = fallbackTurn(a, adv.prevSpec, adv.spec, adv.advanced);
+  const said = await interviewerTurnChat(msgs, sys, fb, { json: true, maxTokens: 320 });
+
+  let text = said.text;
+  if (said.provider !== 'heuristic') {
+    try {
+      const j = parseJSON<{ ack?: string; question?: string }>(said.text);
+      const composed = composeTurn(j?.ack, j?.question, a);
+      // A JSON reply that parses to nothing usable is worse than the prose it replaced; keep the raw
+      // text (one question only) rather than shipping an empty interviewer turn.
+      text = composed || oneQuestion(said.text);
+    } catch {
+      text = oneQuestion(said.text);
+    }
+  }
+
+  return {
+    text, provider: said.provider,
+    state: nextState,
+    phase: nextState.phase,
+    phaseLabel: speakingPhase.label,
+    phaseIndex: idx + 1,
+    phaseCount: PHASES.length,
+    verdict: a.verdict,
+    done: nextState.phase === 'wrapup' && adv.forcedByBudget,
+    // Deliberately NOT returned: flaw, witness, missing, note. The client mirrors its whole state
+    // into localStorage, so shipping the witness would hand the candidate the counterexample and
+    // its expected answer.
+  };
+}
+
+/**
+ * The per-verdict action set, generated adjacent to the turn.
+ *
+ * This replaces the old standing order — "Only ask a probing question or push them to the next
+ * step" — which is the sentence that made agreement unrenderable. The `unclear` branch is the one
+ * that fixes the specific failure that started this: when the examiner could not pin the answer
+ * down, the interviewer is forbidden from challenging at all, because any objection it makes is a
+ * guess about which reading the candidate meant.
+ */
+function turnMove(
+  a: ReturnType<typeof noAssessment>,
+  adv: { advanced: boolean; forcedByBudget: boolean; prevSpec: { label: string; satisfied: string }; spec: { label: string; goal: string } },
+  mode: 'code' | 'whiteboard', wantHint: boolean, hintCount: number,
+): string {
+  const lines: string[] = [];
+  if (a.verdict === 'unclear' || a.precision === 'ambiguous') {
+    lines.push(`YOUR MOVE: challenge NOTHING this turn — the examiner could not pin their answer down, so any objection you make now is a guess. Ask them to commit to exactly one of the items under "Not yet committed to", quoting the alternatives back to them so it is answerable in one line.`);
+  } else if (a.verdict === 'correct' && adv.advanced) {
+    lines.push(`YOUR MOVE: confirm plainly that this is correct, and CLOSE this phase in your ack. Your question must open the next phase: ${adv.spec.label} — ${adv.spec.goal}. Ask nothing further about ${adv.prevSpec.label}.`);
+  } else if (a.verdict === 'correct') {
+    lines.push(`YOUR MOVE: confirm the part that is right, then ask for the one thing still missing before this phase can close: ${adv.prevSpec.satisfied}`);
+  } else if (a.verdict === 'partly-correct') {
+    lines.push('YOUR MOVE: credit the part that is right FIRST and by name. Then raise the flaw as a question: hand them the input that breaks it and ask what their algorithm returns on it. Do not tell them the answer, and do not tell them what to change.');
+  } else if (a.verdict === 'wrong') {
+    lines.push('YOUR MOVE: credit whatever the examiner listed as correct — say it even if it is small. Then hand them the input that breaks it and ask them to trace their own algorithm on it out loud. Do not name the bug; the trace is what should show it to them.');
+  } else {
+    lines.push(`YOUR MOVE: if that was a legitimate clarification about the problem, answer it in one line, then bring them back to ${adv.prevSpec.label}.`);
+  }
+  if (adv.forcedByBudget) {
+    lines.push(`PHASE BUDGET SPENT: this is the last turn of ${adv.prevSpec.label}. Close it in your ack with one line on where they got to — including what is still unresolved — and make your question the opening of ${adv.spec.label}.`);
+  }
+  if (adv.advanced && adv.spec.label === 'Code') {
+    lines.push(mode === 'code'
+      ? 'They may now write code in the editor — say so explicitly.'
+      : 'This is a whiteboard round: ask for pseudocode on the pad, not compilable code.');
+  }
+  if (wantHint) {
+    lines.push('THE CANDIDATE ASKED FOR A HINT: your question may be a leading one — point at the property they should look at — but it must still be a question, and it must not name the technique or the fix.'
+      + (hintCount >= 3 ? ` They have asked for ${hintCount} hints now; make this nudge smaller than the last one.` : ''));
+  }
+  return lines.join('\n');
 }
 
 const clampScore = (n: any) => Math.max(0, Math.min(10, Math.round(Number(n) || 0)));
 
-export async function evaluateInterview(o: { problem: any; transcript: Msg[]; code?: string; hintCount?: number; submit?: { passed: number; total: number } | null; integrity?: { away: number; exits: number } }) {
+export async function evaluateInterview(o: { problem: any; transcript: Msg[]; code?: string; hintCount?: number; submit?: { passed: number; total: number } | null; integrity?: { away: number; exits: number }; state?: unknown }) {
   const convo = (o.transcript || []).map((m) => `${m.role === 'user' ? 'Candidate' : 'Interviewer'}: ${m.content}`).join('\n');
   const codeCtx = o.code && o.code.trim() ? `\nCandidate's code:\n${o.code.slice(0, 3000)}` : '\nCandidate wrote NO code.';
   const judgeCtx = o.submit ? `\nAutomated judge: ${o.submit.passed}/${o.submit.total} tests passed.` : '';
   const hintCtx = o.hintCount ? `\nThe candidate asked for ${o.hintCount} hint(s).` : '';
+  // A phase can close on its turn budget rather than on a correct answer. When that happens the
+  // unresolved topic stays on the ledger instead of being silently dropped, and this is where it
+  // lands: the scorecard is the one place a concern the round moved past still has to be answered
+  // for. Without it, "the interviewer moved on" would read to the candidate as "I got that right".
+  const unresolved = (normalizeState(o.state, o.transcript).probed || [])
+    .filter((p) => !p.settled).map((p) => p.topic);
+  const openCtx = unresolved.length
+    ? `\nTopics the interviewer raised and the candidate did NOT resolve: ${unresolved.join(', ')}.`
+    : '';
   const away = (o.integrity?.away || 0) + (o.integrity?.exits || 0);
   const integCtx = away ? `\nProctoring: the candidate left the interview screen ${away} time(s) mid-session (tab-switch / exited full-screen) — treat this as a possible integrity concern and factor it into communication/overall.` : '';
   // Grade against the REAL problem and its real optimal solution. Previously the evaluator saw only
@@ -622,7 +816,7 @@ Respond ONLY as JSON:
   try {
     const r = parseJSON<any>(await generate(
       sys,
-      `${problemFacts(problem, isCustom)}${truth}\nTranscript:\n${convo}${codeCtx}${judgeCtx}${hintCtx}${integCtx}`,
+      `${problemFacts(problem, isCustom)}${truth}\nTranscript:\n${convo}${codeCtx}${judgeCtx}${hintCtx}${integCtx}${openCtx}`,
       { json: true, maxTokens: 420, temperature: 0.3, timeoutMs: config.ai.chatTimeoutMs },
     ));
     const overall = clampScore(r.overall ?? (Number(r.correctness) + Number(r.approach) + Number(r.communication)) / 3);

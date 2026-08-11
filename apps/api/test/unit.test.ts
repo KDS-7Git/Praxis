@@ -14,6 +14,11 @@ import { deriveTitle, withinBudget } from '../src/ai/chat.js';
 import { htmlToMarkdown, clipMarkdown } from '../src/integrations/html-md.js';
 import { chunkDocument } from '../src/ai/chunk.js';
 import { buildLexical, contentTerms } from '../src/ai/lexical.js';
+import {
+  PHASES, advancePhase, composeTurn, fallbackTurn, initialState, isSatisfied, mergeProbed,
+  normalizeState, oneQuestion, phaseFloor, phaseSpec, type Assessment,
+} from '../src/ai/interview-phase.js';
+import { normalizeAssessment, noAssessment } from '../src/ai/interview-examiner.js';
 
 test('password hashing round-trips and rejects wrong password', () => {
   const h = hashPassword('correct horse battery staple');
@@ -650,5 +655,172 @@ test('content terms drop question scaffolding but keep the technical shape', () 
   assert.ok(terms.includes('tcp') && terms.includes('udp'));
   for (const stop of ['what', 'the', 'between', 'difference']) {
     assert.ok(!terms.includes(stop), `${stop} is scaffolding, not signal`);
+  }
+});
+
+// ── Interview phase machine ─────────────────────────────────────────────────
+// These are the anti-stall invariants. The bug they exist to prevent: an interviewer that probed the
+// same edge case on three consecutive turns, never acknowledged a correct answer, and never let the
+// candidate reach the editor. Each guard below is the code half of a prompt instruction, because a
+// prompt is a request and these have to hold.
+
+const asmt = (o: Partial<Assessment> = {}): Assessment => ({ ...noAssessment(), ...o });
+
+test('a phase advances when its criterion is satisfied', () => {
+  const adv = advancePhase({ ...initialState(), phase: 'approach' }, { satisfied: true, mode: 'code' });
+  assert.equal(adv.state.phase, 'complexity');
+  assert.equal(adv.advanced, true);
+  assert.equal(adv.forcedByBudget, false);
+  assert.equal(adv.state.turnsInPhase, 0, 'the new phase starts with a fresh budget');
+});
+
+test('a phase advances when its turn budget is spent, even unsatisfied', () => {
+  const spec = phaseSpec('approach');
+  const adv = advancePhase(
+    { ...initialState(), phase: 'approach', turnsInPhase: spec.maxTurns - 1 },
+    { satisfied: false, mode: 'code' },
+  );
+  assert.equal(adv.state.phase, 'complexity', 'the round cannot stall on one phase forever');
+  assert.equal(adv.forcedByBudget, true, 'and the scorecard is told it was forced');
+});
+
+test('an unsatisfied phase inside its budget does not advance', () => {
+  const adv = advancePhase({ ...initialState(), phase: 'approach' }, { satisfied: false, mode: 'code' });
+  assert.equal(adv.state.phase, 'approach');
+  assert.equal(adv.state.turnsInPhase, 1);
+});
+
+test('wrap-up is terminal and phases never run backwards', () => {
+  const adv = advancePhase({ ...initialState(), phase: 'wrapup', turnsInPhase: 9 }, { satisfied: true, mode: 'code' });
+  assert.equal(adv.state.phase, 'wrapup');
+  assert.equal(adv.advanced, false);
+});
+
+test('a whiteboard round gets the smaller code budget', () => {
+  const at = (mode: 'code' | 'whiteboard') => advancePhase(
+    { ...initialState(), phase: 'code', turnsInPhase: 2 }, { satisfied: false, mode });
+  assert.equal(at('whiteboard').state.phase, 'dryrun', 'pseudocode needs fewer turns than an editor');
+  assert.equal(at('code').state.phase, 'code');
+});
+
+test('a wrong or flawed answer can never close a phase on satisfaction', () => {
+  // The failure being prevented: an interviewer waving a broken answer through because the model
+  // claimed the phase was done. Only the budget may close a phase over a bad answer.
+  assert.equal(isSatisfied({ phaseSatisfied: true, verdict: 'wrong', flaw: 'off by one' }), false);
+  assert.equal(isSatisfied({ phaseSatisfied: true, verdict: 'partly-correct', flaw: 'off by one' }), false);
+  assert.equal(isSatisfied({ phaseSatisfied: true, verdict: 'unclear', flaw: '' }), false);
+  assert.equal(isSatisfied({ phaseSatisfied: true, verdict: 'partly-correct', flaw: '' }), true);
+  assert.equal(isSatisfied({ phaseSatisfied: true, verdict: 'correct', flaw: '' }), true);
+  assert.equal(isSatisfied({ phaseSatisfied: false, verdict: 'correct', flaw: '' }), false);
+});
+
+test('normalizeState rejects a bogus phase and clamps the counters', () => {
+  const s = normalizeState({ phase: 'ascend-to-godhood', turnsInPhase: 9999, turns: -4, probed: 'nope' });
+  assert.equal(s.phase, 'clarify');
+  assert.equal(s.turnsInPhase, 12);
+  assert.equal(s.turns, 0);
+  assert.deepEqual(s.probed, []);
+  assert.equal(normalizeState(undefined).phase, 'clarify', 'a missing state is the opening state');
+});
+
+test('a client cannot rewind a round that visibly happened', () => {
+  // The state travels through the client, so it can arrive cleared or edited. The transcript is the
+  // one witness it cannot fake without deleting its own history.
+  const transcript = Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x' }));
+  assert.equal(phaseFloor(transcript), 1, '6 interviewer turns is at least one phase in');
+  assert.notEqual(normalizeState({ phase: 'clarify' }, transcript).phase, 'clarify', 'a forged restart is refused');
+  assert.equal(normalizeState({ phase: 'dryrun' }, transcript).phase, 'dryrun', 'genuine progress is kept');
+  assert.equal(phaseFloor([]), 0);
+  assert.ok(phaseFloor(Array.from({ length: 400 }, () => ({ role: 'assistant' }))) < PHASES.length);
+});
+
+test('the topic ledger dedupes, and settled wins over reopened', () => {
+  let probed = mergeProbed([], [], ['k > N', 'empty list']);
+  assert.deepEqual(probed.map((p) => p.topic), ['k-n', 'empty-list']);
+  assert.equal(probed.every((p) => !p.settled), true);
+  probed = mergeProbed(probed, ['K > n!!'], ['k-n']);
+  assert.equal(probed.length, 2, 'the same topic in two spellings is one entry');
+  assert.equal(probed.find((p) => p.topic === 'k-n')?.settled, true, 'settled is not reopened');
+  assert.ok(mergeProbed(Array.from({ length: 90 }, (_, i) => ({ topic: `t${i}`, settled: false }))).length <= 24);
+});
+
+test('one question per turn, and a question mark inside code is not a question', () => {
+  assert.equal(oneQuestion('Where does slow land? Also, what is the complexity?'), 'Where does slow land?');
+  assert.equal(oneQuestion('What does `a ? b : c` evaluate to?'), 'What does `a ? b : c` evaluate to?');
+  assert.equal(oneQuestion('No question here.'), 'No question here.');
+});
+
+test('the ack is back-filled from the credit list when the model omits it', () => {
+  const a = asmt({ correct: ['the gap of k between the pointers'] });
+  assert.equal(
+    composeTurn('', 'What does it return when k equals the length?', a),
+    'That part is right: the gap of k between the pointers. What does it return when k equals the length?',
+  );
+  assert.equal(composeTurn('Good.', 'And the complexity?', a), 'Good. And the complexity?');
+  assert.equal(composeTurn('', 'And the complexity?', asmt()), 'And the complexity?', 'credit is never invented');
+});
+
+test('the outage fallback pins the candidate down rather than challenging them', () => {
+  const spec = phaseSpec('approach'), next = phaseSpec('complexity');
+  const unclear = fallbackTurn(asmt({ missing: ['whether fast stops on the last node or on NULL'] }), spec, next, false);
+  assert.match(unclear, /commit to one thing/);
+  assert.match(unclear, /stops on the last node or on NULL/);
+  assert.equal((unclear.match(/\?/g) || []).length, 1, 'one question, even on the fallback path');
+
+  const witness = fallbackTurn(asmt({
+    precision: 'precise', verdict: 'partly-correct', correct: ['two-pointer'], flaw: 'off by one',
+    witness: { input: 'n=5, k=5', theirs: '-1', expected: '1' },
+  }), spec, next, false);
+  assert.match(witness, /Trace it for me on n=5, k=5/, 'a witness becomes a trace request, not a lecture');
+  assert.ok(!/expected|correct answer/i.test(witness), 'the expected answer is never handed over');
+
+  assert.match(fallbackTurn(asmt({ precision: 'precise', verdict: 'correct' }), spec, next, true), /complexity/i);
+});
+
+// ── Interview examiner: the witness rule ────────────────────────────────────
+// The examiner is the same model class that produced the false objection this change exists to
+// delete. What makes it trustworthy is not its prompt but this coercion: no witness, no accusation.
+
+test('a "wrong" verdict with no witness is demoted, not passed through', () => {
+  const a = normalizeAssessment({ precision: 'precise', verdict: 'wrong', flaw: 'it feels off', correct: [] });
+  assert.equal(a.verdict, 'partly-correct', 'a symptom with no counterexample is not proof of wrong');
+  const b = normalizeAssessment({ precision: 'precise', verdict: 'wrong', flaw: '', correct: [] });
+  assert.equal(b.verdict, 'unclear', 'no symptom and no witness means we do not know');
+});
+
+test('an ambiguous answer cannot carry a verdict', () => {
+  // This is the exact bug. The candidate said "return slow->next when fast reaches the end", which
+  // is correct if the loop stops on the last node and wrong if it stops on NULL — and the
+  // interviewer picked the reading that made them wrong. An unpinned answer is now "unclear": ask.
+  const a = normalizeAssessment({
+    precision: 'ambiguous', verdict: 'wrong', flaw: 'off by one',
+    witness: { input: 'n=5,k=2', theirs: '3', expected: '4' },
+  });
+  assert.equal(a.verdict, 'unclear');
+  assert.equal(a.phaseSatisfied, false);
+});
+
+test('a partial witness is not a witness', () => {
+  const a = normalizeAssessment({ precision: 'precise', verdict: 'partly-correct', flaw: 'boundary', witness: { input: 'n=1,k=1' } });
+  assert.equal(a.witness, null, 'without theirs AND expected there is nothing checkable');
+});
+
+test('a correct verdict carries no flaw and no witness', () => {
+  const a = normalizeAssessment({
+    precision: 'precise', verdict: 'correct', flaw: 'leftover', phaseSatisfied: true,
+    witness: { input: 'x', theirs: 'y', expected: 'z' }, correct: ['the k-gap two-pointer'],
+  });
+  assert.equal(a.flaw, '');
+  assert.equal(a.witness, null);
+  assert.equal(a.phaseSatisfied, true);
+  assert.deepEqual(a.correct, ['the k-gap two-pointer']);
+});
+
+test('the examiner fails toward asking, never toward objecting', () => {
+  for (const junk of [null, undefined, 'not json', 42, {}]) {
+    const a = normalizeAssessment(junk);
+    assert.equal(a.verdict, 'unclear');
+    assert.equal(a.phaseSatisfied, false);
+    assert.equal(a.witness, null);
   }
 });

@@ -2360,7 +2360,10 @@ function persistInterview() {
     // Provenance too — a reload that dropped these would quietly relabel a rewritten L5 variant
     // as an ordinary problem, which is exactly the kind of silent wrongness to avoid.
     level: _iv.level, twisted: _iv.twisted, twistNote: _iv.twistNote, basedOn: _iv.basedOn,
-    company: _iv.company, companySource: _iv.companySource });
+    company: _iv.company, companySource: _iv.companySource,
+    // The phase + probed-topic ledger. Same lifetime as the transcript, so it belongs in the same
+    // blob: without it a refresh mid-round drops the phase and the interview restarts at "clarify".
+    iv: _iv.iv });
 }
 function persistTest() {
   if (!_test || _test.submitted) return;
@@ -4484,8 +4487,15 @@ async function vPlan(dateArg) {
 }
 
 // ── Interview mode ──
-// _iv = { mode:'code'|'whiteboard', problem?, exercise?, msgs, seconds, done, hints, lastSubmit, lang }
+// _iv = { mode:'code'|'whiteboard', problem?, exercise?, msgs, seconds, done, hints, lastSubmit, lang,
+//         level?, company?, iv:{ phase, turnsInPhase, probed:[{topic,settled}], turns } }
+// `iv` is the server's phase + probed-topic ledger. It round-trips on every turn and is re-validated
+// server-side, which is what stops the interviewer re-asking a settled question or restarting the
+// round after a refresh. Labels only ever come from the server; these two maps exist just so the
+// chip renders correctly on a resume, before the first turn comes back.
 let _iv = null;
+const IV_PHASE_LABEL = { clarify: 'Clarify', approach: 'Approach', complexity: 'Complexity', code: 'Code', dryrun: 'Dry run', wrapup: 'Wrap-up' };
+const IV_PHASE_N = { clarify: 1, approach: 2, complexity: 3, code: 4, dryrun: 5, wrapup: 6 };
 const IV_LANGS = ['python', 'cpp', 'java', 'javascript', 'go', 'c'];
 const ivBubble = (m) => m.role === 'user'
   ? `<div class="bubble me"><div class="who">You</div>${esc(m.content)}</div>`
@@ -4553,7 +4563,7 @@ function renderInterview() {
       </header>
       <div class="iv-body">
         <aside class="iv-panel">
-          <div class="iv-panel-h">${icon('interview', 16)} Interviewer<span class="grow"></span><span class="faint mono" style="font-size:.68rem">hints used: <b id="ivHintN">${_iv.hints || 0}</b></span></div>
+          <div class="iv-panel-h">${icon('interview', 16)} Interviewer<span class="grow"></span><span id="ivPhase" class="chip">${_iv.iv && _iv.iv.phase ? `Phase ${IV_PHASE_N[_iv.iv.phase] || 1}/6 · ${IV_PHASE_LABEL[_iv.iv.phase] || 'Clarify'}` : 'Phase 1/6 · Clarify'}</span><span class="faint mono" style="font-size:.68rem">hints used: <b id="ivHintN">${_iv.hints || 0}</b></span></div>
           <div class="chat iv-chat" id="ivChat">${_iv.msgs.map(ivBubble).join('')}</div>
           <div class="iv-compose">
             <textarea id="ivMsg" rows="2" placeholder="Think out loud — explain your approach, ask a clarifying question…"></textarea>
@@ -4584,22 +4594,38 @@ function renderInterview() {
   const send = async (wantHint) => {
     const box = $('ivMsg'), text = (box.value || '').trim(); if (!text && !wantHint) return;
     if (wantHint) _iv.hints = (_iv.hints || 0) + 1;
-    if (text) { _iv.msgs.push({ role: 'user', content: text }); box.value = ''; }
+    // The hint request goes into the transcript too. It used to be guarded by `if (text)`, so asking
+    // for a hint with an empty box left no trace: the transcript ended up with two adjacent
+    // interviewer turns, and from the next turn on the model saw itself volunteering an approach
+    // nobody had asked for — directly against its own standing order not to hint unprompted.
+    _iv.msgs.push({ role: 'user', content: text || '(asks for a hint)' });
+    box.value = '';
     drawIvChat(true);
-    const r = await post('/api/interview/turn', { problem: obj, transcript: _iv.msgs, message: text || '(asks for a hint)', wantHint: !!wantHint, code: ivCode() });
+    const r = await post('/api/interview/turn', {
+      problem: obj, transcript: _iv.msgs, message: text || '(asks for a hint)',
+      wantHint: !!wantHint, code: ivCode(),
+      // The phase + probed-topic ledger round-trips exactly like the transcript. The server
+      // re-validates it and will not let it rewind the round.
+      state: _iv.iv || null, mode: _iv.mode, level: _iv.level || null,
+      company: _iv.company || '', hintCount: _iv.hints || 0,
+    });
     // The server always answers with SOMETHING (interviewerSay falls back to a canned line),
     // so a missing `text` means the request itself failed. Pushing "…" for that turned a
     // network error into dialogue the interviewer never said — and that placeholder was then
     // posted to /evaluate and graded. Roll the turn back instead so the user can just resend.
     if (r.error || !r.text) {
-      if (text) { _iv.msgs.pop(); box.value = text; }
+      _iv.msgs.pop();
+      if (text) box.value = text;
       if (wantHint) _iv.hints = Math.max(0, (_iv.hints || 1) - 1);
       drawIvChat();
       toast(r.error || 'The interviewer did not respond — send that again.', 'err');
       return;
     }
     _iv.msgs.push({ role: 'assistant', content: r.text }); drawIvChat();
+    if (r.state) _iv.iv = r.state;
     if ($('ivHintN')) $('ivHintN').textContent = _iv.hints || 0;
+    if ($('ivPhase') && r.phaseLabel) $('ivPhase').textContent = `Phase ${r.phaseIndex}/${r.phaseCount || 6} · ${r.phaseLabel}`;
+    if (r.done) toast('The interviewer has wrapped up — hit Finish & evaluate.', 'ok');
     persistInterview();
   };
   $('ivSend').onclick = () => send(false);
@@ -4614,7 +4640,7 @@ function renderInterview() {
     view().className = 'page'; // restore normal page width for the report
     $('ivResult').innerHTML = loading('analyzing your interview…');
     $('ivResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    const r = await post('/api/interview/evaluate', { problem: obj, transcript: _iv.msgs, code: ivCode(), hintCount: _iv.hints || 0, submit: _iv.lastSubmit || null, integrity });
+    const r = await post('/api/interview/evaluate', { problem: obj, transcript: _iv.msgs, code: ivCode(), hintCount: _iv.hints || 0, submit: _iv.lastSubmit || null, integrity, state: _iv.iv || null });
     if (r.error) { $('ivResult').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
     const bar = (label, v) => `<div class="score-row"><span class="s-lab">${label}</span><span class="s-track"><i style="width:${(v || 0) * 10}%;background:${(v || 0) >= 7 ? 'linear-gradient(90deg,var(--good),var(--cyan))' : (v || 0) >= 4 ? 'var(--warn)' : 'var(--crit)'}"></i></span><span class="s-num mono">${v}/10</span></div>`;
     const vcol = { strong: 'var(--good)', mixed: 'var(--warn)', weak: 'var(--crit)' }[r.verdict] || 'var(--dim)';
@@ -4730,7 +4756,9 @@ async function vInterview() {
       // Provenance: what level was asked for, whether the problem really was rewritten, and where
       // it came from. Shown in the room so the candidate is never misled about what they are sitting.
       level: r.level || null, twisted: !!r.twisted, twistNote: r.twistNote || '', basedOn: r.basedOn || '',
-      company: r.company || '', companySource: r.companySource || '' };
+      company: r.company || '', companySource: r.companySource || '',
+      // The server hands back the opening phase state; every turn returns the next one.
+      iv: r.state || null };
     renderInterview();
     persistInterview();
     startInterviewClock();
@@ -4793,7 +4821,10 @@ function resumeInterview(data) {
     seconds: Math.round((Date.now() - data.startedAt) / 1000), done: false, hints: data.hints || 0,
     lastSubmit: data.lastSubmit || null, lang: data.lang || 'python', startedAt: data.startedAt, code: data.code,
     level: data.level || null, twisted: !!data.twisted, twistNote: data.twistNote || '', basedOn: data.basedOn || '',
-    company: data.company || '', companySource: data.companySource || '' };
+    company: data.company || '', companySource: data.companySource || '',
+    // A resume with no stored ledger is not a restart: the server derives a phase floor from the
+    // transcript, so a round that visibly happened cannot be rewound to "clarify".
+    iv: data.iv || null };
   // Render the room directly over the current view — don't touch the hash (that
   // would fire the router and clobber this with a fresh briefing screen). Focus
   // mode hides the chrome, so the underlying route is irrelevant.
