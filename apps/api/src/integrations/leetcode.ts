@@ -2,6 +2,7 @@ import type {
   ActivityDay, AuthCredential, CanonicalSubmission, FetchLimit, PagedFetchOpts, PlatformAdapter,
   ProblemMeta, Profile, RatingPoint, SubmissionPage, SubmissionRef, UpcomingContest,
 } from './adapter.js';
+import { htmlToMarkdown, clipMarkdown } from './html-md.js';
 
 const ENDPOINT = 'https://leetcode.com/graphql';
 /** Cookied GraphQL endpoint (trailing slash) — what leetcode.com's own pages POST to. */
@@ -405,16 +406,6 @@ export async function fetchAuthedSubmissionsPaged(
   return { submissions: out, nextOffset: complete ? 0 : offset, complete, error };
 }
 
-/** Strip HTML to readable plain text (problem statements come as HTML). */
-function htmlToText(html: string): string {
-  return html
-    .replace(/<(sup)>/g, '^').replace(/<\/sup>/g, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 /** Resolve loose user input (slug, URL, question number, or title) to a titleSlug. */
 async function resolveTitleSlug(input: string): Promise<string | null> {
@@ -641,7 +632,9 @@ export const leetcodeAdapter: PlatformAdapter = {
         url: `https://leetcode.com/problems/${q.titleSlug}/`,
       },
       difficulty: q.difficulty ?? null,
-      statement: q.content ? htmlToText(q.content).slice(0, 1600) : null,
+      // Markdown, not flattened prose: the interview room renders this to the candidate, and
+      // examples/constraints are only readable if their block structure survives.
+      statement: q.content ? clipMarkdown(htmlToMarkdown(q.content), 2400) : null,
     };
   },
 

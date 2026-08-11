@@ -196,8 +196,15 @@ export interface ResolvedProblem {
  * grounded, never guessed: stored problems table → platform lookup (LeetCode
  * GraphQL) → Codeforces problemset cache. Freshly fetched problems are cached
  * back into the problems table.
+ *
+ * `needStatement` opts out of the stored-row shortcut. Hints only need tags to stay grounded, so
+ * the cache hit below deliberately returns `statement: null` and skips the network call. A caller
+ * that must SHOW the problem text (the interview pane) has no use for that shortcut — for a cached
+ * problem it would get metadata and no statement, forever.
  */
-export async function resolveProblem(platform: string, problemId: string): Promise<ResolvedProblem> {
+export async function resolveProblem(
+  platform: string, problemId: string, opts: { needStatement?: boolean } = {},
+): Promise<ResolvedProblem> {
   const id = problemId.trim();
   const fallback: ResolvedProblem = { problemId: id, name: id, rating: null, tags: [], difficulty: null, statement: null };
 
@@ -212,7 +219,7 @@ export async function resolveProblem(platform: string, problemId: string): Promi
   const stored = await lookup(id) ?? (norm && norm !== id ? await lookup(norm) : null);
   // Difficulty buckets (e.g. GfG "medium") are not topic tags — they don't ground a hint.
   const storedTopicTags = (stored?.tags ?? []).filter((t) => !NON_TOPIC_TAGS.has(String(t).toLowerCase()));
-  if (stored && (storedTopicTags.length || stored.rating != null)) {
+  if (stored && (storedTopicTags.length || stored.rating != null) && !opts.needStatement) {
     return { problemId: stored.platform_problem_id, name: stored.name, rating: stored.rating,
       tags: storedTopicTags, difficulty: null, statement: null };
   }
@@ -232,7 +239,15 @@ export async function resolveProblem(platform: string, problemId: string): Promi
       }
     } catch { /* stay graceful */ }
   }
-  if (!meta) return stored ? { ...fallback, problemId: stored.platform_problem_id, name: stored.name } : fallback;
+  // Lookup failed. Keep whatever the stored row already knew — under `needStatement` we skipped the
+  // shortcut that would have returned those tags, so discarding them here would make asking for a
+  // statement strictly worse than not asking.
+  if (!meta) {
+    return stored
+      ? { ...fallback, problemId: stored.platform_problem_id, name: stored.name,
+          rating: stored.rating, tags: storedTopicTags }
+      : fallback;
+  }
 
   const p = meta.problem;
   await query(
@@ -1150,6 +1165,10 @@ export async function getSuggestions(userId: number, platformArg?: string, limit
     weaknesses,
     suggestions: suggestions.map((p) => ({
       platform: p.platform || platform, id: p.id, name: p.name, rating: p.rating, difficulty: p.difficulty, tags: p.tags.slice(0, 4), url: p.url,
+      // Accepted-share (0–100) where the platform publishes it, else null. Carried through so the
+      // interview can prefer genuinely tricky problems — a low-acceptance Medium is where the
+      // obvious approach fails — instead of trusting the difficulty label alone.
+      acceptance: p.acceptance ?? null,
       // Additive: true when they have submitted to this problem but never got AC. Never true
       // for a solved problem — those are excluded outright.
       attempted: p.attempted === true,

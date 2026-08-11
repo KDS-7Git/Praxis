@@ -4,7 +4,7 @@
  * Socratic interview (probe reasoning, small nudges, never the full solution), and scores the
  * candidate on correctness / approach / communication. LLM-preferred, heuristic fallback.
  */
-import { generate, getProvider, MODELS } from './provider.js';
+import { chat, generate, getProvider, MODELS, type ChatMessage } from './provider.js';
 import { parseJSON } from './generation.js';
 import {
   getSuggestions, resolveProblem, customProblem, problemFacts, getOrBuildBrief,
@@ -13,6 +13,10 @@ import {
 import { config } from '../config.js';
 import { query } from '../db.js';
 import { D } from '../dialect.js';
+import { levelSpec, preferHard, byHardness, type LevelSpec } from './levels.js';
+import { twistProblem, twistedProblemId, generateCompanyProblem, type TwistedProblem } from './twist.js';
+import { gfgProblemsByCompany } from './problemsets.js';
+import { gfgTagFor, companyStyleBrief } from './companies.js';
 
 interface Msg { role: 'user' | 'assistant'; content: string; }
 
@@ -29,13 +33,30 @@ const probName = (p: any) => String(p?.name ?? p?.title ?? 'the problem');
  * inside generate() (EmptyResponseError), so this catch finally fires instead of rendering "".
  */
 async function interviewerSay(sys: string, user: string, fallback: string): Promise<{ text: string; provider: string }> {
+  return interviewerTurnChat([{ role: 'user', content: user }], sys, fallback);
+}
+
+/**
+ * One interviewer utterance from a REAL multi-turn conversation.
+ *
+ * The transcript used to be flattened into a single user message ("[Interview so far] …"), which
+ * left the model with no structural record of what IT had already said. A 7B local model handed
+ * that blob reliably re-asked its previous question almost verbatim — the "it repeats itself /
+ * ignores my answer" bug. Passing genuine alternating user/assistant messages is what makes the
+ * model treat its own prior questions as already asked. A light presence/frequency penalty
+ * discourages the remaining near-duplicates.
+ */
+async function interviewerTurnChat(
+  msgs: ChatMessage[], sys: string, fallback: string,
+): Promise<{ text: string; provider: string }> {
   const id = getProvider().id;
   if (id === 'heuristic') return { text: fallback, provider: 'heuristic' };
   try {
-    const text = String(await generate(sys, user, {
-      maxTokens: 220, temperature: 0.5,
-      // A live interview turn is interactive: use the chat model and the chat deadline, not the
-      // 300 s background-generation budget that made a stalled turn look like a hang.
+    const text = String(await chat([{ role: 'system', content: sys }, ...msgs], {
+      maxTokens: 220,
+      // A pinch more spread than the old 0.5: identical prompts at low temperature are exactly
+      // what produced identical questions two turns running.
+      temperature: 0.7,
       model: MODELS.chat, timeoutMs: config.ai.chatTimeoutMs,
     })).trim();
     return text ? { text, provider: id } : { text: fallback, provider: 'heuristic' };
@@ -60,6 +81,21 @@ async function interviewerSay(sys: string, user: string, fallback: string): Prom
  * statement + private brief the mentor uses.
  */
 async function groundProblem(p: any): Promise<{ platform: string; problem: ResolvedProblem; isCustom: boolean }> {
+  // A twisted problem exists nowhere upstream — the statement the client holds IS the problem.
+  // It must be checked BEFORE the slug and platform branches, both of which would try to
+  // re-resolve it and hand back the original the twist was derived from.
+  if (p?.platform === 'twist') {
+    const text = String(p?.statement ?? '').trim();
+    if (text) {
+      return {
+        platform: 'twist', isCustom: true,
+        problem: {
+          problemId: String(p?.id ?? 'twist'), name: probName(p), rating: null,
+          tags: [], difficulty: p?.difficulty ?? null, statement: text.slice(0, 4000),
+        },
+      };
+    }
+  }
   const slug = typeof p?.slug === 'string' ? p.slug.trim() : '';
   if (slug) {
     const ex = await query<{ slug: string; title: string; prompt: string }>(
@@ -79,7 +115,12 @@ async function groundProblem(p: any): Promise<{ platform: string; problem: Resol
     if (problem) {
       // Keep any tags the client already had if resolution came back bare.
       const tags = problem.tags.length ? problem.tags : (Array.isArray(p?.tags) ? p.tags.map(String) : []);
-      return { platform, isCustom: false, problem: { ...problem, tags, name: problem.name ?? probName(p) } };
+      // Same for the statement. startInterview resolved it with `needStatement` and shipped it to
+      // the client; this call has no such flag, so a cached problem resolves to metadata only. The
+      // candidate is reading that text on screen — dropping it here is how the interviewer ends up
+      // discussing a problem it cannot see.
+      const statement = problem.statement ?? (String(p?.statement ?? '').trim() || null);
+      return { platform, isCustom: false, problem: { ...problem, tags, statement, name: problem.name ?? probName(p) } };
     }
   }
   const text = String(p?.statement ?? p?.prompt ?? '').trim();
@@ -112,19 +153,55 @@ function interviewerBrief(brief: SolutionBrief): string {
 }
 const OPENING_SYS = 'You are a friendly but rigorous technical interviewer running a live coding interview. Present the problem in 2-3 sentences and ask the candidate to describe their approach BEFORE coding (brute force first, then optimization). CRITICAL: never reveal or hint at the solution/algorithm/code — just set up the problem and hand it to them.';
 
-/** Last few exercise slugs served per user, so back-to-back interviews vary. In-process only. */
+/** Last few problems served per user, so back-to-back interviews vary. In-process + durable.
+ *  Keys are exercise slugs for coding rounds and `platform:id` for whiteboard rounds — distinct
+ *  namespaces sharing one table, so neither can shadow the other. */
 const recentBySlug = new Map<number, string[]>();
-function rememberSlug(userId: number, slug: string) {
-  const list = [slug, ...(recentBySlug.get(userId) ?? []).filter((s) => s !== slug)].slice(0, 5);
+
+/** Record a served problem. Fire-and-forget on the DB half: an interview must never fail because
+ *  the anti-repeat bookkeeping did. Old rows are trimmed so the table cannot grow without bound. */
+function rememberKey(userId: number, key: string) {
+  const list = [key, ...(recentBySlug.get(userId) ?? []).filter((s) => s !== key)].slice(0, 12);
   recentBySlug.set(userId, list);
-  if (recentBySlug.size > 200) recentBySlug.delete(recentBySlug.keys().next().value as number);
+  // Evict some OTHER user's entry when the map gets large. `keys().next()` can be this very user
+  // (insertion order survives `set` on an existing key), which would drop what we just recorded.
+  if (recentBySlug.size > 200) {
+    for (const k of recentBySlug.keys()) { if (k !== userId) { recentBySlug.delete(k); break; } }
+  }
+  void (async () => {
+    try {
+      await query('insert into interview_seen (user_id, slug) values ($1,$2)', [userId, key]);
+      await query(
+        `delete from interview_seen where user_id=$1 and id not in
+           (select id from (select id from interview_seen where user_id=$1 order by seen_at desc limit 40) keep)`,
+        [userId],
+      );
+    } catch { /* best-effort: the in-process list still covers the common case */ }
+  })();
+}
+const rememberSlug = rememberKey;
+const rememberProblem = rememberKey;
+
+/** Everything this user has been interviewed on lately: in-process list ∪ durable table. */
+async function recentlySeen(userId: number): Promise<Set<string>> {
+  const seen = new Set(recentBySlug.get(userId) ?? []);
+  const r = await query<{ slug: string }>(
+    `select slug from interview_seen where user_id=$1 order by seen_at desc limit 40`, [userId],
+  ).catch(() => ({ rows: [] as { slug: string }[] }));
+  for (const row of r.rows) seen.add(row.slug);
+  return seen;
 }
 
 /**
- * Difficulty band to interview at, from how much the learner has actually solved.
- * `code_exercises.difficulty` is one of beginner / intermediate / advanced.
+ * Difficulty band to interview at.
+ *
+ * `code_exercises.difficulty` is one of beginner / intermediate / advanced. An explicit interview
+ * LEVEL wins outright: the whole point of asking for L5 is to be given a hard problem, and deriving
+ * the band from solve-count alone is what pinned every new account to beginner exercises — which is
+ * why interviews kept serving FizzBuzz. With no level given, fall back to the learner's history.
  */
-async function targetBand(userId: number): Promise<string[]> {
+async function targetBand(userId: number, spec?: LevelSpec): Promise<string[]> {
+  if (spec) return spec.bands;
   const r = await query<{ n: number }>(
     `select count(distinct concat(platform,':',problem_id)) as n from submissions where user_id=$1 and verdict='OK'`,
     [userId]).catch(() => ({ rows: [] as { n: number }[] }));
@@ -143,22 +220,33 @@ async function targetBand(userId: number): Promise<string[]> {
  * tag column, so the topic match is a text match of weak-tag words against title/prompt; when
  * nothing matches it degrades to level-appropriate, then to random. Every step is a real narrowing
  * rather than a promise the code did not keep.
+ *
+ * Across all three steps an UNSEEN exercise beats a recently-served one, even when the seen row
+ * came from a better-matched strategy — a sharper topic match is not worth handing the candidate
+ * the same interview twice.
  */
-async function pickExercise(userId: number) {
-  type Row = { slug: string; title: string; prompt: string; language: string; starter: string; tests: any; num_tests: number };
-  const cols = `slug, title, prompt, language, starter, tests, ${D.jsonLen('tests')} as num_tests`;
-  const bands = await targetBand(userId);
+async function pickExercise(userId: number, spec?: LevelSpec) {
+  type Row = { slug: string; title: string; prompt: string; language: string; starter: string; tests: any; num_tests: number; difficulty: string | null };
+  const cols = `slug, title, prompt, language, starter, difficulty, tests, ${D.jsonLen('tests')} as num_tests`;
+  const bands = await targetBand(userId, spec);
   const weak = await computeWeaknesses(userId).catch(() => [] as { tag: string; label: string; score: number }[]);
   // Recently served slugs, so "start another interview" is not the same problem again. Interviews
   // are stateless by design (the client holds the transcript and nothing is persisted), so this is
   // an in-process memory — it resets on restart, which is the honest limit of what is available
   // here. Cheap, and it fixes the common case: two interviews in a row in one sitting.
-  const recent = recentBySlug.get(userId) ?? [];
+  // In-process memory PLUS a durable one. The in-process list alone reset on every restart, and
+  // the candidate queries below had no ORDER BY — so the DB returned rows in the same physical
+  // order and `[0]` handed back the identical exercise every session. That is the "interview always
+  // gives the same question" bug. `interview_seen` makes recency survive a restart.
+  const recent = await recentlySeen(userId);
 
-  const notRecent = (rows: Row[]) => {
-    const fresh = rows.filter((r) => !recent.includes(r.slug));
-    return fresh.length ? fresh : rows;
-  };
+  // A strategy only "wins" if it offers something UNSEEN. Falling back to already-seen rows inside
+  // the first strategy is what made a weak topic that matches a single exercise repeat forever: the
+  // narrowest query won every time and handed back the one row it had. Seen rows are kept aside and
+  // only used if no strategy anywhere turns up something fresh.
+  const fresh = (rows: Row[]) => rows.filter((r) => !recent.has(r.slug));
+  const rand = (rows: Row[]) => rows[Math.floor(Math.random() * rows.length)];
+  const seenFallback: { row: Row; why: string }[] = [];
 
   // 1) weakest topic whose words appear in an exercise at the right level
   for (const w of weak.slice(0, 6)) {
@@ -166,29 +254,172 @@ async function pickExercise(userId: number) {
     if (!words.length) continue;
     const like = words.map((_, i) => `(lower(title) like $${i + 2} or lower(prompt) like $${i + 2})`).join(' or ');
     const r = await query<Row>(
-      `select ${cols} from code_exercises where difficulty=$1 and (${like}) limit 25`,
+      `select ${cols} from code_exercises where difficulty=$1 and (${like}) order by ${D.rand} limit 25`,
       [bands[0], ...words.map((t) => `%${t.toLowerCase()}%`)],
     ).catch(() => ({ rows: [] as Row[] }));
-    if (r.rows.length) return { row: notRecent(r.rows)[0], why: `weak topic "${w.label || w.tag}" at ${bands[0]} level` };
+    const why = `weak topic "${w.label || w.tag}" at ${bands[0]} level`;
+    const f = fresh(r.rows);
+    if (f.length) return { row: rand(f), why };
+    if (r.rows.length) seenFallback.push({ row: rand(r.rows), why });
   }
   // 2) right level, any topic
   for (const band of bands) {
-    const r = await query<Row>(`select ${cols} from code_exercises where difficulty=$1 limit 50`, [band])
+    const r = await query<Row>(`select ${cols} from code_exercises where difficulty=$1 order by ${D.rand} limit 50`, [band])
       .catch(() => ({ rows: [] as Row[] }));
-    if (r.rows.length) return { row: notRecent(r.rows)[0], why: `${band} level` };
+    const f = fresh(r.rows);
+    if (f.length) return { row: rand(f), why: `${band} level` };
+    if (r.rows.length) seenFallback.push({ row: rand(r.rows), why: `${band} level` });
   }
-  // 3) anything seeded
-  const r = await query<Row>(`select ${cols} from code_exercises order by ${D.rand} limit 1`)
+  // 3) anything seeded, still preferring unseen
+  const r = await query<Row>(`select ${cols} from code_exercises order by ${D.rand} limit 50`)
     .catch(() => ({ rows: [] as Row[] }));
-  return r.rows.length ? { row: r.rows[0], why: 'any available exercise' } : null;
+  const f = fresh(r.rows);
+  if (f.length) return { row: rand(f), why: 'any available exercise' };
+  // Everything has been seen recently. Repeat the most level-appropriate one rather than nothing.
+  if (seenFallback.length) return seenFallback[0];
+  return r.rows.length ? { row: rand(r.rows), why: 'any available exercise' } : null;
 }
 
-/** mode: 'code' = judgeable exercise (run/submit/tests); 'whiteboard' = external problem, notes only. */
-export async function startInterview(userId: number, platform?: string, mode: 'code' | 'whiteboard' | 'auto' = 'auto') {
+/**
+ * Merge a twist (or the absence of one) into the problem object the client will hold.
+ *
+ * A twisted problem is a DIFFERENT problem from its original, and must not inherit its identity:
+ *   • no `slug` — groundProblem() re-reads code_exercises by slug and would discard the rewrite,
+ *   • a derived `id` — briefCacheKey() is `platform:problemId`, so sharing an id would hand the
+ *     interviewer the ORIGINAL's cached solution brief and steer it toward the wrong answer,
+ *   • `platform: 'twist'` — nothing to re-resolve against, so the statement we ship is the one
+ *     that survives every later turn.
+ * `extension` rides along for the interviewer to raise verbally; it is never shown as statement text.
+ */
+function whiteboardProblem(tw: TwistedProblem | null, original: Record<string, any>, level: number, spec?: LevelSpec) {
+  if (!tw) {
+    return {
+      problem: original,
+      meta: {
+        twisted: false,
+        // Say so when a variant was WANTED but could not be produced (heuristic provider, model
+        // down, or three unusable generations). Serving the textbook problem while the UI implies
+        // a level-5 variant would misrepresent what the candidate is being tested on — and it is
+        // the difference the candidate most needs to know, since a memorised answer may now work.
+        twistNote: spec && spec.twist
+          ? 'Could not generate a rewritten variant for this level, so this is the original problem. A real AI provider (AI_PROVIDER=ollama or anthropic) is needed for level-scaled variants.'
+          : '',
+      },
+    };
+  }
+  const baseId = String(original.id ?? original.slug ?? original.name ?? 'problem');
+  return {
+    problem: {
+      platform: 'twist',
+      id: twistedProblemId(baseId, level, tw.statement),
+      name: tw.name,
+      statement: tw.statement,
+      tags: [], rating: null, difficulty: original.difficulty ?? null, url: '',
+      // The interviewer's follow-up, deliberately NOT part of the statement the candidate reads.
+      extension: tw.extension,
+    },
+    meta: { twisted: true, twistNote: tw.changed, basedOn: tw.basedOn },
+  };
+}
+
+/** mode: 'code' = judgeable exercise (run/submit/tests); 'whiteboard' = external problem, notes only.
+ *
+ *  `level` (1–5) raises BOTH the difficulty of the problem chosen and how far it is rewritten.
+ *  Judged coding rounds are never rewritten — their hidden tests belong to the original statement,
+ *  so a twisted prompt would fail correct code. There the level still selects a harder exercise,
+ *  and the interviewer does the twisting verbally. */
+/**
+ * A round targeted at one company.
+ *
+ * Real tagged problems first (GfG publishes its own company tags), generation second. Returns null
+ * only when BOTH fail, so the caller can fall back to a normal interview and say so — a company
+ * interview that quietly serves an unrelated problem is worse than no company interview.
+ */
+async function companyRound(userId: number, company: string, spec: LevelSpec) {
+  const tag = gfgTagFor(company);
+  const rows = await gfgProblemsByCompany(tag, 3).catch(() => [] as any[]);
+
+  if (rows.length) {
+    const seen = await recentlySeen(userId);
+    const unseen = rows.filter((p) => !seen.has(`gfg:${p.id}`));
+    // Level drives which of this company's problems gets asked: the acceptance ceiling picks out
+    // the ones their candidates actually fail, which is what a senior round should reach for.
+    const pool = preferHard(unseen.length ? unseen : rows, spec);
+    const ranked = byHardness(pool);
+    const drawFrom = spec.level >= 4 ? ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 3))) : pool;
+    const pick = drawFrom[Math.floor(Math.random() * drawFrom.length)];
+    if (pick) {
+      const got = await resolveProblem('gfg', String(pick.id), { needStatement: true }).catch(() => null);
+      const stmt = (got?.statement ?? '').trim();
+      if (stmt) {
+        const tw = await twistProblem({ name: pick.name, statement: stmt, tags: pick.tags ?? [], spec });
+        const shown = whiteboardProblem(tw, {
+          platform: 'gfg', id: pick.id, name: pick.name, statement: stmt,
+          tags: pick.tags ?? [], rating: null, difficulty: pick.difficulty ?? null, url: pick.url,
+        }, spec.level, spec);
+        rememberProblem(userId, `gfg:${pick.id}`);
+        const opening = await interviewerSay(OPENING_SYS,
+          `A live WHITEBOARD round for a ${company} interview at level ${spec.level} (${spec.label}).\n`
+          + `Problem: ${shown.problem.name}\nStatement:\n${String(shown.problem.statement ?? '').slice(0, 2500)}`,
+          `Welcome — this is a ${company}-style round. Read "${shown.problem.name}" on your right, then restate it to me and walk me through your approach before writing anything.`);
+        return {
+          mode: 'whiteboard' as const,
+          problem: shown.problem,
+          company,
+          companySource: 'tagged' as const,
+          selectedBecause: `tagged as a ${company} problem${pick.acceptance != null ? ` · ${pick.acceptance}% acceptance` : ''}`,
+          level: spec.level,
+          ...shown.meta,
+          opening,
+        };
+      }
+    }
+  }
+
+  // Nothing tagged (or the source is down) → write one in their house style, if we know it.
+  const brief = companyStyleBrief(company);
+  const gen = brief ? await generateCompanyProblem({ company, styleBrief: brief, spec }) : null;
+  if (gen) {
+    const shown = whiteboardProblem(gen, { id: `company-${company}`, name: gen.name, difficulty: null }, spec.level);
+    const opening = await interviewerSay(OPENING_SYS,
+      `A live WHITEBOARD round for a ${company} interview at level ${spec.level} (${spec.label}).\n`
+      + `Problem: ${gen.name}\nStatement:\n${gen.statement.slice(0, 2500)}`,
+      `Welcome — this is a ${company}-style round. Read "${gen.name}" on your right, then restate it to me and walk me through your approach before writing anything.`);
+    return {
+      mode: 'whiteboard' as const,
+      problem: shown.problem,
+      company,
+      companySource: 'generated' as const,
+      selectedBecause: `written in ${company}'s interview style (no tagged problem was available)`,
+      level: spec.level,
+      ...shown.meta,
+      opening,
+    };
+  }
+  return null;
+}
+
+export async function startInterview(
+  userId: number, platform?: string, mode: 'code' | 'whiteboard' | 'auto' = 'auto', level?: number,
+  company?: string,
+) {
+  const spec = levelSpec(level);
   const resolved = mode === 'code' || mode === 'whiteboard' ? mode : (Math.random() < 0.5 ? 'code' : 'whiteboard');
 
+  // A company target governs the whole round: it is a whiteboard interview drawn from that
+  // company's tagged problems, or — when nothing is tagged for them — an original problem written
+  // in their house style. Coding rounds cannot honour it (the judged exercise pool carries no
+  // company tags), so asking for a company implies a whiteboard round.
+  const co = String(company ?? '').trim();
+  if (co) {
+    const built = await companyRound(userId, co, spec);
+    if (built) return built;
+    // Fall through to the normal path only after saying why, so the UI never implies a company
+    // interview it could not actually source.
+  }
+
   if (resolved === 'code') {
-    const picked = await pickExercise(userId);
+    const picked = await pickExercise(userId, spec);
     if (picked) {
       const e = picked.row;
       const tests: { stdin?: string; expected: string }[] = Array.isArray(e.tests) ? e.tests : (typeof e.tests === 'string' ? JSON.parse(e.tests || '[]') : (e.tests ?? []));
@@ -197,15 +428,22 @@ export async function startInterview(userId: number, platform?: string, mode: 'c
       // The opening must present the REAL problem, so it gets the actual prompt — not just the
       // title it used to receive, which left the model to invent what the exercise was asking.
       const opening = await interviewerSay(OPENING_SYS,
-        `A live CODING round. The candidate will implement + test it in a code playground (${e.language}).\n`
+        `A live CODING round at interview level ${spec.level} (${spec.label}). The candidate will implement + test it in a code playground (${e.language}).\n`
         + `Problem: ${e.title}\nStatement:\n${String(e.prompt ?? '').slice(0, 2000)}`,
         `This is a coding round — you'll implement and run "${e.title}" in the playground on the right (Run against samples, then Submit to the hidden tests). But first: talk me through your approach — brute force, then how you'd optimize — before you write any code.`);
       return {
         mode: 'code' as const,
-        exercise: { slug: e.slug, title: e.title, prompt: e.prompt, language: e.language, starter: e.starter, num_tests: Number(e.num_tests) || tests.length, samples },
+        exercise: { slug: e.slug, title: e.title, prompt: e.prompt, language: e.language, starter: e.starter, difficulty: e.difficulty, num_tests: Number(e.num_tests) || tests.length, samples },
         // Why this problem — the UI can show it, and it makes the selection auditable instead of
         // an unexplained draw.
         selectedBecause: picked.why,
+        level: spec.level,
+        // Judged rounds are deliberately untwisted; say so rather than letting the UI imply a
+        // variant the candidate is not actually being given.
+        twisted: false,
+        twistNote: spec.twist
+          ? 'Coding rounds are judged against fixed hidden tests, so the statement is the original. Your interviewer will push on the variations verbally.'
+          : '',
         opening,
       };
     }
@@ -213,23 +451,107 @@ export async function startInterview(userId: number, platform?: string, mode: 'c
   }
 
   // `platform` undefined → getSuggestions draws from the user's own connected platforms.
-  const s = await getSuggestions(userId, platform, 3).catch(() => ({ suggestions: [] as any[] }));
-  const prob = (s.suggestions || [])[0]
-    || { platform: platform ?? 'leetcode', id: '', name: 'Two Sum', url: 'https://leetcode.com/problems/two-sum/', rating: null, difficulty: 'easy', tags: ['array', 'hash-table'] };
+  const s = await getSuggestions(userId, platform, 24).catch(() => ({ suggestions: [] as any[] }));
+  // Draw from the whole shortlist, not `[0]`. Taking the first suggestion every time made the
+  // whiteboard round as repetitive as the coding round was — same weakness profile in, same
+  // problem out, session after session. Skip what this user was recently interviewed on.
+  const cands: any[] = (s.suggestions || []).filter(Boolean);
+  const seenIds = await recentlySeen(userId);
+  const key = (p: any) => `${p.platform}:${p.id}`;
+  const fresh = cands.filter((p) => !seenIds.has(key(p)));
+  // Level first, recency second: at L5 a genuinely hard problem the user saw last week beats an
+  // easy unseen one. `preferHard` keeps the acceptance ceiling advisory so this cannot empty out.
+  const poolWb = preferHard(fresh.length ? fresh : cands, spec);
+  // Among the level-appropriate set, weight toward the least-solved third — that is where the
+  // problems whose obvious approach fails actually live.
+  const ranked = byHardness(poolWb);
+  const hardSlice = ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 3)));
+  const drawFrom = spec.level >= 4 && hardSlice.length ? hardSlice : poolWb;
+  const prob = drawFrom.length
+    ? drawFrom[Math.floor(Math.random() * drawFrom.length)]
+    : { platform: platform ?? 'leetcode', id: '', name: 'Two Sum', url: 'https://leetcode.com/problems/two-sum/', rating: null, difficulty: 'easy', tags: ['array', 'hash-table'] };
   // Resolve the real statement/tags before the interviewer speaks. Presenting a problem "in 2-3
   // sentences" from a bare title is invention, and whatever it invents becomes the premise the rest
   // of the interview — hints and final review included — is built on.
+  // `needStatement` because this text is also what the candidate READS: the pane shows it, so a
+  // cached-metadata-only resolve would leave them with a link and nothing to solve.
   const ground = prob.id
-    ? await resolveProblem(prob.platform, String(prob.id)).catch(() => null)
+    ? await resolveProblem(prob.platform, String(prob.id), { needStatement: true }).catch(() => null)
     : null;
-  const facts = ground
-    ? problemFacts({ ...ground, name: ground.name ?? prob.name, tags: ground.tags.length ? ground.tags : (prob.tags ?? []) }, false)
-    : `Problem: ${prob.name}${prob.rating ? ` (rating ${prob.rating})` : ''}${prob.tags && prob.tags.length ? ` [tags: ${prob.tags.join(', ')}]` : ''}.\n`
-      + 'You do NOT have the statement. Ask the candidate to read the problem and restate it to you; do not describe it yourself.\n';
+  const statement = (ground?.statement ?? '').trim();
+
+  // No statement means no question in the room — only an "Open problem ↗" link, which is exactly
+  // what used to throw the candidate out of full-screen mid-interview. Rather than ship that,
+  // fall back to a seeded exercise: it always carries its own prompt, so the question is always
+  // readable in-pane. Same whiteboard round, just a problem we can actually show.
+  if (!statement) {
+    const picked = await pickExercise(userId, spec);
+    if (picked) {
+      const e = picked.row;
+      rememberSlug(userId, e.slug);
+      const tw = await twistProblem({ name: e.title, statement: String(e.prompt ?? ''), spec });
+      const shown = whiteboardProblem(tw, {
+        // No slug when twisted: groundProblem() re-reads code_exercises by slug and would throw
+        // the rewritten statement away on the very next turn.
+        slug: e.slug, platform: 'exercise', id: e.slug, name: e.title,
+        statement: String(e.prompt ?? ''), tags: [], rating: null,
+        difficulty: e.difficulty ?? null, url: '',
+      }, spec.level, spec);
+      const opening = await interviewerSay(OPENING_SYS,
+        `A live WHITEBOARD round at interview level ${spec.level} (${spec.label}) — no code execution; the candidate explains and sketches.\n`
+        + `Problem: ${shown.problem.name}\nStatement:\n${String(shown.problem.statement ?? '').slice(0, 2000)}`,
+        `Let's begin with "${shown.problem.name}" — the statement is on your right. Before any code: restate the problem back to me, then walk me through a brute force and how you'd improve on it.`);
+      return {
+        mode: 'whiteboard' as const,
+        problem: shown.problem,
+        selectedBecause: picked.why,
+        level: spec.level,
+        ...shown.meta,
+        opening,
+      };
+    }
+  }
+
+  // Twist the real platform problem before the interviewer ever speaks, so the opening presents
+  // the VARIANT rather than the textbook problem the candidate may already have memorised.
+  const tw = statement
+    ? await twistProblem({ name: prob.name, statement, tags: prob.tags ?? [], spec })
+    : null;
+  const shown = whiteboardProblem(tw, {
+    ...prob,
+    statement,
+    tags: ground && ground.tags.length ? ground.tags : (prob.tags ?? []),
+    difficulty: ground?.difficulty ?? prob.difficulty ?? null,
+  }, spec.level, spec);
+  const shownName = String(shown.problem.name ?? prob.name);
+  const shownStatement = String(shown.problem.statement ?? '').trim();
+
+  const facts = shown.meta.twisted
+    // A twisted problem has no upstream record — the rewritten text IS the ground truth, and
+    // pointing the interviewer at the original would ground it on a problem nobody is solving.
+    ? `Problem: ${shownName} (an original variant written for this interview).\nStatement:\n${shownStatement.slice(0, 3000)}\n`
+    : ground
+      ? problemFacts({ ...ground, name: ground.name ?? prob.name, tags: ground.tags.length ? ground.tags : (prob.tags ?? []) }, false)
+      : `Problem: ${prob.name}${prob.rating ? ` (rating ${prob.rating})` : ''}${prob.tags && prob.tags.length ? ` [tags: ${prob.tags.join(', ')}]` : ''}.\n`
+        + 'You do NOT have the statement. Ask the candidate to read the problem and restate it to you; do not describe it yourself.\n';
+  // Only promise the statement is in the room when it actually is. With no statement AND no seeded
+  // exercise to fall back to, the link is genuinely all there is — say that instead of sending the
+  // candidate looking for a pane that is empty.
   const opening = await interviewerSay(OPENING_SYS,
-    `${facts}URL: ${prob.url}`,
-    `Welcome — let's begin. Please open "${prob.name}" and, before writing any code, walk me through your approach: start with the brute-force idea, then how you'd optimize it and why.`);
-  return { mode: 'whiteboard' as const, problem: prob, opening };
+    `${facts}${shown.meta.twisted ? '' : `URL: ${prob.url}`}`,
+    shownStatement
+      ? `Welcome — let's begin. Please read "${shownName}" on your right and, before writing any code, walk me through your approach: start with the brute-force idea, then how you'd optimize it and why.`
+      : `Welcome — let's begin with "${shownName}". I could not load the statement into the room, so open it from the link when you're ready, then restate it back to me and walk me through your approach — brute force first, then how you'd optimize it.`);
+  rememberProblem(userId, key(prob));
+  // The statement rides along so the candidate reads the question inside the room. Tags and
+  // difficulty come from the resolve when it had them — the suggestion row is often barer.
+  return {
+    mode: 'whiteboard' as const,
+    problem: shown.problem,
+    level: spec.level,
+    ...shown.meta,
+    opening,
+  };
 }
 
 export async function interviewTurn(o: { problem: any; transcript: Msg[]; message: string; wantHint?: boolean; code?: string }) {
@@ -244,13 +566,26 @@ STRICT RULES — follow them exactly:
 - If they are stuck, ask what they have tried and why; make THEM reason. Do not solve it for them.
 - Ground every word in the problem facts below. If the candidate asserts something about the problem that those facts contradict, correct that specific point plainly without giving away the approach.
 - Reply in 1-3 short sentences, Socratic and specific.`;
-  const convo = (o.transcript || []).map((m) => `${m.role === 'user' ? 'Candidate' : 'Interviewer'}: ${m.content}`).join('\n');
   const codeCtx = o.code && o.code.trim() ? `\n[Candidate's current code]\n${o.code.slice(0, 2000)}\n` : '';
   const fb = o.wantHint
     ? 'A small nudge: think about what information you\'re recomputing — is there a structure that would let you look it up instead? What would that do to your complexity?'
     : 'Okay. What\'s the time and space complexity of that, and how would you handle the tricky cases (empty input, duplicates, overflow)?';
   const ground = problemFacts(problem, isCustom) + (brief ? interviewerBrief(brief) : '');
-  return interviewerSay(sys, `${ground}\n[Interview so far]\n${convo}${codeCtx}\nCandidate: ${o.message}`, fb);
+
+  // Real alternating turns. The problem facts ride on the FIRST user message (so they stay in
+  // context without being re-sent every turn), then the actual back-and-forth follows with its
+  // true roles — this is what stops the model re-asking a question it already asked.
+  const hist = (o.transcript || []).filter((m) => (m?.content ?? '').trim());
+  const msgs: ChatMessage[] = [{ role: 'user', content: `${ground}\nThe interview starts now. Greet nothing — just conduct it.` }];
+  for (const m of hist) msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content });
+  // Explicitly name what has already been asked. Belt-and-braces on top of the real roles: a small
+  // local model still drifts toward its favourite question, and naming them is cheap.
+  const asked = hist.filter((m) => m.role === 'assistant').map((m) => m.content).slice(-4);
+  const antiRepeat = asked.length
+    ? `\n\n[You have ALREADY asked these — do not ask any of them again, and do not paraphrase them. Move the interview forward to something new:]\n${asked.map((a) => `- ${a.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}`
+    : '';
+  msgs.push({ role: 'user', content: `${o.message}${codeCtx}${antiRepeat}` });
+  return interviewerTurnChat(msgs, sys, fb);
 }
 
 const clampScore = (n: any) => Math.max(0, Math.min(10, Math.round(Number(n) || 0)));

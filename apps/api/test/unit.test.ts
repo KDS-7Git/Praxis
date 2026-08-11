@@ -11,6 +11,9 @@ import {
   buildJwtAssertion, inferProvider, maskToken, resetPushAuthCache, sendToDevice, shouldDisable,
 } from '../src/notify/push.js';
 import { deriveTitle, withinBudget } from '../src/ai/chat.js';
+import { htmlToMarkdown, clipMarkdown } from '../src/integrations/html-md.js';
+import { chunkDocument } from '../src/ai/chunk.js';
+import { buildLexical, contentTerms } from '../src/ai/lexical.js';
 
 test('password hashing round-trips and rejects wrong password', () => {
   const h = hashPassword('correct horse battery staple');
@@ -528,4 +531,124 @@ test('one oversized turn is still sent rather than trimmed to nothing', () => {
   const kept = withinBudget([stored('user', 'z'.repeat(50000))]);
   assert.equal(kept.length, 1);
   assert.equal(kept[0].content.length, 50000);
+});
+
+// ── Problem statements: HTML → Markdown ──
+// These used to be flattened to one unbroken paragraph. Now the statement is the primary
+// reading surface in the interview room, so its block structure has to survive the conversion.
+
+test('statement HTML keeps its block structure as markdown', () => {
+  const md = htmlToMarkdown(`<p>Given an array <code>nums</code>, return the <strong>maximum</strong> sum.</p>
+    <p><strong>Example 1:</strong></p>
+    <pre>Input: nums = [1,2,3]
+Output: 6</pre>
+    <p><strong>Constraints:</strong></p>
+    <ul><li><code>1 &lt;= nums.length &lt;= 10<sup>4</sup></code></li><li><code>nums[i]</code> is an integer</li></ul>`);
+  assert.match(md, /`nums`/, 'inline code survives');
+  assert.match(md, /\*\*maximum\*\*/, 'bold survives');
+  assert.match(md, /```text\nInput: nums = \[1,2,3\]\nOutput: 6\n```/, 'pre becomes a fenced text block');
+  assert.match(md, /^- `1 <= nums\.length <= 10\^4`$/m, 'list items become tight bullets, sup becomes ^');
+  assert.equal(md.split('\n').filter((l) => l.trim() === '- ').length, 0, 'no empty bullets');
+});
+
+test('statement conversion decodes entities and drops tag attributes', () => {
+  // `<strong class="...">` is what LeetCode actually ships; an attribute-blind regex missed it
+  // and leaked the raw tag into the reader.
+  const md = htmlToMarkdown('<p><strong class="example">Note:</strong> a &lt; b &amp;&amp; b &gt; c&nbsp;always.</p>');
+  assert.match(md, /\*\*Note:\*\*/, 'attributes on a tag do not defeat the match');
+  assert.match(md, /a < b && b > c always\./, 'entities decode, nbsp becomes a plain space');
+  // Not a bare "<" check: the decoded text legitimately contains "a < b".
+  assert.doesNotMatch(md, /<\/?[a-z][^>]*>/i, 'no raw tag survives');
+});
+
+test('statement conversion collapses runaway blank lines but keeps paragraph breaks', () => {
+  const md = htmlToMarkdown('<p>one</p><br><br><br><div></div><p>two</p>');
+  assert.equal(md, 'one\n\ntwo');
+});
+
+test('clipping a statement cuts at a block boundary, never mid-fence', () => {
+  const md = ['intro', '', '```text', 'Input: 1', 'Output: 2', '```', '', 'tail'].join('\n');
+  const clipped = clipMarkdown(md, 24);
+  assert.ok(clipped.length <= 24 + 2, 'respects the budget');
+  assert.equal((clipped.match(/```/g) || []).length % 2, 0, 'fences stay balanced');
+  assert.ok(!clipped.includes('Output: 2') || clipped.trimEnd().endsWith('```'));
+});
+
+test('clipping leaves a short statement untouched', () => {
+  const md = 'short enough\n\n- a bullet';
+  assert.equal(clipMarkdown(md, 500), md);
+});
+
+// ── Retrieval: chunking and the lexical signals the relevance gate depends on ──
+// These guard the two bugs that made Ask the Library deny having material it owned: a document
+// indexed only to its first 1500 characters, and degenerate fragments outranking real prose.
+
+test('chunking indexes the WHOLE document, not a truncated prefix', () => {
+  const body = Array.from({ length: 12 }, (_, i) =>
+    `## Section ${i}\n\n${'This section explains a distinct idea in enough words to be retrievable. '.repeat(6)}`,
+  ).join('\n');
+  const chunks = chunkDocument('Long Lesson', body);
+  assert.ok(chunks.length > 1, 'a long document produces several passages');
+  // The old single-vector path indexed 1500 chars; every later section was unsearchable.
+  const indexed = chunks.join('').length;
+  assert.ok(indexed > body.length * 0.8, `indexes most of the body (got ${indexed} of ${body.length})`);
+  const last = body.slice(-120).replace(/\s+/g, ' ').trim().slice(0, 40);
+  assert.ok(chunks.some((c) => c.replace(/\s+/g, ' ').includes(last)), 'the END of the document is reachable');
+});
+
+test('every chunk carries its document title, so a passage cited alone says what it is about', () => {
+  const chunks = chunkDocument('TCP vs UDP', '## Handshake\n\n' + 'SYN then SYN-ACK then ACK. '.repeat(20));
+  assert.ok(chunks.length > 0);
+  for (const c of chunks) assert.ok(c.startsWith('TCP vs UDP'), 'title prefixes the passage');
+});
+
+test('chunking drops degenerate fragments that would outrank real prose', () => {
+  // A lone "." scored 0.582 against "what is TCP" — higher than a correct 1100-char TCP passage.
+  // Near-empty text sits near the corpus mean, and everything is near the corpus mean.
+  const real = 'This paragraph carries a genuine explanation with plenty of substantive words in it.';
+  const chunks = chunkDocument('Doc', `${real}\n\n.\n\nincluded.\n\n?`);
+  for (const c of chunks) {
+    const bodyOnly = c.replace(/^Doc\n\n/, '');
+    assert.ok(bodyOnly.split(/\s+/).length >= 5, `no fragment passage survives: ${JSON.stringify(bodyOnly)}`);
+  }
+});
+
+test('a short document still yields one retrievable passage', () => {
+  const chunks = chunkDocument('Brief', 'Only a sentence.');
+  assert.equal(chunks.length, 1);
+  assert.ok(chunks[0].includes('Only a sentence.'));
+});
+
+test('query coverage separates topics the library has from ones it does not', () => {
+  const lex = buildLexical([
+    'TCP vs UDP: the three-way handshake, SYN and ACK, congestion control',
+    'Subnetting and CIDR: prefix lengths and address ranges',
+  ]);
+  // Every content word present → full coverage. This is the signal that admits real questions.
+  assert.equal(lex.coverage('what is the TCP handshake'), 1);
+  // A word the corpus has never seen drags coverage down, which is what rejects off-topic asks
+  // that cosine alone still scores at 0.58-0.61 against some passage.
+  assert.ok(lex.coverage('how do I make sourdough bread') < 1);
+  assert.ok(lex.coverage('how do I make sourdough bread') < lex.coverage('explain CIDR subnetting'));
+});
+
+test('BM25 ranks a passage that shares the query vocabulary above one that does not', () => {
+  const texts = [
+    'Arrays and the Two-Pointer Trick: walk two indices to collapse a nested loop into one pass',
+    'Count and Say: generate the run-length encoding of the previous term',
+  ];
+  const lex = buildLexical(texts);
+  const terms = lex.terms('how do I use the two-pointer technique');
+  // Problem rows are cited on this signal precisely because their cosine is uninformative:
+  // "Count and Say" scored 0.819 against a TCP question, above the correct lesson's 0.724.
+  assert.ok(lex.score(terms, 0) > lex.score(terms, 1), 'the two-pointer passage wins on terms');
+  assert.equal(lex.score(lex.terms('sourdough bread baking'), 1), 0, 'no overlap scores zero');
+});
+
+test('content terms drop question scaffolding but keep the technical shape', () => {
+  const terms = contentTerms('What is the difference between TCP and UDP?');
+  assert.ok(terms.includes('tcp') && terms.includes('udp'));
+  for (const stop of ['what', 'the', 'between', 'difference']) {
+    assert.ok(!terms.includes(stop), `${stop} is scaffolding, not signal`);
+  }
 });

@@ -18,6 +18,24 @@ export interface CandidateProblem {
   difficulty: string | null; // label where it doesn't (LC/GFG)
   tags: string[];
   url: string;
+  /**
+   * Share of submissions that were accepted, 0–100, or null where the platform publishes nothing.
+   *
+   * This is a HARDNESS signal independent of the difficulty label: a "Medium" that only 28% of
+   * attempts solve is where the obvious idea fails, which is exactly the kind of problem a senior
+   * interview should reach for. LeetCode (acRate) and GfG (accuracy) both return it and we used to
+   * drop it on the floor at the map step. Codeforces publishes solvedCount, not a rate, and
+   * AtCoder publishes neither — both stay null rather than inventing a number, so callers must
+   * treat null as "unknown", never as "hard".
+   */
+  acceptance: number | null;
+}
+
+/** Percent in 0–100 from whatever a platform hands back, or null if it isn't a usable number. */
+function pctOrNull(v: unknown): number | null {
+  const n = typeof v === 'string' ? Number(v.replace('%', '').trim()) : Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 100) return null;
+  return Math.round(n * 10) / 10;
 }
 
 const UA = { 'User-Agent': 'Praxis/0.1' };
@@ -165,6 +183,11 @@ export async function cfProblemset(): Promise<CandidateProblem[]> {
       platform: 'codeforces', id: `${p.contestId}${p.index}`, name: p.name, rating: p.rating,
       difficulty: null, tags: p.tags ?? [],
       url: `https://codeforces.com/contest/${p.contestId}/problem/${p.index}`,
+      // CF publishes problemStatistics.solvedCount, which is POPULARITY (how many people solved it),
+      // not an acceptance rate — a heavily-attempted easy problem outscores an obscure hard one.
+      // CF already ships a calibrated `rating`, a strictly better hardness signal, so leave this
+      // null rather than derive a number that would mean something different from LC/GfG's.
+      acceptance: null as number | null,
     }));
   cfCache = { at: Date.now(), problems };
   return problems;
@@ -205,6 +228,8 @@ export async function lcProblemsByTopic(topicSlug: string, difficulty?: 'EASY' |
         rating: null, difficulty: q.difficulty,
         tags: q.topicTags.map((t) => t.name),
         url: `https://leetcode.com/problems/${q.titleSlug}/`,
+        // acRate was already being fetched and then thrown away here.
+        acceptance: pctOrNull(q.acRate),
       }));
     lcCache.set(key, { at: Date.now(), problems });
     return problems;
@@ -230,10 +255,99 @@ export async function gfgProblemsByCategory(category: string): Promise<Candidate
       difficulty: p.difficulty ?? null,
       tags: p.tags?.topic_tags ?? [],
       url: p.problem_url || `https://www.geeksforgeeks.org/problems/${p.slug}/1`,
+      // GfG returns accuracy as a string percentage; it was parsed into the type and then dropped.
+      acceptance: pctOrNull(p.accuracy),
     }));
     gfgCache.set(category, { at: Date.now(), problems });
     return problems;
   }
+}
+
+// ── GeeksforGeeks (company-tagged) ───────────────────────────────────────────
+/**
+ * Problems GfG itself tags with a company.
+ *
+ * Why this source and not a LeetCode company dataset: every sizeable LeetCode company→problem
+ * mapping is scraped Premium data. The popular GitHub mirrors carry no licence at all
+ * (all-rights-reserved by default), the one MIT repo could not relicense the underlying mapping and
+ * is frozen at 2022, and LeetCode's own `companyTags` field returns null anonymously — silently, as
+ * a 200 with no error, which is the worst possible failure mode. GfG publishes its own company tags
+ * on a public, cookie-free endpoint we already call, so this is both first-party and current.
+ *
+ * The param is SINGULAR `company=`. Unknown params are silently DROPPED by this API rather than
+ * rejected: `company_tags=Amazon` returns the full unfiltered 3045-problem set with a 200, which
+ * looks like a working filter and is not. Verified: company=Amazon → 602, company=Google → 174,
+ * unfiltered → 3045.
+ */
+const gfgCompanyCache = new Map<string, { at: number; problems: CandidateProblem[] }>();
+export async function gfgProblemsByCompany(company: string, pages = 2): Promise<CandidateProblem[]> {
+  const key = company.toLowerCase();
+  const hit = gfgCompanyCache.get(key);
+  if (hit && Date.now() - hit.at < TTL) return hit.problems;
+  const out: CandidateProblem[] = [];
+  for (let page = 1; page <= Math.max(1, pages); page++) {
+    const url = `https://practiceapi.geeksforgeeks.org/api/vr/problems/?pageMode=explore&page=${page}`
+      + `&company=${encodeURIComponent(company)}`;
+    const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(9000) });
+    if (!res.ok) throw new Error(`gfg company API HTTP ${res.status}`);
+    const body = (await res.json()) as { results?: any[]; next?: number | null };
+    const rows = body.results ?? [];
+    for (const p of rows) {
+      out.push({
+        platform: 'gfg', id: p.slug, name: p.problem_name, rating: null,
+        difficulty: p.difficulty ?? null,
+        tags: p.tags?.topic_tags ?? [],
+        url: p.problem_url || `https://www.geeksforgeeks.org/problems/${p.slug}/1`,
+        acceptance: pctOrNull(p.accuracy),
+      });
+    }
+    if (!body.next || !rows.length) break;
+  }
+  gfgCompanyCache.set(key, { at: Date.now(), problems: out });
+  return out;
+}
+
+/**
+ * Companies worth offering even when a page sample misses them.
+ *
+ * Discovery alone is not enough: sampling 8 pages surfaces ~31 names and still misses Google,
+ * which has 174 company-tagged problems. The explore feed is ordered by submissions, so a company
+ * can be well represented overall yet absent from the first few hundred rows. These are seeded and
+ * then unioned with whatever discovery finds; each is verified against the API before being shown,
+ * so a name that returns nothing never reaches the user.
+ */
+const SEED_COMPANIES = [
+  // Verified against the API — each returns a filtered, non-empty set. "Meta" is deliberately
+  // absent: GfG still tags those problems "Facebook", and company=Meta returns 0.
+  'Amazon', 'Google', 'Microsoft', 'Adobe', 'Apple', 'Facebook', 'Bloomberg', 'Goldman Sachs',
+  'Morgan Stanley', 'Oracle', 'Samsung', 'Salesforce', 'Uber', 'Walmart', 'Visa', 'Cisco',
+  'Flipkart', 'Paytm', 'Zoho', 'TCS', 'Wipro', 'Infosys', 'Accenture', 'MakeMyTrip',
+  'Ola Cabs', 'Snapdeal', 'SAP Labs', 'VMWare', 'Qualcomm', 'Intuit', 'PayPal', 'Directi',
+];
+
+/**
+ * Company names harvested from the tags of problems we have already fetched, unioned with the
+ * seed list. GfG exposes no company-directory endpoint (/api/vr/company/ is a 404), so the
+ * vocabulary has to be discovered from problem rows — every row carries `company_tags` even when
+ * unfiltered.
+ */
+let companyCache: { at: number; names: string[] } | null = null;
+export async function gfgKnownCompanies(pages = 6): Promise<string[]> {
+  if (companyCache && Date.now() - companyCache.at < TTL) return companyCache.names;
+  const set = new Set<string>(SEED_COMPANIES);
+  for (let page = 1; page <= Math.max(1, pages); page++) {
+    const url = `https://practiceapi.geeksforgeeks.org/api/vr/problems/?pageMode=explore&page=${page}`;
+    const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(9000) });
+    // Partial results beat none: keep whatever earlier pages produced rather than failing the
+    // whole company picker because page 6 timed out.
+    if (!res.ok) break;
+    const body = (await res.json()) as { results?: { tags?: { company_tags?: string[] } }[]; next?: number | null };
+    for (const p of body.results ?? []) for (const c of p.tags?.company_tags ?? []) set.add(c);
+    if (!body.next) break;
+  }
+  const names = [...set].sort();
+  if (names.length) companyCache = { at: Date.now(), names };
+  return names;
 }
 
 // ── AtCoder (kenkoooo difficulty models; no topic tags exist) ────────────────
@@ -254,6 +368,8 @@ export async function atcoderProblemset(): Promise<CandidateProblem[]> {
         platform: 'atcoder', id: p.id, name: p.name,
         rating: Math.max(0, Math.round(d)), difficulty: null, tags: [] as string[],
         url: `https://atcoder.jp/contests/${p.contest_id}/tasks/${p.id}`,
+        // kenkoooo publishes an estimated difficulty, not an acceptance rate.
+        acceptance: null as number | null,
       };
     })
     .filter((p): p is NonNullable<typeof p> => p !== null);

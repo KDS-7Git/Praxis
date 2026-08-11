@@ -128,12 +128,30 @@ export const codeforcesAdapter: PlatformAdapter = {
     };
   },
 
+  /**
+   * Codeforces returns the NEWEST `count` submissions from `from`, and never paginates on our
+   * behalf — so a single request with `count=max` is a hard truncation, not a page. A quick sync
+   * asking for 500 therefore capped the stored history at exactly 500 rows for anyone with more,
+   * and the number looked deliberate rather than like a bug.
+   *
+   * Page through instead: keep pulling until CF returns a short page (the end of history) or we
+   * reach `max`. `max <= 0` means "everything".
+   */
   async fetchSubmissions({ handle }: AuthCredential, max = 5000): Promise<CanonicalSubmission[]> {
-    const countParam = max > 0 ? `&from=1&count=${max}` : '';
-    const subs = await cfGet<CfSubmission[]>(
-      `/user.status?handle=${encodeURIComponent(handle)}${countParam}`,
-    );
-    return subs.map((s) => {
+    const PAGE = 1000;          // CF serves large pages happily; fewer round-trips than 100s.
+    const raw: CfSubmission[] = [];
+    for (let from = 1; ; from += PAGE) {
+      const want = max > 0 ? Math.min(PAGE, max - raw.length) : PAGE;
+      if (want <= 0) break;
+      const page = await cfGet<CfSubmission[]>(
+        `/user.status?handle=${encodeURIComponent(handle)}&from=${from}&count=${want}`,
+      );
+      raw.push(...page);
+      // A short page is CF saying there is nothing after it — the only reliable end-of-history
+      // signal this endpoint gives.
+      if (page.length < want) break;
+    }
+    return raw.map((s) => {
       const key = problemKey(s.problem.contestId ?? s.contestId, s.problem.index);
       return {
         platform: 'codeforces',

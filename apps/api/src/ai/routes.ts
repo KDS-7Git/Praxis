@@ -4,7 +4,9 @@ import { providerStatus } from './provider.js';
 import { askLibrary } from './ask.js';
 import { explainBack } from './explain.js';
 import { getSettings } from '../settings.js';
-import { getLearnerProfile, generateHint, followUpHint, getMentorHistory, saveMentorExchange, deleteMentorExchange, getSuggestions, getRevisions, reviewRevision } from './mentor.js';
+import { getLearnerProfile, generateHint, followUpHint, getMentorHistory, saveMentorExchange, deleteMentorExchange, getSuggestions, getRevisions, reviewRevision, eligiblePlatforms } from './mentor.js';
+import { SUGGESTABLE_PLATFORMS, gfgKnownCompanies } from './problemsets.js';
+import { COMPANY_PROFILES } from './companies.js';
 import { getCoverage } from './topics.js';
 import { getDailyPlan, getPlanProgress, setPlanProgress, PLAN_DATE_RE } from './plan.js';
 import { getRoadmap, getPostmortem, getRoadmapHistory, getDayDetail, getActuals, MONTH_RE } from './roadmap.js';
@@ -131,11 +133,33 @@ export async function aiRoutes(app: FastifyInstance) {
   app.post('/api/interview/start', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
     if (rateLimited(req, reply, 'iv-start', 10, 60000)) return;
-    const b = (req.body ?? {}) as { platform?: string; mode?: 'code' | 'whiteboard' | 'auto' };
+    const b = (req.body ?? {}) as { platform?: string; mode?: 'code' | 'whiteboard' | 'auto'; level?: number; company?: string };
     const mode = ['code', 'whiteboard', 'auto'].includes(b.mode as string) ? b.mode! : 'auto';
+    // Level is clamped to 1–5 inside startInterview; anything unusable falls back to the default
+    // rather than throwing, because a bad level should never block starting an interview.
+    const level = Number(b.level);
+    // "random" is a real choice, not an absent one: pick among the user's connected platforms now,
+    // rather than falling through to the daily rotation, which would hand back the same platform
+    // all day and make the option look broken.
+    let plat = String(b.platform || '').trim();
+    if (plat.toLowerCase() === 'random') {
+      const { shares } = await eligiblePlatforms(uid).catch(() => ({ shares: [] as { platform: string }[] }));
+      const pool = shares.length ? shares.map((s) => s.platform) : [...SUGGESTABLE_PLATFORMS];
+      plat = pool[Math.floor(Math.random() * pool.length)];
+    }
     // No platform given → let startInterview draw from the user's own platforms (see below);
     // this used to hardcode 'codeforces', so every "just start an interview" was a CF interview.
-    return startInterview(uid, String(b.platform || '').trim() || undefined, mode);
+    return startInterview(uid, plat || undefined, mode, level, String(b.company || '').trim() || undefined);
+  });
+  /** Companies we can actually source an interview for — real tagged problems or a known style. */
+  app.get('/api/interview/companies', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const discovered = await gfgKnownCompanies().catch(() => [] as string[]);
+    // Union with the profiled set so a company we can WRITE for is offered even when the tag
+    // source is unreachable; the UI then never shows a company that leads nowhere.
+    const profiled = COMPANY_PROFILES.map((p) => p.name);
+    const names = [...new Set([...discovered, ...profiled])].sort((a, b) => a.localeCompare(b));
+    return { companies: names, profiled };
   });
   app.post('/api/interview/turn', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;

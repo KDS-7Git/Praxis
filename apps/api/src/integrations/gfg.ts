@@ -1,6 +1,7 @@
 import type {
   ActivityDay, AuthCredential, CanonicalSubmission, PlatformAdapter, ProblemMeta, Profile, RatingPoint, SubmissionRef, UpcomingContest,
 } from './adapter.js';
+import { htmlToMarkdown, clipMarkdown } from './html-md.js';
 
 /**
  * GeeksforGeeks has no official public API, but the profile page's own backing
@@ -134,12 +135,6 @@ function istToIso(t: string | undefined): string | null {
 
 interface GfgSolvedEntry { slug: string; pname: string; lang: string; user_subtime: string; }
 
-const stripHtml = (html: string) =>
-  html.replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-    .replace(/\s+/g, ' ').trim();
-
 // Compare names with ALL punctuation/spacing removed ("Kadane's Algorithm" ≡ "kadanes algorithm").
 const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
@@ -192,7 +187,8 @@ async function fetchGfgProblemDetail(slugId: string): Promise<ProblemMeta | null
         url: `https://www.geeksforgeeks.org/problems/${p.slug}/1`,
       },
       difficulty: p.difficulty ?? null,
-      statement: p.problem_question ? stripHtml(p.problem_question).slice(0, 1600) : null,
+      // Markdown so the interview room can render examples and constraints as blocks.
+      statement: p.problem_question ? clipMarkdown(htmlToMarkdown(p.problem_question), 2400) : null,
     };
   } catch {
     return null;

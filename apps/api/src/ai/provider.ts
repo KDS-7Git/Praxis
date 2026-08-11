@@ -294,6 +294,31 @@ export async function chatWithFallback(messages: ChatMessage[], opts?: ChatOpts)
   }
 }
 
+/** Multi-turn chat that THROWS on failure, so an interactive caller's own fallback runs.
+ *
+ *  `generate()` collapses everything into one system + one user message, which is right for
+ *  one-shot generation but wrong for a conversation: a model handed its own prior questions as
+ *  flattened text has no structural record of having asked them, and small local models then
+ *  repeat themselves. This preserves real alternating roles. Unlike `chatWithFallback` it does
+ *  not silently substitute the heuristic provider — the caller decides what a failure means. */
+export async function chat(messages: ChatMessage[], opts: ChatOpts = {}): Promise<string> {
+  const provider = getProvider();
+  if (provider.id === 'heuristic') throw new Error('Chat requires a real AI provider (set AI_PROVIDER=ollama or anthropic).');
+  if (isCloud(provider.id) && cloudBudgetExceeded()) throw new Error('Daily AI token budget reached — cloud chat paused.');
+  const text = await provider.chat(messages, {
+    maxTokens: opts.maxTokens ?? 1024,
+    temperature: opts.temperature ?? 0.5,
+    model: opts.model ?? effModel(),
+    timeoutMs: opts.timeoutMs,
+    json: opts.json,
+  });
+  if (!text.trim()) throw new EmptyResponseError(provider.id, 'chat() produced no text');
+  if (isCloud(provider.id) && !opts.json) {
+    addCloudUsage(estTokens(messages.map((m) => m.content).join(' ')) + estTokens(text));
+  }
+  return text;
+}
+
 /** Generation helper: uses the heavier genModel and (optionally) JSON mode. Throws on failure
  *  so callers (generation jobs) can record the error — no silent heuristic fallback. */
 export async function generate(

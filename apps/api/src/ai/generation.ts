@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { query } from '../db.js';
 import { upsert, upsertNothing } from '../dialect.js';
 import { generate, providerStatus, EmptyResponseError } from './provider.js';
-import { upsertEmbedding } from './embeddings.js';
+import { upsertEmbedding, upsertDocument } from './embeddings.js';
 import { generateDiagrams, insertDiagrams, figureCount, drawFromPrompt, chooseAnchor, existingCaptions, matchHeading, type FigureStyle } from './diagrams.js';
 import { renderFigure } from '../figures/render.js';
 import { writeLessonBody } from '../learn/content-store.js';
@@ -326,7 +326,9 @@ async function genContent(spec: GenSpec) {
      ${upsert('track_id, slug', 'body=excluded.body', 'body=values(body)', true)} returning id`,
     [trackId, slug, title, withFigs.body],
   );
-  await upsertEmbedding('lesson', String(r.rows[0].id), title + ' ' + withFigs.body.slice(0, 1200)).catch(() => {});
+  // Chunked, not truncated: a 1200-char slice indexed the intro and left the rest of the lesson
+  // unsearchable, which is most of it — the median lesson here is ~10k chars.
+  await upsertDocument('lesson', String(r.rows[0].id), title, withFigs.body).catch(() => {});
   return { type: 'lesson', id: r.rows[0].id, title, figures: withFigs.count };
 }
 
@@ -423,7 +425,7 @@ async function genResourceText(spec: GenSpec) {
      ${upsert('topic, title', 'body=excluded.body, note=excluded.note', 'body=values(body), note=values(note)', true)} returning id`,
     [domain, topic, title, level, isStr(meta.note) ? meta.note : null, withFigs.body],
   );
-  await upsertEmbedding('resource', String(r.rows[0].id), `${title} ${withFigs.body.slice(0, 1200)}`).catch(() => {});
+  await upsertDocument('resource', String(r.rows[0].id), title, withFigs.body).catch(() => {});
   return { type: 'resource_text', id: r.rows[0].id, title, figures: withFigs.count };
 }
 
@@ -544,7 +546,7 @@ async function saveArticleBody(target: ArticleTarget, id: number, row: ArticleRo
   if (target === 'lesson') await query('update lessons set body=$1 where id=$2', [body, id]);
   else await query('update resources set body=$1 where id=$2', [body, id]);
   const persisted = target === 'lesson' && row.tslug ? await writeLessonBody(row.tslug, row.lslug!, body) : false;
-  await upsertEmbedding(target, String(id), `${row.title} ${body.slice(0, 1200)}`).catch(() => {});
+  await upsertDocument(target, String(id), row.title, body).catch(() => {});
   return persisted;
 }
 

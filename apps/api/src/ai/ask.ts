@@ -8,7 +8,7 @@
  * Degrades to pure retrieval when the provider is heuristic or embeddings are off.
  */
 import { chatWithFallback, getProvider } from './provider.js';
-import { semanticSearch } from './embeddings.js';
+import { semanticSearch, queryCoverage } from './embeddings.js';
 import { query } from '../db.js';
 import { config } from '../config.js';
 
@@ -20,56 +20,74 @@ export interface Citation { n: number; sourceType: string; sourceId: string; tit
 export type AskStatus = 'ok' | 'retrieval-only' | 'too-short' | 'embeddings-disabled' | 'index-empty' | 'embed-unavailable' | 'db-unavailable' | 'no-match';
 
 /**
- * Relevance floors, and why there are two of them.
+ * The relevance gate: is this question answerable from the library at all?
  *
- * Nearest-neighbour search always returns SOMETHING, so without a floor an unrelated library
- * answers every question with its least-unrelated rows — a wrong answer wearing citations.
- * But a single floor does not work here, because the two kinds of indexed row do not live on
- * the same scale. Measured over this library (1680 problems, ~800 prose passages):
+ * Nearest-neighbour search always returns SOMETHING, so without a gate an unrelated library answers
+ * every question with its least-unrelated rows — a wrong answer wearing citations. The gate has to
+ * reject that without rejecting real questions, and getting it wrong in the *other* direction is
+ * what produced "the provided library passages do not contain any information about TCP" for a
+ * library that contains a lesson called "TCP vs UDP: Handshake and Reliability".
  *
- *              best PROSE score   best PROBLEM score
- *   deadlock         0.791              0.602        ← genuine question
- *   two pointers     0.743              0.852        ← genuine question
- *   SQL injection    0.724              0.649        ← genuine question
- *   hash maps        0.635              0.663        ← genuine question
- *   sourdough        0.562              0.609        ← nothing in the library is about this
- *   capital of France 0.565             0.703        ← nothing in the library is about this
+ * ── Cosine alone cannot do this job. ──
+ * Measured over the chunked index (10,366 passages), best prose cosine per question:
  *
- * Prose separates cleanly (real ≥ 0.635, nonsense ≤ 0.565). Problems do not separate at all:
- * "what is the capital of France" scores 0.703 against a problem row, HIGHER than the genuine
- * deadlock question does. That is because problems are indexed as just `name + tags` — a handful
- * of words, whose cosine sits in a compressed high band no matter what you ask. So problem rows
- * are useless as evidence that the library covers a topic, and are admitted only as supporting
- * material alongside prose that already clears its own bar.
+ *   genuine, worst cases            off-library, best cases
+ *   what is cross site scripting  0.641   what is my cat thinking      0.609
+ *   what is a race condition      0.691   how do I change a car tyre   0.609
+ *   how does DNS resolution work  0.705   recommend a romance novel    0.580
  *
- * ── Why the prose floor is 0.58 and not 0.60 ──
- * Re-measured against the full index (825 prose rows, 2245 problems, coverage confirmed 100%:
- * 543/543 lessons, 246/246 resources, 36/36 labs). 0.60 was rejecting the CORRECT top hit:
+ * Those bands overlap: an off-topic question still lands on *some* passage at 0.58–0.61, because in
+ * this space everything is somewhat similar to everything. A floor placed to admit 0.641 also admits
+ * three of the nonsense probes.
  *
- *   "what is cross site scripting?"          → lesson 10 "Cross-Site Scripting (XSS)", 0.587, rank #1 of 825
- *   "explain dynamic programming memoization" → 0.586, rank #1
+ * ── What does separate them: whether the library has the words at all. ──
+ * "sourdough", "everest", "tyre", "godfather", "pharmacy" do not occur anywhere in 10,366 passages.
+ * "OAuth", "CIDR", "SYN" do. Weighting the top cosine by the fraction of the question's content
+ * words present in the corpus (see `queryCoverage`) pulls the off-topic band down while leaving the
+ * genuine band untouched: genuine-min 0.641, off-library-max 0.609.
  *
- * Both are the right answer, ranked first, refused by the floor. Meanwhile the worst case across
- * five off-library questions (sourdough, capital of France, 1998 world cup, shady garden bed,
- * changing a tyre) is 0.566. So 0.60 spent 0.034 of unused headroom to refuse real answers;
- * 0.58 admits both and still excludes every nonsense probe.
+ * The floor sits at 0.625 — midway between those, where a small shift in either direction costs
+ * nothing. Note that the model reading the passages is a second gate and can see what cosine
+ * cannot, so a marginal question is better passed through to it than refused here.
  *
- * Two alternatives were measured and are WORSE — do not re-litigate them without new numbers:
- *   • nomic-embed-text's documented `search_query:` / `search_document:` prefixes INVERT the
- *     ordering. Nonsense gains more from them (+0.068…+0.090) than genuine questions do
- *     (+0.025…+0.043): separation goes +0.004 → −0.024. Not applied (and applying them would
- *     also invalidate the whole index).
- *   • A relative test (top-vs-corpus z-score, or top-minus-p99) is worse still: a question far
- *     from EVERYTHING collapses the mean and sd, so "who won the 1998 world cup?" scores z=5.15
- *     against genuine memoization's z=2.66. Separation −2.492. Absolute cosine, for all its
- *     compression, is the best discriminator available here.
- *
- * Title weighting was also tested as a way to lift the genuine cases instead of lowering the
- * floor; it is not the lever (title×3 + 1200b body: 0.597, title + 400b: 0.599, vs 0.587 today —
- * about +0.01, and it would need a full re-embed to collect).
+ * A previous iteration mean-centred the vectors before scoring (correcting for this space's
+ * anisotropy) and calibrated a floor of 0.28 against those numbers. That is wrong on a chunked
+ * index — see the note in embeddings.ts `loadCache` — and the floor here is calibrated against
+ * plain cosine. Do not reintroduce one without the other.
  */
-const MIN_RELEVANCE_PROSE = 0.58;
-const MIN_RELEVANCE_PROBLEM = 0.7;
+const MIN_GATE = 0.625;
+/** Problems are indexed as `name + tags` — a handful of words, whose cosine sits in a compressed
+ *  high band no matter what you ask. "What is the capital of France" scored 0.703 against a problem
+ *  row, higher than a genuine deadlock question. They illustrate an answer; they never evidence one,
+ *  so prose must clear the gate on its own before any problem is cited. */
+/**
+ * Problems are cited on LEXICAL overlap, not cosine — cosine cannot judge them at all.
+ *
+ * A problem row is indexed as `name + tags`: a handful of words, whose cosine sits in a compressed
+ * high band no matter what is asked. Measured against this index, "What is the difference between
+ * TCP and UDP?" scores 0.819 against the problem "Count and Say" and 0.809 against "Longest
+ * Strictly Increasing Subarray" — higher than the correct TCP lesson's 0.724. Any cosine floor that
+ * admits genuinely-illustrative problems also admits those, which is how a networking answer came
+ * back citing two unrelated array puzzles as sources.
+ *
+ * BM25 separates the two populations completely, because a problem is only relevant here when it
+ * shares actual vocabulary with the question:
+ *
+ *   should be citable                             should NOT be citable
+ *   "two pointers"      → lex 10.43  cos 0.826    "TCP vs UDP"   → lex 0.55  cos 0.819
+ *   "binary search"     → lex 12.24  cos 0.836    "DNS"          → lex 0.00  cos 0.666
+ *   "cycle linked list" → lex 14.02  cos 0.730    "OAuth"        → lex 0.00  cos 0.778
+ *   "sliding window"    → lex  7.02  cos 0.602    "XSS"          → lex 0.00  cos 0.504
+ *
+ * The floor is 6.0. The weakest genuinely-illustrative case measured 7.02 ("sliding window") and
+ * the strongest spurious one 0.70 ("TCP vs UDP"), so anywhere in between separates them — but the
+ * gap is not where the risk lies. A LOW floor lets a single common word carry a citation: at 3.0,
+ * "How do I use the two-pointer technique?" cited "LCM of two numbers" and "Multiply two linked
+ * lists" (lex 3.83, matching only the word "two"), because `perType` ranks problems by the fused
+ * score and those outranked the real two-pointer problems (lex 10.43). 6.0 requires overlap that a
+ * stopword-adjacent term cannot supply on its own.
+ */
+const MIN_PROBLEM_LEX = 6.0;
 /** Citation slots a problem row may occupy. Problems illustrate an answer; they never carry one. */
 const PROBLEM_SLOTS = 2;
 const isProse = (t: string) => t !== 'problem';
@@ -146,9 +164,13 @@ export async function askLibrary(question: string, opts: { k?: number } = {}): P
     };
   }
 
-  // Apply the floors BEFORE anything is presented as a source, per class (see the constants above).
-  const prose = hits.filter((h) => isProse(h.sourceType) && h.score >= MIN_RELEVANCE_PROSE);
-  const problems = hits.filter((h) => !isProse(h.sourceType) && h.score >= MIN_RELEVANCE_PROBLEM);
+  // Coverage weights the gate: a question naming things the library has never heard of is scaled
+  // down, one asking about its own subject matter is not. See MIN_GATE above for the measurements.
+  const coverage = await queryCoverage(q);
+  const gate = (h: { score: number }) => coverage * h.score;
+
+  const prose = hits.filter((h) => isProse(h.sourceType) && gate(h) >= MIN_GATE);
+  const problems = hits.filter((h) => !isProse(h.sourceType) && h.lex >= MIN_PROBLEM_LEX);
   if (!prose.length) {
     // No prose cleared the bar ⇒ no-match, however many problem rows did. A problem title and its
     // tags cannot answer a question, and treating them as coverage is what let "how do I make
@@ -157,11 +179,12 @@ export async function askLibrary(question: string, opts: { k?: number } = {}): P
     const near = problems.length
       ? ' Some practice problems look superficially close, but a problem title and its tags cannot answer a question.'
       : '';
+    const unknown = coverage < 1 ? ' Some of the words you used do not appear anywhere in the library.' : '';
     const scored = bestProse
-      ? `the closest written passage scored ${bestProse.score} against a ${MIN_RELEVANCE_PROSE} relevance floor, so answering from it would be guesswork.`
+      ? `the closest written passage scored ${Math.round(gate(bestProse) * 1000) / 1000} against a ${MIN_GATE} relevance floor, so answering from it would be guesswork.`
       : 'no lesson, lab, or resource is indexed to answer from.';
     return {
-      answer: `Nothing in your library explains that — ${scored}${near} Try rephrasing in the library's own vocabulary, or add material on this topic.`,
+      answer: `Nothing in your library explains that — ${scored}${unknown}${near} Try rephrasing in the library's own vocabulary, or add material on this topic.`,
       citations: [], provider: 'none', grounded: false, status: 'no-match',
     };
   }
@@ -173,8 +196,10 @@ export async function askLibrary(question: string, opts: { k?: number } = {}): P
   const citations: Citation[] = [];
   for (let i = 0; i < relevant.length; i++) {
     const h = relevant[i];
-    const { title, link } = await resolve(h.sourceType, h.sourceId, h.content);
-    citations.push({ n: i + 1, sourceType: h.sourceType, sourceId: h.sourceId, title, link, score: h.score });
+    // Resolve on docId, not sourceId: sourceId now carries a `#chunk` suffix, and `Number('5549#3')`
+    // is NaN, which would silently turn every lesson citation into an unlinked content snippet.
+    const { title, link } = await resolve(h.sourceType, h.docId, h.content);
+    citations.push({ n: i + 1, sourceType: h.sourceType, sourceId: h.docId, title, link, score: h.score });
   }
 
   // No chat model available → return retrieval only (still useful).
@@ -183,12 +208,29 @@ export async function askLibrary(question: string, opts: { k?: number } = {}): P
   }
 
   const context = relevant.map((h, i) => `[${i + 1}] (${h.sourceType} · ${citations[i].title})\n${h.content}`).join('\n\n');
-  const system = 'You are a precise tutor answering ONLY from the provided Praxis library passages. '
-    + 'Use ONLY those passages; if they do not contain the answer, say so plainly rather than guessing. '
-    + 'Cite every claim with its bracket number, e.g. [1], [2]. Be concise (1–3 short paragraphs). '
-    + 'Never invent facts, APIs, commands, or numbers that are not in the passages.';
+  // The instruction to refuse has to be narrow. Told broadly to "say so if the passages do not
+  // contain the answer", a 7–9B model reaches for that sentence whenever a passage does not restate
+  // the question's own wording — which is how a question about TCP versus UDP was answered with
+  // "the provided passages do not contain any information about TCP" while a passage two slots down
+  // was the handshake explanation. Refusal is for a topic that is genuinely absent, not for one that
+  // has to be assembled out of more than one passage.
+  const system = 'You are a precise tutor answering from the provided Praxis library passages. '
+    + 'Ground every claim in those passages and cite it with its bracket number, e.g. [1], [2]. '
+    + 'Answer the question completely and precisely: define the terms, explain the mechanism, and '
+    + 'give the concrete details (numbers, field names, commands, complexities) that the passages '
+    + 'contain. Synthesise across several passages when the answer spans them, and if the question '
+    + 'compares two things, cover both sides. '
+    + 'Do not invent facts, APIs, commands, or numbers that are not in the passages. '
+    + 'Only say the library does not cover something when NO passage bears on it. Never end with a '
+    + 'list of what the passages omit: you are shown a handful of retrieved passages, not the whole '
+    + 'library, so absence from them is not absence from it — asserting otherwise tells the reader '
+    + 'their own material is missing when it is one search away.';
   const user = `Question: ${q}\n\nLibrary passages:\n${context}`;
-  const r = await chatWithFallback([{ role: 'system', content: system }, { role: 'user', content: user }], { maxTokens: 650 });
+  // 1800, not 900. A complete grounded answer to a comparison question ("difference between TCP and
+  // UDP") runs past 900 tokens once it covers both sides with concrete details, and the cap does not
+  // shorten the answer — it truncates it mid-sentence. Measured at ~20 s for a 9B local model on a
+  // six-passage context, comfortably inside the 90 s chat timeout.
+  const r = await chatWithFallback([{ role: 'system', content: system }, { role: 'user', content: user }], { maxTokens: 1800 });
   if (r.fellBack) return { answer: 'The AI is momentarily unavailable — here are the most relevant library passages instead.', citations, provider: 'heuristic', grounded: false, status: 'retrieval-only' };
   return { answer: r.text, citations, provider: r.provider, grounded: true, status: 'ok' };
 }
