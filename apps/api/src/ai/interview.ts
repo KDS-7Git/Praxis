@@ -18,8 +18,8 @@ import { twistProblem, twistedProblemId, generateCompanyProblem, type TwistedPro
 import { gfgProblemsByCompany } from './problemsets.js';
 import { gfgTagFor, companyStyleBrief } from './companies.js';
 import {
-  PHASES, advancePhase, composeTurn, fallbackTurn, initialState, isSatisfied, maxTurnsFor,
-  mergeProbed, normalizeState, oneQuestion, phaseIndexOf, phaseSpec,
+  PHASES, advancePhase, composeTurn, escalateUnclear, fallbackTurn, initialState, isSatisfied,
+  maxTurnsFor, mergeProbed, normalizeState, oneQuestion, phaseIndexOf, phaseSpec, stripPrivate,
   type IvState, type Phase,
 } from './interview-phase.js';
 import { assessAnswer, noAssessment } from './interview-examiner.js';
@@ -629,7 +629,10 @@ export async function interviewTurn(o: {
   });
   const adv = advancePhase({ ...state, probed: mergeProbed(state.probed, a.settles, a.opens) },
     { satisfied: isSatisfied(a), mode });
-  const nextState: IvState = adv.state;
+  // Two unresolved verdicts in a row means the pin-down question did not land. Asking it a third
+  // time is the original bug wearing a different hat, so hand the work back instead.
+  const escalate = escalateUnclear(state, a.verdict);
+  const nextState: IvState = { ...adv.state, lastVerdict: a.verdict };
   const speakingPhase = adv.advanced ? adv.spec : adv.prevSpec;
 
   // Facts and the private brief live in the SYSTEM message now. They used to sit in a `user` message
@@ -671,7 +674,7 @@ ${problemFacts(problem, isCustom)}${brief ? interviewerBrief(brief, speakingPhas
   const tails = hist.filter((m) => m.role === 'assistant').slice(-3)
     .map((m) => `- ${m.content.replace(/\s+/g, ' ').slice(-200)}`).join('\n');
 
-  const move = turnMove(a, adv, mode, !!o.wantHint, o.hintCount || 0);
+  const move = turnMove(a, adv, mode, !!o.wantHint, o.hintCount || 0, escalate);
   const directive = `
 
 [EXAMINER'S JUDGEMENT of the message above — private, never quote or mention it]
@@ -699,7 +702,7 @@ ${move}`;
   for (const m of hist) msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content });
   msgs.push({ role: 'user', content: `${o.message}${codeCtx}${directive}` });
 
-  const fb = fallbackTurn(a, adv.prevSpec, adv.spec, adv.advanced);
+  const fb = fallbackTurn(a, adv.prevSpec, adv.spec, adv.advanced, escalate);
   const said = await interviewerTurnChat(msgs, sys, fb, { json: true, maxTokens: 320 });
 
   let text = said.text;
@@ -707,11 +710,12 @@ ${move}`;
     try {
       const j = parseJSON<{ ack?: string; question?: string }>(said.text);
       const composed = composeTurn(j?.ack, j?.question, a);
-      // A JSON reply that parses to nothing usable is worse than the prose it replaced; keep the raw
-      // text (one question only) rather than shipping an empty interviewer turn.
-      text = composed || oneQuestion(said.text);
+      // A JSON reply that parses to nothing usable — or one whose whole content was a leak of the
+      // private directive — is worse than the prose it replaced. Fall through to the canned line
+      // rather than shipping an empty interviewer turn.
+      text = composed || stripPrivate(oneQuestion(said.text)) || fb;
     } catch {
-      text = oneQuestion(said.text);
+      text = stripPrivate(oneQuestion(said.text)) || fb;
     }
   }
 
@@ -742,10 +746,13 @@ ${move}`;
 function turnMove(
   a: ReturnType<typeof noAssessment>,
   adv: { advanced: boolean; forcedByBudget: boolean; prevSpec: { label: string; satisfied: string }; spec: { label: string; goal: string } },
-  mode: 'code' | 'whiteboard', wantHint: boolean, hintCount: number,
+  mode: 'code' | 'whiteboard', wantHint: boolean, hintCount: number, escalate = false,
 ): string {
   const lines: string[] = [];
-  if (a.verdict === 'unclear' || a.precision === 'ambiguous') {
+  if (escalate) {
+    // Deliberately ahead of the `unclear` branch: the point is to NOT ask the pin-down again.
+    lines.push('YOUR MOVE: you have already asked them to commit once and it did not resolve. Do NOT ask for a commitment again and do NOT re-ask anything from earlier — instead make them execute their own algorithm: name one small concrete input and ask them to walk it step by step and tell you the value it returns. Their trace is what will settle this.');
+  } else if (a.verdict === 'unclear' || a.precision === 'ambiguous') {
     lines.push(`YOUR MOVE: challenge NOTHING this turn — the examiner could not pin their answer down, so any objection you make now is a guess. Ask them to commit to exactly one of the items under "Not yet committed to", quoting the alternatives back to them so it is answerable in one line.`);
   } else if (a.verdict === 'correct' && adv.advanced) {
     lines.push(`YOUR MOVE: confirm plainly that this is correct, and CLOSE this phase in your ack. Your question must open the next phase: ${adv.spec.label} — ${adv.spec.goal}. Ask nothing further about ${adv.prevSpec.label}.`);

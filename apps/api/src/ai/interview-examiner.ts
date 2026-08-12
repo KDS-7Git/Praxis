@@ -31,24 +31,26 @@ You are given the private reference solution. Use it ONLY to judge. Your verdict
 
 HOW TO JUDGE — in this order:
 1. PRECISION FIRST. Decide whether what the candidate said is precise enough to be judged at all. An algorithm sketch is precise only if you could implement it from their words with no choices left to you. If the loop's termination predicate, the pointer gap, the index base, the base case, or the returned expression is not pinned down, it is NOT precise: set "precision":"ambiguous", list the exact missing commitments in "missing", set "verdict":"unclear", and stop. NEVER call something wrong because one possible reading of it is wrong.
-2. SIMULATE. If it is precise, run it. Choose the smallest inputs that could break it, including: the case where the answer is the first element, the case where it is the last, a single-element input, and the case where a parameter equals the size of the input. Compare what THEIR algorithm produces against the reference answer.
+   BUT: precision is a test of THEIR WORDS, not of your confidence. If they have stated the stopping condition, the pointer relationship and the returned expression — even informally, even with typos — the answer IS precise and you MUST judge it. Do not retreat to "ambiguous" because you would have liked more detail, and never list under "missing" something they have already said.
+2. SIMULATE, IN WRITING. If it is precise, run it — actually run it, in the "trace" field, on a concrete small input. Write where each pointer sits after the setup, how many times the loop body runs, where each pointer ends, and what the return expression evaluates to. Then compare that value against the reference answer for the same input. Choose the smallest inputs that could break it, including: the case where the answer is the first element, the case where it is the last, a single-element input, and the case where a parameter equals the size of the input. A verdict without a written trace is a guess, and "unclear" is not a licence to skip the work — if the answer is precise, trace it.
 3. CREDIT. Say what is genuinely right, specifically, in their own terms. A candidate can be right about the technique and wrong about one boundary — record both.
-4. WITNESS OR SILENCE. Only claim an error you can witness. To say it is wrong you must give one concrete input, the output their algorithm produces on it, and the correct output. If you cannot construct that witness, you do not know that it is wrong: set "verdict":"unclear".
+4. WITNESS OR SILENCE. Only claim an error you can witness. To say it is wrong you must give one concrete input, the output their algorithm produces on it, and the correct output — all three taken from your own trace. If you cannot construct that witness, you do not know that it is wrong: set "verdict":"unclear".
 
 RULES:
 - Judge THEIR approach on its own terms. An approach that differs from the reference but is correct IS correct. Do not require the reference's algorithm, its loop shape, or its complexity.
+- Off-by-one errors are the most common real defect and the most common false accusation. Settle them ONLY by counting in the trace, never by intuition.
 - Never write the fix. "flaw" states the symptom; it never says what to change.
 - "settles" is what their answer actually put to bed. List a topic there only if it is genuinely resolved.
 
 Respond ONLY as JSON:
-{"precision":"precise|ambiguous","missing":["the exact commitment they have not made, e.g. \\"the loop termination predicate: while(fast) or while(fast->next)\\""],"verdict":"correct|partly-correct|wrong|unclear|off-topic","correct":["what they got right, specific, in their terms — [] only if genuinely nothing"],"flaw":"the single most important error, stated as a symptom, no fix","witness":{"input":"the concrete input","theirs":"what their algorithm returns on it","expected":"the correct answer"},"phaseSatisfied":true|false,"settles":["short-topic-slug"],"opens":["short-topic-slug"],"note":"one line for the interviewer's eyes only"}
+{"precision":"precise|ambiguous","missing":["the exact commitment they have not made — omit anything they already stated"],"trace":"your written simulation: input, pointer positions after setup, loop iterations, final positions, value returned, and the reference answer for that same input","verdict":"correct|partly-correct|wrong|unclear|off-topic","correct":["what they got right, specific, in their terms — [] only if genuinely nothing"],"flaw":"the single most important error, stated as a symptom, no fix","witness":{"input":"the concrete input","theirs":"what their algorithm returns on it","expected":"the correct answer"},"phaseSatisfied":true|false,"settles":["short-topic-slug"],"opens":["short-topic-slug"],"note":"one line for the interviewer's eyes only"}
 Use "" or [] for anything that does not apply. Never omit a key.`;
 
 /** Fail-open: no judgement means no objection. `unclear` routes the speaker to "pin them down",
  *  which is the safe move when we do not know — never a challenge, never a false confirmation. */
 export const noAssessment = (note = ''): Assessment => ({
   precision: 'ambiguous', missing: [], verdict: 'unclear', correct: [], flaw: '',
-  witness: null, phaseSatisfied: false, settles: [], opens: [], note,
+  witness: null, trace: '', phaseSatisfied: false, settles: [], opens: [], note,
 });
 
 const strArr = (v: unknown, cap: number, each: number): string[] =>
@@ -77,6 +79,7 @@ export function normalizeAssessment(raw: any): Assessment {
   a.correct = strArr(raw.correct, 4, 200);
   a.flaw = str(raw.flaw, 300);
   a.note = str(raw.note, 300);
+  a.trace = str(raw.trace, 900);
   a.settles = strArr(raw.settles, 8, 40).map(slugTopic).filter(Boolean);
   a.opens = strArr(raw.opens, 8, 40).map(slugTopic).filter(Boolean);
   a.phaseSatisfied = raw.phaseSatisfied === true;
@@ -90,6 +93,10 @@ export function normalizeAssessment(raw: any): Assessment {
 
   // An ambiguous answer cannot carry a verdict — that is the whole point of judging precision first.
   if (a.precision === 'ambiguous' && a.verdict !== 'off-topic') a.verdict = 'unclear';
+  // A model that traced the algorithm and then filed no missing commitments was not actually
+  // uncertain about the words — it just declined to commit. Treat a traced answer as precise, so the
+  // interviewer stops asking the candidate to restate what they have already stated.
+  if (a.verdict === 'unclear' && a.trace && !a.missing.length) a.precision = 'precise';
   // No witness, no accusation.
   if ((a.verdict === 'wrong' || a.verdict === 'partly-correct') && !a.witness && !a.flaw) a.verdict = 'unclear';
   if (a.verdict === 'wrong' && !a.witness) a.verdict = a.flaw ? 'partly-correct' : 'unclear';
@@ -162,16 +169,26 @@ ${msg.slice(0, 4000)}
 ${o.code && o.code.trim() ? `\nTheir current code:\n${o.code.slice(0, 3000)}\n` : ''}`;
 
   const msgs: ChatMessage[] = [{ role: 'system', content: EXAMINER_SYS }, { role: 'user', content: user }];
+  let raw = '';
   try {
-    const text = String(await chat(msgs, {
-      json: true, maxTokens: 420, temperature: 0.1,
+    raw = String(await chat(msgs, {
+      // The written trace is the whole point of this call — it is what forces the model to simulate
+      // instead of shrugging — and it does not fit alongside eleven other fields in a small budget.
+      // Measured symptom of getting this wrong: every verdict came back "unclear", not because the
+      // model was uncertain but because its JSON was cut mid-object and the parse threw
+      // ("Unexpected end of JSON input"), which the fail-open path then reported as unclear. A silent
+      // degradation that is indistinguishable from an honest "I don't know".
+      json: true, maxTokens: 1400, temperature: 0.1,
       model: MODELS.chat, timeoutMs: config.ai.chatTimeoutMs,
     }));
-    return normalizeAssessment(parseJSON(text));
+    return normalizeAssessment(parseJSON(raw));
   } catch (e) {
-    // Same reasoning as the speaker's fallback: degrade loudly in the log, silently in the room.
+    // Same reasoning as the speaker's fallback: degrade loudly in the log, silently in the room. The
+    // reply LENGTH is in the message on purpose — a truncated judgement and a dead provider produce
+    // the identical "unclear" verdict downstream, and without this you cannot tell them apart.
     console.warn(`[interview] examiner ("${id}") failed; the turn will ask rather than challenge:`,
-      e instanceof Error ? e.message : e);
+      e instanceof Error ? e.message : e,
+      raw ? `(reply was ${raw.length} chars, ends: ${JSON.stringify(raw.slice(-80))})` : '(no reply)');
     return noAssessment('examiner unavailable');
   }
 }

@@ -15,8 +15,8 @@ import { htmlToMarkdown, clipMarkdown } from '../src/integrations/html-md.js';
 import { chunkDocument } from '../src/ai/chunk.js';
 import { buildLexical, contentTerms } from '../src/ai/lexical.js';
 import {
-  PHASES, advancePhase, composeTurn, fallbackTurn, initialState, isSatisfied, mergeProbed,
-  normalizeState, oneQuestion, phaseFloor, phaseSpec, type Assessment,
+  PHASES, advancePhase, composeTurn, escalateUnclear, fallbackTurn, initialState, isSatisfied,
+  mergeProbed, normalizeState, oneQuestion, phaseFloor, phaseSpec, stripPrivate, type Assessment,
 } from '../src/ai/interview-phase.js';
 import { normalizeAssessment, noAssessment } from '../src/ai/interview-examiner.js';
 
@@ -665,6 +665,8 @@ test('content terms drop question scaffolding but keep the technical shape', () 
 // prompt is a request and these have to hold.
 
 const asmt = (o: Partial<Assessment> = {}): Assessment => ({ ...noAssessment(), ...o });
+/** Mirrors the internals stripPrivate removes; kept local so the test asserts behaviour, not source. */
+const LEAK_WORDS = /\b(examiner|round state|your move|judgement of the message|phase \d\s*\/\s*\d)\b/i;
 
 test('a phase advances when its criterion is satisfied', () => {
   const adv = advancePhase({ ...initialState(), phase: 'approach' }, { satisfied: true, mode: 'code' });
@@ -823,4 +825,53 @@ test('the examiner fails toward asking, never toward objecting', () => {
     assert.equal(a.phaseSatisfied, false);
     assert.equal(a.witness, null);
   }
+});
+
+test('a traced answer with nothing missing is precise, not ambiguous', () => {
+  // A model that walked the algorithm and then filed no missing commitments was not uncertain about
+  // the candidate's WORDS — it just declined to commit. Leaving that as "ambiguous" is what made the
+  // interviewer ask a candidate to restate the loop condition they had stated one line earlier.
+  const a = normalizeAssessment({
+    precision: 'ambiguous', verdict: 'unclear', missing: [],
+    trace: 'n=5,k=2: fast at node 3 after setup, loop runs twice, slow at node 3, returns 3; reference says 4',
+  });
+  assert.equal(a.precision, 'precise');
+});
+
+test('a second consecutive unclear stops asking and demands a trace', () => {
+  // The relocation risk: the pin-down question is the right first move on an unjudgeable answer, but
+  // asking it twice is the original complaint again. Escalation is deterministic, not prompt hope.
+  assert.equal(escalateUnclear({ ...initialState(), lastVerdict: 'unclear' }, 'unclear'), true);
+  assert.equal(escalateUnclear({ ...initialState(), lastVerdict: 'correct' }, 'unclear'), false);
+  assert.equal(escalateUnclear(initialState(), 'unclear'), false, 'the first unclear may still ask');
+  assert.equal(escalateUnclear({ ...initialState(), lastVerdict: 'unclear' }, 'wrong'), false);
+
+  const escalated = fallbackTurn(asmt({ correct: ['two-pointer'] }), phaseSpec('approach'), phaseSpec('complexity'), false, true);
+  assert.match(escalated, /walk your own algorithm/);
+  assert.ok(!/commit to one thing/.test(escalated), 'it must not re-ask the pin-down');
+  assert.equal((escalated.match(/\?/g) || []).length, 0, 'a directive to trace needs no question mark');
+});
+
+test('the last verdict survives a round-trip through the client', () => {
+  assert.equal(normalizeState({ phase: 'approach', lastVerdict: 'unclear' }).lastVerdict, 'unclear');
+  assert.equal(normalizeState({ phase: 'approach', lastVerdict: 'nonsense' }).lastVerdict, undefined);
+  const adv = advancePhase({ ...initialState(), lastVerdict: 'unclear' }, { satisfied: false, mode: 'code' });
+  assert.equal(adv.state.lastVerdict, 'unclear', 'advancing a phase does not forget it');
+});
+
+test('the private machinery never reaches the candidate', () => {
+  // Observed on a live round: "Since the examiner could not pin down your answer, commit to…".
+  // The prompt already forbids quoting the judgement; a confidentiality boundary cannot rest on a
+  // prompt, so the sentence is removed rather than requested.
+  const leaked = 'Since the examiner could not pin down your answer, commit to one thing. Does your loop stop at the last node or at NULL?';
+  const clean = stripPrivate(leaked);
+  assert.ok(!/examiner/i.test(clean), 'the examiner is never mentioned to the candidate');
+  assert.match(clean, /Does your loop stop at the last node or at NULL\?/, 'the real question survives');
+
+  for (const leak of ['Phase 2/6 is next.', 'YOUR MOVE: confirm it.', "Per the examiner's judgement of the message above, no."]) {
+    assert.ok(!LEAK_WORDS.test(stripPrivate(leak)), `stripped: ${leak}`);
+  }
+  assert.equal(stripPrivate('What is the complexity of that?'), 'What is the complexity of that?', 'ordinary speech is untouched');
+  assert.equal(composeTurn('The examiner says you are right.', 'And the space complexity?', asmt({ correct: ['two-pointer'] })),
+    'That part is right: two-pointer. And the space complexity?', 'a leaked ack is replaced by real credit');
 });

@@ -37,6 +37,10 @@ export interface Assessment {
   flaw: string;
   /** A concrete input that breaks their algorithm. Required before any "wrong" verdict. */
   witness: { input: string; theirs: string; expected: string } | null;
+  /** The actual walk the examiner performed. Demanding it is what forces simulation rather than a
+   *  vibe: a model asked only for a verdict shrugs and says "unclear" on answers it could have
+   *  checked in three steps. Never shown to the candidate. */
+  trace: string;
   phaseSatisfied: boolean;
   settles: string[];
   opens: string[];
@@ -109,6 +113,7 @@ export const PHASES: PhaseSpec[] = [
 const BY_ID = new Map<Phase, PhaseSpec>(PHASES.map((p) => [p.id, p]));
 const FIRST = PHASES[0];
 const LAST = PHASES[PHASES.length - 1];
+const VERDICT_IDS = new Set(['correct', 'partly-correct', 'wrong', 'unclear', 'off-topic']);
 
 export const phaseSpec = (p: Phase): PhaseSpec => BY_ID.get(p) ?? FIRST;
 export const phaseIndexOf = (p: Phase): number => {
@@ -126,9 +131,27 @@ export interface IvState {
    *  topic is never raised again in any wording; an unsettled one travels to the scorecard. */
   probed: { topic: string; settled: boolean }[];
   turns: number;
+  /** The previous turn's verdict. Exists for one reason: two `unclear` verdicts in a row means the
+   *  pin-down question did not work, and asking it a third time IS the bug this module exists to
+   *  remove. See `escalateUnclear`. */
+  lastVerdict?: Assessment['verdict'];
 }
 
 export const initialState = (): IvState => ({ phase: 'clarify', turnsInPhase: 0, probed: [], turns: 0 });
+
+/**
+ * Has the pin-down question already failed once?
+ *
+ * The examiner fails safe: when it cannot judge an answer it returns `unclear`, and the interviewer
+ * then asks the candidate to commit to something specific rather than objecting on a guess. That is
+ * right the first time. But a small local model can return `unclear` on an answer that was in fact
+ * fully committed — and then the interviewer re-asks a question the candidate has just answered,
+ * which is exactly the behaviour being fixed, merely relocated. So the second consecutive `unclear`
+ * stops asking and makes the candidate trace their own algorithm instead: that produces a concrete
+ * artefact both sides can read, and it cannot be a repeat.
+ */
+export const escalateUnclear = (state: IvState, verdict: Assessment['verdict']): boolean =>
+  verdict === 'unclear' && state.lastVerdict === 'unclear';
 
 /** Topic labels are model-authored free text; collapse them so `k > n` and `K > N!!` are one slug. */
 export const slugTopic = (s: unknown): string =>
@@ -180,11 +203,13 @@ export function normalizeState(raw: unknown, transcript?: { role: string }[]): I
   const asked = String((r as any).phase ?? '') as Phase;
   const wanted = BY_ID.has(asked) ? phaseIndexOf(asked) : 0;
   const idx = Math.max(wanted, phaseFloor(transcript));
+  const lv = String((r as any).lastVerdict ?? '');
   return {
     phase: PHASES[Math.min(idx, PHASES.length - 1)].id,
     turnsInPhase: clampInt(r.turnsInPhase, 0, 12),
     turns: clampInt(r.turns, 0, 60),
     probed: mergeProbed(Array.isArray(r.probed) ? r.probed as any : []),
+    lastVerdict: VERDICT_IDS.has(lv) ? lv as Assessment['verdict'] : undefined,
   };
 }
 
@@ -229,6 +254,7 @@ export function advancePhase(state: IvState, o: { satisfied: boolean; mode: 'cod
       turnsInPhase: advanced ? 0 : spent,
       turns: Math.min(60, state.turns + 1),
       probed: state.probed,
+      lastVerdict: state.lastVerdict,
     },
   };
 }
@@ -255,14 +281,31 @@ export function oneQuestion(text: string): string {
   return s;
 }
 
+/**
+ * Strip any sentence that leaks the machinery to the candidate.
+ *
+ * The speaker's prompt says the examiner's judgement is private and must never be quoted. It leaked
+ * anyway on the first live round — "Since the examiner could not pin down your answer, commit
+ * to…" — which tells the candidate there is a second model grading them, and reads as the
+ * interviewer blaming a colleague. A prompt cannot be relied on for a confidentiality boundary, so
+ * this removes the sentence rather than asking nicely. Kept narrow: only sentences that name the
+ * internals, so ordinary speech is never mangled.
+ */
+const LEAKS = /\b(examiner|judgement of the message|round state|your move|phase \d\s*\/\s*\d|turn \d+ of \d+|settled\s*[—-]\s*never raise|witness (?:input|line))\b/i;
+export function stripPrivate(text: string): string {
+  const s = String(text ?? '').trim();
+  if (!LEAKS.test(s)) return s;
+  const kept = s.split(/(?<=[.!?])\s+/).filter((sentence) => !LEAKS.test(sentence));
+  return kept.join(' ').replace(/\s+/g, ' ').trim();
+}
+
 /** ack + exactly one question. Back-fills the ack from the examiner's own credit list when the
  *  model omits it, so "acknowledge what they got right" holds even on a lazy generation. */
 export function composeTurn(ack: unknown, question: unknown, a: Pick<Assessment, 'correct'>): string {
-  const q = oneQuestion(String(question ?? ''));
-  let head = String(ack ?? '').trim();
+  const q = stripPrivate(oneQuestion(String(question ?? '')));
+  let head = stripPrivate(String(ack ?? '').trim());
   if (!head && a.correct?.length) head = `That part is right: ${a.correct[0]}.`;
-  const text = [head, q].filter(Boolean).join(' ').trim();
-  return text;
+  return [head, q].filter(Boolean).join(' ').trim();
 }
 
 /**
@@ -274,8 +317,11 @@ export function composeTurn(ack: unknown, question: unknown, a: Pick<Assessment,
  * in the UI from the interviewer ignoring the candidate, so an outage looked exactly like the bug.
  * Every branch below is phase-relative and carries at most one question.
  */
-export function fallbackTurn(a: Assessment, spec: PhaseSpec, next: PhaseSpec, closing: boolean): string {
+export function fallbackTurn(a: Assessment, spec: PhaseSpec, next: PhaseSpec, closing: boolean, escalate = false): string {
   const credit = a.correct?.[0];
+  if (escalate) {
+    return `${credit ? `The ${credit} part is clear. ` : ''}Rather than me asking again — walk your own algorithm through a 5-node list step by step and tell me the value it returns.`;
+  }
   if (a.precision === 'ambiguous' || a.verdict === 'unclear') {
     const one = a.missing?.[0] || 'the exact condition your loop stops on, and what you return';
     return `Before I push on any of that, commit to one thing for me: ${one}?`;
