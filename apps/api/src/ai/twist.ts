@@ -152,6 +152,35 @@ ${base.slice(0, 3000)}`;
 }
 
 /**
+ * Token budget for one twist, by strength.
+ *
+ * A flat 1200 was too small at the top of the range and the failure was invisible: the reply was cut
+ * off mid-JSON, parseJSON threw, and the round silently served the textbook problem. Measured on a
+ * live 9B model, an L5 attempt died at `Unexpected token l in JSON at position 4398` — almost
+ * exactly the 1200-token ceiling in characters.
+ *
+ * The cause is in the brief, not the model: MAXIMUM asks for a genuinely multi-part problem whose
+ * two parts each need their own examples and constraints, so it cannot fit where a LIGHT re-skin
+ * does. The prompt still asks for under 350 words; this only stops a reply that overshoots slightly
+ * from being destroyed, because a truncated JSON is a total loss while a slightly long statement is
+ * perfectly usable.
+ */
+const budgetFor = (strength: number): number => (strength >= 4 ? 2600 : strength >= 3 ? 2000 : 1400);
+
+/**
+ * Deadline for one twist, by strength. It has to scale WITH the token budget: the raised L5 budget
+ * makes a legitimate reply take ~2 minutes on a local 9B model, so leaving the interactive 90 s
+ * deadline in place just converted the truncation failure into a timeout failure — same silent
+ * downgrade, different log line (observed live: `AI request timed out after 90000 ms`). Interview
+ * start is already a long operation with the UI in a loading state; another minute for the variant
+ * that IS the level's promise beats quietly serving the textbook problem. Light re-skins keep the
+ * interactive deadline. The cap only bites when the model stalls, so 3 stalled retries bound the
+ * worst case at ~9 minutes, and a normal bad roll (malformed JSON) still fails in seconds.
+ */
+const timeoutFor = (strength: number): number =>
+  strength >= 3 ? Math.max(config.ai.chatTimeoutMs, 180_000) : config.ai.chatTimeoutMs;
+
+/**
  * One generation attempt. Returns null on any failure so the caller can retry or fall back.
  *
  * Every rejection is logged with its reason. This used to fail silently, and the result was an L5
@@ -168,17 +197,19 @@ async function attemptTwist(
   };
   try {
     const raw = await generate(SYS, user, {
-      maxTokens: 1200,
+      maxTokens: budgetFor(minStrength),
       // Variants should differ run to run; this is generative work, not extraction.
       temperature: 0.85,
       model: MODELS.gen,
-      timeoutMs: config.ai.chatTimeoutMs,
+      timeoutMs: timeoutFor(minStrength),
       json: true,
     });
     const j = parseJSON<any>(String(raw));
     const name = String(j?.name ?? '').trim();
     const statement = String(j?.statement ?? '').trim();
-    if (!name) return reject('no title', `reply was ${String(raw).length} chars`);
+    // The reply tail is the diagnostic that matters: a truncated JSON ends mid-token, whereas a
+    // model that answered in the wrong SHAPE ends cleanly. Without it the two are indistinguishable.
+    if (!name) return reject('no title', `${String(raw).length} chars, ends: …${String(raw).slice(-90).replace(/\s+/g, ' ')}`);
     // A statement this thin is a relabelled sentence, not a problem: it will have dropped the
     // examples and constraints a candidate needs in order to actually solve anything. A real
     // statement with one worked example and a constraints block does not fit in 400 characters.
