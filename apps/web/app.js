@@ -2478,7 +2478,7 @@ function shuffled(arr) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-const PER_Q_SEC = { beginner: 60, easy: 60, intermediate: 90, medium: 90, advanced: 120, hard: 120 };
+const PER_Q_SEC = { beginner: 60, easy: 60, intermediate: 90, medium: 90, advanced: 120, hard: 120, expert: 150 };
 
 // Normalise a quiz question and a practice question into one shape, with the
 // option order shuffled and a map back to the original indices for grading.
@@ -3024,7 +3024,7 @@ async function vCode() {
   $('exDiff').querySelectorAll('.seg').forEach((s) => s.onclick = () => { activeTier = s.dataset.d; $('exDiff').querySelectorAll('.seg').forEach((x) => x.classList.toggle('on', x === s)); renderExercises(); });
 }
 const testBar = (results) => `<div class="testbar">${(results || []).map((x, i) => `<span class="tcell ${x.pass ? 'pass' : x.timedOut ? 'time' : 'fail'}" title="Test ${i + 1}: ${x.pass ? 'passed' : x.timedOut ? 'timed out' : 'failed'}">${x.pass ? icon('check', 12) : x.timedOut ? icon('clock', 12) : icon('x', 12)}</span>`).join('')}</div>`;
-const DIFF_CLS = { beginner: 'easy', easy: 'easy', intermediate: 'medium', medium: 'medium', advanced: 'hard', hard: 'hard' };
+const DIFF_CLS = { beginner: 'easy', easy: 'easy', intermediate: 'medium', medium: 'medium', advanced: 'hard', hard: 'hard', expert: 'hard' };
 const diffBadge = (d) => `<span class="badge ${DIFF_CLS[String(d).toLowerCase()] || ''}">${esc(humanize(d))}</span>`;
 const fmtClock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 // Worked examples (Input → Output) like a LeetCode/GFG problem statement.
@@ -3277,7 +3277,7 @@ async function vGenerate() {
         <div class="field" id="wCat" style="display:none"><label>Category</label><select id="gCat"><option value="auto">Auto-detect</option>${CYBER_CATEGORIES.map((c) => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></div>
         <div class="field" id="wMode" style="display:none"><label>Lab type</label><select id="gMode"><option value="guided">guided (walkthrough shown)</option><option value="practice">practice (solution gated)</option></select></div>
         <div class="field" style="flex:1;min-width:140px"><label>Topic</label><input id="gTopic" placeholder="e.g. dynamic programming"></div>
-        <div class="field"><label>Difficulty</label><select id="gDiff">${['beginner', 'intermediate', 'advanced', 'easy', 'medium', 'hard'].map((d) => `<option value="${d}">${humanize(d)}</option>`).join('')}</select></div>
+        <div class="field"><label>Difficulty</label><select id="gDiff">${['beginner', 'intermediate', 'advanced', 'expert', 'easy', 'medium', 'hard'].map((d) => `<option value="${d}">${humanize(d)}</option>`).join('')}</select></div>
         <div class="field" id="wCount"><label>Count</label><select id="gCount"><option>4</option><option>5</option><option>6</option></select></div>
         <button class="btn" id="gBtn"${off ? ' disabled' : ''}>Generate</button></div>
       <p class="faint" style="font-size:.78rem;margin-top:8px">Jobs run one at a time on ${esc(ai.provider)}${ai.genModel ? ` (${esc(ai.genModel)})` : ''}. Labs are auto-exploited to validate before publishing — every category is delivered as an isolated, self-contained challenge.</p></div></section>

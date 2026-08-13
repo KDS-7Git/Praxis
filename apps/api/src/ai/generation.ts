@@ -6,6 +6,7 @@ import { upsertEmbedding, upsertDocument } from './embeddings.js';
 import { generateDiagrams, insertDiagrams, figureCount, drawFromPrompt, chooseAnchor, existingCaptions, matchHeading, type FigureStyle } from './diagrams.js';
 import { renderFigure } from '../figures/render.js';
 import { writeLessonBody } from '../learn/content-store.js';
+import { diffBand, diffBrief, lessonWords } from './difficulty.js';
 
 // ── JSON parsing (tolerant of code fences / prose around the JSON) ───────────
 export function parseJSON<T = any>(text: string): T {
@@ -302,18 +303,20 @@ async function uniqueTitle(table: 'quizzes', trackId: number, want: string): Pro
 
 // ── Generators ───────────────────────────────────────────────────────────────
 async function genContent(spec: GenSpec) {
-  const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'a core concept', diff = spec.difficulty ?? 'beginner';
-  // Two-step for robustness: a tiny JSON for the title, then the body as PLAIN markdown
-  // (packing a long markdown body inside JSON is where local models most often break).
+  const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'a core concept', diff = diffBand(spec.difficulty);
+  // Difficulty arrives as DEMANDS, not an adjective — "difficulty: advanced" alone produced
+  // beginner lessons with longer words (see difficulty.ts). The word budget scales with the band
+  // for the same reason: an advanced treatment does not fit in a beginner's 300 words.
+  const [lo, hi] = lessonWords(diff);
   const meta = await genJSON<{ title: string }>(
     `You title technical lessons for developers. Domain: ${domain}, difficulty: ${diff}.`,
     `Give a concise lesson title about "${topic}". JSON: {"title":"..."}.`, 200,
   );
   const title = isStr(meta.title) ? meta.title : `${topic} (${domain})`;
   const body = await generate(
-    `You write practical, intuition-first technical lessons for developers — teach understanding, not rote. Domain: ${domain}, difficulty: ${diff}.`,
-    `Write the lesson "${title}" about "${topic}". 300-500 words of GitHub-flavored markdown with at least one fenced code example and a short "why it matters / where you'll use it" note. Output ONLY the markdown (no JSON, no preamble).`,
-    { maxTokens: 2500, temperature: 0.5 },
+    `You write practical, intuition-first technical lessons for developers — teach understanding, not rote. Domain: ${domain}.\n${diffBrief('lesson', diff)}`,
+    `Write the lesson "${title}" about "${topic}". ${lo}-${hi} words of GitHub-flavored markdown with at least one fenced code example and a short "why it matters / where you'll use it" note. Output ONLY the markdown (no JSON, no preamble).`,
+    { maxTokens: diff === 'advanced' || diff === 'expert' ? 4000 : 2500, temperature: 0.5 },
   );
   if (!isStr(body) || body.length < 120) throw new GenRejected('The model returned an empty or near-empty lesson. Try a more specific topic.');
   // Illustrate it. A lesson with a compiled figure is the deliverable; a lesson without one is
@@ -333,10 +336,10 @@ async function genContent(spec: GenSpec) {
 }
 
 async function genQuiz(spec: GenSpec) {
-  const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'core concepts', diff = spec.difficulty ?? 'beginner';
+  const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'core concepts', diff = diffBand(spec.difficulty);
   const n = Math.min(8, Math.max(3, spec.count ?? 5));
   const obj = await genJSON<{ title: string; questions: any[] }>(
-    `You write ${diff}-level multiple-choice quiz questions that test understanding (not trivia) for ${domain}. ${MCQ_BALANCE_RULE}`,
+    `You write multiple-choice quiz questions that test understanding (not trivia) for ${domain}.\n${diffBrief('question', diff)}\n${MCQ_BALANCE_RULE}`,
     `Create a quiz titled about "${topic}" with ${n} questions. JSON: {"title":"...","questions":[{"prompt":"...","options":["a","b","c","d"],"answer":<0-based index of correct option>,"explain":"why"}]}. ${MCQ_BALANCE_RULE}`,
     4000,
   );
@@ -430,10 +433,10 @@ async function genResourceText(spec: GenSpec) {
 }
 
 async function genPractice(spec: GenSpec) {
-  const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'core concepts', diff = spec.difficulty ?? 'beginner';
+  const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'core concepts', diff = diffBand(spec.difficulty);
   const n = Math.min(10, Math.max(3, spec.count ?? 6));
   const obj = await genJSON<{ questions: any[] }>(
-    `You write ${diff}-level practice MCQs that build real understanding for ${domain}. ${MCQ_BALANCE_RULE}`,
+    `You write practice MCQs that build real understanding for ${domain}.\n${diffBrief('question', diff)}\n${MCQ_BALANCE_RULE}`,
     `Create ${n} practice questions on "${topic}". JSON: {"questions":[{"prompt":"...","options":["a","b","c","d"],"answer":<0-based index>,"explain":"why"}]}. ${MCQ_BALANCE_RULE}`,
     4000,
   );
@@ -459,23 +462,27 @@ async function genPractice(spec: GenSpec) {
 }
 
 async function genCodeExercise(spec: GenSpec) {
-  const language = spec.language ?? 'python', topic = spec.topic ?? 'basics', diff = spec.difficulty ?? 'beginner';
+  const language = spec.language ?? 'python', topic = spec.topic ?? 'basics', diff = diffBand(spec.difficulty);
+  const heavy = diff === 'advanced' || diff === 'expert';
   // The model provides the task, a reference solution, and test INPUTS. We DERIVE the
   // expected outputs by running the reference solution — so tests are consistent by
   // construction (the reference solution defines correctness). Reject if it won't run.
   // Metadata + test inputs as small JSON (no code packed inside → reliable parsing)…
   const obj = await genJSON<any>(
-    `You design runnable ${language} exercises judged by stdin→stdout. The program reads all input from stdin and writes only the answer to stdout.`,
-    `Create a ${diff} ${language} exercise on "${topic}". JSON only: {"slug":"kebab-case","title":"...","prompt":"clear task incl. exact input & output format","inputs":["stdin for test 1","stdin for test 2","stdin for test 3"]}. Keep each stdin short.`,
-    1200,
+    `You design runnable ${language} exercises judged by stdin→stdout. The program reads all input from stdin and writes only the answer to stdout.\n${diffBrief('exercise', diff)}`,
+    `Create a ${diff} ${language} exercise on "${topic}". JSON only: {"slug":"kebab-case","title":"...","prompt":"clear task incl. exact input & output format AND the constraints","inputs":["stdin for test 1","stdin for test 2","stdin for test 3"]}. Keep each stdin short.`,
+    heavy ? 1800 : 1200,
   );
   if (!isStr(obj.slug) || !isStr(obj.prompt) || !Array.isArray(obj.inputs) || obj.inputs.length < 2)
     throw new GenRejected('The model did not return a usable exercise (missing prompt, slug or test inputs). Try again.');
   // …and the reference solution as PLAIN code (a big program inside JSON is what breaks models).
+  // The heavier bands get a bigger budget for the same reason the twist did: an expert-calibre
+  // reference solution genuinely needs the room, and a truncated program fails to run, which
+  // rejects a perfectly good exercise one step later.
   let solution = await generate(
     `You write correct, complete ${language} programs. Read all input from stdin; print only the answer to stdout.`,
     `Write a ${language} program solving this task:\n\n${obj.prompt}\n\nOutput ONLY the code (no markdown fences, no explanation).`,
-    { maxTokens: 1500, temperature: 0.2 },
+    { maxTokens: heavy ? 2400 : 1500, temperature: 0.2 },
   );
   solution = solution.replace(/^```[a-z]*\n?/i, '').replace(/```\s*$/i, '').trim();
   obj.solution = solution;

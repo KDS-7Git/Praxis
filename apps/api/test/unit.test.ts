@@ -24,6 +24,8 @@ import {
   companyStyleBrief, gfgTagFor, companyProblems, companyProbeStyle, type CompanyProblem,
 } from '../src/ai/companies.js';
 import { pickCompanyProblem } from '../src/ai/interview.js';
+import { leakedTech, redactTech } from '../src/ai/interview-phase.js';
+import { diffBand, diffBrief, lessonWords } from '../src/ai/difficulty.js';
 import { levelSpec } from '../src/ai/levels.js';
 
 test('password hashing round-trips and rejects wrong password', () => {
@@ -878,6 +880,83 @@ test('the private machinery never reaches the candidate', () => {
   assert.equal(stripPrivate('What is the complexity of that?'), 'What is the complexity of that?', 'ordinary speech is untouched');
   assert.equal(composeTurn('The examiner says you are right.', 'And the space complexity?', asmt({ correct: ['two-pointer'] })),
     'That part is right: two-pointer. And the space complexity?', 'a leaked ack is replaced by real credit');
+});
+
+// ── Difficulty calibration ──────────────────────────────────────────────────
+
+test('difficulty reaches generators as demands, not an adjective', () => {
+  // The six UI labels are two synonym triples plus expert; storing the band means a difficulty
+  // filter matches what the user picked regardless of which synonym they picked it under.
+  assert.equal(diffBand('hard'), 'advanced');
+  assert.equal(diffBand('MEDIUM'), 'intermediate');
+  assert.equal(diffBand('easy'), 'beginner');
+  assert.equal(diffBand('expert'), 'expert');
+  assert.equal(diffBand(undefined), 'beginner', 'absent difficulty falls to the floor, never throws');
+  assert.equal(diffBand('???'), 'beginner');
+
+  // Each band's exercise brief must carry its load-bearing demand — the sentence that stops a
+  // "hard" exercise being a for-loop. If someone edits the brief and drops it, this is the tripwire.
+  assert.match(diffBrief('exercise', 'hard'), /too slow for the stated constraints/i);
+  assert.match(diffBrief('exercise', 'expert'), /competitive programmer/i);
+  assert.match(diffBrief('question', 'advanced'), /multi-step reasoning/i);
+  assert.match(diffBrief('question', 'expert'), /counterexample/i);
+  assert.match(diffBrief('lesson', 'expert'), /NOT in the text/);
+  assert.match(diffBrief('lab', 'advanced'), /chain/i);
+
+  // The word budget scales with the band — an advanced treatment does not fit in 300 words.
+  const [bLo] = lessonWords('beginner');
+  const [xLo] = lessonWords('expert');
+  assert.ok(xLo >= 2 * bLo, `expert floor (${xLo}) should dwarf beginner floor (${bLo})`);
+});
+
+// ── Technique-leak guard ────────────────────────────────────────────────────
+
+test('a hint may point at a property, never name the technique', () => {
+  // The speaker's context names the solution twice over — keyInsight and the official topic tags —
+  // and a hint turn invites a "leading" question. The boundary cannot rest on the prompt.
+  const publicText = 'Kth from End of Linked List. Given a linked list, return the kth node from the end.';
+  const leak = 'Think about using two pointers here. What would the gap between them be?';
+  const leaks = leakedTech(leak, publicText);
+  assert.deepEqual(leaks, ['two pointers']);
+  assert.equal(redactTech(leak, leaks), 'What would the gap between them be?', 'the clean question survives');
+
+  const nudge = 'What happens if you walk the list twice — once to measure, once to fetch?';
+  assert.deepEqual(leakedTech(nudge, publicText), [], 'pointing at a property is not naming the move');
+});
+
+test('what the candidate has said is fair game; what they have not is not', () => {
+  const said = 'Problem statement here.\nI was thinking of a hash map to store the indices.';
+  assert.deepEqual(leakedTech('Good — a hash table works. What do you store as the key?', said), [],
+    'hash map unlocks hash table: same family, either spelling');
+  assert.deepEqual(leakedTech('Have you considered a heap instead?', said), ['heap'],
+    'a different technique is still a leak even mid-discussion');
+});
+
+test('the problem\'s own public text unlocks its vocabulary', () => {
+  const stmt = 'Implement Queue using Stacks. Implement a FIFO queue using only two stacks.';
+  assert.deepEqual(leakedTech('Push everything onto the first stack. What breaks on pop?', stmt), [],
+    'a problem ABOUT stacks makes "stack" sayable');
+  // XOR problems, dictionary problems (Word Break) etc. work the same way — the statement grounds
+  // the term, so the guard never mangles a round about that very structure.
+  assert.deepEqual(leakedTech('Could XOR help?', 'Single Number: every element appears twice except one.'), ['xor'],
+    'but a technique the statement does NOT name stays off-limits');
+});
+
+test('complexity talk about their own approach is not a technique suggestion', () => {
+  const publicText = 'Some tree problem. I would solve it recursively.';
+  assert.deepEqual(leakedTech('What is the depth of the call stack in the worst case?', publicText), [],
+    '"call stack" is not a data-structure hint');
+  assert.deepEqual(leakedTech('How much stack space does that use?', publicText), []);
+  assert.deepEqual(leakedTech('Could you use a stack to avoid recursion?', publicText), ['stack'],
+    'an actual stack suggestion still fires');
+});
+
+test('short technique names need word boundaries', () => {
+  assert.deepEqual(leakedTech('Standard pens cost more.', 'x'), [], 'no substring matches');
+  assert.deepEqual(leakedTech('Would DP help here?', 'x'), ['dynamic programming']);
+  assert.deepEqual(leakedTech('Try a two-pointer walk.', 'x'), ['two pointers'], 'hyphenation is normalized');
+  assert.equal(redactTech('Try a two-pointer walk.', ['two pointers']), '',
+    'a reply that is nothing but leak redacts to empty — the caller must serve its fallback');
 });
 
 // ── Company targeting ───────────────────────────────────────────────────────

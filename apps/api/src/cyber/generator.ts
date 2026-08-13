@@ -5,6 +5,7 @@ import { mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { generate, providerStatus, EmptyResponseError } from '../ai/provider.js';
 import { genJSON, GenRejected } from '../ai/generation.js';
+import { diffBrief } from '../ai/difficulty.js';
 import { query } from '../db.js';
 import { upsert } from '../dialect.js';
 import { LABS_DIR, sha256, seedLabs } from './service.js';
@@ -179,7 +180,9 @@ export async function generateAndValidateLab(category: string, difficulty: strin
   const briefField = practice
     ? `"brief":"markdown: the challenge goal + rules ONLY — what to achieve and any constraints. MUST NOT reveal the vulnerability type, the exploit, or any hint on how to solve it.",`
     : '';
-  const metaUser = `Design a ${difficulty} ${category} challenge lab${theme ? ' themed: ' + theme : ''}. Respond as JSON ONLY:
+  const metaUser = `Design a ${difficulty} ${category} challenge lab${theme ? ' themed: ' + theme : ''}.
+${diffBrief('lab', difficulty)}
+Respond as JSON ONLY:
 {"slug":"kebab-case","title":"...","summary":"one line",${briefField}"guide":"markdown: objective, how to exploit, why it works, the fix (secure code)","exploit":{"method":"GET|POST","path":"/...","query":{"param":"payload"},"form":{"param":"payload"}}}
 The exploit object must describe the EXACT request that makes the app print the flag. Use "query" for GET params or "form" for POST form fields (omit the unused one).${practice ? ' The "brief" must be solvable-from-scratch: state the goal without spoiling the technique.' : ''}`;
   let lab: GenLab;
