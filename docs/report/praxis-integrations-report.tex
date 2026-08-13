@@ -59,9 +59,9 @@
 \renewcommand{\headrulewidth}{0.4pt}
 
 \title{\vspace{-1.2cm}\textbf{Praxis — Detailed History \& Submission-Code Fetching}\\[2pt]
-\large\color{dim}Codeforces · AtCoder · GeeksforGeeks — tested mechanisms \& implementation}
+\large\color{dim}Codeforces · AtCoder · GeeksforGeeks · LeetCode — tested mechanisms, catalogue data \& licensing}
 \author{}
-\date{2026-07-19}
+\date{2026-08-11}
 
 \begin{document}
 \maketitle
@@ -69,13 +69,20 @@
 \vspace{-1.0cm}
 
 \begin{verdict}{Executive summary}
-Every platform's public metadata (verdicts, tags, ratings, heatmaps) was already synced. This work
-adds \textbf{submission source code} for the AI mentor. All three platforms can now provide it, each
-by a different mechanism, every one tested end-to-end: \textbf{AtCoder} is public (cookie-free);
-\textbf{Codeforces} needs the user's browser cookies replayed through a real headless Chromium (a
-plain HTTP client is blocked by Cloudflare's TLS fingerprinting); \textbf{GeeksforGeeks} needs an
-optional login and two authenticated API calls. A per-platform progress bar shows fetch completion
-live.
+Every platform's public metadata (verdicts, tags, ratings, heatmaps) was already synced. The first
+pass of this work added \textbf{submission source code} for the AI mentor. All three platforms can
+now provide it, each by a different mechanism, every one tested end-to-end: \textbf{AtCoder} is
+public (cookie-free); \textbf{Codeforces} needs the user's browser cookies replayed through a real
+headless Chromium (a plain HTTP client is blocked by Cloudflare's TLS fingerprinting);
+\textbf{GeeksforGeeks} needs an optional login and two authenticated API calls. A per-platform
+progress bar shows fetch completion live.
+
+A second pass, recorded here from Section~\ref{sec:catalogue} onward, turns these same feeds into
+\textbf{catalogue} data for interview selection: GfG's own company tags, the per-problem acceptance
+rates that were already on the wire and being discarded, and a Codeforces pagination bug that was
+silently truncating submission history. The theme running through all of it is \emph{APIs that fail
+without saying so} --- a dropped query parameter, a Premium-gated field that returns \code{null}
+with an HTTP 200, and a single-request fetch that looked like a page.
 \end{verdict}
 
 \section{What each platform exposes}
@@ -133,6 +140,253 @@ right shape it returns \code{user\_code}. Verified end-to-end. Login is CAPTCHA-
 repeated logins, so sessions are cached until the JWT expires.
 \end{verdict}
 
+\section{Catalogue data: what a problem feed is worth}\label{sec:catalogue}
+Fetching a user's own history is only half of what these platforms are good for. The same feeds
+also publish a \emph{catalogue} --- every problem, its difficulty, and (on two of the four) how
+often an attempt succeeds. That catalogue is what the interviewer draws from when it has to choose
+a problem, so its gaps and its lies matter as much as the history sync's. The rest of this report
+covers what was added there, and the three ways these APIs were found to be wrong without
+complaining.
+
+\section{Per-problem acceptance --- already on the wire, thrown away}
+Difficulty labels are coarse. A LeetCode ``Medium'' that only 28\% of attempts solve is a problem
+whose obvious idea does not work, which is exactly what a senior round wants; the label cannot
+express that. Acceptance can.
+
+In \code{apps/api/src/ai/problemsets.ts}, both platforms that publish it were \emph{already
+returning it and discarding it}. LeetCode's \code{acRate} was named in the GraphQL selection
+set and dropped at the \code{.map()}; GfG's \code{accuracy} was declared in the response type
+and then not read. \code{CandidateProblem} gained an \code{acceptance} field (a number 0--100, or
+null), and \code{pctOrNull()} normalises both --- GfG returns a string percentage, LeetCode a
+number --- rejecting anything outside 0--100 rather than passing a nonsense figure downstream.
+
+\begin{longtable}{p{2.6cm} p{2.9cm} p{9.4cm}}
+\toprule
+\textbf{Platform} & \textbf{Field} & \textbf{Status} \\
+\midrule
+LeetCode & \code{acRate} & Kept. Free problems only (\code{isPaidOnly} rows are filtered out). \\
+GeeksforGeeks & \code{accuracy} & Kept. String percentage, parsed by \code{pctOrNull()}. \\
+Codeforces & --- & \textbf{Deliberately null.} See below. \\
+AtCoder & --- & \textbf{Deliberately null.} kenkoooo publishes an \emph{estimated difficulty}, not a rate. \\
+\bottomrule
+\end{longtable}
+
+\begin{warnbox}{Why Codeforces and AtCoder stay null on purpose}
+Codeforces does expose \code{problemStatistics.solvedCount}, and it is tempting to treat it as an
+acceptance signal. It is not: it counts \emph{how many people solved a problem}, which is
+popularity. A heavily-attempted easy problem outscores an obscure hard one, so the number means
+something categorically different from LeetCode's and GfG's, and mixing them in one field would
+produce a ranking nobody could interpret. Both Codeforces and AtCoder already publish a
+\emph{calibrated rating}, which is a strictly better hardness signal than a derived rate would be.
+So the field stays null, and null is documented to mean \textbf{unknown} --- never \emph{hard}.
+\end{warnbox}
+
+That distinction is load-bearing downstream. In \code{apps/api/src/ai/levels.ts}, \code{byHardness()}
+sorts least-accepted first but ranks unknown acceptance \textbf{last}, by sorting null as
+$+\infty$. Sorting it as 0 would have put every Codeforces and AtCoder problem --- which publish no
+rate at all --- above every genuinely hard LeetCode one, letting ``no data'' masquerade as
+``hardest''. \code{preferHard()} then keeps each level's acceptance ceiling \emph{advisory}: if
+nothing in the pool is that hard it returns the hardest available rather than an empty set, because
+an interview that fails to start is worse than one that is slightly too easy.
+
+\section{GeeksforGeeks company tags --- first-party, and two silent traps}
+GfG tags its own problems with the companies that ask them, on the same public, cookie-free
+practice API already used for history sync. It is the source behind company-targeted interviews:
+the roster lives in \code{apps/api/src/ai/companies.ts} and the fetch is
+\code{gfgProblemsByCompany()} in \code{problemsets.ts}.
+
+\begin{lstlisting}[language=bash]
+GET practiceapi.geeksforgeeks.org/api/vr/problems/?pageMode=explore&page=N&company=<Name>
+    -> { "results": [ { problem_name, slug, difficulty, accuracy,
+                        tags: { topic_tags[], company_tags[] } } ], "next": <page|null> }
+\end{lstlisting}
+
+Verified per-company totals (unfiltered, the same endpoint returns \textbf{3045} problems):
+
+\begin{longtable}{p{3.2cm} r p{3.2cm} r}
+\toprule
+\textbf{Company} & \textbf{Problems} & \textbf{Company} & \textbf{Problems} \\
+\midrule
+Amazon    & 602 & Adobe    & 153 \\
+Microsoft & 413 & Facebook & 51 \\
+Google    & 174 & \multicolumn{2}{l}{\emph{(unfiltered: 3045)}} \\
+Flipkart  & 162 & & \\
+\bottomrule
+\end{longtable}
+
+\begin{warnbox}{Trap 1 --- the parameter is singular, and unknown parameters are dropped}
+The filter is \code{company=}, not \code{company\_tags=}. This API does not reject a parameter it
+does not recognise --- it \textbf{silently ignores} it. So \code{company\_tags=Amazon} returns the
+full, unfiltered 3045-problem set with an HTTP \code{200} and a well-formed body: it looks exactly
+like a working filter, and every problem in it looks like an Amazon problem. The only way to catch
+this is to compare counts against the unfiltered call, which is why the totals above were measured
+rather than assumed.
+\end{warnbox}
+
+\begin{warnbox}{Trap 2 --- Meta returns zero, because GfG still says Facebook}
+\code{company=Meta} returns 0 results. The problems exist; GfG simply still tags them
+\code{Facebook}. A zero here is indistinguishable from ``this company asks nothing'', so
+\code{gfgTagFor()} maps a display name to GfG's tag spelling before the call, and \code{Meta} is
+deliberately absent from the seed list for the same reason.
+\end{warnbox}
+
+\subsection{Discovering the company vocabulary}
+There is no company-directory endpoint --- \code{/api/vr/company/} is a 404 --- so the list of
+valid company names has to be recovered from the data. Every problem row carries
+\code{tags.company\_tags} even when unfiltered, so names are harvested from sampled explore pages.
+
+Sampling alone is not sufficient, and the failure is instructive: the explore feed is ordered by
+submission volume, so a company can be well represented across the catalogue yet absent from the
+first few hundred rows. An 8-page sample surfaced roughly 31 names and \textbf{still missed
+Google}, which has 174 tagged problems. Discovery is therefore unioned with a verified seed list of
+32 companies, and \code{GET /api/interview/companies} returns that union --- each name checked
+against the API so one that leads nowhere never reaches the user.
+
+\section{LeetCode company tags --- a 200 that means ``no''}
+The obvious alternative source is LeetCode itself, which has the richest company data of any
+platform. It is not usable.
+
+\begin{warnbox}{Premium-gated, and it fails silently}
+\code{question.companyTags} and \code{question.companyTagStats} are Premium-only. Requested
+anonymously they do not 401, and they do not return an error object: the query succeeds with HTTP
+\code{200} and the fields come back \code{null}. Nothing in the response distinguishes ``this
+problem has no company tags'' from ``you are not allowed to see them''. A caller that trusts the
+status code concludes the data does not exist.
+\end{warnbox}
+
+\subsection{Why the GitHub datasets were rejected}
+Every sizeable LeetCode company$\rightarrow$problem mapping circulating on GitHub is scraped
+Premium data, and the licensing does not survive inspection:
+
+\begin{itemize}[leftmargin=1.2em]
+  \item The popular mirrors carry \textbf{no licence file at all}. Absent a licence, the default is
+        all-rights-reserved --- not public domain. ``It is on GitHub'' is not a grant.
+  \item The one repository under an MIT licence cannot fix this. MIT covers what its author owns;
+        it could not relicense the underlying scraped mapping, and the repository is frozen at 2022,
+        so the data is also four years stale.
+  \item At least one widely-used mirror is \textbf{silently corrupt}: its acceptance column is
+        mis-scaled, with Two Sum reading \code{0.0058} where the real figure is roughly 55\%. Anyone
+        joining that column onto a difficulty ranking gets a plausible-looking, entirely wrong
+        ordering.
+\end{itemize}
+
+GfG's tags are first-party, current, public, and cookie-free. They cover fewer companies than a
+scraped Premium dump, and that is the correct trade.
+
+\subsection{When a company has no tagged problems}
+Coverage is uneven, so \code{COMPANY\_PROFILES} records observable interview practice --- topic
+emphasis, round structure, follow-up style --- for Amazon, Google, Microsoft, Facebook, Apple,
+Bloomberg, Goldman Sachs, Uber, Samsung, Zoho, TCS and Flipkart. When a company has no tagged
+problems, that profile grounds the \emph{generation} of a company-plausible problem.
+
+The constraint is deliberate: \code{companyStyleBrief()} returns an empty string for an unknown
+company, and the caller must then say it has no company data rather than invent a house style. The
+profiles describe things that are stable and checkable, not folklore about specific questions.
+
+\section{Codeforces submission depth --- a truncation wearing a page's clothes}
+Two bugs were capping how much history was ever retrieved, and neither reported anything.
+
+\begin{warnbox}{The API call looked paginated and was not}
+\code{fetchSubmissions()} in \code{apps/api/src/integrations/codeforces.ts} issued \textbf{one}
+request with \code{count=max} and never looped. That is not a first page --- it is a hard
+truncation at exactly \code{max}, and the result is indistinguishable from a user who has simply
+made that many submissions. It now pages at 1000 per request until Codeforces returns a short page,
+which is the only end-of-history signal \code{user.status} provides. Verified: 479 of 479 rows
+retrieved under a large cap, exactly 200 when capped at 200, terminating correctly in both cases.
+\end{warnbox}
+
+Above that sat a client-side cap. \code{apps/web/app.js} hardcoded \code{max: 500} on manual sync
+and \code{max: 300} on connect, silently overriding the operator's \code{SYNC\_COUNT} --- set to
+3000 in this deployment. Both are removed: the server decides how deep a sync goes. For context on
+the intended shape, a quick sync bounded by \code{SYNC\_COUNT} runs on demand, and a resumable
+background deep backfill bounded by \code{DEEP\_SYNC\_MAX} (default 50000) converges long histories
+across scheduled runs.
+
+\begin{verdict}{A related client-side fetch bug}
+\code{renderUserPick()} called the users endpoint without \code{keepAcrossNav}. It is boot-time
+chrome, issued before the first \code{router()} call, so the next navigation aged the request out,
+the fetch helper threw \code{NAV\_STALE}, and the rejection was swallowed --- leaving the profile
+switcher permanently blank beside the Sync button with nothing in the console. Same family as the
+sync caps: a client-side assumption quietly overriding what the server was asked for.
+\end{verdict}
+
+\section{Statements: HTML in, readable Markdown out}
+Problem statements arrive from every platform as HTML, and the mentor and the interview room both
+need them as text. The previous strippers collapsed every tag to a space and then collapsed all
+whitespace --- which turns a statement with worked examples and a constraints block into a single
+unreadable paragraph, with the sample input and output run together.
+
+\code{apps/api/src/integrations/html-md.ts} converts to Markdown instead, preserving the blocks that
+carry the meaning:
+
+\begin{itemize}[leftmargin=1.2em]
+  \item \code{<pre>} becomes a fenced text block. These are pulled out first and parked behind
+        placeholders, because their whitespace is significant and every other rule in the pipeline
+        exists to destroy whitespace.
+  \item \code{<li>} becomes a bullet; \code{<p>} becomes a paragraph break.
+  \item \code{<sup>} becomes \code{\textasciicircum}, so a constraint of $10^4$ survives as
+        \code{10\textasciicircum{}4} rather than as \code{104} --- an error of four orders of
+        magnitude, silently introduced by the old stripper.
+  \item HTML entities are decoded, and \code{clipMarkdown()} truncates on a block boundary, never
+        mid-bullet and never leaving an unbalanced code fence (an unclosed fence swallows the rest
+        of the page it is rendered into).
+\end{itemize}
+
+Two consumers depended on this. \code{resolveProblem()} in \code{apps/api/src/ai/mentor.ts} gained
+a \code{needStatement} option: its stored-row fast path returns a null statement, so a cached
+problem could never yield text to display, and asking for a statement had to skip that shortcut. On
+a failed platform lookup it now preserves the stored row's tags and rating instead of discarding
+them --- otherwise asking for a statement was strictly worse than not asking. And
+\code{renderInterview()} in \code{apps/web/app.js} now renders the statement in the whiteboard pane;
+it previously showed only a title and an ``Open problem'' link, which forced the candidate out of
+full-screen to read the question --- and the proctor counted that exit against them. The external
+link is kept only when no statement could be loaded.
+
+\section{What consumes this data}
+For completeness, the catalogue work above exists to serve interview selection
+(\code{apps/api/src/ai/levels.ts}, \code{twist.ts}, \code{companies.ts}); the details belong to the
+AI report, but three points bear on the data itself.
+
+\begin{itemize}[leftmargin=1.2em]
+  \item \textbf{Levels L1--L5} pair a difficulty band with an acceptance ceiling (L3 $\leq$55\%,
+        L4 $\leq$42\%, L5 $\leq$35\%; L1 and L2 do not filter on it). \code{toLevel()} clamps
+        anything unusable to the default rather than throwing --- a bad level must never block
+        starting an interview. \code{targetBand()} now lets an explicit level \emph{override} the
+        solved-count derivation, which was the root cause of ``interview questions are way too
+        basic'': the old code pinned anyone under 50 solved to the beginner and intermediate bands,
+        so interviews served FizzBuzz and Count the Vowels regardless of the level requested.
+  \item \textbf{Twisting} rewrites a problem into a variant above L1 so a memorised solution does
+        not transfer. A twist is not a complexity budget bolted onto the statement --- no
+        interviewer writes ``now do it in $O(1)$ extra space'' into the problem text; they ask the
+        question and raise efficiency verbally once the candidate has committed. That phrasing is
+        forbidden in the prompt and scrubbed by \code{stripComplexityDemands()}, and the efficiency
+        follow-up is handed to the interviewer in an \code{extension} field, never printed for the
+        candidate. Judged coding rounds are never twisted at all: their hidden tests belong to the
+        original statement and are run by slug (\code{apps/api/src/code/routes.ts}), so a rewritten
+        prompt would fail correct code.
+  \item \textbf{Grounding} was where twisting met two real traps. The first:
+        \code{groundProblem()} re-reads the statement from \code{code\_exercises} whenever the
+        client posts a slug, discarding the client's text --- so a twist reusing a real slug
+        reverted to the original on the next turn.
+        And the solution-brief cache key is only \code{platform:problemId}, so a twist sharing an
+        id would be handed the \emph{original} problem's cached brief, and the interviewer would
+        confidently steer toward the wrong solution. Hence \code{twistedProblemId()} (derived from
+        the base id, the level and the rewritten statement), a \code{twist} platform marker checked
+        first in \code{groundProblem()}, and no slug on a twisted problem. When a twist is wanted
+        but cannot be produced, the UI says so rather than passing the textbook problem off as a
+        variant.
+\end{itemize}
+
+\begin{warnbox}{Known limitation --- the local exercise pool is small}
+The judged-exercise pool is 34 rows at runtime --- 30 seeded (12 beginner, 11 intermediate,
+7 advanced) plus whatever AI Studio has generated into the same table. Three of
+those titles appear twice because the same problem is seeded in two languages (\code{Count the
+Vowels} in Python and JavaScript, \code{Sum, Min and Max} and \code{Range Sum Queries (Prefix
+Sums)} in C++ and JavaScript), so there are 31 distinct problems. At L5 the advanced band is 8 rows
+deep before twisting, which is why the platform catalogues above --- not the local seed --- carry
+the weight for higher levels.
+\end{warnbox}
+
 \section{Implementation}
 \begin{itemize}[leftmargin=1.2em]
   \item \textbf{Adapter method} \code{fetchSubmissionCode(cred, ref)}: AtCoder (public), Codeforces
@@ -151,7 +405,17 @@ repeated logins, so sessions are cached until the JWT expires.
         connect); AtCoder needs nothing.
   \item \textbf{Security}: all secrets AES-256-GCM encrypted (\code{crypto.ts}); used only to fetch the
         user's own history.
+  \item \textbf{Catalogue} \code{ai/problemsets.ts}: per-platform problem feeds behind a 6-hour
+        cache, now carrying \code{acceptance}; \code{gfgProblemsByCompany()} and
+        \code{gfgKnownCompanies()} add the company-tagged source and its discovered vocabulary.
+  \item \textbf{Statement conversion} \code{integrations/html-md.ts}: \code{htmlToMarkdown()} and
+        \code{clipMarkdown()}, shared by the mentor and the interview room.
+  \item \textbf{Interview selection} \code{ai/levels.ts}, \code{ai/twist.ts}, \code{ai/companies.ts}:
+        the consumers of acceptance and company tags. \code{POST /api/interview/start} accepts a
+        level, a company and a platform (where \code{random} picks among the user's connected
+        platforms); \code{GET /api/interview/companies} returns the roster. The chooser lives in
+        Settings $\rightarrow$ AI and Features $\rightarrow$ Interview.
 \end{itemize}
 
-\begin{center}\small\color{dim}\rule{4cm}{0.4pt}\\ Generated for the Praxis dashboard $\cdot$ 2026-07-19\end{center}
+\begin{center}\small\color{dim}\rule{4cm}{0.4pt}\\ Generated for the Praxis dashboard $\cdot$ 2026-08-11\end{center}
 \end{document}

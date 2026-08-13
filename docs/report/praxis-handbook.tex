@@ -115,6 +115,9 @@ single dark, coder-native dashboard and layers learning and coaching on top.
         recommendations.
   \item \textbf{AI Mentor} — Socratic hints (levels L0--L5, never spoilers), follow-ups,
         custom-question grounding, and spaced-repetition scheduling of ``peeked'' solves.
+  \item \textbf{Mock interview} — a proctored, full-screen round at a chosen level L1--L5, drawn
+        from a platform or aimed at a company; above L1 the problem is \emph{rewritten into a
+        variant} so a memorised solution does not transfer, and the round ends in a blunt scorecard.
   \item \textbf{AI Chat} — a general-purpose conversation with the configured provider, with
         saved, resumable, renameable threads. The one AI surface that is \emph{not} grounded in
         a problem or a lesson, and the one whose failures are never written to history.
@@ -214,7 +217,7 @@ Content & JSON seed files under \code{content/} + Docker lab templates under \co
 % =====================================================================
 \section{Backend Module \& Function Inventory}
 % =====================================================================
-The backend (\code{apps/api/src/}, $\sim$53 TypeScript files) is a Fastify modular monolith.
+The backend (\code{apps/api/src/}, $\sim$78 TypeScript files) is a Fastify modular monolith.
 Below, every module and its exported surface.
 
 \subsection{Top-level}
@@ -240,7 +243,7 @@ Below, every module and its exported surface.
 \subsection{integrations/ (platform adapters)}
 One \code{PlatformAdapter} interface (\code{adapter.ts}: \code{fetchProfile}, \code{fetchSubmissions}, \code{fetchRatingHistory}, \code{fetchUpcomingContests}, optional \code{fetchDailyActivity}, \code{fetchProblemMeta}). \code{registry.ts} exports \code{adapters}, \code{platformInfo}, \code{getAdapter()}, \code{supportedPlatforms}.
 \begin{itemize}
-  \item \textbf{codeforces} — public API; full submissions/rating/contests; real topic tags; 429 backoff.
+  \item \textbf{codeforces} — public API; full submissions/rating/contests; real topic tags; 429 backoff. \code{fetchSubmissions()} \emph{pages} (1000 per request from an advancing \code{from} cursor) until CF returns a short page or \code{max} is reached.
   \item \textbf{atcoder} — kenkoooo submissions + history; rating-band rank; no tags.
   \item \textbf{leetcode} — GraphQL; \code{submitStatsGlobal} true solved count; $\sim$20 public recent, Tier-3 cookie unlocks full dump + source; \code{fetchDailyActivity} (cookie-free heatmap, incremental recent-years); \code{fetchProblemMeta} (topic tags).
   \item \textbf{gfg} — cookie-free profile/solved history/day counts; \code{fetchProblemMeta}.
@@ -248,7 +251,21 @@ One \code{PlatformAdapter} interface (\code{adapter.ts}: \code{fetchProfile}, \c
   \item \textbf{codechef} — rating/stars via community API.
   \item \textbf{ctftime / tryhackme / hackthebox} — cyber platforms (rating/points, CTF radar; HTB needs App Token).
   \item \textbf{contest-sources.ts} — \code{fetchClist} (keyed), \code{fetchCompeteApi}/\code{fetchContestHive} (keyless), \code{fetchAggregatedContests()} (merge+dedupe).
+  \item \textbf{html-md.ts} — \code{htmlToMarkdown()} and \code{clipMarkdown()}. Platforms ship problem statements as HTML; this turns one into Markdown that both the reader and a model can consume. \code{<pre>} becomes a fenced \code{text} block, \code{<li>} becomes a bullet, \code{<sup>} becomes \code{\textasciicircum} so \code{10\textasciicircum4} survives, entities decode, and \code{clipMarkdown} truncates on a block boundary without leaving an unbalanced fence.
 \end{itemize}
+
+\begin{infobox}
+\small\textbf{Why a statement converter exists at all.} The previous strippers collapsed every tag
+to a space and then ran \code{\textbackslash s+ $\rightarrow$ ' '}, which produced one endless line:
+\emph{``\ldots Example 1: Input: nums = [1,-2,3,-2] Output: 3 Explanation: \ldots Constraints:
+\ldots''}. That was tolerable while a statement was only \emph{grounding} for a model, but the
+interview room now \textbf{renders} it to the candidate, and a wall of text is unreadable exactly
+where reading matters most. Two ordering details in \code{inline()} are load-bearing:
+\code{<sup>}/\code{<sub>} are handled \emph{before} \code{<code>} (they are usually nested inside it,
+and the \code{<code>} rule strips its own inner tags — so an exponent handled later is silently lost,
+turning \code{10\textasciicircum4} into \code{104}), and \code{\&amp;} decodes \emph{last}, so
+\code{\&amp;lt;} does not become \code{<}.
+\end{infobox}
 
 \subsection{tracker/}
 \begin{itemize}
@@ -318,22 +335,27 @@ reported, rather than blaming the learner's progress.
 \subsection{ai/}
 \begin{itemize}
   \item \textbf{provider.ts} — \code{getProvider()}, \code{chatWithFallback()} (degrades to heuristic), \code{generate()} (heavy model; throws offline), \code{embed}/\code{embedOne}, \code{providerStatus()}, \code{refreshRuntimeAi()}, \code{MODELS} (per-role registry), \code{EmptyResponseError}. Classes: \code{AnthropicProvider}, \code{OllamaProvider}, \code{OpenAICompatProvider}, \code{HeuristicProvider}.
-  \item \textbf{mentor.ts} (1{,}445\,ln) — \code{getLearnerProfile}, \code{computeAuthenticity} (peek detection $\to$ SRS), the private \code{SolutionBrief} + \code{briefSliceForLevel} (the level gate), \code{generateHint} (L0--L5, telemetry), \code{followUpHint} (capped at the earned level), save/delete/get history, \code{computeWeaknesses}, \code{getSuggestions}, \code{getRevisions}, \code{reviewRevision} (SM-2-lite).
-  \item \textbf{problemsets.ts} — public problem catalogues (6\,h cache): \code{canonicalTag}, \code{cfProblemset}, \code{lcProblemsByTopic}, \code{gfgProblemsByCategory}, \code{atcoderProblemset}, \code{lcTopicFor}, \code{gfgCategoryFor}.
+  \item \textbf{mentor.ts} (1{,}445\,ln) — \code{getLearnerProfile}, \code{computeAuthenticity} (peek detection $\to$ SRS), the private \code{SolutionBrief} + \code{briefSliceForLevel} (the level gate), \code{generateHint} (L0--L5, telemetry), \code{followUpHint} (capped at the earned level), save/delete/get history, \code{computeWeaknesses}, \code{getSuggestions}, \code{getRevisions}, \code{reviewRevision} (SM-2-lite). \code{resolveProblem(platform, id, \{ needStatement \})} — the stored-row fast path returns a \code{null} statement, so \code{needStatement} skips that shortcut for callers that must \emph{display} the text; a failed lookup now preserves the stored row's tags and rating instead of discarding them.
+  \item \textbf{problemsets.ts} — public problem catalogues (6\,h cache): \code{canonicalTag}, \code{cfProblemset}, \code{lcProblemsByTopic}, \code{gfgProblemsByCategory}, \code{atcoderProblemset}, \code{lcTopicFor}, \code{gfgCategoryFor}, plus the company sources \code{gfgProblemsByCompany()} and \code{gfgKnownCompanies()}. \code{CandidateProblem} carries \code{acceptance: number|null} (0--100) alongside \code{rating}.
   \item \textbf{topics.ts} — \code{MASTER\_TOPICS} (28 canonical topics, 4 groups), \code{getCoverage()} (strong/learning/weak/untouched + \%), \code{untouchedTopics()}.
   \item \textbf{plan.ts} — \code{getDailyPlan()} (focus/solve/revise/read/drill; interleaves suggestions across connected platforms).
-  \item \textbf{embeddings.ts} — \code{upsertEmbedding}, \code{semanticSearch} (in-JS cosine), \code{backfillEmbeddings}.
+  \item \textbf{embeddings.ts} — \code{upsertEmbedding}, \code{semanticSearch}, \code{queryCoverage}, \code{backfillEmbeddings}. Retrieval is \emph{hybrid}: cosine and BM25 are each ranked, then fused by Reciprocal Rank Fusion, because neither alone survives this corpus. Depth is taken per source type (\code{DEPTH\_PER\_TYPE = 120}) rather than globally — problems outnumber prose $\approx$2:1 and score in a compressed high band, so a global top-200 for ``What is a CDN?'' was 200 problems and no prose. Rows are then collapsed to one per document, \emph{ordered} by the fused score but \emph{reported} on the document's best cosine.
+  \item \textbf{chunk.ts} — \code{chunkDocument(title, body)}: splits on headings, then blank lines, then sentences (\code{MAX\_CHARS = 1200}), prefixes every piece with the document title, and drops anything under \code{MIN\_TOKENS = 20}. That floor is not tidiness: a one-character fragment scored 0.582 against ``what is TCP'' and beat a real 1{,}100-character passage at 0.551.
+  \item \textbf{lexical.ts} — BM25 over the same rows, and the vocabulary behind \code{queryCoverage()}: the fraction of a question's content words the corpus has ever seen.
   \item \textbf{generation.ts} — \code{parseJSON}/\code{genJSON}; \code{enqueueJob}, \code{getJob}, \code{listJobs}, \code{resetRunningJobs}, \code{kickWorker}, \code{attachFigure}; the \code{GENERATORS} registry (nine kinds: content/quiz/resources/resource\_text/practice/code\_exercise/lab/diagram/figure); single-flight \code{processQueue} and \code{classifyGenError} (\code{done}/\code{rejected}/\code{error}).
   \item \textbf{diagrams.ts} — \code{generateDiagrams}/\code{insertDiagrams} (illustrate a generated lesson), \code{drawFromPrompt} (draw one figure to a user's brief), \code{FIGURE\_STYLES}; every candidate is compile-proved with one repair pass.
-  \item \textbf{ask.ts} / \textbf{explain.ts} — Ask the Library (grounded RAG over the corpus) and Explain-Back (Feynman grader); both Settings-gated.
+  \item \textbf{ask.ts} / \textbf{explain.ts} — Ask the Library (grounded RAG over the corpus) and Explain-Back (Feynman grader); both Settings-gated. \code{ask.ts} owns the relevance gate, which is \emph{two} decisions with two floors. \textbf{Admission} — can the library answer this at all? — needs one prose row at \code{queryCoverage(q) $\times$ cosine} $\ge$ \code{MIN\_GATE} (0.61); it is a claim made to the user, so it is strict. \textbf{Context} — what should the model read? — then takes everything above \code{MIN\_CONTEXT} (0.55), because it is bounded by $k$ anyway and excluding the right passage costs more than including a marginal one. Context can only add to an already-admitted question, never admit one. Independently, \emph{short-form} rows — a problem's \code{name + tags}, a resource's \code{title + blurb} — must clear a BM25 floor of 6.0 (\code{MIN\_PROBLEM\_LEX}, \code{MIN\_RESOURCE\_LEX}), because cosine cannot separate them from anything. \code{AskStatus} distinguishes \code{no-match} from \code{index-empty}, \code{embed-unavailable} and \code{db-unavailable}, which used to reach the client as one identical shrug.
   \item \textbf{chat.ts} — general-purpose chat. Thread CRUD (\code{listConversations}, \code{createConversation}, \code{renameConversation}, \code{deleteConversation}), \code{getMessages}, \code{sendMessage}, \code{retryLast}, plus \code{deriveTitle} and \code{withinBudget} (the 20-turn / 24k-char context trim). Calls the provider \emph{directly} — never \code{chatWithFallback()} — because a canned apology here would be persisted as an assistant turn.
   \item \textbf{gen-routes.ts} — \code{/api/generate}, \code{/api/generate/jobs[/:id]}, \code{/api/search}.
   \item \textbf{roadmap.ts} — \code{getRoadmap()} (month $\to$ week $\to$ today hierarchy, persisted in \code{plans}), \code{activeWeekTopicSlugs()} (drives the daily focus), \code{getPostmortem()} (last rated contest, feeds focus back). Heuristic + optional LLM coach note.
   \item \textbf{review.ts} — \code{generateEditorial()} (idea/approach/complexity/pitfalls) and \code{reviewCode()} (correctness/complexity/style/edge cases); LLM-preferred, heuristic fallback.
-  \item \textbf{interview.ts} — \code{startInterview()} (\code{pickExercise} narrows weak-topic $\to$ level $\to$ any; or a whiteboard problem resolved to real statement/tags), \code{interviewTurn()} (Socratic reply/nudge), \code{evaluateInterview()} (LLM scorecard with a heuristic fallback that is labelled, never silent); \code{interviewerBrief} withholds the optimal algorithm at every turn.
+  \item \textbf{interview.ts} — \code{startInterview(userId, platform?, mode, level?, company?)}: \code{pickExercise} narrows weak-topic $\to$ band $\to$ any (bands come from the level when one is given), \code{companyRound()} runs a company-targeted round, \code{groundProblem()} resolves the problem the client holds on every turn, \code{whiteboardProblem()} merges a twist (or its absence) into the shipped problem; \code{interviewTurn()} (Socratic reply/nudge), \code{evaluateInterview()} (LLM scorecard with a heuristic fallback that is labelled, never silent); \code{interviewerBrief} withholds the optimal algorithm at every turn.
+  \item \textbf{levels.ts} — \code{LEVELS} (L1--L5: difficulty bands, an acceptance ceiling, LeetCode buckets, a rating boost, a twist strength 0--4, and a candidate-facing blurb), \code{DEFAULT\_LEVEL}, \code{toLevel()} (clamps, never throws), \code{levelSpec()}, \code{byHardness()} (least-accepted first, unknown \emph{last}), \code{preferHard()} (the ceiling is advisory).
+  \item \textbf{twist.ts} — \code{twistProblem()} rewrites a problem into a level-scaled variant; \code{generateCompanyProblem()} writes one from scratch for a company with no tagged problems; \code{twistedProblemId()} derives a distinct identity; \code{stripComplexityDemands()} scrubs complexity budgets out of a statement; the private \code{attemptTwist()} / \code{sameTitle()} carry the validation.
+  \item \textbf{companies.ts} — \code{COMPANY\_PROFILES} (twelve companies: favoured topics, loop structure, follow-up style), \code{companyProfile()}, \code{gfgTagFor()} (GfG tags Meta's problems ``Facebook''), \code{companyStyleBrief()} (the grounding block, \code{''} for an unknown company).
   \item \textbf{decay.ts} — topic decay model behind \route{GET}{/api/decay} and the revisions feed (mastery has no time term, so freshness is computed from real solve history).
   \item \textbf{transfer.ts} — \code{getPatternTransfer()} — same-topic unsolved problems on a \emph{different} connected platform (tag-based, from enriched tags).
-  \item \textbf{routes.ts} — \code{/api/ai/status}, \code{/api/coverage}, \code{/api/coverage/transfer}, \code{/api/plan}, \code{/api/roadmap[/regenerate|/postmortem]}, \code{/api/interview/\{start,turn,evaluate\}}, and the \code{/api/mentor/*} surface.
+  \item \textbf{routes.ts} — \code{/api/ai/status}, \code{/api/coverage}, \code{/api/coverage/transfer}, \code{/api/plan}, \code{/api/roadmap[/regenerate|/postmortem]}, \code{/api/interview/\{start,turn,evaluate,companies\}}, and the \code{/api/mentor/*} surface.
   \item \textbf{tracker/enrich.ts} — also LLM-tags platforms with no meta API (AtCoder) when a real provider is configured.
 \end{itemize}
 
@@ -388,7 +410,9 @@ GET & /api/roadmap [/regenerate,/postmortem] & month$\to$week$\to$day hierarchy 
 GET & /api/roadmap/history & which plan periods exist — the index for browsing history \\
 GET & /api/roadmap/day/:date & what the user actually did that day (makes a past day clickable) \\
 GET & /api/roadmap/actuals & a \emph{range} of actual days (\code{?from\&to}); span clamped to 366 \\
-POST & /api/interview/\{start,turn,evaluate\} & mock-interview flow + scorecard \\
+POST & /api/interview/start & \code{\{platform?,company?,mode?,level?\}} $\to$ a grounded round; \code{level} 1--5 (clamped, never a 400), \code{platform:'random'} draws from the user's own connected platforms, \code{company} forces a whiteboard round \\
+POST & /api/interview/\{turn,evaluate\} & Socratic turn / scorecard \\
+GET & /api/interview/companies & \code{\{companies,profiled\}} — the roster we can actually source a round for (GfG-tagged $\cup$ profiled) \\
 POST & /api/code/exercises/:slug/editorial & on-demand editorial \\
 POST & /api/code/review & AI review of the user's code \\
 GET & /api/mentor/profile & learner profile \\
@@ -460,7 +484,7 @@ resources & curated + AI \code{body} (006) \\
 practice\_questions / practice\_attempts & MCQ bank + attempts \\
 code\_exercises / code\_submissions & judged exercises + results \\
 gen\_jobs & AI generation job queue (\code{status}, \code{result}, \code{error}) \\
-embeddings & JSON-array vectors (cosine in app) \\
+embeddings & JSON-array vectors (cosine in app). One row per \emph{passage}, not per document: (019) \code{doc\_id} carries the real lesson/lab/resource id while \code{source\_id} becomes \code{"<id>\#<n>"}, and \code{chunk\_idx} orders the pieces. Citations must resolve on \code{doc\_id} --- \code{Number('5549\#3')} is \code{NaN} \\
 labs / lab\_instances / lab\_solves / flag\_submissions / lab\_reveals (007) & cyber labs (flag hash only) + lifecycle \\
 plans & (010) persisted monthly roadmap + derived weekly plans (\code{kind}, \code{period}, \code{payload}) \\
 plan\_versions & (012) every superseded plan payload, newest first --- what makes a regenerate reversible \\
@@ -473,7 +497,12 @@ Migration deltas: \textbf{003} submission source + backfill cursor; \textbf{004}
 \textbf{008} \code{solved\_count}; \textbf{009} \code{tags\_enriched}; \textbf{010} \code{plans} (roadmap);
 \textbf{011} \code{app\_settings}; \textbf{012} daily-plan progress (per user/day/\emph{item}, not array index);
 \textbf{013} resumable submission-fetch cursor; \textbf{014} topic-tag hygiene; \textbf{015} stable quiz
-identity; \textbf{016} \code{push\_devices}; \textbf{017} \code{chat\_conversations}/\code{chat\_messages}.
+identity; \textbf{016} \code{push\_devices}; \textbf{017} \code{chat\_conversations}/\code{chat\_messages};
+\textbf{018} \code{interview\_seen} (durable anti-repeat --- the in-memory set forgot every restart);
+\textbf{019} embedding chunks (\code{doc\_id}, \code{chunk\_idx}, \code{idx\_embeddings\_doc}). 019 also
+\emph{deletes} the pre-chunking lesson rows (\code{source\_id not like '\%\#\%'}) so the backfill
+re-embeds them --- leaving them in place would have kept one whole-document vector competing with
+the chunks cut from it.
 
 \subsection{Regeneration must not destroy what it replaces}
 Two of those deltas exist for the same reason. Regenerating a month used to overwrite
@@ -545,7 +574,13 @@ no framework, no build step) is a hash-routed SPA served statically by the API.
         \code{unhandledrejection} listener keeps the deliberate unwind off the console.
         \code{keepAcrossNav: true} opts out exactly the calls whose point is to outlive their
         view --- the generation-job poller still reports ``Lab published'' long after you have
-        left AI Studio --- and is not a way to silence an inconvenient unwind.
+        left AI Studio --- and is not a way to silence an inconvenient unwind. \textbf{Boot-time
+        chrome needs it too}, which is how the profile switcher in the top bar came to render
+        blank: \code{renderUserPick()} called the users endpoint \emph{without} it, and because it
+        is issued before the first \code{router()} call, the very next navigation aged the request
+        out, \code{api()} threw \code{NAV\_STALE}, and the \code{unhandledrejection} listener
+        swallowed the rejection --- leaving an empty control next to the Sync button with nothing
+        in the console to explain it. Same fix as the version line beside it.
   \item \textbf{Heatmap} — SVG calendar/month renderers (\code{heatmap}, \code{heatmapMonths})
         with a per-platform hover tooltip that labels every unit (submissions/solved) so no
         cell is a bare number.
@@ -587,7 +622,7 @@ no framework, no build step) is a hash-routed SPA served statically by the API.
 \code{\#/dashboard} & \code{vDashboard} & Unified profile, stats, heatmap, rating chart, skill graph, contest radar, recent submissions, ``Start daily plan'' CTA \\
 \code{\#/plan} & \code{vPlan} & Daily plan: focus topic, multi-platform Solve (w/ per-problem hint links), Revise, Read, Drill; per-day checklist, ticks persisted server-side \\
 \code{\#/roadmap} & \code{vRoadmap}/\code{vRoadmapWeek} & Month $\rightarrow$ week $\rightarrow$ day hierarchy, all visible; \code{\#/roadmap/<YYYY-MM>} browses a past month and \code{\#/roadmap/week/<key>?period=<month>} opens one week \emph{as filed under that month} \\
-\code{\#/interview} & \code{vInterview} & Mock-interview room: one grounded problem, turn-by-turn transcript, scorecard \\
+\code{\#/interview} & \code{vInterview} & Mock-interview room. The pre-flight brief carries an L1--L5 \textbf{level slider} (each level's blurb shown as you move it) and a \textbf{target} — a platform, ``random'' across the user's own platforms, or a company from \route{GET}{/api/interview/companies}; then one grounded problem \emph{rendered in the pane}, turn-by-turn transcript, scorecard \\
 \code{\#/lesson/<id>} & \code{vLesson} & A single lesson opened directly (article, quiz, matched exercise) \\
 \code{\#/coverage} & \code{vCoverage} & Canonical topic grid with strong/learning/weak/untouched status \\
 \code{\#/activity} & \code{vActivity} & Per-source activity explorer (authoritative solved counts) \\
@@ -600,12 +635,12 @@ no framework, no build step) is a hash-routed SPA served statically by the API.
 \code{\#/chat} & \code{vChat} & General-purpose chat: thread rail + transcript; \code{\#/chat/<id>} deep-links a saved thread \\
 \code{\#/generate} & \code{vGenerate} & AI Studio generation jobs + semantic search \\
 \code{\#/cyber} & \code{vCyber}/\code{vLab} & Cyber Range: stats, learning paths, labs by category, lab runner \\
-\code{\#/settings} & \code{vSettings} & Platform connections (+ cookie hint), profiles, preferences, system info \\
+\code{\#/settings} & \code{vSettings} & Platform connections (+ cookie hint), profiles, preferences (including \textbf{Interview}: whether a round is drawn from platforms or aimed at a company), system info \\
 \bottomrule
 \end{longtable}
 
 % =====================================================================
-\section{Artificial Intelligence \& Tooling}
+\section{Artificial Intelligence \& Tooling}\label{sec:ai}
 % =====================================================================
 \subsection{Provider abstraction}
 All model calls go through \code{apps/api/src/ai/provider.ts}, which implements one
@@ -748,6 +783,53 @@ always sends \code{JSON.stringify(b || \{\})}, so the browser could never reach 
 \end{infobox}
 
 \subsection{Mock interview}
+\subsubsection{Levels: one number doing two jobs}
+Every round is run at a \textbf{level}, L1--L5, chosen by the candidate before the round starts.
+\code{ai/levels.ts} holds the table, and the level governs two separate things — conflating them is
+what made interviews feel basic:
+
+\begin{enumerate}
+  \item \textbf{Selection} — which problem is asked. A level names the preferred
+        \code{code\_exercises.difficulty} bands, a LeetCode difficulty bucket, a rating offset
+        applied to the learner's own rating, and an \emph{acceptance ceiling}.
+  \item \textbf{Twist} — how far the problem is rewritten so a memorised solution does not
+        transfer (Section~\ref{sec:twist}).
+\end{enumerate}
+
+{\small
+\begin{longtable}{@{}p{2.5cm}p{3.9cm}p{1.9cm}p{1.3cm}p{4.4cm}@{}}
+\toprule
+\textbf{Level} & \textbf{Bands} & \textbf{Max acc.} & \textbf{Twist} & \textbf{What it means} \\ \midrule
+\endhead
+L1 Warm-up & beginner, intermediate & --- & 0 & Asked exactly as written; good for a first run \\
+L2 Screening & intermediate, beginner & --- & 1 & Phone-screen calibre, lightly reworded \\
+L3 Standard & intermediate, advanced & $\le$55\% & 2 & A solid medium with one constraint changed \\
+L4 Senior & advanced, intermediate & $\le$42\% & 3 & Reframed until the naive algorithm breaks \\
+L5 Staff & advanced & $\le$35\% & 4 & Restructured, multi-part, with a mid-round extension \\
+\bottomrule
+\end{longtable}}
+
+\textbf{An explicit level overrides the solved-count derivation}, and that single line in
+\code{targetBand()} is the root cause of ``the interview questions are way too basic''. The old code
+derived the band from distinct solved count alone ($<$50 beginner, $<$300 intermediate, else
+advanced), so any account under 50 solves was pinned to the beginner/intermediate bands no matter
+what it asked for — and the interview served FizzBuzz and Count the Vowels. Asking for L5 is a
+request to be given a hard problem; the history-derived band remains, but only as the fallback for a
+round that named no level.
+
+Three smaller decisions in the same file are each there because the obvious alternative is wrong:
+\begin{itemize}
+  \item \code{toLevel()} \textbf{clamps} anything unusable to the default (3) rather than throwing.
+        A malformed level must never be the reason an interview fails to start.
+  \item \code{byHardness()} sorts least-accepted first and places \textbf{unknown} acceptance
+        \emph{last}. Sorting \code{null} as \code{0} would rank every Codeforces and AtCoder problem
+        — neither platform publishes an acceptance rate — above every genuinely hard LeetCode one:
+        ``no data'' masquerading as ``hardest''.
+  \item \code{preferHard()} treats the ceiling as \textbf{advisory}. If nothing in the candidate set
+        is that hard it returns the hardest available rather than an empty set, because an interview
+        that fails to start is worse than one that is a little easier than requested.
+\end{itemize}
+
 \subsubsection{Choosing the problem}
 \code{startInterview()} runs in \code{code} mode (a judgeable seeded exercise) or
 \code{whiteboard} mode (an external problem, notes only); \code{auto} picks one. In code mode
@@ -756,16 +838,161 @@ always sends \code{JSON.stringify(b || \{\})}, so the browser could never reach 
   \item the learner's weakest topics (from \code{computeWeaknesses}) text-matched against exercise
         title/prompt at their difficulty band — exercises carry no tag column, so a text match is
         the honest available mechanism;
-  \item failing that, any exercise in the right band (the band comes from distinct solved count:
-        $<$50 beginner, $<$300 intermediate, else advanced);
+  \item failing that, any exercise in the right band;
   \item failing that, any seeded exercise.
 \end{enumerate}
-An in-process memory of the last five slugs per user keeps back-to-back interviews from repeating
-a problem, and the chosen step is returned as \code{selectedBecause} so the pick is auditable in
-the UI. This replaced an \code{order by rand()} draw that contradicted the module's own docstring.
+A strategy only ``wins'' if it offers something \emph{unseen}: recency is tracked both in-process
+and durably (\code{interview\_seen}, keyed by exercise slug for coding rounds and
+\code{platform:id} for whiteboard rounds), and already-served rows are held aside and used only if
+no strategy anywhere turns up something fresh. The chosen step is returned as
+\code{selectedBecause} so the pick is auditable in the UI. This replaced an \code{order by rand()}
+draw that contradicted the module's own docstring.
+
 Whiteboard mode resolves the suggested problem to its real statement and tags \emph{before} the
 interviewer speaks, because presenting a problem ``in 2--3 sentences'' from a bare title is
 invention — and whatever it invents becomes the premise for every later hint and the final review.
+The resolve passes \code{needStatement} for a second reason: that text is also what the
+\emph{candidate} reads. When no statement can be resolved at all, the round falls back to a seeded
+exercise, which always carries its own prompt — the same whiteboard round, but with a question that
+can actually be shown in the room.
+
+\begin{infobox}
+\small\textbf{The question belongs in the room.} The whiteboard pane used to render a title and an
+``Open problem $\nearrow$'' link, and nothing else. Reading the problem therefore meant leaving
+full-screen — which the proctor counts against the candidate and reports on their scorecard. The
+feature punished the candidate for the one action it made unavoidable. \code{renderInterview()} now
+renders the statement through the Markdown reader, and the external link survives \emph{only} when
+no statement could be loaded, where it is the sole way to read the problem. Two supporting fixes
+made that possible: \code{html-md.ts} (statements arrive as HTML and were being flattened into one
+unreadable paragraph) and \code{resolveProblem(\ldots, \{ needStatement: true \})} — the stored-row
+fast path returns a \code{null} statement, so a \emph{cached} problem could never yield text to
+display. \code{highlightCode()} additionally skips plain languages
+(\code{text}/\code{plain}/\code{output}/\code{console}), because the IO samples in a statement are
+fenced as \code{text} and were being keyword-coloured as though they were Python.
+\end{infobox}
+
+\subsubsection{Twisting: asking a cousin of the problem}\label{sec:twist}
+Above L1 a model rewrites the problem into a genuine \textbf{variant} — different framing, different
+constraints, a different question about the same underlying structure — so that a memorised solution
+does not drop straight in. \code{ai/twist.ts} owns this.
+
+\textbf{A twist is not a complexity budget.} Appending ``\ldots now do it in $O(1)$ extra space'' to
+a statement is not a variant, and no interviewer hands you that in the problem text: they ask the
+question and raise efficiency \emph{verbally}, once the candidate has committed to an approach. So
+the phrasing is forbidden in the system prompt \emph{and} scrubbed afterwards by
+\code{stripComplexityDemands()}, which drops only the offending sentence so a constraints bullet
+keeps its real constraints. The efficiency follow-up instead rides in an \code{extension} field
+handed to the \textbf{interviewer}, and is never printed in the statement the candidate reads.
+
+Every generated variant is validated, and each rule below was written against a failure seen in
+practice:
+\begin{itemize}
+  \item statement $\ge$ 400 characters — anything thinner is a relabelled sentence that has dropped
+        the examples and constraints a candidate needs in order to solve anything;
+  \item it must contain a worked example — an example is what makes a rewritten problem
+        \emph{checkable}, and without one neither side can tell whether their reading of the twist
+        is the intended one;
+  \item the title must differ from the original's, or the candidate simply searches it;
+  \item at strength $\ge$ 2, a self-reported rename-only rewrite is rejected — the model often
+        announces the failure in its own \code{changed} field (``renamed X to Y but kept the core
+        algorithm''), which is a cheaper and more accurate signal than diffing statements.
+\end{itemize}
+
+Generation is retried up to three times. A 7--9B local model fails this task in three ordinary ways
+— malformed JSON, handing the original title straight back, and a one-sentence ``statement'' — and
+each is a bad roll rather than a permanent inability. Without the retry a single bad roll would
+silently downgrade an L5 interview to the textbook problem, which is precisely the outcome the
+feature exists to prevent. Attempts are cheap next to a wasted interview. When a twist was wanted
+but could not be produced, \code{whiteboardProblem()} says so in \code{twistNote} rather than
+passing the textbook problem off as a variant.
+
+\begin{infobox}
+\small\textbf{Judged coding rounds are never twisted.} Their hidden tests belong to the
+\emph{original} statement — the judge runs stored tests by slug (\code{src/code/routes.ts}) — so a
+rewritten prompt would fail correct code. At those levels the round still selects a harder exercise,
+and the interviewer does the twisting verbally; the response says exactly that instead of implying a
+variant the candidate is not being given.
+\end{infobox}
+
+\begin{infobox}
+\small\textbf{A twisted problem must not inherit the original's identity.} Two traps, both verified
+in this codebase. \code{groundProblem()} re-reads the statement from \code{code\_exercises} whenever
+the client posts a \code{slug}, \emph{discarding} the client's text — so a twist reusing a real slug
+silently reverts to the original on the very next turn. And \code{briefCacheKey()} is only
+\code{platform:problemId}, so a twist sharing an id would be handed the \textbf{original problem's
+cached solution brief}, and the interviewer would steer toward the wrong solution with total
+confidence. Hence \code{twistedProblemId()} (an md5 over base id $+$ level $+$ statement: stable
+across the turns of one interview, distinct from every other twist and from the original), a
+\code{platform:'twist'} marker checked \textbf{first} in \code{groundProblem()}, and no \code{slug}
+on a twisted problem at all.
+\end{infobox}
+
+\subsubsection{Company-targeted rounds}
+A round can instead be aimed at an employer. \code{ai/companies.ts} and
+\code{problemsets.ts:gfgProblemsByCompany()} implement it in two layers, because no single source
+covers every company:
+
+\begin{enumerate}
+  \item \textbf{Real tagged problems.} GeeksforGeeks publishes its own company tags on a public,
+        cookie-free endpoint —
+        \code{practiceapi.geeksforgeeks.org/api/vr/problems/?pageMode=explore\&page=N\&company=<Name>}.
+        Verified totals: Amazon 602, Microsoft 413, Google 174, Flipkart 162, Adobe 153,
+        Facebook 51.
+  \item \textbf{Patterns.} When a company has no tagged problems, \code{generateCompanyProblem()}
+        writes an original problem grounded in \code{companyStyleBrief()} — that company's actual
+        topic emphasis, loop structure and follow-up style. \code{COMPANY\_PROFILES} covers Amazon,
+        Google, Microsoft, Facebook, Apple, Bloomberg, Goldman Sachs, Uber, Samsung, Zoho, TCS and
+        Flipkart. An unknown company returns \code{''}, which the caller must treat as ``say we have
+        no company data'' — the profiles exist to make a generated question company-\emph{plausible},
+        never to invent a house style for a company we know nothing about.
+\end{enumerate}
+
+Company rounds are whiteboard rounds by construction: the judged exercise pool carries no company
+tags, so a coding round cannot honour the request.
+
+\begin{infobox}
+\small\textbf{Two traps in the GfG company API, both of which return HTTP 200.} The parameter is
+\textbf{singular} \code{company=}. Unknown parameters are silently \emph{dropped} rather than
+rejected, so \code{company\_tags=Amazon} returns the unfiltered 3045-problem set with a 200 that
+looks exactly like a working filter. And \code{company=Meta} returns \textbf{0} results — GfG still
+tags those problems ``Facebook'', which is what \code{gfgTagFor()} exists to translate. There is also
+no company-directory endpoint (\code{/api/vr/company/} is a 404), so the vocabulary is harvested from
+the \code{company\_tags} on problem rows and unioned with a verified seed list: page-sampling alone
+surfaces about 31 names and still misses Google, which has 174 tagged problems, because the explore
+feed is ordered by submission volume.
+\end{infobox}
+
+\begin{infobox}
+\small\textbf{Why not LeetCode company tags.} LeetCode's own \code{question.companyTags} and
+\code{companyTagStats} return \code{null} anonymously, with HTTP 200 and no error — Premium-gated,
+and a silently-wrong failure mode rather than an honest 403. Every sizeable company$\to$problem
+dataset on GitHub is therefore scraped Premium data: the popular mirrors carry \textbf{no licence at
+all} (all-rights-reserved by default), the one MIT-licensed repository could not relicense the
+underlying mapping and is frozen at 2022, and one widely used mirror has a silently corrupt
+acceptance column (Two Sum reads \code{0.0058} where the real figure is $\sim$55\%). GfG is
+first-party, current, and public.
+\end{infobox}
+
+\subsubsection{The acceptance-rate signal}
+\code{CandidateProblem} carries \code{acceptance: number|null} (a percentage, 0--100) beside
+\code{rating}. Acceptance is the honest hardness signal a difficulty label cannot express: a
+``Medium'' that only 28\% of attempts solve is a problem whose \emph{obvious} idea fails, which is
+exactly what a senior round is for.
+
+LeetCode's \code{acRate} and GfG's \code{accuracy} were already on the wire — both adapters fetched
+the figure and then dropped it at the \code{.map()} that built the candidate list. They are now kept
+and normalised through \code{pctOrNull()}, which rejects anything outside 0--100 and rounds to one
+decimal.
+
+\textbf{Codeforces and AtCoder stay \code{null} on purpose.} Codeforces publishes
+\code{problemStatistics.solvedCount}, which is \emph{popularity}, not an acceptance rate — a
+heavily-attempted easy problem outscores an obscure hard one — and AtCoder's kenkoooo models publish
+an estimated difficulty rather than a rate. Both platforms already publish a calibrated
+\textbf{rating}, which is a better hardness signal than anything derivable here. \code{null}
+therefore means ``unknown'', never ``hard'', and every consumer is written to respect that
+distinction: \code{byHardness()} sorts unknowns last, \code{preferHard()} falls back to the full set
+when a platform publishes no rates at all, and \code{decay.ts} substitutes a neutral \code{0.6} for
+an unknown acceptance so a topic with too little data is not condemned by silence.
 
 \subsubsection{Producing the review}
 The interviewer sees a deliberately reduced brief: \code{interviewerBrief()} passes the
@@ -782,6 +1009,29 @@ fails, \code{heuristicEval()} produces a real scorecard offline — but the resu
 \textbf{labelled} \code{provider:'heuristic'} rather than passed off as the model's judgement.
 Falling back is correct; doing it silently is the recurring bug class this codebase keeps
 re-learning.
+
+\subsection{Submission sync depth}
+A sync has two halves, and they answer different questions: a \textbf{quick sync} pulls the most
+recent \code{SYNC\_COUNT} submissions (default 500, 3000 in this deployment) on every scheduled run
+and on every manual press, while a \textbf{resumable background deep backfill}
+(\code{tracker/backfill.ts}, capped by \code{DEEP\_SYNC\_MAX}, default 50\,000) walks one account at
+a time and converges a long history across scheduled runs. Two defects meant neither reached the
+depth the operator had configured.
+
+\textbf{The client was overriding the operator.} \code{apps/web/app.js} sent \code{max: 500} on a
+manual sync and \code{max: 300} on connect. Those numbers silently overrode \code{SYNC\_COUNT}
+entirely — a deployment configured for 3000 fetched 500, and nothing anywhere reported the
+discrepancy. Both are removed: the client sends no \code{max} at all, and the server decides.
+
+\textbf{Codeforces was truncating, not paging.} \code{fetchSubmissions()} issued \emph{one}
+\code{user.status} request with \code{count=max}. Codeforces returns the newest \code{count}
+submissions from \code{from} and never paginates on the caller's behalf, so asking for 500 capped
+the stored history at exactly 500 rows for anyone with more — and a number that lands exactly on the
+cap reads as deliberate rather than as a bug. It now pages, 1000 rows per request from an advancing
+\code{from} cursor, until Codeforces returns a \emph{short} page — the only reliable end-of-history
+signal that endpoint gives — or \code{max} is reached. Verified against a real account: 479 of 479
+rows under a large cap, exactly 200 when capped at 200, terminating correctly in both cases.
+
 
 \subsection{Topic decay: the scorer that knows \emph{when}}
 \code{mastery.score} has no notion of time, so a topic drilled hard in March and untouched since
@@ -835,7 +1085,7 @@ Cyber lab validation & Generated labs are built, run isolated, and \emph{auto-ex
 Semantic search & Embeddings (\code{AI\_EMBED\_*}) index content for the AI-Studio search box. \\
 Weakness/coverage & Heuristic (not LLM): per-tag acceptance/solve-rate/peek scoring drives suggestions; untouched canonical topics count as weaknesses. \\
 Tag enrichment & Uses each platform's problem-meta API (not an LLM) to backfill topic tags for tagless solved problems so coverage is accurate. \\
-Mock interview & Picks a weakness-relevant seeded exercise (never at random), runs a Socratic loop with the optimal algorithm withheld, and produces a scorecard from transcript + code + judge result. \\
+Mock interview & Picks a level-appropriate problem (never at random), \emph{rewrites} it into a variant above L1 so a memorised solution does not transfer, runs a Socratic loop with the optimal algorithm withheld, and produces a scorecard from transcript + code + judge result. Can be aimed at a company, using that company's tagged problems or an original written in their house style. \\
 Figures & Writes TikZ for a lesson's diagrams, or one figure to a free-text brief; the model's output is never trusted --- it is compile-proved, and a failed compile is repaired once and then dropped. \\
 \bottomrule
 \end{longtable}
@@ -1035,7 +1285,7 @@ Every variable is read in \code{apps/api/src/config.ts}; the template is \code{.
 \code{JWT\_SECRET} & Token signing secret (change in prod). \\
 \code{ENCRYPTION\_PEPPER} & Pepper for AES-256-GCM encryption of stored platform cookies. \\
 \code{DEMO\_PLATFORMS} & Auto-connected accounts in demo mode, e.g.\ \code{codeforces:tourist}. \\
-\code{SYNC\_COUNT}, \code{DEEP\_SYNC\_MAX} & Routine vs deep-backfill submission caps. \\
+\code{SYNC\_COUNT}, \code{DEEP\_SYNC\_MAX} & Routine vs deep-backfill submission caps (defaults 500 / 50\,000). The web client sends no \code{max} of its own, so these are authoritative; adapters page up to the cap rather than truncating at it. \\
 \code{AUTO\_SYNC}, \code{BACKFILL\_ENABLED} & Auto-sync new demo user; enable deep history backfill. \\
 \code{LEETCODE\_SESSION}, \code{GFG\_COOKIE}, \code{CF\_COOKIE} & Optional session cookies (full history + code). \\
 \code{CLIST\_ENABLED}, \code{CLIST\_USERNAME}, \code{CLIST\_API\_KEY} & Optional CLIST contest aggregator. \\
@@ -1208,8 +1458,10 @@ Figures (TikZ) & Needs a TeX toolchain: \code{latex}+\code{dvisvgm} preferred,
 Missing TeX is handled gracefully — \route{GET}{/api/health} reports \code{figures.available:false}
 and diagrams fall back to a code block. \\
 Embeddings & Every embedding row is loaded into the Node heap and cosine similarity is computed in
-JS, so this is the main RAM pressure on a 2--4\,GB board. \code{AI\_EMBED\_ENABLED=false} disables
-the backfill loop and semantic search. \\
+JS, so this is the main RAM pressure on a 2--4\,GB board --- and chunking (019) multiplied the row
+count roughly 14$\times$ for lessons (543 documents became 7{,}949 passages), which is the cost of
+making retrieval work at all. BM25 runs over the same in-memory rows, so it adds an index, not a
+second store. \code{AI\_EMBED\_ENABLED=false} disables the backfill loop and semantic search. \\
 \bottomrule
 \end{longtable}
 
@@ -1258,7 +1510,76 @@ Content is file-seeded (idempotent) at boot:
 % =====================================================================
 This section records the substantial changes made in the most recent development cycles.
 
-\subsection{Readable figures, and the stale-navigation race (current cycle)}
+\subsection{Interviews that are actually hard (current cycle)}
+The complaint was ``the interview questions are way too basic'', and it turned out to have four
+independent causes rather than one.
+
+\textbf{The level is now the candidate's to set, and it wins.} \code{ai/levels.ts} adds L1--L5, each
+naming its difficulty bands, an acceptance ceiling, a LeetCode bucket, a rating offset and a twist
+strength; the brief carries a slider. \code{targetBand()} lets an explicit level \textbf{override} the
+solved-count derivation, which is the actual root cause: the old rule pinned any account under 50
+distinct solves to the beginner/intermediate bands regardless of what the round asked for, so
+interviews served FizzBuzz and Count the Vowels. Three supporting decisions are deliberate —
+\code{toLevel()} clamps rather than throwing (a bad level must not block starting an interview),
+\code{byHardness()} sorts unknown acceptance \emph{last} (as \code{0} it would rank every
+rate-less Codeforces problem above every genuinely hard LeetCode one), and \code{preferHard()} keeps
+the ceiling advisory (an interview that fails to start is worse than an easier one).
+
+\textbf{Problems are rewritten into variants.} \code{ai/twist.ts} rewrites the problem above L1 so a
+memorised solution does not transfer, validated on four axes ($\ge$400 characters, a worked example,
+a changed title, and no self-reported rename-only rewrite) with three attempts, because a 7B local
+model fails in three ordinary ways and one bad roll would silently downgrade an L5 round to the
+textbook problem. Complexity budgets are banned from the statement and scrubbed by
+\code{stripComplexityDemands()}; the efficiency follow-up goes to the \emph{interviewer} instead.
+Judged coding rounds are never twisted --- their hidden tests belong to the original statement ---
+and a twist gets its own identity via \code{twistedProblemId()} plus a \code{platform:'twist'} marker,
+because \code{groundProblem()} would otherwise re-read the original by slug and
+\code{briefCacheKey()} would hand the interviewer the \emph{original problem's} cached solution brief.
+When a twist is wanted but cannot be produced, the UI says so rather than passing the original off as
+a variant.
+
+\textbf{The question is in the room.} The whiteboard pane rendered only a title and an ``Open
+problem'' link, so reading the problem meant leaving full-screen --- which the proctor then counted
+against the candidate. New \code{integrations/html-md.ts} converts HTML statements to Markdown
+(\code{<pre>} $\to$ fenced block, \code{<li>} $\to$ bullets, \code{<sup>} $\to$ \code{\textasciicircum}
+so \code{10\textasciicircum4} survives, and \code{clipMarkdown()} never leaves an unbalanced fence);
+\code{resolveProblem()} gained \code{needStatement} because its stored-row fast path returns a
+\code{null} statement, so a cached problem could never yield displayable text; and it now preserves a
+stored row's tags/rating on a failed lookup instead of discarding them. \code{highlightCode()} skips
+plain languages, since IO samples fenced as \code{text} were being keyword-coloured as Python.
+
+\textbf{Interviews can target a company.} \code{ai/companies.ts} plus
+\code{gfgProblemsByCompany()} draw on GeeksforGeeks' own public company tags (Amazon 602,
+Microsoft 413, Google 174, Flipkart 162, Adobe 153, Facebook 51), with \code{COMPANY\_PROFILES} for
+twelve employers used to \emph{generate} a company-plausible problem when a company has no tagged
+ones. \route{GET}{/api/interview/companies} returns the roster; \code{/api/interview/start} accepts
+\code{level}, \code{company} and \code{platform}; Settings $\to$ Interview chooses platforms or
+companies. Three traps are documented in Section~\ref{sec:ai}: the parameter is singular
+\code{company=} and an unknown one is silently dropped (returning the unfiltered 3045-problem set
+with a 200), \code{company=Meta} returns 0 because GfG tags those problems ``Facebook'', and
+LeetCode's own company tags return \code{null} anonymously under a 200 --- Premium-gated, so every
+large GitHub mirror of them is scraped Premium data, mostly unlicensed and in one popular case
+carrying a silently corrupt acceptance column.
+
+\textbf{Per-problem acceptance is kept.} \code{CandidateProblem} gained
+\code{acceptance: number|null}; LeetCode's \code{acRate} and GfG's \code{accuracy} were already
+fetched and then dropped at the \code{.map()}. Codeforces and AtCoder stay \code{null} on purpose:
+CF's \code{solvedCount} is popularity, not an acceptance rate, and both platforms publish a
+calibrated rating that is the better signal.
+
+\textbf{Sync reaches the configured depth.} \code{apps/web/app.js} was sending \code{max: 500} on
+manual sync and \code{max: 300} on connect, silently overriding an operator \code{SYNC\_COUNT} of
+3000; both are gone and the server decides. \code{codeforces.ts:fetchSubmissions()} issued one
+request with \code{count=max} and never paginated --- a hard truncation at exactly \code{max}, not a
+page --- and now pages 1000 at a time until CF returns a short page (its only end-of-history signal)
+or \code{max} is reached. Verified 479/479 under a large cap and exactly 200 when capped at 200.
+
+\textbf{The profile switcher rendered blank.} \code{renderUserPick()} called the users endpoint
+without \code{keepAcrossNav}. It is boot-time chrome issued before the first \code{router()} call, so
+the next navigation aged the request out, \code{api()} threw \code{NAV\_STALE}, and the rejection was
+swallowed --- an empty control beside the Sync button with nothing in the console.
+
+\subsection{Readable figures, and the stale-navigation race}
 Three defects, two of which share the shape this codebase keeps re-learning: something failing
 while looking like it worked.
 
@@ -1291,8 +1612,8 @@ place coverage survives.
 
 Separately, a bare-URL first visit rendered the dashboard \emph{twice} — assigning
 \code{location.hash} queued a \code{hashchange} that ran \code{router()} a second time, so every
-boot fetch raced its own duplicate. \code{history.replaceState} makes the URL bookmarkable without
-announcing a navigation that never happened.
+boot fetch raced its own duplicate. Using \code{replaceState} instead makes the URL bookmarkable
+without announcing a navigation that never happened.
 
 \textbf{AI Studio dumped everything at once.} The job list rendered all 30 rows with each failure
 reason inline at full length, and the diagram strip was capped by a bare \code{.slice(0, 9)} with no
@@ -1302,6 +1623,19 @@ how many diagrams existed. Both now show six with a ``show all'' control reusing
 \code{<details>} summary so they stay reachable without being a wall of text. The expansion state
 lives outside the rendered subtree deliberately: the six-second refresh rebuilds both lists
 wholesale, so state kept inside them would collapse under the reader mid-scroll.
+
+\textbf{The top-bar menus opened the wrong page.} Clicking ``AI Mentor'' reliably landed on Coverage
+or Daily Plan --- not intermittently, which is what made it worth chasing. The trigger was a bare
+\code{mouseenter}/\code{mouseleave} pair: moving the pointer diagonally toward an item passes over a
+\emph{sibling} trigger on the way, and each pass closed the open menu and opened that neighbour's, so
+the click resolved against whatever the newly-swapped menu happened to place under the cursor. The
+gap between a trigger and its panel made it worse --- crossing that dead space fired
+\code{mouseleave} and dismissed the menu mid-travel. Both halves are now explicit: hover
+\emph{intent} in the handler (leaving is debounced by 280 ms, and opening a \emph{different} group
+requires the pointer to rest for 220 ms, so a pass-through cannot steal an already-open menu) and a
+CSS hit-area bridge across the gap, so the panel is continuous with the trigger that owns it. Same
+shape as the rest of this cycle: nothing errored, the click was simply honoured against a target the
+user never aimed at.
 
 \subsection{Whole-surface audit (previous cycle)}
 Rather than fixing reported bugs, this cycle audited every surface --- including the ones nobody
@@ -1533,6 +1867,28 @@ the last two years, since past years are immutable; first sync/backfill still pu
         (separate stats) is not yet supported.
   \item \textbf{Editorials} — the ``editorial'' currently surfaces the stored reference
         solution; structured multi-section editorials/constraints are a content/generation extension.
+  \item \textbf{The seeded exercise pool is small} — 30 authored exercises ship in
+        \code{content/code/} (12 beginner, 11 intermediate, 7 advanced across Python, C++ and
+        JavaScript), and three titles appear twice because the same problem is authored in more
+        than one language. Anything AI Studio generates lands in the same table and widens it
+        (\code{source='generated'}), so the live pool is usually a little larger than the seed —
+        but the shape is unchanged. Judged interview rounds and the Code Lab both draw from that
+        pool, so at L4/L5 the \code{advanced} band is thin and the anti-repeat memory
+        (\code{interview\_seen}) runs out of unseen rows sooner than it should.
+        Whiteboard rounds are unaffected, since they draw from the live platform catalogues.
+  \item \textbf{Twist quality tracks model size} — the interview twist is a genuine generation
+        task, and a 7B local model fails it in three ordinary ways (malformed JSON, handing back
+        the original title, a one-sentence statement), which is why \code{twistProblem()} retries
+        three times and validates the result. Under the \code{heuristic} provider no twist is
+        produced at all. In every case where a variant was wanted and could not be produced the UI
+        says so rather than presenting the original as a variant — but the practical effect is that
+        levels above L1 are noticeably better on a larger model.
+  \item \textbf{Company tags are GfG-only} — LeetCode's \code{companyTags}/\code{companyTagStats}
+        are Premium-gated and return \code{null} anonymously under an HTTP 200, so company targeting
+        draws on GeeksforGeeks' first-party tags and falls back to profile-driven generation. A
+        company GfG does not tag, and that has no \code{COMPANY\_PROFILES} entry, cannot be
+        targeted — it is offered as ``no company data'' rather than served an unrelated problem
+        wearing the company's name.
   \item \textbf{Single-user-first} — multi-tenant hardening, rate limiting, and quotas are
         minimal by design for self-hosting.
 \end{itemize}

@@ -115,7 +115,7 @@ Copy \texttt{.env.example} to \texttt{apps/api/.env} and fill it in; \texttt{.en
 \addlinespace[2pt]
 \texttt{\small AI\_GEN\_TIMEOUT\_MS} & \texttt{\scriptsize 300000} & \RaggedRight\small generation timeout; raise for slow local models \\
 \addlinespace[2pt]
-\texttt{\small AI\_CHAT\_TIMEOUT\_MS} & \texttt{\scriptsize 90000} & \RaggedRight\small Deadline for INTERACTIVE calls (general chat, mentor hint/follow-up, interviewer turn, Ask, Explain-Back) where someone is watching a spinner. Kept separate from AI\_GEN\_TIMEOUT\_MS: a chat turn on the 300 s generation budget is indistinguishable from a hang. \\
+\texttt{\small AI\_CHAT\_TIMEOUT\_MS} & \texttt{\scriptsize 240000} & \RaggedRight\small Deadline for INTERACTIVE calls (general chat, mentor hint/follow-up, interviewer turn, Ask, Explain-Back) where someone is watching a spinner. Kept separate from AI\_GEN\_TIMEOUT\_MS: a chat turn on the 300 s generation budget is indistinguishable from a hang. 240 s, not the 90 s this used to be. A grounded Ask answer is \textasciitilde{}1000 tokens, and a local 9B that spills to CPU runs at \textasciitilde{}21 tok/s — measured 62 s warm, 71 s cold, 92 s under load, so 90 s sat INSIDE the normal range and Ask intermittently reported the provider as unavailable while it was still answering. This bounds a wedged provider; it is not a target latency. \\
 \addlinespace[2pt]
 \texttt{\small AI\_THINKING} & \texttt{\scriptsize false} & \RaggedRight\small Let reasoning models (Qwen3, DeepSeek-R1, gpt-oss…) emit their chain-of-thought. OFF because Ollama budgets thinking and the visible answer against the SAME token cap, so at conversational caps the think block eats it all and the reply comes back empty. Turn on only with a big model. \\
 \addlinespace[2pt]

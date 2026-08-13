@@ -157,10 +157,25 @@ export const config = {
      * Deadline for INTERACTIVE calls (mentor hint/follow-up, interviewer turn, Ask, Explain-Back)
      * where a human is watching a spinner. Generation jobs run in the background and may take
      * minutes, but a chat turn that inherited that 300 s budget looked exactly like a hang — so
-     * the two deadlines are separate. 90 s is comfortably above a warm local 7–9B reply and well
-     * under the point where a user (or a proxy) gives up.
+     * the two deadlines are separate.
+     *
+     * 240 s, not the 90 s this used to be. 90 s was set against a *short* reply and it silently
+     * broke Ask once Ask started producing complete answers. Measured on the dev box (RTX 4060
+     * 8 GB, qwen3.5:9b — an 8.8 GB model, so 2.5 GB spills to CPU and it runs at ~21 tok/s):
+     *
+     *   warm model, idle machine                    62 s
+     *   cold model (load 8.8 GB from disk first)    71 s
+     *   warm model, background sync running         92 s → TIMED OUT at 90 s
+     *   cold model, RAM exhausted and swapping     148 s → would ALSO have timed out
+     *
+     * A grounded "difference between TCP and UDP" answer is ~1000 tokens; at 21 tok/s that is 47 s
+     * of generation before any load or contention, so the old ceiling sat *inside* the normal
+     * operating range and Ask failed intermittently — returning "The AI is momentarily unavailable"
+     * on a perfectly healthy provider. This is a deadline for a hung provider, not a target
+     * latency: cloud providers finish in a few seconds and never approach it, and a local model
+     * that has not answered in four minutes really is wedged.
      */
-    chatTimeoutMs: Number(process.env.AI_CHAT_TIMEOUT_MS ?? 90000),
+    chatTimeoutMs: Number(process.env.AI_CHAT_TIMEOUT_MS ?? 240000),
     /**
      * Let reasoning models emit their chain-of-thought. OFF by default: Ollama budgets thinking
      * and the visible answer against the SAME num_predict, so at conversational token caps the

@@ -157,6 +157,534 @@ Both are gated by \code{app\_settings} toggles (\code{aiAskLibrary}, \code{aiExp
 Settings, so the operator can disable them if usage/cost grows. A \code{GET /api/ai/features}
 endpoint reports which are enabled.
 
+\section{Retrieval: making Ask the Library answer from the library}
+Ask the Library shipped working in the sense that it returned an answer with citations. It was not
+working in the sense that matters, and the report that started this pass was one sentence: asked
+what TCP was, it replied that \emph{``the provided library passages do not contain any information
+about TCP''} --- from a library containing a lesson called \emph{TCP vs UDP: Handshake and
+Reliability}. That is the worst failure a grounded assistant has, because it is indistinguishable
+from an honest answer. Everything below is the chain of causes behind it.
+
+\subsection{One vector per document is one vector too few}
+Each lesson was embedded as a single vector over its first $\approx$2{,}000 characters. A lesson is
+several thousand words covering a dozen ideas; averaging them produces a vector that is
+\emph{near} everything in the lesson and \emph{close} to nothing, and the part of the text that
+answered the question was usually past the truncation point anyway.
+
+\code{ai/chunk.ts} now splits a document before it is embedded --- on headings, then blank lines,
+then sentences, capped at \code{MAX\_CHARS = 1200} --- and prefixes every piece with the document
+title so a passage still knows what it belongs to. 543 lessons became 7{,}949 passages averaging
+799 characters. Migration \textbf{019} adds \code{doc\_id} and \code{chunk\_idx}, and deletes the
+old whole-document rows so the backfill re-cuts them; leaving them would have left one blurred
+vector competing with the sharp ones cut from it.
+
+\begin{infobox}
+\textbf{A chunk floor is not tidiness.} Splitting on punctuation produces fragments, and a fragment
+of one or two characters embeds to a vector that is close to \emph{everything}: a lone \code{.}
+scored 0.582 against ``what is TCP'' and beat a genuine 1{,}100-character passage at 0.551. Chunks
+under \code{MIN\_TOKENS = 20} are dropped, and a document whose every chunk is too small falls back
+to its whole body rather than vanishing from the index.
+\end{infobox}
+
+\subsection{Cosine alone cannot rank this corpus}
+The index holds four populations with wildly different shapes: 7{,}949 lesson passages, 5{,}269
+problems (\code{name + tags} --- a handful of words), 230 resources (\code{title + one-line blurb})
+and 36 labs. Short rows sit in a compressed high-cosine band no matter what is asked. Measured
+here, ``What is the difference between TCP and UDP?'' scores \textbf{0.819} against the problem
+\emph{Count and Say} and \textbf{0.809} against \emph{Longest Strictly Increasing Subarray} --- both
+above the correct TCP lesson at 0.724. That is how a networking answer came back citing two
+unrelated array puzzles as its sources.
+
+Retrieval is therefore \textbf{hybrid}: cosine and BM25 (\code{ai/lexical.ts}) are ranked
+separately and fused by Reciprocal Rank Fusion, and depth is taken \emph{per source type}
+(\code{DEPTH\_PER\_TYPE = 120}) rather than globally. The per-type window is not a refinement but a
+prerequisite --- all 200 of the top-200 cosine slots for ``What is a CDN?'' were problem rows, so a
+global cut starved prose to nothing and the model was asked to explain CDNs from a list of puzzle
+titles.
+
+\begin{infobox}
+\textbf{Two calibrations that are wrong for this index}, recorded so they are not tried again.
+\emph{Mean-centring} the vectors is a real fix for anisotropy and helped on the old truncated index;
+on the chunked index it inverts the ranking, because lesson passages are now the dominant class and
+the mean therefore \emph{is} a lesson passage --- the correct TCP lesson scored 0.022 centred while
+one-line problem titles scored 0.59. Per-type means, the obvious repair, are worse still.
+\emph{A global top-K} before fusion is the CDN failure above.
+\end{infobox}
+
+\subsection{The relevance gate, and why it is deliberately lopsided}
+Nearest-neighbour search always returns something, so without a gate an unrelated library answers
+every question with its least-unrelated rows --- a wrong answer wearing citations. Cosine cannot
+draw the line, because in this space everything is somewhat similar to everything and an off-topic
+question still lands on \emph{some} passage at 0.58--0.67. What separates the two populations is
+whether the library has the \emph{words} at all: ``sourdough'', ``everest'' and ``godfather'' occur
+nowhere in 13{,}484 passages, while ``OAuth'', ``CIDR'' and ``SYN'' do. The gate is
+\code{queryCoverage(q) $\times$ best prose cosine} --- the top semantic match, scaled down when the
+question names things the corpus has never seen.
+
+Measured over 55 genuine fundamentals and 14 off-topic questions, no floor is error-free:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Floor} & \textbf{False refusals} & \textbf{False admits} \\ \midrule
+0.55  & 0/55 & 4/14 \\
+\textbf{0.61} & \textbf{0/55} & \textbf{3/14} \\
+0.64  & 0/55 & 2/14 \\
+0.65  & 0/55 & 1/14 \\
+0.675 & 9/55 & 0/14 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The two errors are not equal, and the asymmetry decides the floor. A false \emph{admit} is cheap:
+the passages go to a model instructed to say when they do not bear on the question, and it can read
+what a cosine cannot. Asked for the capital of France, the shipped system does admit --- and then
+answers ``the provided library passages do not contain information about the capital of France'',
+listing what they cover instead. A false \emph{refusal} asserts the library lacks material it
+contains, and there is no second chance to correct it. So the floor sits just below the genuine
+band at \textbf{0.61} and the model absorbs the few that slip through.
+
+\subsection{Admission and context are two decisions, not one}
+One floor was then doing two jobs, and the second job was paying the first one's price.
+\emph{Admission} asks whether the library can answer at all; it is a claim made to the user and must
+be strict. \emph{Context} asks which passages the model should read; it is bounded by $k$ anyway, so
+the only thing its floor must do is keep obvious noise out of the prompt. Including a marginal
+passage costs a few tokens. Excluding the right one costs the answer.
+
+The measured case is ``What is a VPN?''. It clears 0.61 on exactly one chunk --- \emph{Routing and
+Forwarding}, at 0.619, which is not about VPNs --- while the passage that actually answers it,
+lesson 2310's \emph{``\#\# VPNs''}, sits at 0.580 and was dropped. The library holds two VPN and
+IPsec lessons and the answer was written without either. A query whose only content word is ``VPN''
+does not give cosine enough to rank on.
+
+So context now has its own floor, \code{MIN\_CONTEXT = 0.55}, applied \emph{after} admission has
+already been decided on the strict one. It can only ever add passages to a question that was already
+admitted, so it cannot reintroduce the sourdough failure. 0.55 rather than lower because the
+off-topic questions that do slip past admission have prose sitting at 0.46--0.65; much below 0.55
+and the floor stops excluding anything at all.
+
+\subsection{Short documents must earn a citation lexically}
+Read alone, the table above says raise the floor to 0.65 --- two fewer false admits for nothing.
+That is a trap, and finding out why fixed a defect nobody had reported.
+
+Two rows behave as query-\emph{shape} magnets rather than topic matches. A resource whose title is
+itself a question matches every question of that shape, at a near-constant cosine, regardless of
+subject:
+
+\begin{center}
+\begin{tabular}{@{}p{6.6cm}p{2.2cm}p{1.6cm}p{3.4cm}@{}}
+\toprule
+\textbf{Row} & \textbf{Cosine} & \textbf{BM25} & \textbf{Cited on} \\ \midrule
+\code{resource/103} ``Cloudflare: What is DNS?'' & $\approx$0.664 & 0.00 & 17 questions \\
+\code{resource/43} ``Khan Academy --- Asymptotic Notation'' & $\approx$0.640 & 0.00 & 15 questions \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A lexically-empty resource is in the retrieved set for 64 of the 69 calibration questions and clears
+the admission floor on 45 of them --- VLAN, NAT, CDN, MTU, ICMP, TLS, CIDR, ACID. When admission and
+context still shared one floor, they took 42 of 348 citation slots: ``What is ACID?'' came back with
+four of its six citations lexically empty --- the DNS blurb, asymptotic notation, the CAP theorem and
+\emph{Eloquent JavaScript}. The sharper symptom is inversion: on ``What is TLS?'' the genuinely
+correct resource (\emph{The Illustrated TLS 1.3 Connection}, BM25 8.46) sat at 0.563 while the DNS
+blurb was cited at 0.664 --- the right source below the wrong one, by a margin cosine cannot see.
+
+A resource row is \code{title + blurb}: short text, the same compressed band as a problem, and
+prose, so nothing stopped it clearing the gate on its own. Problems already had to earn citations
+lexically (\code{MIN\_PROBLEM\_LEX}); resources now do too (\code{MIN\_RESOURCE\_LEX}, the same
+6.0). Worth stating plainly rather than overclaiming: the context floor above fixed most of the
+\emph{visible} symptom on its own, by admitting enough real passages to crowd the magnets out of the
+six slots --- it leaves 1 of 348, and this rule takes it to 0. What this rule uniquely buys is an
+honest \emph{admission} decision, which is what the next subsection turns on.
+
+The split is total, so the floor is not delicate --- across 55 questions every cited resource
+was either BM25 0.00 and off-topic, or BM25 $\ge$ 7.03 and correct: OSTEP on deadlock (8.02),
+CS:APP on virtual memory (13.69), Hermitage on isolation levels (16.56), PortSwigger on SQL
+injection (9.88). Nothing landed in between. Lessons and labs are deliberately exempt --- they are
+long-form, cosine on them is meaningful, and demanding word overlap would break exactly the synonym
+matching embeddings exist for (``What is a semaphore?'' correctly cites \emph{Synchronization
+Patterns \& Classic Problems} at BM25 0).
+
+That also settles the floor. Bar magnet rows from carrying admission and the same sweep refuses a
+genuine question at every floor above 0.61: what was clearing 0.65 for MTU, ICMP, TLS, CIDR and
+ACID was not their lesson, it was the DNS blurb.
+
+\subsection{A correct answer that arrives too late is still a failure}
+The last defect in this chain was not in retrieval at all, and it hid behind a message that read
+like an infrastructure problem: \emph{``The AI is momentarily unavailable --- here are the most
+relevant library passages instead.''} The provider was not unavailable. It was answering, and the
+deadline expired while it did.
+
+\code{chatTimeoutMs} was 90\,s, chosen when interactive replies were short. Fixing retrieval changed
+what Ask generates: a grounded comparison answer covering both sides with concrete detail is
+$\approx$1{,}000 tokens, not 200. On the development box --- an RTX 4060 with 8\,GB against
+\code{qwen3.5:9b}, an 8.8\,GB model, so 2.5\,GB spills to CPU and it runs at $\approx$21 tok/s ---
+that is 47\,s of generation before any load is added:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Condition} & \textbf{Wall clock} & \textbf{Outcome} \\ \midrule
+Warm model, idle machine                 & 62\,s & answered \\
+Cold model (8.8\,GB loaded from disk)    & 71\,s & answered \\
+Warm model, background sync running      & 92\,s & \textbf{timed out at 90\,s} \\
+Cold model, RAM exhausted and swapping   & 148\,s & would also have timed out \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The ceiling sat \emph{inside} the normal operating range --- not near its edge --- so Ask failed
+intermittently and blamed the provider for it. The deadline is now 240\,s. It is a deadline for a wedged provider, not a
+target latency --- a cloud provider finishes in seconds and never approaches it, and a local model
+silent for four minutes really is stuck.
+
+\begin{infobox}
+\textbf{Do not fix a slow Ask by lowering \code{maxTokens}.} The 1{,}800-token cap is headroom, not
+a target; the answer is as long as it is. Cutting the cap does not shorten the answer, it truncates
+it mid-sentence --- which is how the cap came to be 1{,}800 in the first place.
+\end{infobox}
+
+One interface change goes with it. A grounded answer takes about a minute on local hardware, and a
+bare spinner for a full minute is indistinguishable from a hang, so the Ask panel now counts elapsed
+seconds and says what it is doing --- \emph{``writing a grounded answer\ldots\ 34s''}, adding \emph{``a
+local model takes about a minute''} once the wait is long enough to be worth explaining.
+
+\subsection{What it does now}
+Over the 69-question calibration set, with the shipped constants: \textbf{55/55} genuine questions
+answered, \textbf{11/14} off-topic questions refused outright, and the remaining three admitted and
+then declined in prose. \textbf{Zero} of the 348 citations are rows with no lexical overlap.
+
+Verified end-to-end against a live instance, the reported failures are gone and two more went with
+them:
+
+\begin{itemize}
+  \item \emph{``What is TLS?''} --- answers from \emph{The Application Layer III} and \emph{HTTP,
+  HTTPS, and TLS Basics}, alongside \emph{The Illustrated TLS 1.3 Connection}, the resource that
+  used to sit below the floor while a DNS blurb was cited above it.
+  \item \emph{``What is ACID?''} --- now returns the four properties by name. It previously replied
+  that the passages did not define the acronym, because \emph{Transactions \& ACID} scored 0.600
+  and the admission floor had dropped it from the prompt.
+  \item \emph{``What is a VPN?''} --- now reaches \emph{Network Security: Firewalls, Attacks, and
+  VPNs} at 0.580, the lesson the strict floor had been excluding from its own answer.
+  \item \emph{``What is a deadlock?''} --- cites the two deadlock lessons, the OSTEP chapter and the
+  database locking lesson, in that order.
+  \item \emph{``How do I make sourdough bread?''} --- refused, with the closest score quoted (0.407)
+  and a note that some of the words appear nowhere in the library.
+\end{itemize}
+
+Two smaller things fell out of the same work. Citations resolve on \code{doc\_id}, not
+\code{source\_id}: chunking made the latter \code{"5549\#3"}, and \code{Number()} of that is
+\code{NaN}, which would have turned every lesson citation into an unlinked snippet. And an empty
+result is no longer one shrug --- \code{AskStatus} distinguishes \emph{nothing in the library covers
+this} from \emph{nothing is indexed yet}, \emph{the embedding backend did not answer}, and
+\emph{the database did not answer}, because telling someone to wait for a backfill while their
+embedding server is unreachable is an error path rendering as advice.
+
+\section{Interview Mode: Levels, Variants and Company Targeting}
+A later pass in the same line reworked the AI feature with the strongest claim on a user's time.
+Two complaints drove it, and both were accurate. The interviewer discussed a problem the candidate
+could not read in the room, and the problems themselves were far too easy --- a fresh account was
+served FizzBuzz-class exercises while the interface offered a senior round. Neither was a prompt
+that needed rewording; both were design faults with a specific root cause, and the fixes are
+described below in those terms.
+
+\subsection{Grounding: put the question in the room}
+An earlier fix had already grounded the \emph{interviewer} in a resolved statement rather than a
+title. The candidate had the same problem in reverse: \code{renderInterview()} drew a title plus an
+\emph{Open problem} link and nothing else, so reading the question meant leaving full-screen ---
+which the proctor then counted against the candidate on their own scorecard. The whiteboard pane now
+renders the statement through the Markdown reader; the external link survives \emph{only} when no
+statement could be loaded, alongside a line saying what leaving costs.
+
+Making that readable took three fixes, each interesting for the same reason:
+
+\begin{itemize}
+  \item \textbf{A representation that serves both consumers.} Platforms ship statements as HTML.
+  The old strippers collapsed every tag to a space and then collapsed all whitespace, yielding one
+  endless line: \emph{\ldots Example 1: Input: nums = [1,-2,3] Output: 3 Explanation: \ldots
+  Constraints: \ldots}. That was tolerable while the statement was only LLM grounding and became a
+  defect the moment a human read it. The new \code{apps/api/src/integrations/html-md.ts} converts to
+  Markdown instead: \code{<pre>} becomes a fenced block, \code{<li>} becomes bullets, \code{<sup>}
+  becomes \code{\textasciicircum} so \code{10\textasciicircum 4} survives, and entities decode. Markdown is the right target
+  precisely because it serves both audiences --- the web reader already renders it, and models read
+  it at least as well as flat prose, so one representation grounds the model and displays to the
+  candidate. \code{clipMarkdown()} truncates on a block boundary and never leaves an unbalanced code
+  fence, because a statement that stops mid-\code{Constraints:} reads as a bug and an unclosed fence
+  swallows the rest of the page.
+  \item \textbf{A cache that could never produce text.} \code{resolveProblem()} in \code{mentor.ts}
+  gained an opts flag \code{needStatement}. Its stored-row fast path deliberately returns
+  \code{statement: null} --- hints need tags, not prose, and the network call is wasted on them ---
+  so a problem that had ever been cached could never yield text to display. \code{needStatement}
+  skips the shortcut, and on lookup failure the resolver now preserves the stored row's tags and
+  rating instead of discarding them, so asking for a statement is never strictly worse than not
+  asking for one.
+  \item \textbf{Two platforms fetched an acceptance figure and dropped it.} Both
+  \code{leetcode.ts} (\code{acRate}) and \code{gfg.ts} (\code{accuracy}) parsed the field into the
+  type and then discarded it at the \code{.map()} step. It is now kept --- see
+  \S\ref{sec:acceptance}. Separately, \code{highlightCode()} now skips plain languages
+  (\code{text}/\code{plain}/\code{output}/\code{console}), which were being keyword-coloured as
+  though sample input were Python.
+\end{itemize}
+
+\subsection{L1--L5: one number, two jobs}
+\code{apps/api/src/ai/levels.ts} defines five levels. The level does two separable things, and
+conflating them is what made interviews feel basic: it drives \textbf{selection} (which problem is
+asked) and \textbf{twist strength} (how far that problem is rewritten).
+
+\begin{center}
+\begin{tabular}{@{}l l c l r c@{}}
+\toprule
+\textbf{Level} & \textbf{Exercise bands} & \textbf{Acc.\ ceiling} & \textbf{LeetCode} & \textbf{Rating} & \textbf{Twist} \\
+\midrule
+L1 Warm-up   & beginner, intermediate & ---   & Easy         & $-200$ & 0 \\
+L2 Screening & intermediate, beginner & ---   & Easy, Medium & $0$    & 1 \\
+L3 Standard  & intermediate, advanced & 55\%  & Medium       & $+200$ & 2 \\
+L4 Senior    & advanced, intermediate & 42\%  & Medium, Hard & $+400$ & 3 \\
+L5 Staff     & advanced               & 35\%  & Hard         & $+600$ & 4 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Four decisions in that module are worth stating, because each is a place where the
+obvious implementation is quietly wrong:
+
+\begin{itemize}
+  \item \textbf{An explicit level overrides the solved-count derivation.} This is the root cause of
+  ``interview questions are way too basic''. \code{targetBand()} derived the difficulty band from
+  the learner's distinct-solved count, pinning anyone under 50 solved to the beginner/intermediate
+  bands --- so a request for L5 still produced FizzBuzz and Count the Vowels. The whole point of
+  asking for L5 is to be given a hard problem; history is now only the fallback when no level is
+  given.
+  \item \textbf{Unknown acceptance sorts last, not first.} \code{byHardness()} ranks least-accepted
+  first, and sends \code{null} to the end. Sorting \code{null} as if it were zero would rank every
+  Codeforces and AtCoder problem --- neither publishes a rate at all --- above every genuinely hard
+  LeetCode one. ``No data'' would masquerade as ``hardest'', and an L5 round would fill with
+  whatever happened to lack a field.
+  \item \textbf{The acceptance ceiling is advisory.} \code{preferHard()} narrows to the level's
+  ceiling but never to nothing: when no problem is that hard it returns the hardest available set
+  instead. An interview that fails to start is worse than one a little easier than requested.
+  \item \textbf{A bad level cannot block an interview.} \code{toLevel()} clamps anything unusable
+  to the default (3) rather than throwing, and the route relies on that rather than validating up
+  front.
+\end{itemize}
+
+\begin{infobox}
+\small\textbf{Known limitation.} The judged exercise pool is genuinely small --- 30 seeded
+exercises (12 beginner, 11 intermediate, 7 advanced), widened only by whatever AI Studio has
+generated into the same table, with some duplicate rows. Levels select
+correctly within that pool, but at L4/L5 the ``advanced'' band is a handful of problems, so a
+frequent user will exhaust it. The whiteboard path does not have this ceiling because it draws from
+live platform catalogues.
+\end{infobox}
+
+\subsection{Acceptance as a hardness signal}\label{sec:acceptance}
+\code{CandidateProblem} gained \code{acceptance: number | null} (0--100): the share of submissions
+accepted, which is a hardness signal independent of the difficulty \emph{label}. A ``Medium'' only
+28\% of attempts solve is a problem whose obvious idea fails, which is exactly what a senior round
+is for --- and the label alone cannot express that.
+
+Codeforces and AtCoder stay \code{null} deliberately. Codeforces publishes
+\code{problemStatistics.solvedCount}, which is \emph{popularity}, not an accepted share: a
+heavily-attempted easy problem outscores an obscure hard one, so treating it as an acceptance rate
+would invert the ranking. Both platforms already publish a calibrated rating, which is the better
+hardness signal for them. The contract every caller must honour is that \code{null} means
+``unknown'', never ``hard'' --- which is precisely what \code{byHardness()} enforces.
+
+\subsection{What a twist is --- and what it is not}
+Above L1, \code{apps/api/src/ai/twist.ts} asks a model to rewrite the selected problem into a
+genuine \textbf{variant}: different framing, different constraints, a different question about the
+same underlying structure. The memorised solution should not drop straight in, while the problem
+stays fair, self-contained and solvable.
+
+The most important line in the prompt is a prohibition. \emph{Appending a complexity budget to the
+statement is not a twist.} No interviewer writes ``\ldots now do it in \code{O(1)} extra space'' into
+the problem text --- they ask the question and let the constraints do the work, or they raise
+efficiency out loud once the candidate has committed to an approach. So the system prompt forbids
+that phrasing explicitly (``no \code{in O(1) space}, no \code{in linear time}, no
+\code{without extra memory}''), and the efficiency follow-up is written into a separate
+\code{extension} field that is handed to the \textbf{interviewer} and never printed in the statement
+the candidate reads.
+
+A prohibition in a prompt is a request, not a guarantee. A 7--9B model told to make a problem
+``harder'' reaches for a complexity budget reflexively, so \code{stripComplexityDemands()} scrubs it
+after the fact --- dropping only the offending \emph{sentence}, so a constraints bullet keeps its
+real constraints. That is safe precisely because these lines are always additive demands rather than
+the problem itself.
+
+The strength ladder is prompt text, one brief per level, and it is written to close the escape
+hatches a model reaches for:
+\begin{itemize}
+  \item \textbf{1 --- Light.} Keep the algorithm identical; re-skin the scenario and rename
+  everything. At this level the only goal is that the title cannot be pattern-matched.
+  \item \textbf{2 --- Moderate.} Change one structural property of the input or the question. The
+  brief then names what does \emph{not} count: ``merely widening the value range, allowing negatives
+  or duplicates, or restating the same question in new words'' --- the three cosmetic edits a small
+  model offers when asked to change something. It must be able to name the specific input on which
+  the canonical approach now gives a wrong answer.
+  \item \textbf{3 --- Heavy.} The naive algorithm must be genuinely \emph{wrong}, not merely slow,
+  and the case that breaks it must exist.
+  \item \textbf{4 --- Maximum.} A multi-part problem whose second part requires rethinking the first
+  part's data structure rather than extending it.
+\end{itemize}
+
+\subsection{Validation: what the model actually gets wrong}
+Generation runs at \code{temperature: 0.85} on \code{MODELS.gen} with forced JSON --- this is
+generative work, so variants should differ run to run. Every returned object is then validated, and
+each guard below was added because that failure was observed, not anticipated.
+
+\begin{center}
+\begin{tabular}{@{}p{5.0cm} p{9.9cm}@{}}
+\toprule
+\textbf{Guard} & \textbf{The failure it catches} \\
+\midrule
+Statement $\geq$ 400 characters & A relabelled sentence rather than a problem. A real statement with one worked example and a constraints block does not fit in 400 characters, so the threshold separates ``rewrote it'' from ``summarised it''. \\
+Must contain a worked example & Examples are what make a rewritten problem checkable. Without one, neither the candidate nor the interviewer can tell whether their reading of the twist is the intended one --- and the twist has no upstream record to check against. \\
+Title must differ from the original & The model hands the original title straight back, which teaches nothing and, at L4/L5, misrepresents what the candidate is being tested on. \\
+Rename-only self-report rejected at strength $\geq$ 2 & The model often \emph{announces} the failure in its own \code{changed} field (``renamed X to Y but kept the core algorithm''). Reading that self-report is cheaper and more accurate than trying to diff two statements. \\
+\code{stripComplexityDemands()} & The complexity budget the prompt already forbade. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The title check is the cautionary tale. The obvious implementation --- reject a new title
+containing the original --- looks right and is badly wrong: \emph{Two Sums With Negative Values} and
+\emph{Circular Two Sum} are exactly the renamed variants wanted, yet both contain ``twosum''. That
+test rejected every good rewrite and silently turned the entire twist feature off, falling back to
+the textbook problem while the interface still claimed a level-5 variant. \code{sameTitle()} now
+compares normalised strings and allows a containment match only when the extra text is too short
+($<$ 8 characters) to be a real re-skin --- so \emph{Two Sum} $\rightarrow$ \emph{Two Sum II} is
+still rejected as a rename in name only.
+
+Generation is attempted \textbf{three times}. A 7--9B local model fails this task in three ordinary
+ways --- malformed JSON, the original title returned verbatim, and a one-sentence ``statement'' ---
+and each is a bad roll rather than a permanent inability. Without a retry, a single bad roll would
+silently downgrade an L5 interview to the textbook problem, which is the exact outcome the feature
+exists to prevent. Attempts are cheap next to a wasted interview.
+
+\subsection{Identity: a twist must not inherit the original's}
+A twisted problem is a genuinely different problem, and two verified traps in this codebase would
+have handed it the original's identity anyway:
+
+\begin{itemize}
+  \item \code{groundProblem()} re-reads the statement from \code{code\_exercises} whenever the
+  client posts a \code{slug}, discarding whatever text the client held. A twist reusing a real slug
+  would silently revert to the original on the very next turn.
+  \item \code{briefCacheKey()} is only \code{platform:problemId}, so a twist sharing an id would be
+  handed the \emph{original} problem's cached solution brief --- and the interviewer would steer the
+  candidate toward the wrong solution with total confidence. This is the worst failure mode in the
+  whole feature: entirely silent, and actively misleading.
+\end{itemize}
+
+\noindent Hence \code{twistedProblemId()}, an MD5-derived id over the base id, the level and the
+rewritten statement --- stable across the turns of one interview so the brief cache stays warm and
+consistent, and distinct from both the original and any other twist of it. The twisted problem also
+carries \code{platform: 'twist'} and \emph{no} slug, and \code{groundProblem()} checks that marker
+\textbf{first}, before the slug and platform branches that would try to re-resolve it.
+
+\subsection{When a variant cannot be produced, the interface says so}
+\code{twistProblem()} returns \code{null} on a heuristic provider, a failed call, or three
+unusable generations, and callers must treat that as ``run the original, and say so''. Serving the
+textbook problem while the interface claims a level-5 variant would misrepresent what the candidate
+is being tested on --- and it is the difference the candidate most needs to know, since a memorised
+answer may now work. The round therefore ships a \code{twistNote} explaining what happened, and the
+provenance strip shows an \emph{original problem} chip instead of a \emph{rewritten variant} one.
+
+The same honesty applies to a case that is not a failure at all. \textbf{Judged coding rounds are
+never twisted.} Their hidden tests belong to the original statement --- the judge runs stored tests
+by slug in \code{apps/api/src/code/routes.ts} --- so a rewritten prompt would fail correct code.
+There the level still selects a harder exercise and the interviewer does the twisting verbally, and
+the note says exactly that rather than letting the level imply a variant the candidate has not been
+given.
+
+\subsection{Company-targeted rounds}
+\code{apps/api/src/ai/companies.ts} adds a company target, sourced in two layers because no single
+source covers every company.
+
+\textbf{Layer one is real data.} GeeksforGeeks publishes its own company tags on a public,
+cookie-free endpoint already in use:
+
+\begin{center}
+\code{practiceapi.geeksforgeeks.org/api/vr/problems/}\\
+\code{?pageMode=explore\&page=N\&company=<Name>}
+\end{center}
+
+\begin{center}
+\begin{tabular}{@{}l r l r@{}}
+\toprule
+\textbf{Company} & \textbf{Tagged problems} & \textbf{Company} & \textbf{Tagged problems} \\
+\midrule
+Amazon    & 602 & Flipkart & 162 \\
+Microsoft & 413 & Adobe    & 153 \\
+Google    & 174 & Facebook &  51 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{infobox}
+\small\textbf{Three traps in that one endpoint.} The parameter is \textbf{singular}
+\code{company=}. Unknown parameters are silently \emph{dropped} rather than rejected, so
+\code{company\_tags=Amazon} returns the full unfiltered 3045-problem set with an HTTP 200 --- a
+filter that looks like it worked and did not. Second, \code{company=Meta} returns zero results;
+GfG still tags those problems ``Facebook''. Third, no company-directory endpoint exists
+(\code{/api/vr/company/} is a 404), so the vocabulary must be harvested from \code{company\_tags} on
+problem rows --- and page-sampling alone missed Google despite its 174 tagged problems, because the
+explore feed is ordered by submissions. Discovery is therefore unioned with a verified seed list,
+and each name is checked against the API before it is offered.
+\end{infobox}
+
+\noindent \textbf{Why not LeetCode.} \code{question.companyTags} and \code{companyTagStats} return
+\code{null} anonymously with an HTTP 200 and no error --- Premium-gated, expressed as exactly the
+silently-wrong failure mode this codebase keeps having to defend against. Every large company
+dataset on GitHub is scraped Premium data: the popular mirrors carry no licence at all
+(all-rights-reserved by default), and the one MIT-licensed repository could not relicense the
+underlying mapping and is frozen at 2022. One widely used mirror also has a silently corrupt
+acceptance column --- Two Sum reads \code{0.0058} where the real figure is $\sim$55\%. GfG's tags are
+first-party and current, which settles it.
+
+\textbf{Layer two is patterns.} \code{COMPANY\_PROFILES} carries factual interview practice for
+Amazon, Google, Microsoft, Facebook, Apple, Bloomberg, Goldman Sachs, Uber, Samsung, Zoho, TCS and
+Flipkart: topic emphasis, round structure, and house style of follow-up. The profiles deliberately
+describe \emph{observable, checkable} practice --- Amazon's Bar Raiser and its ``now the input does
+not fit on one machine'' scaling follow-up, Facebook's two-problems-in-45-minutes pacing, Samsung's
+long-form implementation tests --- rather than folklore about specific questions.
+
+That profile is grounding, and it exists for one narrow purpose: when a company has \emph{no} tagged
+problems, \code{generateCompanyProblem()} writes an original problem that would be unremarkable in
+that company's loop. The prompt instructs the model to match topic emphasis and depth, not branding,
+and never to name the company inside the statement. Crucially, \code{companyStyleBrief()} returns an
+empty string for a company with no profile, and the caller must then report that it has no company
+data --- the model is never asked to invent a house style for a company nobody has facts about.
+\code{companyRound()} returns \code{null} only when both layers fail, so the caller falls back to a
+normal interview \emph{and says why}: a company interview that quietly serves an unrelated problem is
+worse than no company interview.
+
+\code{GET /api/interview/companies} returns the roster (discovered names unioned with the profiled
+ones, plus which are profiled). \code{POST /api/interview/start} accepts \code{level},
+\code{company} and \code{platform}, where a \code{platform} of \code{random} is treated as a real
+choice --- it picks among the user's connected platforms rather than falling through to the daily
+rotation, which would return the same platform all day and make the option look broken. The chooser
+lives in Settings $\rightarrow$ AI and Features $\rightarrow$ Interview.
+
+\subsection{Adjacent defects this work surfaced}
+Not AI bugs, but found while verifying the above and fixed in the same pass:
+\begin{itemize}
+  \item \textbf{Sync depth was capped in the browser.} \code{apps/web/app.js} hardcoded
+  \code{max:\,500} on manual sync and \code{max:\,300} on connect, silently overriding the
+  operator's \code{SYNC\_COUNT} (3000 in this deployment). Removed --- the server decides.
+  \item \textbf{Codeforces never paginated.} \code{fetchSubmissions()} issued one request with
+  \code{count=max}, so it was a hard truncation at exactly \code{max}, not a page. It now pages
+  (1000 per request) until Codeforces returns a short page --- the only end-of-history signal that
+  endpoint offers --- or the cap is reached. Verified at 479/479 rows under a large cap, exactly 200
+  when capped at 200, terminating correctly. This sits under the existing architecture of a quick
+  sync (\code{SYNC\_COUNT}) plus a resumable background deep backfill (\code{DEEP\_SYNC\_MAX},
+  default 50000).
+  \item \textbf{The profile switcher rendered blank.} \code{renderUserPick()} called the users
+  endpoint without the \code{keepAcrossNav} flag. It is boot-time chrome issued before the first
+  \code{router()} call, so the next navigation aged the request out, the fetch helper threw
+  \code{NAV\_STALE}, and the rejection was swallowed --- leaving the avatar control empty next to
+  the Sync button with nothing in the console.
+\end{itemize}
+
 \section{How It Was Built}
 The content and QA ran through a deterministic multi-agent pipeline: per-track \emph{curriculum
 planners} designed each syllabus, then one \emph{author} per lesson wrote the body, which was

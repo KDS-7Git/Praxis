@@ -59,9 +59,15 @@ reports only one of the two cannot explain itself. `GET /api/ai/status` returns 
 
 ### Deadlines
 
-`AI_CHAT_TIMEOUT_MS` (default 90 s) bounds anything with a person watching a spinner.
+`AI_CHAT_TIMEOUT_MS` (default 240 s) bounds anything with a person watching a spinner.
 `AI_GEN_TIMEOUT_MS` (default 300 s) bounds background generation. They are separate on purpose: an
 interactive turn left on the generation budget is indistinguishable from a hang.
+
+The chat deadline was 90 s until a grounded Ask answer outgrew it. A complete answer is ~1000
+tokens; a local 9B larger than VRAM runs at ~21 tok/s, so generation alone is ~47 s — measured 62 s
+warm, 71 s cold, and 92 s with a background sync running, which tripped the old ceiling and surfaced
+as *"The AI is momentarily unavailable"* on a provider that was working fine. Treat this as the
+point where you declare a provider wedged, not as the latency you expect.
 
 ### Cost guard
 
