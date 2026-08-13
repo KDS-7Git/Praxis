@@ -19,6 +19,10 @@ import {
   mergeProbed, normalizeState, oneQuestion, phaseFloor, phaseSpec, stripPrivate, type Assessment,
 } from '../src/ai/interview-phase.js';
 import { normalizeAssessment, noAssessment } from '../src/ai/interview-examiner.js';
+import {
+  COMPANY_NAMES, SECTOR_PROFILES, canonicalCompany, companyCoverage, companyProfile,
+  companyStyleBrief, gfgTagFor,
+} from '../src/ai/companies.js';
 
 test('password hashing round-trips and rejects wrong password', () => {
   const h = hashPassword('correct horse battery staple');
@@ -861,8 +865,6 @@ test('the last verdict survives a round-trip through the client', () => {
 
 test('the private machinery never reaches the candidate', () => {
   // Observed on a live round: "Since the examiner could not pin down your answer, commit to…".
-  // The prompt already forbids quoting the judgement; a confidentiality boundary cannot rest on a
-  // prompt, so the sentence is removed rather than requested.
   const leaked = 'Since the examiner could not pin down your answer, commit to one thing. Does your loop stop at the last node or at NULL?';
   const clean = stripPrivate(leaked);
   assert.ok(!/examiner/i.test(clean), 'the examiner is never mentioned to the candidate');
@@ -874,4 +876,82 @@ test('the private machinery never reaches the candidate', () => {
   assert.equal(stripPrivate('What is the complexity of that?'), 'What is the complexity of that?', 'ordinary speech is untouched');
   assert.equal(composeTurn('The examiner says you are right.', 'And the space complexity?', asmt({ correct: ['two-pointer'] })),
     'That part is right: two-pointer. And the space complexity?', 'a leaked ack is replaced by real credit');
+});
+
+// ── Company targeting ───────────────────────────────────────────────────────
+
+test('GfG tag aliases resolve, because the display name returns nothing', () => {
+  // Measured: company=Meta -> 0 problems, company=Facebook -> 51. Same for SAP/SAP Labs (40),
+  // Walmart Labs/Walmart (63), X/Twitter (7) and TCS/tcs (15). Taking the display name literally
+  // reported zero tagged problems for four major employers that between them have 161.
+  assert.equal(gfgTagFor('Meta'), 'Facebook');
+  assert.equal(gfgTagFor('SAP'), 'SAP Labs');
+  assert.equal(gfgTagFor('X (Twitter)'), 'Twitter');
+  assert.equal(gfgTagFor('TCS'), 'tcs');
+  assert.equal(gfgTagFor('Amazon'), 'Amazon', 'a company whose spelling already works is unchanged');
+  // An old name a user might still type must reach the same employer, not a dead end.
+  assert.equal(canonicalCompany('Facebook'), 'Meta');
+  assert.equal(canonicalCompany('Twitter'), 'X (Twitter)');
+  assert.equal(gfgTagFor('facebook'), 'Facebook', 'lookup is case-insensitive');
+});
+
+test('every company the picker offers can actually be sourced', () => {
+  // The failure this prevents: a name in the dropdown with no tagged problems AND no house style,
+  // which produces an interview grounded in nothing at all.
+  const ungrounded = COMPANY_NAMES.filter((n) => {
+    const c = companyCoverage(n);
+    return c.gfgTotal === 0 && c.profile === 'none';
+  });
+  // IIT Bombay is in the upstream vocabulary but is a research institute, not a company loop; it has
+  // no house style to describe and inventing one would be worse than declining.
+  assert.deepEqual(ungrounded, ['IIT Bombay'], `ungrounded: ${ungrounded.join(', ')}`);
+  assert.ok(COMPANY_NAMES.length > 480, `expected the full vocabulary, got ${COMPANY_NAMES.length}`);
+});
+
+test('the companies that were missing are present and grounded', () => {
+  for (const n of ['Arista Networks', 'InMobi', 'Nvidia', 'Zomato', 'Sprinklr', 'Quadeye']) {
+    assert.ok(COMPANY_NAMES.includes(n), `${n} is selectable`);
+    const p = companyProfile(n);
+    assert.ok(p, `${n} has a profile to ground a generated problem`);
+    assert.ok(p.topics.length && p.rounds && p.followUp, `${n}'s profile is complete`);
+  }
+  assert.equal(companyProfile('Quadeye')?.viaSector, 'quantitative trading / HFT');
+  assert.equal(companyProfile('Arista Networks')?.viaSector, 'networking, systems, storage and silicon');
+  assert.equal(companyProfile('Amazon')?.viaSector, undefined, 'a profiled company is not diluted to its sector');
+});
+
+test('a sector-derived brief says it is the sector norm, not the employer\'s process', () => {
+  const sector = companyStyleBrief('Quadeye');
+  assert.match(sector, /no company-specific profile for Quadeye/);
+  assert.match(sector, /probability/i);
+  const exact = companyStyleBrief('Amazon');
+  assert.ok(!/no company-specific profile/.test(exact), 'a real profile does not disclaim itself');
+  assert.equal(companyStyleBrief('Definitely Not A Real Employer Ltd'), '', 'an unknown company grounds nothing');
+});
+
+test('every sector member exists in the vocabulary and belongs to exactly one sector', () => {
+  // A typo here is invisible at runtime: the company silently loses its grounding and the
+  // interviewer is handed nothing, which is the failure mode this whole layer exists to remove.
+  const known = new Set(COMPANY_NAMES.map((n) => n.toLowerCase()));
+  const home = new Map();
+  for (const s of SECTOR_PROFILES) {
+    assert.ok(s.topics.length && s.rounds && s.followUp, `${s.id} is fully described`);
+    for (const m of s.members) {
+      assert.ok(known.has(m.toLowerCase()), `${s.id} lists "${m}", which is not in the vocabulary`);
+      assert.equal(home.get(m.toLowerCase()) ?? s.id, s.id, `"${m}" is in two sectors`);
+      home.set(m.toLowerCase(), s.id);
+    }
+  }
+});
+
+test('measured GfG coverage is carried, not assumed', () => {
+  const amazon = companyCoverage('Amazon');
+  assert.ok(amazon.gfgTotal > 100, `Amazon should have hundreds of tagged problems, got ${amazon.gfgTotal}`);
+  assert.equal(amazon.rich, true);
+  // Zomato has exactly one tagged problem — enough to exist, nowhere near enough to draw a varied
+  // round from, which is why `rich` gates the selection path rather than `gfgTotal > 0`.
+  const zomato = companyCoverage('Zomato');
+  assert.ok(zomato.gfgTotal > 0 && !zomato.rich, `Zomato: total=${zomato.gfgTotal} rich=${zomato.rich}`);
+  assert.equal(companyCoverage('Arista Networks').gfgTotal, 0);
+  assert.equal(companyCoverage('Meta').gfgTotal > 0, true, 'coverage follows the alias, not the display name');
 });

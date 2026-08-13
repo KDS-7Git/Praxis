@@ -6,7 +6,7 @@ import { explainBack } from './explain.js';
 import { getSettings } from '../settings.js';
 import { getLearnerProfile, generateHint, followUpHint, getMentorHistory, saveMentorExchange, deleteMentorExchange, getSuggestions, getRevisions, reviewRevision, eligiblePlatforms } from './mentor.js';
 import { SUGGESTABLE_PLATFORMS, gfgKnownCompanies } from './problemsets.js';
-import { COMPANY_PROFILES } from './companies.js';
+import { COMPANY_PROFILES, COMPANY_NAMES, canonicalCompany, companyCoverage } from './companies.js';
 import { getCoverage } from './topics.js';
 import { getDailyPlan, getPlanProgress, setPlanProgress, PLAN_DATE_RE } from './plan.js';
 import { getRoadmap, getPostmortem, getRoadmapHistory, getDayDetail, getActuals, MONTH_RE } from './roadmap.js';
@@ -160,11 +160,22 @@ export async function aiRoutes(app: FastifyInstance) {
   app.get('/api/interview/companies', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
     const discovered = await gfgKnownCompanies().catch(() => [] as string[]);
-    // Union with the profiled set so a company we can WRITE for is offered even when the tag
-    // source is unreachable; the UI then never shows a company that leads nowhere.
-    const profiled = COMPANY_PROFILES.map((p) => p.name);
-    const names = [...new Set([...discovered, ...profiled])].sort((a, b) => a.localeCompare(b));
-    return { companies: names, profiled };
+    // The baked vocabulary (509 names, every one probed against GfG) is the floor; `discovered` is
+    // the ceiling, catching companies GfG has begun tagging since the last probe. Discovered names
+    // are canonicalised first, or GfG's "Facebook" would sit in the list beside our "Meta".
+    const names = [...new Set([...COMPANY_NAMES, ...discovered.map(canonicalCompany)])]
+      .sort((a, b) => a.localeCompare(b));
+    // Coverage travels with the list so the picker can say what a choice will actually yield
+    // instead of letting the user discover mid-round that we had nothing tagged for it.
+    const coverage = names.map((n) => {
+      const c = companyCoverage(n);
+      return {
+        name: c.name, gfgTotal: c.gfgTotal,
+        source: c.rich ? 'tagged' : c.gfgTotal > 0 ? 'thin' : 'generated',
+        grounded: c.profile !== 'none', via: c.profile === 'sector' ? c.sector : undefined,
+      };
+    });
+    return { companies: names, coverage, profiled: COMPANY_PROFILES.map((p) => p.name) };
   });
   app.post('/api/interview/turn', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;

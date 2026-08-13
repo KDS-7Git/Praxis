@@ -4732,7 +4732,25 @@ async function vInterview() {
       const list = (r && r.companies) || [];
       if (!list.length) { $('ivCompany').innerHTML = '<option value="">no companies available</option>'; return; }
       const saved = localStorage.getItem('praxis_iv_company') || 'Amazon';
-      $('ivCompany').innerHTML = list.map((c) => `<option${c === saved ? ' selected' : ''}>${esc(c)}</option>`).join('');
+      // Label each option with what it will actually yield. 509 companies are selectable but only
+      // ~84 have GfG-tagged problems, so without this the user picks Arista Networks and only finds
+      // out mid-round that the problem was written rather than drawn.
+      const cov = {};
+      for (const c of (r.coverage || [])) cov[c.name] = c;
+      const label = (c) => {
+        const k = cov[c];
+        if (!k) return c;
+        if (k.source === 'tagged') return `${c} — ${k.gfgTotal} tagged problems`;
+        if (k.source === 'thin') return `${c} — ${k.gfgTotal} tagged, then generated`;
+        return `${c} — generated in house style`;
+      };
+      // Real tagged problems first: that is the better interview, and burying it alphabetically
+      // among 400 generated-only companies hides it.
+      const rank = (c) => (cov[c] && cov[c].source === 'tagged' ? 0 : cov[c] && cov[c].source === 'thin' ? 1 : 2);
+      const sorted = list.slice().sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+      $('ivCompany').innerHTML = sorted
+        .map((c) => `<option value="${esc(c)}"${c === saved ? ' selected' : ''}>${esc(label(c))}</option>`)
+        .join('');
       $('ivCompany').onchange = () => localStorage.setItem('praxis_iv_company', $('ivCompany').value);
     }).catch(() => { $('ivCompany').innerHTML = '<option value="">could not load companies</option>'; });
   }

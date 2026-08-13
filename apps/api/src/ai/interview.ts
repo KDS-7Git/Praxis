@@ -16,7 +16,8 @@ import { D } from '../dialect.js';
 import { levelSpec, preferHard, byHardness, type LevelSpec } from './levels.js';
 import { twistProblem, twistedProblemId, generateCompanyProblem, type TwistedProblem } from './twist.js';
 import { gfgProblemsByCompany } from './problemsets.js';
-import { gfgTagFor, companyStyleBrief } from './companies.js';
+import { gfgTagFor, companyStyleBrief, companyProfile } from './companies.js';
+import { RICH_ENOUGH } from './company-data.js';
 import {
   PHASES, advancePhase, composeTurn, escalateUnclear, fallbackTurn, initialState, isSatisfied,
   maxTurnsFor, mergeProbed, normalizeState, oneQuestion, phaseIndexOf, phaseSpec, stripPrivate,
@@ -372,10 +373,16 @@ function whiteboardProblem(tw: TwistedProblem | null, original: Record<string, a
 async function companyRound(userId: number, company: string, spec: LevelSpec) {
   const tag = gfgTagFor(company);
   const rows = await gfgProblemsByCompany(tag, 3).catch(() => [] as any[]);
+  const seen = await recentlySeen(userId);
+  const unseen = rows.filter((p) => !seen.has(`gfg:${p.id}`));
+  // Most companies in the vocabulary are thin: of 509, only ~31 have 20+ tagged problems and ~53
+  // have between 1 and 19. A thin company runs dry after a round or two, and the old code then fell
+  // back to `rows` — re-serving a problem the candidate had just sat, in a mode whose whole promise
+  // is a fresh company-relevant question. When a thin company has nothing unseen left and we know
+  // its house style, writing a new problem in that style is the better answer.
+  const dry = !unseen.length && rows.length < RICH_ENOUGH && !!companyProfile(company);
 
-  if (rows.length) {
-    const seen = await recentlySeen(userId);
-    const unseen = rows.filter((p) => !seen.has(`gfg:${p.id}`));
+  if (rows.length && !dry) {
     // Level drives which of this company's problems gets asked: the acceptance ceiling picks out
     // the ones their candidates actually fail, which is what a senior round should reach for.
     const pool = preferHard(unseen.length ? unseen : rows, spec);
@@ -401,7 +408,7 @@ async function companyRound(userId: number, company: string, spec: LevelSpec) {
           problem: shown.problem,
           company,
           companySource: 'tagged' as const,
-          selectedBecause: `tagged as a ${company} problem${pick.acceptance != null ? ` · ${pick.acceptance}% acceptance` : ''}`,
+          selectedBecause: `tagged as a ${company} problem${rows.length ? ` · 1 of ${rows.length} tagged` : ''}${pick.acceptance != null ? ` · ${pick.acceptance}% acceptance` : ''}`,
           level: spec.level,
           ...shown.meta,
           opening,
