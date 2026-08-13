@@ -3320,8 +3320,19 @@ async function vGenerate() {
   if ($('ssBtn')) $('ssBtn').onclick = async () => { const q = $('ssQ').value.trim(); if (!q) return; $('ssOut').innerHTML = '<span class="spinner"></span>'; const r = await api('/api/search?q=' + encodeURIComponent(q)); $('ssOut').innerHTML = (r.results || []).length ? `<ul class="list">${r.results.map((x) => `<li><span class="badge">${esc(x.sourceType)}</span><span class="grow">${esc(x.content || x.sourceId)}</span><span class="meta">${x.score}</span></li>`).join('')}</ul>` : '<div class="empty">No matches (embeddings may still be warming).</div>'; };
   if ($('askBtn')) $('askBtn').onclick = async () => {
     const q = $('ssQ').value.trim(); if (!q) return;
-    $('ssOut').innerHTML = '<span class="spinner"></span> thinking…';
-    const r = await post('/api/ask', { question: q });
+    // A grounded answer from a local 9B takes ~60 s on this hardware, and a bare spinner for a
+    // full minute is indistinguishable from a hang — so count the seconds and say what is
+    // happening. The reassurance line only appears once the wait is long enough to worry about.
+    $('ssOut').innerHTML = '<span class="spinner"></span> <span id="askEl">reading your library…</span>';
+    const t0 = Date.now();
+    const tick = setInterval(() => {
+      const s = Math.round((Date.now() - t0) / 1000);
+      const el = $('askEl'); if (!el) return;
+      el.textContent = s < 4 ? 'reading your library…'
+        : `writing a grounded answer… ${s}s${s > 25 ? ' (a local model takes about a minute)' : ''}`;
+    }, 1000);
+    let r;
+    try { r = await post('/api/ask', { question: q }); } finally { clearInterval(tick); }
     if (r.error) { $('ssOut').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
     const cites = (r.citations || []).map((c) => `<li><span class="badge">${esc(c.sourceType)}</span><span class="grow">${c.link ? `<a href="${esc(c.link)}"${c.link.startsWith('#') ? '' : ' target="_blank" rel="noopener"'}>[${c.n}] ${esc(c.title)}</a>` : `[${c.n}] ${esc(c.title)}`}</span><span class="meta">${c.score}</span></li>`).join('');
     $('ssOut').innerHTML = `<div class="reader" style="max-width:none">${md(r.answer || '')}</div>${cites ? `<div class="sec-head" style="margin:14px 2px 8px">Sources</div><ul class="list">${cites}</ul>` : ''}`;

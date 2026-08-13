@@ -45,8 +45,10 @@ async function loadCache(force = false): Promise<Row[]> {
   //
   // The reasoning for centring is real (nomic's space is anisotropic, so a common direction inflates
   // every similarity), and on the OLD truncated index it helped. On the chunked index it inverts the
-  // ranking, because the corpus is no longer homogeneous: 7,949 of 10,366 rows are lesson passages,
-  // so the mean IS approximately "a lesson passage". Subtracting it annihilates exactly the rows
+  // ranking, because the corpus is no longer homogeneous: 7,949 of 13,484 rows are lesson passages
+  // (543 lessons cut into ~800-character pieces), so the mean IS approximately "a lesson passage" —
+  // one document class outweighing 5,269 problems, 230 resources and 36 labs put together.
+  // Subtracting it annihilates exactly the rows
   // that should win. Measured — the correct lesson for "difference between TCP and UDP" scored
   // 0.022 centred while unrelated one-line problem titles scored 0.59, because short problem rows
   // sit far from a mean built out of prose. Per-type means were tried as the obvious repair and are
@@ -240,9 +242,11 @@ export async function semanticSearch(queryText: string, opts: { sourceType?: str
  * This is what separates "the library has no passage about this" from "the library covers this",
  * and cosine alone cannot do it. Off-topic questions still land on a passage at 0.48–0.61 cosine
  * (everything is somewhat similar to everything in this space), overlapping the genuine band
- * outright. But "sourdough", "everest", "tyre" and "godfather" do not occur in 10,366 passages
+ * outright. But "sourdough", "everest", "tyre" and "godfather" do not occur in 13,484 passages
  * while "OAuth", "CIDR" and "SYN" do. Weighting the top cosine by coverage separates the two
- * populations: genuine ≥ 0.641, off-topic ≤ 0.609. See MIN_GATE in ask.ts.
+ * populations almost completely: over 55 genuine and 14 off-topic questions, every genuine one
+ * lands at ≥ 0.664 and eleven of fourteen off-topic ones at ≤ 0.575, because they are scaled by a
+ * coverage of 0.00–0.67 rather than 1.00. See MIN_GATE in ask.ts for the three that are not.
  */
 export async function queryCoverage(question: string): Promise<number> {
   await loadCache();
