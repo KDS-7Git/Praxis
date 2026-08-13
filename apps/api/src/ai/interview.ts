@@ -23,7 +23,8 @@ import {
 import { RICH_ENOUGH } from './company-data.js';
 import {
   PHASES, advancePhase, composeTurn, escalateUnclear, fallbackTurn, initialState, isSatisfied,
-  maxTurnsFor, mergeProbed, normalizeState, oneQuestion, phaseIndexOf, phaseSpec, stripPrivate,
+  leakedTech, maxTurnsFor, mergeProbed, normalizeState, oneQuestion, phaseIndexOf, phaseSpec,
+  redactTech, stripPrivate,
   type IvState, type Phase,
 } from './interview-phase.js';
 import { assessAnswer, noAssessment } from './interview-examiner.js';
@@ -43,7 +44,17 @@ const probName = (p: any) => String(p?.name ?? p?.title ?? 'the problem');
  * inside generate() (EmptyResponseError), so this catch finally fires instead of rendering "".
  */
 async function interviewerSay(sys: string, user: string, fallback: string): Promise<{ text: string; provider: string }> {
-  return interviewerTurnChat([{ role: 'user', content: user }], sys, fallback);
+  const said = await interviewerTurnChat([{ role: 'user', content: user }], sys, fallback);
+  // Openings name techniques out of the model's own knowledge ("a classic two-pointer warm-up…"),
+  // before the candidate has said a word. `user` here is the problem name + statement — exactly the
+  // public text — so anything beyond it is the model editorialising, and it is redacted the same way
+  // a mid-round leak is. The fallback opening is always clean by construction.
+  const leaks = leakedTech(said.text, user);
+  if (leaks.length) {
+    console.warn(`[interview] opening named ${leaks.join(', ')} unprompted — redacted`);
+    return { text: redactTech(said.text, leaks) || fallback, provider: said.provider };
+  }
+  return said;
 }
 
 /**
@@ -818,6 +829,27 @@ ${move}`;
     } catch {
       text = stripPrivate(oneQuestion(said.text)) || fb;
     }
+  }
+
+  // The answer-leak boundary, enforced the way stripPrivate enforces the machinery boundary. The
+  // speaker's context names the solution twice (keyInsight, official topic tags) and a hint turn
+  // invites a "leading" question — the model may not NAME a technique the candidate has not named.
+  // Public text is the statement, the problem name and the CANDIDATE's messages only; past
+  // interviewer turns are excluded so one leak cannot launder the next. The fallback is built from
+  // the phase table and the examiner's own fields, so it is clean by construction.
+  const publicText = [
+    String(problem.statement ?? ''), String(problem.name ?? ''),
+    ...hist.filter((m) => m.role === 'user').map((m) => m.content), o.message,
+  ].join('\n');
+  const leaks = leakedTech(text, publicText);
+  if (leaks.length) {
+    console.warn(`[interview] turn named ${leaks.join(', ')} unprompted${o.wantHint ? ' (hint turn)' : ''} — redacted`);
+    text = redactTech(text, leaks) || fb;
+    // The fallback is not automatically clean: it interpolates the examiner's `missing` items, and
+    // the examiner writes with `optimal` in view. Hold it to the same bar; the phase opener is the
+    // floor — pure table text, no model output, cannot leak.
+    const fbLeaks = leakedTech(text, publicText);
+    if (fbLeaks.length) text = redactTech(text, fbLeaks) || speakingPhase.opener;
   }
 
   return {

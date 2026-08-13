@@ -299,6 +299,99 @@ export function stripPrivate(text: string): string {
   return kept.join(' ').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Technique names the interviewer must never introduce.
+ *
+ * The speaker's context names the solution twice over — `keyInsight` ("the unlocking idea, NEVER
+ * state it") and the problem's official topic tags, which for Two Sum literally read "Array, Hash
+ * Table". The only thing standing between that context and the candidate was prompt text, and the
+ * hint move invites the model to be "leading" — the precise situation the file's own comments admit
+ * a 7–9B model does not survive. Same lesson as stripPrivate: a confidentiality boundary cannot
+ * rest on a prompt.
+ *
+ * The enforced property is deliberately blunt: the interviewer may not NAME a technique the
+ * candidate has not already named (or that the problem's own public text names — a problem titled
+ * "Implement Queue using Stacks" makes "stack" fair game). Pointing at a property — "what happens
+ * if you walk the list twice?" — passes; naming the move — "try two pointers" — does not, whether
+ * or not it is the right move, because a wrong technique named with an interviewer's authority
+ * derails the round just as surely as the right one ends it.
+ *
+ * Families, not words: the candidate saying "hash map" unlocks "hash table" — same idea, either
+ * spelling. Matching is on normalized text (lowercase, hyphens to spaces) with word boundaries, so
+ * "dp" never fires inside another word.
+ */
+const TECH_FAMILIES: string[][] = [
+  ['two pointers', 'two pointer'],
+  ['fast and slow pointers', 'slow and fast pointers', 'fast slow pointers', 'tortoise and hare', 'cycle detection', "floyd's"],
+  ['hash table', 'hash map', 'hashmap', 'hash set', 'hashset', 'hashing', 'dictionary'],
+  ['sliding window'],
+  ['binary search', 'bisect'],
+  ['dynamic programming', 'dp', 'memoization', 'memoize', 'tabulation'],
+  ['prefix sum', 'prefix sums', 'cumulative sum', 'running sum'],
+  ['monotonic stack', 'monotonic queue', 'monotonic deque'],
+  ['heap', 'priority queue', 'min heap', 'max heap'],
+  ['breadth first', 'bfs'],
+  ['depth first', 'dfs'],
+  ['union find', 'disjoint set', 'dsu'],
+  ['topological sort', 'topological order', 'topo sort'],
+  ['dijkstra'], ['bellman ford'], ['floyd warshall'], ["kadane's", 'kadane'],
+  ['trie', 'prefix tree'],
+  ['segment tree'], ['fenwick tree', 'binary indexed tree'],
+  ['backtracking', 'backtrack'],
+  ['divide and conquer'],
+  ['quickselect', 'quick select'],
+  ['reservoir sampling'],
+  ['bitmask', 'bit manipulation'],
+  ['greedy'],
+  ['sort the array', 'sort the list', 'sort first', 'sorting first', 'sort them first'],
+  ['stack'], ['deque', 'double ended queue'],
+  ['recursion', 'recursive', 'recursively', 'recurse'],
+  ['rolling hash', 'rabin karp'], ['kmp', 'z function'],
+  ['sweep line', 'line sweep'],
+  ['binary lifting'], ['matrix exponentiation'],
+  ['xor'],
+];
+
+// "call stack", "stack space" and kin are complexity-talk about the candidate's own approach, not a
+// data-structure suggestion — scrubbed before matching so the 'stack' family cannot fire on them.
+const normTech = (s: unknown): string =>
+  ` ${String(s ?? '').toLowerCase().replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ')} `
+    .replace(/\b(?:call|recursion|function) stack\b/g, ' ')
+    .replace(/\bstack (?:space|depth|overflow|trace|frames?)\b/g, ' ');
+// Optional plural, so a statement saying "two stacks" unlocks what a reply calls "a stack".
+const hasTerm = (norm: string, term: string): boolean =>
+  new RegExp(`(?<![a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:e?s)?(?![a-z0-9])`).test(norm);
+
+/** Family heads (first member) of every technique the text names. */
+export function namedTech(text: string): string[] {
+  const norm = normTech(text);
+  return TECH_FAMILIES.filter((f) => f.some((t) => hasTerm(norm, t))).map((f) => f[0]);
+}
+
+/**
+ * Techniques the reply names that neither the candidate nor the problem's public text has named.
+ * `publicText` is everything the candidate can already see or has said: the statement, the problem
+ * name, and their own messages — NOT past interviewer turns, which would let one leak launder the
+ * next.
+ */
+export function leakedTech(reply: string, publicText: string): string[] {
+  const said = new Set(namedTech(publicText));
+  return namedTech(reply).filter((t) => !said.has(t));
+}
+
+/** Drop every sentence that names a leaked technique. '' when nothing safe remains — the caller
+ *  must then serve its fallback line rather than an empty interviewer turn. */
+export function redactTech(text: string, leaks: string[]): string {
+  if (!leaks.length) return String(text ?? '').trim();
+  const families = TECH_FAMILIES.filter((f) => leaks.includes(f[0]));
+  const dirty = (sentence: string) => {
+    const norm = normTech(sentence);
+    return families.some((f) => f.some((t) => hasTerm(norm, t)));
+  };
+  return String(text ?? '').trim().split(/(?<=[.!?])\s+/).filter((s) => !dirty(s))
+    .join(' ').replace(/\s+/g, ' ').trim();
+}
+
 /** ack + exactly one question. Back-fills the ack from the examiner's own credit list when the
  *  model omits it, so "acknowledge what they got right" holds even on a lazy generation. */
 export function composeTurn(ack: unknown, question: unknown, a: Pick<Assessment, 'correct'>): string {
