@@ -506,12 +506,27 @@ export async function generateDiagrams(
   count = 2,
 ): Promise<Diagram[]> {
   const plans = await planDiagrams(lesson, count, existingCaptions(lesson.body));
+  // A silent zero is the failure mode that hides here: an unillustrated lesson is a legitimate
+  // outcome, so nothing threw and nothing logged, and "the planner proposed no figures" was
+  // indistinguishable from "every figure failed to compile". Measured on a live advanced lesson
+  // that shipped with figures: 0 and no trace at all. Bulk callers still DISCARD the per-figure
+  // reason (that text is written for a user watching a spinner) — but it belongs in the log.
+  if (!plans.length) {
+    console.warn(`[diagrams] planner proposed no figures for "${lesson.title}" — nothing to draw`);
+    return [];
+  }
   const out: Diagram[] = [];
+  const failed: string[] = [];
   // Sequential on purpose: figure compiles are already capped at FIGURES_CONCURRENCY and a
   // local model serves one request at a time anyway, so fanning out only queues work deeper.
   for (const p of plans) {
-    const d = await drawOne(lesson, p).catch(() => null);
-    if (d) out.push(d);
+    const r = await drawOneVerbose(lesson, p).catch((e) => ({ diagram: null, error: String((e as Error).message) }) as DrawOutcome);
+    if (r.diagram) out.push(r.diagram);
+    else failed.push(`"${p.caption}": ${r.error ?? 'unknown'}`);
+  }
+  if (failed.length) {
+    console.warn(`[diagrams] ${failed.length}/${plans.length} figure(s) dropped for "${lesson.title}"`);
+    for (const f of failed) console.warn(`  · ${f}`);
   }
   return out;
 }

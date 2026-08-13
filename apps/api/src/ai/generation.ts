@@ -223,6 +223,44 @@ function validQuestions(qs: any): string | null {
 const MCQ_BALANCE_RULE =
   'CRITICAL: all options must be similar in length and equally specific. The correct answer must NOT be the longest or most detailed option — that is a dead giveaway. Keep every option concise and put the reasoning in "explain". Each wrong option must be a specific, plausible misconception a learner could actually hold (a reversed definition, a subtly wrong value/term, an adjacent concept), never a throwaway like "none of the above" or a one-word answer. Vary which option is correct.';
 
+/**
+ * An exercise statement states the TASK. The moment it also states the method, the exercise stops
+ * testing anything — and the difficulty calibration makes this worse, not better, because a harder
+ * band asks the model to think about the intended algorithm and it duly writes that thinking down.
+ */
+const NO_SOLUTION_RULE =
+  'CRITICAL — the statement must NOT contain the solution. Never name the algorithm, technique or '
+  + 'data structure the solver should use ("use a greedy strategy", "sort by end time", "use a hash '
+  + 'map", "this is a DP problem"), and never describe the steps of the intended approach. State '
+  + 'WHAT must be computed, the input and output format, and the constraints — never HOW. Stating '
+  + 'the constraints is required and is not a hint; naming the method is a hint and is forbidden.';
+
+/**
+ * Remove any sentence of a generated statement that hands over the method.
+ *
+ * The rule above is a prompt, and prompts lose — this is the same lesson as the interviewer's
+ * technique guard. Sentence-level so the surrounding statement survives intact; constraint lines
+ * ("N <= 2*10^5", "Time limit: 1.0s") are deliberately NOT matched, because a required complexity
+ * is part of the problem, not a hint about how to reach it.
+ */
+const SOLUTION_TELL =
+  /\b(?:you (?:must|should|can|need to) use|use (?:a|an|the)|apply (?:a|an|the)|the (?:intended|correct|optimal|expected) (?:approach|solution|algorithm|strategy)|this is a|hint|note that the|the trick is|solve (?:this|it) (?:using|with)|sort (?:the|them|intervals|by)|consider using)\b[^.!?]*\b(?:greedy|dynamic programming|dp\b|memoi|binary search|two pointers?|sliding window|hash (?:map|table|set)|heap|priority queue|stack|queue|trie|segment tree|fenwick|union[- ]find|dfs|bfs|topological|dijkstra|backtrack|prefix sum|monotonic|sort|recursion|bitmask|divide and conquer)/i;
+
+export function stripSolutionHints(text: string): string {
+  const s = String(text ?? '');
+  if (!SOLUTION_TELL.test(s)) return s;
+  // Split on blank lines first so the input/output/constraints blocks are never collapsed together.
+  return s.split(/\n/)
+    .map((line) => {
+      if (!SOLUTION_TELL.test(line)) return line;
+      const kept = line.split(/(?<=[.!?])\s+/).filter((sent) => !SOLUTION_TELL.test(sent)).join(' ').trim();
+      return kept;
+    })
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 // Post-generation defence in depth: shuffle each question's options (updating the
 // answer index) so the correct answer never sits at a predictable position even
 // if the model was lazy. Deterministic bias in position is removed here; the
@@ -469,10 +507,16 @@ async function genCodeExercise(spec: GenSpec) {
   // construction (the reference solution defines correctness). Reject if it won't run.
   // Metadata + test inputs as small JSON (no code packed inside → reliable parsing)…
   const obj = await genJSON<any>(
-    `You design runnable ${language} exercises judged by stdin→stdout. The program reads all input from stdin and writes only the answer to stdout.\n${diffBrief('exercise', diff)}`,
+    `You design runnable ${language} exercises judged by stdin→stdout. The program reads all input from stdin and writes only the answer to stdout.\n${diffBrief('exercise', diff)}\n${NO_SOLUTION_RULE}`,
     `Create a ${diff} ${language} exercise on "${topic}". JSON only: {"slug":"kebab-case","title":"...","prompt":"clear task incl. exact input & output format AND the constraints","inputs":["stdin for test 1","stdin for test 2","stdin for test 3"]}. Keep each stdin short.`,
     heavy ? 1800 : 1200,
   );
+  // Belt and braces: the rule above is a prompt, and prompts lose. Measured on a live advanced
+  // generation, the statement ended "You must use the greedy strategy: sort intervals by their end
+  // times and pick the first one that doesn't overlap" — the whole algorithm, handed over. That
+  // makes the difficulty calibration self-defeating: the harder the band, the more the model
+  // explains, so the exercise that most needs thinking is the one that requires none.
+  if (isStr(obj.prompt)) obj.prompt = stripSolutionHints(obj.prompt);
   if (!isStr(obj.slug) || !isStr(obj.prompt) || !Array.isArray(obj.inputs) || obj.inputs.length < 2)
     throw new GenRejected('The model did not return a usable exercise (missing prompt, slug or test inputs). Try again.');
   // …and the reference solution as PLAIN code (a big program inside JSON is what breaks models).

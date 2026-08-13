@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hashPassword, verifyPassword, encryptSecret, decryptSecret } from '../src/crypto.js';
-import { parseJSON } from '../src/ai/generation.js';
+import { parseJSON, stripSolutionHints } from '../src/ai/generation.js';
 import { LANGS, supportedLanguages } from '../src/code/runner.js';
 import { fetchAuthedSubmissionsPaged, fetchAuthedSubmissionsViaGraphQL, leetcodeAdapter } from '../src/integrations/leetcode.js';
 import { generateKeyPairSync, createVerify } from 'node:crypto';
@@ -907,6 +907,35 @@ test('difficulty reaches generators as demands, not an adjective', () => {
   const [bLo] = lessonWords('beginner');
   const [xLo] = lessonWords('expert');
   assert.ok(xLo >= 2 * bLo, `expert floor (${xLo}) should dwarf beginner floor (${bLo})`);
+});
+
+test('a generated exercise states the task, never the method', () => {
+  // Verbatim from a live advanced generation: the statement handed over the whole algorithm, which
+  // makes the difficulty calibration self-defeating — the harder the band, the more the model
+  // explains, so the exercise that most needs thinking is the one that requires none.
+  const leaked = `You are given N intervals [start, end]. You must select the maximum number of non-overlapping intervals.
+
+Constraints:
+- 1 <= N <= 2*10^5
+- Time limit: 1.0s
+
+Note: A naive O(N^2) approach will fail. You must use the greedy strategy: sort intervals by their end times and pick the first one that doesn't overlap with the previously selected one.`;
+  const clean = stripSolutionHints(leaked);
+  assert.ok(!/greedy/i.test(clean), 'the algorithm is gone');
+  assert.ok(!/sort intervals by their end times/i.test(clean), 'and so are its steps');
+
+  // What must SURVIVE: the task, and the constraints. A required complexity is part of the
+  // problem, not a hint about how to reach it — stripping it would make the exercise unstatable.
+  assert.match(clean, /maximum number of non-overlapping intervals/);
+  assert.match(clean, /1 <= N <= 2\*10\^5/);
+  assert.match(clean, /Time limit: 1\.0s/);
+  assert.match(clean, /naive O\(N\^2\) approach will fail/, 'saying the naive way is too slow is a constraint, not a method');
+
+  // An ordinary statement is untouched.
+  const fine = 'Read an integer N, then N integers. Print their sum.\n\nConstraints:\n- 1 <= N <= 100';
+  assert.equal(stripSolutionHints(fine), fine);
+  // A statement that legitimately says "sort" as the TASK is not a method hint about something else.
+  assert.equal(stripSolutionHints('Print the input numbers in sorted order.'), 'Print the input numbers in sorted order.');
 });
 
 // ── Technique-leak guard ────────────────────────────────────────────────────
