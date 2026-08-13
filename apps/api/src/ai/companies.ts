@@ -1,22 +1,32 @@
 /**
  * Company interview targeting.
  *
- * Three layers, because no single source covers every company:
+ * Four layers, because no single source covers every company:
  *
- *  1. REAL DATA — GeeksforGeeks publishes its own company tags on a public, cookie-free endpoint
- *     (`?company=<Name>`), so an Amazon interview can draw from the 602 problems GfG actually
- *     associates with Amazon. This is first-party data, which is why it is preferred over any of
- *     the LeetCode company datasets on GitHub: those are scraped Premium data, almost all carry no
- *     licence, and LeetCode's own `companyTags` field returns null anonymously (re-verified: it
- *     still does, and /problemset/company/<x>/ answers 403).
+ *  1. LEETCODE COMPANY TAGS — which problems a company actually asks, and how recently, from the
+ *     community tag repo (see company-problems.ts). This is the broadest source by a wide margin:
+ *     143 companies have enough for a varied round, against 31 on GfG, and it is the only source
+ *     that covers employers like Arista Networks (39 problems) or Nvidia (136) at all.
+ *     Only the metadata is taken — slug, title, difficulty, topics, frequency, recency. The problem
+ *     PROSE is never vendored: the statement is fetched live from LeetCode's own public GraphQL,
+ *     which answers for non-premium problems without auth. Only `companyTags` is Premium-gated
+ *     (re-verified: it still returns null anonymously, and /problemset/company/<x>/ answers 403),
+ *     which is precisely why the tag list has to come from elsewhere.
+ *     RECENCY is the part worth having: "asked in the last 30 days" is a far better draw than
+ *     "asked once, years ago", so it is the primary sort key.
  *
- *  2. COMPANY PATTERNS — when a company has no tagged problems (or the source is down), we do not
+ *  2. GEEKSFORGEEKS TAGS — GfG publishes its own company tags on a public, cookie-free endpoint
+ *     (`?company=<Name>`), first-party and licence-clean. Narrower, but it covers Indian-market
+ *     employers the LeetCode repo is thin on, and it carries full statements directly. Used when
+ *     LeetCode has nothing for this company, and as the fallback when LeetCode is unreachable.
+ *
+ *  3. COMPANY PATTERNS — when a company has no tagged problems (or the source is down), we do not
  *     silently serve a generic problem and call it an Amazon interview. The model is given a factual
  *     profile of how that company actually interviews — the topics it favours, its round structure,
  *     its follow-up style — and generates a problem in that house style.
  *
- *  3. SECTOR PATTERNS — the vocabulary is 508 companies (see company-data.ts) and only 77 have GfG
- *     problems, so layer 2 cannot be hand-written for all of them, and inventing 400 house styles
+ *  4. SECTOR PATTERNS — the vocabulary is 509 companies (see company-data.ts) and most have no
+ *     tagged problems, so layer 3 cannot be hand-written for all of them, and inventing 400 styles
  *     would be exactly the folklore this file avoids. Instead, companies are grouped by the thing
  *     that genuinely predicts their loop: a quant fund, a networking company and an IT-services firm
  *     interview in recognisably different ways, and that difference is stable and checkable. A
@@ -28,6 +38,7 @@
  * round structure — things that are stable and checkable — not folklore about specific questions.
  */
 import { COMPANY_SOURCES, RICH_ENOUGH, type CompanySource } from './company-data.js';
+import { LC_BY_COMPANY, LC_PROBLEMS, LC_TOPICS, LC_RICH_ENOUGH } from './company-problems.js';
 
 export interface CompanyProfile {
   /** Display name, matching GfG's tag spelling where one exists. */
@@ -311,10 +322,65 @@ export const COMPANY_NAMES: string[] = COMPANY_SOURCES.map((c) => c.name)
   .filter((n, i, a) => a.indexOf(n) === i)
   .sort((a, b) => a.localeCompare(b));
 
-/** What we can actually source for a company: measured GfG problems, and how we would ground a
- *  generated problem if there are too few. Drives honest UI labels instead of a silent dead end. */
+/** A problem a company is actually known to ask, with the metadata needed to pick and to explain
+ *  the pick. `statement` is deliberately absent: it is fetched first-party at interview time. */
+export interface CompanyProblem {
+  slug: string;
+  title: string;
+  /** 'easy' | 'medium' | 'hard', as LeetCode grades it. */
+  difficulty: string;
+  topics: string[];
+  /** 0-100, how often this company asks it relative to its other problems. */
+  frequency: number;
+  /** 1: asked in the last 30 days · 2: three months · 3: six months · 4: older. */
+  recency: number;
+}
+
+const DIFFS = ['easy', 'medium', 'hard'];
+
+// The repo's directory names are not our display names ("tcs", "X", "Walmart Labs"), so the index is
+// built through canonical() — the same alias resolution every other lookup uses, rather than a
+// second copy of the mapping that could drift out of step with the first.
+const lcByCanonical = new Map<string, string>();
+for (const key of Object.keys(LC_BY_COMPANY)) {
+  const display = canonical(key).toLowerCase();
+  // A company reachable under two repo spellings keeps the richer list.
+  const prior = lcByCanonical.get(display);
+  if (!prior || (LC_BY_COMPANY[key]?.length ?? 0) > (LC_BY_COMPANY[prior]?.length ?? 0)) {
+    lcByCanonical.set(display, key);
+  }
+}
+
+/**
+ * The problems this company is known to ask, most recently-asked first.
+ *
+ * Ordering is the whole point: recency outranks frequency, so a round draws from what the company
+ * asks NOW rather than from whatever it asked most often across all time.
+ */
+export function companyProblems(name: string): CompanyProblem[] {
+  const repoKey = lcByCanonical.get(canonical(name).toLowerCase());
+  const refs = repoKey ? LC_BY_COMPANY[repoKey] : undefined;
+  if (!refs) return [];
+  const out: CompanyProblem[] = [];
+  for (const [idx, frequency, recency] of refs) {
+    const row = LC_PROBLEMS[idx];
+    if (!row) continue;
+    const [slug, title, diff, topicIds] = row;
+    out.push({
+      slug, title,
+      difficulty: DIFFS[diff] ?? 'medium',
+      topics: topicIds.map((t) => LC_TOPICS[t]).filter(Boolean),
+      frequency, recency,
+    });
+  }
+  return out;
+}
+
+/** What we can actually source for a company, across every layer, so the UI can be honest instead
+ *  of walking the candidate into a silent dead end. */
 export function companyCoverage(name: string): {
-  name: string; gfgTotal: number; rich: boolean; profile: 'company' | 'sector' | 'none'; sector?: string;
+  name: string; gfgTotal: number; lcTotal: number; lcRecent: number; rich: boolean;
+  profile: 'company' | 'sector' | 'none'; sector?: string;
 } {
   const display = canonical(name);
   const key = display.toLowerCase();
@@ -322,10 +388,15 @@ export function companyCoverage(name: string): {
   const exact = byName.get(key);
   const sector = sectorOf.get(key);
   const gfgTotal = src?.gfgTotal ?? 0;
+  const lc = companyProblems(display);
   return {
     name: display,
     gfgTotal,
-    rich: gfgTotal >= RICH_ENOUGH,
+    lcTotal: lc.length,
+    // Asked within three months. The number that says whether a round will feel current.
+    lcRecent: lc.filter((p) => p.recency <= 2).length,
+    // Either source having enough is enough; they are drawn from independently.
+    rich: gfgTotal >= RICH_ENOUGH || lc.length >= LC_RICH_ENOUGH,
     profile: exact ? 'company' : sector ? 'sector' : 'none',
     sector: sector?.label,
   };
@@ -354,6 +425,27 @@ export function gfgTagFor(name: string): string {
   const display = canonical(name);
   const key = display.toLowerCase();
   return byName.get(key)?.gfgTag ?? sourceByName.get(key)?.gfgTag ?? display;
+}
+
+/**
+ * The house style handed to the live INTERVIEWER, so its follow-ups sound like that company's loop
+ * rather than a generic probe. Deliberately not `companyStyleBrief`: that one instructs the model to
+ * WRITE a problem, which is the wrong verb mid-round and did leak as "here's a problem for you".
+ *
+ * Scoped on purpose. It biases WHICH follow-up gets chosen among the ones the phase already allows;
+ * it must never license leaving the phase, re-raising a settled topic, or revealing anything. The
+ * topics are the company's emphasis, not a hint about this problem's solution.
+ */
+export function companyProbeStyle(name: string): string {
+  const p = companyProfile(name);
+  if (!p) return '';
+  return [
+    `\n[HOUSE STYLE — ${p.name}${p.viaSector ? `, inferred from ${p.viaSector} rather than confirmed for this employer` : ''}]`,
+    `They tend to press on: ${p.topics.join(', ')}.`,
+    `Their follow-ups characteristically: ${p.followUp}`,
+    'Use this ONLY to choose between follow-ups the current phase already allows. It never justifies',
+    'skipping a phase, re-opening a settled topic, or revealing any part of the solution.',
+  ].join('\n');
 }
 
 /**

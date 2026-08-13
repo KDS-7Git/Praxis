@@ -16,7 +16,10 @@ import { D } from '../dialect.js';
 import { levelSpec, preferHard, byHardness, type LevelSpec } from './levels.js';
 import { twistProblem, twistedProblemId, generateCompanyProblem, type TwistedProblem } from './twist.js';
 import { gfgProblemsByCompany } from './problemsets.js';
-import { gfgTagFor, companyStyleBrief, companyProfile } from './companies.js';
+import {
+  gfgTagFor, companyStyleBrief, companyProfile, companyProblems, companyProbeStyle,
+  type CompanyProblem,
+} from './companies.js';
 import { RICH_ENOUGH } from './company-data.js';
 import {
   PHASES, advancePhase, composeTurn, escalateUnclear, fallbackTurn, initialState, isSatisfied,
@@ -364,22 +367,112 @@ function whiteboardProblem(tw: TwistedProblem | null, original: Record<string, a
  *  so a twisted prompt would fail correct code. There the level still selects a harder exercise,
  *  and the interviewer does the twisting verbally. */
 /**
+ * Choose which of a company's problems to ask at this level.
+ *
+ * Difficulty is a hard filter, not a preference: `spec.lcDifficulty` is the level's whole point, so
+ * an L5 round draws from HARD and an L1 round from EASY. Only when a company has nothing in any of
+ * the level's bands does it fall back to the full pool — a slightly-off-level company problem still
+ * beats abandoning the company target.
+ *
+ * Within a band the draw is weighted rather than deterministic. Ranking alone would serve the same
+ * problem every round; uniform random would ignore everything the recency data bought us. Weighting
+ * by recency (dominant) and frequency (tiebreak) means the same company gives a different — but
+ * still plausible — problem each time.
+ *
+ * Acceptance rate is NOT used: the source column is corrupt (0.0057 for Two Sum), so `preferHard`
+ * cannot be applied to this pool the way it is to GfG's.
+ */
+export function pickCompanyProblem(pool: CompanyProblem[], spec: LevelSpec): CompanyProblem | null {
+  if (!pool.length) return null;
+  const bands = spec.lcDifficulty.map((d) => d.toLowerCase());
+  let tier: CompanyProblem[] = [];
+  for (const band of bands) {
+    tier = pool.filter((p) => p.difficulty === band);
+    if (tier.length) break;
+  }
+  if (!tier.length) tier = pool;
+
+  // recency 1 (last 30 days) is worth far more than recency 4 (over six months ago).
+  const weight = (p: CompanyProblem) => (5 - p.recency) * 25 + p.frequency;
+  const total = tier.reduce((n, p) => n + weight(p), 0);
+  let r = Math.random() * total;
+  for (const p of tier) {
+    r -= weight(p);
+    if (r <= 0) return p;
+  }
+  return tier[tier.length - 1];
+}
+
+/** How the pick is explained to the candidate. Vague provenance is what makes a company round feel
+ *  fake, so this says which company, how recently they asked it, and out of how many. */
+function whyThisProblem(company: string, p: CompanyProblem, poolSize: number): string {
+  const when = p.recency === 1 ? 'asked in the last 30 days'
+    : p.recency === 2 ? 'asked within three months'
+    : p.recency === 3 ? 'asked within six months'
+    : 'from their older question set';
+  return `tagged as a ${company} problem · ${when} · 1 of ${poolSize} we hold for them`;
+}
+
+/**
  * A round targeted at one company.
  *
- * Real tagged problems first (GfG publishes its own company tags), generation second. Returns null
- * only when BOTH fail, so the caller can fall back to a normal interview and say so — a company
- * interview that quietly serves an unrelated problem is worse than no company interview.
+ * Three sources, tried in order of how well grounded the result is:
+ *   1. LeetCode company tags — the broadest by far (440 of 509 companies) and the only source that
+ *      knows how RECENTLY a company asked something. The statement is fetched first-party from
+ *      LeetCode at this point; only the tag metadata is held locally.
+ *   2. GfG company tags — narrower but first-party end to end, and stronger on Indian employers.
+ *   3. A problem generated in the company's house style.
+ *
+ * Returns null only when all three fail, so the caller can fall back to a normal interview and say
+ * so — a company interview that quietly serves an unrelated problem is worse than none.
  */
 async function companyRound(userId: number, company: string, spec: LevelSpec) {
+  const seen = await recentlySeen(userId);
+
+  // ── 1. LeetCode-tagged ────────────────────────────────────────────────────
+  const lcAll = companyProblems(company);
+  const lcPool = lcAll.filter((p) => !seen.has(`leetcode:${p.slug}`));
+  if (lcPool.length) {
+    const pick = pickCompanyProblem(lcPool, spec);
+    // A slug we hold but LeetCode will not serve (renamed, or gone premium) must not sink the round:
+    // fall through to GfG and then to generation rather than failing the company target.
+    const got = pick ? await resolveProblem('leetcode', pick.slug, { needStatement: true }).catch(() => null) : null;
+    const stmt = (got?.statement ?? '').trim();
+    if (pick && stmt) {
+      const tags = got?.tags?.length ? got.tags : pick.topics;
+      const tw = await twistProblem({ name: pick.title, statement: stmt, tags, spec });
+      const shown = whiteboardProblem(tw, {
+        platform: 'leetcode', id: pick.slug, name: pick.title, statement: stmt,
+        tags, rating: null, difficulty: got?.difficulty ?? pick.difficulty,
+        url: `https://leetcode.com/problems/${pick.slug}/`,
+      }, spec.level, spec);
+      rememberProblem(userId, `leetcode:${pick.slug}`);
+      const opening = await interviewerSay(OPENING_SYS,
+        `A live WHITEBOARD round for a ${company} interview at level ${spec.level} (${spec.label}).\n`
+        + `Problem: ${shown.problem.name}\nStatement:\n${String(shown.problem.statement ?? '').slice(0, 2500)}`,
+        `Welcome — this is a ${company}-style round. Read "${shown.problem.name}" on your right, then restate it to me and walk me through your approach before writing anything.`);
+      return {
+        mode: 'whiteboard' as const,
+        problem: shown.problem,
+        company,
+        companySource: 'tagged' as const,
+        selectedBecause: whyThisProblem(company, pick, lcAll.length),
+        level: spec.level,
+        ...shown.meta,
+        opening,
+      };
+    }
+  }
+
+  // ── 2. GfG-tagged ─────────────────────────────────────────────────────────
   const tag = gfgTagFor(company);
   const rows = await gfgProblemsByCompany(tag, 3).catch(() => [] as any[]);
-  const seen = await recentlySeen(userId);
   const unseen = rows.filter((p) => !seen.has(`gfg:${p.id}`));
-  // Most companies in the vocabulary are thin: of 509, only ~31 have 20+ tagged problems and ~53
-  // have between 1 and 19. A thin company runs dry after a round or two, and the old code then fell
-  // back to `rows` — re-serving a problem the candidate had just sat, in a mode whose whole promise
-  // is a fresh company-relevant question. When a thin company has nothing unseen left and we know
-  // its house style, writing a new problem in that style is the better answer.
+  // GfG is thin for most companies: of 509, only ~31 have 20+ tagged problems and ~53 have between
+  // 1 and 19. A thin company runs dry after a round or two, and the old code then fell back to
+  // `rows` — re-serving a problem the candidate had just sat, in a mode whose whole promise is a
+  // fresh company-relevant question. When a thin company has nothing unseen left and we know its
+  // house style, writing a new problem in that style is the better answer.
   const dry = !unseen.length && rows.length < RICH_ENOUGH && !!companyProfile(company);
 
   if (rows.length && !dry) {
@@ -417,7 +510,8 @@ async function companyRound(userId: number, company: string, spec: LevelSpec) {
     }
   }
 
-  // Nothing tagged (or the source is down) → write one in their house style, if we know it.
+  // ── 3. generated in their house style ─────────────────────────────────────
+  // Nothing tagged anywhere (or both sources are down) → write one, if we know how they interview.
   const brief = companyStyleBrief(company);
   const gen = brief ? await generateCompanyProblem({ company, styleBrief: brief, spec }) : null;
   if (gen) {
@@ -661,7 +755,7 @@ EVERY TURN HAS EXACTLY TWO PARTS:
 Reply ONLY as JSON: {"ack":"...","question":"..."}
 Each field is at most two sentences of plain speech — no markdown, no lists, no code.
 
-${problemFacts(problem, isCustom)}${brief ? interviewerBrief(brief, speakingPhase.id, extension) : ''}`;
+${problemFacts(problem, isCustom)}${brief ? interviewerBrief(brief, speakingPhase.id, extension) : ''}${o.company ? companyProbeStyle(o.company) : ''}`;
 
   const codeCtx = o.code && o.code.trim() ? `\n[Candidate's current code]\n${o.code.slice(0, 2000)}\n` : '';
   const idx = phaseIndexOf(speakingPhase.id);

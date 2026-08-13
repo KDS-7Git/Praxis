@@ -169,9 +169,15 @@ export async function aiRoutes(app: FastifyInstance) {
     // instead of letting the user discover mid-round that we had nothing tagged for it.
     const coverage = names.map((n) => {
       const c = companyCoverage(n);
+      const tagged = c.lcTotal + c.gfgTotal;
       return {
-        name: c.name, gfgTotal: c.gfgTotal,
-        source: c.rich ? 'tagged' : c.gfgTotal > 0 ? 'thin' : 'generated',
+        name: c.name, gfgTotal: c.gfgTotal, lcTotal: c.lcTotal,
+        // How many of this company's problems were asked within the last three months. The picker
+        // surfaces it because "39 problems, none in a year" and "39, a third this quarter" are very
+        // different offers and the old shape could not tell them apart.
+        recent: c.lcRecent,
+        tagged,
+        source: c.rich ? 'tagged' : tagged > 0 ? 'thin' : 'generated',
         grounded: c.profile !== 'none', via: c.profile === 'sector' ? c.sector : undefined,
       };
     });

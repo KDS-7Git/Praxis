@@ -21,8 +21,10 @@ import {
 import { normalizeAssessment, noAssessment } from '../src/ai/interview-examiner.js';
 import {
   COMPANY_NAMES, SECTOR_PROFILES, canonicalCompany, companyCoverage, companyProfile,
-  companyStyleBrief, gfgTagFor,
+  companyStyleBrief, gfgTagFor, companyProblems, companyProbeStyle, type CompanyProblem,
 } from '../src/ai/companies.js';
+import { pickCompanyProblem } from '../src/ai/interview.js';
+import { levelSpec } from '../src/ai/levels.js';
 
 test('password hashing round-trips and rejects wrong password', () => {
   const h = hashPassword('correct horse battery staple');
@@ -944,14 +946,116 @@ test('every sector member exists in the vocabulary and belongs to exactly one se
   }
 });
 
-test('measured GfG coverage is carried, not assumed', () => {
+// ── Company problems (LeetCode tags) ────────────────────────────────────────
+
+const cp = (o: Partial<CompanyProblem>): CompanyProblem => ({
+  slug: o.slug ?? 's', title: o.title ?? 'T', difficulty: o.difficulty ?? 'medium',
+  topics: o.topics ?? [], frequency: o.frequency ?? 50, recency: o.recency ?? 4,
+});
+
+test('a company draws from what it asks NOW, not what it asked once', () => {
+  const g = companyProblems('Google');
+  assert.ok(g.length > 50, `Google should have a deep pool, got ${g.length}`);
+  // Recency is the primary sort key. If this inverts, every round drifts to stale questions.
+  for (let i = 1; i < g.length; i++) {
+    assert.ok(g[i].recency >= g[i - 1].recency, `out of order at ${i}: r${g[i - 1].recency} then r${g[i].recency}`);
+  }
+  const p = g[0];
+  assert.ok(p.slug && p.title, 'a drawn problem is identifiable');
+  assert.ok(['easy', 'medium', 'hard'].includes(p.difficulty), `difficulty is graded: ${p.difficulty}`);
+  assert.ok(p.topics.length, 'topics survive the index round-trip');
+  // The statement is NOT carried: it is fetched first-party at interview time, never vendored.
+  assert.ok(!('statement' in p), 'no problem prose is held locally');
+});
+
+test('the repo\'s directory names resolve to our display names', () => {
+  // These four are the spellings that silently return nothing when alias resolution breaks: the
+  // company reports zero problems and the round quietly downgrades to a generated one.
+  for (const n of ['Meta', 'TCS', 'X (Twitter)', 'Walmart', 'Amazon']) {
+    assert.ok(companyProblems(n).length > 0, `${n} resolves to a real problem list`);
+  }
+  assert.equal(companyProblems('Definitely Not A Real Employer Ltd').length, 0);
+});
+
+test('the companies that were missing now have real problems, not just a style', () => {
+  // The whole point of the LeetCode layer: GfG had 0 for Arista and 4 for Nvidia.
+  for (const [n, min] of [['Arista Networks', 30], ['Nvidia', 100], ['Zomato', 20], ['Sprinklr', 30]] as const) {
+    const got = companyProblems(n).length;
+    assert.ok(got >= min, `${n}: expected >= ${min} tagged problems, got ${got}`);
+  }
+  const cov = companyCoverage('Arista Networks');
+  assert.equal(cov.gfgTotal, 0, 'GfG genuinely has nothing for Arista');
+  assert.ok(cov.rich, 'but LeetCode does, so the round is drawn rather than generated');
+});
+
+test('L4 and L5 draw hard problems; L1 does not', () => {
+  // The level bands are the entire contract of levels 4 and 5 — an L5 round that serves an easy
+  // problem is the feature silently not working, and nothing else in the pipeline would catch it.
+  const pool = [
+    cp({ slug: 'e1', difficulty: 'easy', recency: 1, frequency: 100 }),
+    cp({ slug: 'm1', difficulty: 'medium', recency: 1, frequency: 90 }),
+    cp({ slug: 'h1', difficulty: 'hard', recency: 3, frequency: 10 }),
+  ];
+  // Sampling is weighted-random, so assert over many draws rather than one.
+  const draw = (level: number) => new Set(
+    Array.from({ length: 200 }, () => pickCompanyProblem(pool, levelSpec(level))?.difficulty));
+
+  assert.deepEqual([...draw(5)], ['hard'], 'L5 draws ONLY hard, even though hard is the least recent');
+  assert.deepEqual([...draw(1)], ['easy'], 'L1 draws ONLY easy');
+  const l4 = draw(4);
+  assert.ok(l4.has('medium') && !l4.has('easy'), `L4 draws medium/hard but never easy, got ${[...l4]}`);
+});
+
+test('a level with nothing in its band still gets an interview', () => {
+  // A company with only easy problems must not sink an L5 round: an off-level company problem beats
+  // abandoning the company target the candidate asked for.
+  const easyOnly = [cp({ slug: 'e1', difficulty: 'easy' }), cp({ slug: 'e2', difficulty: 'easy' })];
+  const got = pickCompanyProblem(easyOnly, levelSpec(5));
+  assert.ok(got && got.difficulty === 'easy', 'falls back rather than returning nothing');
+  assert.equal(pickCompanyProblem([], levelSpec(5)), null, 'an empty pool is still null');
+});
+
+test('the draw is varied, and weighted toward what is asked most recently', () => {
+  // Deterministic ranking would serve the same problem every round; uniform random would throw away
+  // the recency data. Both failure modes are invisible without this test.
+  const pool = [
+    cp({ slug: 'fresh', difficulty: 'medium', recency: 1, frequency: 90 }),
+    cp({ slug: 'stale', difficulty: 'medium', recency: 4, frequency: 90 }),
+  ];
+  const spec = levelSpec(3);
+  const seen = new Map<string, number>();
+  for (let i = 0; i < 600; i++) {
+    const s = pickCompanyProblem(pool, spec)!.slug;
+    seen.set(s, (seen.get(s) ?? 0) + 1);
+  }
+  assert.equal(seen.size, 2, 'both problems can come up — the round is not deterministic');
+  assert.ok(seen.get('fresh')! > seen.get('stale')!,
+    `recent should dominate: fresh=${seen.get('fresh')} stale=${seen.get('stale')}`);
+});
+
+test('the interviewer gets a house style, and it cannot license a leak', () => {
+  const s = companyProbeStyle('Amazon');
+  assert.match(s, /HOUSE STYLE/);
+  assert.match(s, /never justifies/i, 'the scope limit travels with the style');
+  // It must not tell a live interviewer to WRITE a problem — that is the generation brief's verb,
+  // and mid-round it reads as "here is a new problem for you".
+  assert.ok(!/Write a problem/i.test(s), 'the generation instruction never reaches the speaker');
+  assert.match(companyProbeStyle('Quadeye'), /inferred from/, 'a sector-derived style says so');
+  assert.equal(companyProbeStyle('Definitely Not A Real Employer Ltd'), '');
+});
+
+test('measured coverage is carried per source, not assumed or merged away', () => {
   const amazon = companyCoverage('Amazon');
-  assert.ok(amazon.gfgTotal > 100, `Amazon should have hundreds of tagged problems, got ${amazon.gfgTotal}`);
+  assert.ok(amazon.gfgTotal > 100, `Amazon should have hundreds of GfG problems, got ${amazon.gfgTotal}`);
   assert.equal(amazon.rich, true);
-  // Zomato has exactly one tagged problem — enough to exist, nowhere near enough to draw a varied
-  // round from, which is why `rich` gates the selection path rather than `gfgTotal > 0`.
-  const zomato = companyCoverage('Zomato');
-  assert.ok(zomato.gfgTotal > 0 && !zomato.rich, `Zomato: total=${zomato.gfgTotal} rich=${zomato.rich}`);
-  assert.equal(companyCoverage('Arista Networks').gfgTotal, 0);
+  assert.equal(companyCoverage('Arista Networks').gfgTotal, 0, 'GfG really has nothing for Arista');
   assert.equal(companyCoverage('Meta').gfgTotal > 0, true, 'coverage follows the alias, not the display name');
+
+  // Zomato is the case that shows why the two sources are counted separately rather than summed
+  // into one opaque number: GfG has exactly one tagged problem, which alone is nowhere near a
+  // varied round, but LeetCode has ~27 — so the round IS drawn, and `rich` must say so.
+  const zomato = companyCoverage('Zomato');
+  assert.equal(zomato.gfgTotal, 1, `GfG thinness is still recorded honestly, got ${zomato.gfgTotal}`);
+  assert.ok(zomato.lcTotal >= 20, `LeetCode carries the round: ${zomato.lcTotal}`);
+  assert.ok(zomato.rich, 'either source being deep enough makes the company drawable');
 });

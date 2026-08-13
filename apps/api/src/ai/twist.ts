@@ -151,10 +151,21 @@ ${base.slice(0, 3000)}`;
   return null;
 }
 
-/** One generation attempt. Returns null on any failure so the caller can retry or fall back. */
+/**
+ * One generation attempt. Returns null on any failure so the caller can retry or fall back.
+ *
+ * Every rejection is logged with its reason. This used to fail silently, and the result was an L5
+ * interview quietly serving the textbook problem with no way to tell whether the model had produced
+ * junk, timed out, or been rejected by one of the gates below — the twist is three model calls deep
+ * and none of them left a trace. When the feature degrades, the reason has to be visible.
+ */
 async function attemptTwist(
   user: string, originalName: string, minStrength: number,
 ): Promise<TwistedProblem | null> {
+  const reject = (why: string, detail = '') => {
+    console.warn(`[twist] rejected (${why}) for "${originalName}"${detail ? ` — ${detail}` : ''}`);
+    return null;
+  };
   try {
     const raw = await generate(SYS, user, {
       maxTokens: 1200,
@@ -167,24 +178,24 @@ async function attemptTwist(
     const j = parseJSON<any>(String(raw));
     const name = String(j?.name ?? '').trim();
     const statement = String(j?.statement ?? '').trim();
-    if (!name) return null;
+    if (!name) return reject('no title', `reply was ${String(raw).length} chars`);
     // A statement this thin is a relabelled sentence, not a problem: it will have dropped the
     // examples and constraints a candidate needs in order to actually solve anything. A real
     // statement with one worked example and a constraints block does not fit in 400 characters.
-    if (statement.length < 400) return null;
+    if (statement.length < 400) return reject('statement too thin', `${statement.length} chars`);
     // Examples are what make a rewritten problem checkable — without one, neither the candidate
     // nor the interviewer can tell whether their reading of the twist is the intended one.
-    if (!/example|input\s*[:=]/i.test(statement)) return null;
+    if (!/example|input\s*[:=]/i.test(statement)) return reject('no worked example');
     // A model that "rewrote" the problem by handing back the original teaches nothing — and at L4/L5
     // it would misrepresent what the candidate is being tested on. Reject and fall back honestly.
-    if (sameTitle(name, originalName)) return null;
+    if (sameTitle(name, originalName)) return reject('title unchanged', name);
     // At MODERATE and above a pure rename is not a twist. The model sometimes announces exactly
     // that in `changed` ("renamed X to Y but kept the core algorithm"), which is a reliable
     // self-report of the failure — cheaper and more accurate than trying to diff the statements.
     const changed = String(j?.changed ?? '').trim();
     if (minStrength >= 2 && /\b(only|just|simply)?\s*(renam|reword|rephras|re-?skin)/i.test(changed)
         && /\b(kept|same|unchanged|identical)\b.*\b(algorithm|approach|solution|logic)\b/i.test(changed)) {
-      return null;
+      return reject('self-reported rename only', changed.slice(0, 120));
     }
     return {
       name,
@@ -193,8 +204,9 @@ async function attemptTwist(
       extension: String(j?.extension ?? '').trim(),
       basedOn: originalName,
     };
-  } catch {
-    return null; // provider down / unparseable → caller serves the original and says so
+  } catch (e) {
+    // provider down / timed out / unparseable → caller serves the original and says so
+    return reject('call failed', (e as Error)?.message?.slice(0, 160) ?? String(e));
   }
 }
 
