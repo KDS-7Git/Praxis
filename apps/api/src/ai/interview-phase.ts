@@ -323,7 +323,10 @@ export function stripPrivate(text: string): string {
 const TECH_FAMILIES: string[][] = [
   ['two pointers', 'two pointer'],
   ['fast and slow pointers', 'slow and fast pointers', 'fast slow pointers', 'tortoise and hare', 'cycle detection', "floyd's"],
-  ['hash table', 'hash map', 'hashmap', 'hash set', 'hashset', 'hashing', 'dictionary'],
+  ['hash table', 'hash map', 'hashmap', 'hash set', 'hashset', 'hashing'],
+  // Its own family, NOT a hash synonym: "a dictionary of words" in a statement (Word Break) must
+  // unlock only the word "dictionary", never license "hash table" through family membership.
+  ['dictionary', 'dict'],
   ['sliding window'],
   ['binary search', 'bisect'],
   ['dynamic programming', 'dp', 'memoization', 'memoize', 'tabulation'],

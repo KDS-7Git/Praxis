@@ -43,13 +43,21 @@ const probName = (p: any) => String(p?.name ?? p?.title ?? 'the problem');
  * that made "the interview gives wrong hints" so hard to pin down. A blank model reply now throws
  * inside generate() (EmptyResponseError), so this catch finally fires instead of rendering "".
  */
-async function interviewerSay(sys: string, user: string, fallback: string): Promise<{ text: string; provider: string }> {
+/**
+ * `publicText` is what the CANDIDATE can see — the problem name and statement — and it is a
+ * separate parameter because the prompt is not it: the standard path's prompt embeds problemFacts,
+ * whose official topic tags name the solution ("Dynamic Programming, Trie, Memoization…" for Word
+ * Break). Guarding against the prompt let the model open with "a classic dynamic programming
+ * challenge" — caught live — because the tag had made the term look already-public. Defaults to ''
+ * (nothing unlocked), so a call site that forgets is strict rather than leaky.
+ */
+async function interviewerSay(sys: string, user: string, fallback: string, publicText = ''): Promise<{ text: string; provider: string }> {
   const said = await interviewerTurnChat([{ role: 'user', content: user }], sys, fallback);
   // Openings name techniques out of the model's own knowledge ("a classic two-pointer warm-up…"),
-  // before the candidate has said a word. `user` here is the problem name + statement — exactly the
-  // public text — so anything beyond it is the model editorialising, and it is redacted the same way
-  // a mid-round leak is. The fallback opening is always clean by construction.
-  const leaks = leakedTech(said.text, user);
+  // before the candidate has said a word. Anything beyond the candidate-visible text is the model
+  // editorialising, and it is redacted the same way a mid-round leak is. The fallback opening is
+  // always clean by construction.
+  const leaks = leakedTech(said.text, publicText);
   if (leaks.length) {
     console.warn(`[interview] opening named ${leaks.join(', ')} unprompted — redacted`);
     return { text: redactTech(said.text, leaks) || fallback, provider: said.provider };
@@ -461,7 +469,8 @@ async function companyRound(userId: number, company: string, spec: LevelSpec) {
       const opening = await interviewerSay(OPENING_SYS,
         `A live WHITEBOARD round for a ${company} interview at level ${spec.level} (${spec.label}).\n`
         + `Problem: ${shown.problem.name}\nStatement:\n${String(shown.problem.statement ?? '').slice(0, 2500)}`,
-        `Welcome — this is a ${company}-style round. Read "${shown.problem.name}" on your right, then restate it to me and walk me through your approach before writing anything.`);
+        `Welcome — this is a ${company}-style round. Read "${shown.problem.name}" on your right, then restate it to me and walk me through your approach before writing anything.`,
+        `${shown.problem.name}\n${shown.problem.statement ?? ''}`);
       return {
         mode: 'whiteboard' as const,
         problem: shown.problem,
@@ -506,7 +515,8 @@ async function companyRound(userId: number, company: string, spec: LevelSpec) {
         const opening = await interviewerSay(OPENING_SYS,
           `A live WHITEBOARD round for a ${company} interview at level ${spec.level} (${spec.label}).\n`
           + `Problem: ${shown.problem.name}\nStatement:\n${String(shown.problem.statement ?? '').slice(0, 2500)}`,
-          `Welcome — this is a ${company}-style round. Read "${shown.problem.name}" on your right, then restate it to me and walk me through your approach before writing anything.`);
+          `Welcome — this is a ${company}-style round. Read "${shown.problem.name}" on your right, then restate it to me and walk me through your approach before writing anything.`,
+          `${shown.problem.name}\n${shown.problem.statement ?? ''}`);
         return {
           mode: 'whiteboard' as const,
           problem: shown.problem,
@@ -530,7 +540,8 @@ async function companyRound(userId: number, company: string, spec: LevelSpec) {
     const opening = await interviewerSay(OPENING_SYS,
       `A live WHITEBOARD round for a ${company} interview at level ${spec.level} (${spec.label}).\n`
       + `Problem: ${gen.name}\nStatement:\n${gen.statement.slice(0, 2500)}`,
-      `Welcome — this is a ${company}-style round. Read "${gen.name}" on your right, then restate it to me and walk me through your approach before writing anything.`);
+      `Welcome — this is a ${company}-style round. Read "${gen.name}" on your right, then restate it to me and walk me through your approach before writing anything.`,
+      `${gen.name}\n${gen.statement}`);
     return {
       mode: 'whiteboard' as const,
       problem: shown.problem,
@@ -576,7 +587,8 @@ export async function startInterview(
       const opening = await interviewerSay(OPENING_SYS,
         `A live CODING round at interview level ${spec.level} (${spec.label}). The candidate will implement + test it in a code playground (${e.language}).\n`
         + `Problem: ${e.title}\nStatement:\n${String(e.prompt ?? '').slice(0, 2000)}`,
-        `This is a coding round — you'll implement and run "${e.title}" in the playground on the right (Run against samples, then Submit to the hidden tests). But first: talk me through your approach — brute force, then how you'd optimize — before you write any code.`);
+        `This is a coding round — you'll implement and run "${e.title}" in the playground on the right (Run against samples, then Submit to the hidden tests). But first: talk me through your approach — brute force, then how you'd optimize — before you write any code.`,
+        `${e.title}\n${e.prompt ?? ''}`);
       return {
         mode: 'code' as const,
         exercise: { slug: e.slug, title: e.title, prompt: e.prompt, language: e.language, starter: e.starter, difficulty: e.difficulty, num_tests: Number(e.num_tests) || tests.length, samples },
@@ -646,7 +658,8 @@ export async function startInterview(
       const opening = await interviewerSay(OPENING_SYS,
         `A live WHITEBOARD round at interview level ${spec.level} (${spec.label}) — no code execution; the candidate explains and sketches.\n`
         + `Problem: ${shown.problem.name}\nStatement:\n${String(shown.problem.statement ?? '').slice(0, 2000)}`,
-        `Let's begin with "${shown.problem.name}" — the statement is on your right. Before any code: restate the problem back to me, then walk me through a brute force and how you'd improve on it.`);
+        `Let's begin with "${shown.problem.name}" — the statement is on your right. Before any code: restate the problem back to me, then walk me through a brute force and how you'd improve on it.`,
+        `${shown.problem.name}\n${shown.problem.statement ?? ''}`);
       return {
         mode: 'whiteboard' as const,
         problem: shown.problem,
@@ -687,7 +700,10 @@ export async function startInterview(
     `${facts}${shown.meta.twisted ? '' : `URL: ${prob.url}`}`,
     shownStatement
       ? `Welcome — let's begin. Please read "${shownName}" on your right and, before writing any code, walk me through your approach: start with the brute-force idea, then how you'd optimize it and why.`
-      : `Welcome — let's begin with "${shownName}". I could not load the statement into the room, so open it from the link when you're ready, then restate it back to me and walk me through your approach — brute force first, then how you'd optimize it.`);
+      : `Welcome — let's begin with "${shownName}". I could not load the statement into the room, so open it from the link when you're ready, then restate it back to me and walk me through your approach — brute force first, then how you'd optimize it.`,
+    // NOT `facts` — facts embeds the official topic tags, which name the solution. This is the
+    // call site the live leak came through ("a classic dynamic programming challenge", Word Break).
+    `${shownName}\n${shownStatement}`);
   rememberProblem(userId, key(prob));
   // The statement rides along so the candidate reads the question inside the room. Tags and
   // difficulty come from the resolve when it had them — the suggestion row is often barer.
