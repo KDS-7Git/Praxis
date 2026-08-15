@@ -142,7 +142,7 @@ export function classifyGenError(e: unknown): { status: 'rejected' | 'error'; te
 }
 
 // ── Auto-classification ("Detect category") — heuristic first (offline), then LLM ──
-const DOMAINS = ['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber'];
+const DOMAINS = ['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber', 'core', 'aptitude', 'tools', 'systemdesign', 'webdev', 'devops', 'aiml'];
 const CYBER_CATS = ['web', 'crypto', 'forensics', 'reversing', 'pwn', 'network', 'osint', 'stego', 'cloud', 'misc'];
 export async function detectDomain(topic?: string): Promise<string> {
   const t = (topic || '').toLowerCase();
@@ -152,6 +152,15 @@ export async function detectDomain(topic?: string): Promise<string> {
     ['dbms', /(database|\bsql\b|normal ?form|transaction|\bindex|acid|\bjoin\b|b-?tree|relational|dbms)/],
     ['cn', /(network|\btcp\b|\budp\b|\bip\b|routing|\bdns\b|osi|subnet|congestion|packet|ethernet)/],
     ['oop', /(object.?orient|inheritance|polymorph|encapsulat|design pattern|solid principle|abstraction)/],
+    // The specific subjects must outrank the broad buckets below them: "git branching" is
+    // tools, not lang; "cache pipelining" is core, not dsa.
+    ['tools', /(\bgit\b|github|linux|shell script|\bbash\b|systemd|chmod|xargs|terminal|command.?line|dotfile)/],
+    ['aptitude', /(aptitude|percentage|profit.?(and|&)?.?loss|ratio|proportion|syllogism|blood relation|seating arrange|reasoning|time and work|speed and distance|simple interest|compound interest|data interpretation)/],
+    ['core', /(pipelin|cache|amdahl|instruction set|microarchitect|automata|turing|pumping lemma|regular language|context.?free|compiler|parser|lexer|karnaugh|flip.?flop|combinational|sequential logic|discrete math|pigeonhole|inclusion.?exclusion|software engineering|sdlc|agile|scrum)/],
+    ['systemdesign', /(system design|scalab|load balanc|sharding|microservice|message queue|cap theorem|rate limit)/],
+    ['devops', /(docker|kubernetes|ci\/cd|terraform|ansible|deployment pipeline|observability|prometheus|sre\b)/],
+    ['aiml', /(machine learning|neural|regression|classif|deep learning|pandas|numpy|data science|statistic|hypothesis test)/],
+    ['webdev', /(html|css|react|frontend|backend|rest api|\bdom\b|express\b|web development)/],
     ['lang', /(python|java\b|c\+\+|javascript|golang|\brust\b|syntax|closure|generics|language feature)/],
     ['dsa', /(array|tree|graph|dynamic programming|greedy|sorting|binary search|hash|stack|queue|recursion|algorithm|complexity|two pointer|sliding window)/],
   ];

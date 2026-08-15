@@ -1,0 +1,549 @@
+[
+  {
+    "domain": "core",
+    "topic": "COA: Pipelining, Caches and Performance",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "A 5-stage instruction pipeline runs a program of 100 instructions with no stalls of any kind. Relative to a non-pipelined processor built from the same stages, the speedup is closest to:",
+        "options": ["5.00", "4.81", "4.00", "2.50"],
+        "answer": 1,
+        "explain": "With k stages and n instructions, pipelined execution takes k + (n - 1) cycles versus n * k cycles unpipelined. Speedup = (n * k) / (k + n - 1) = (100 * 5) / (5 + 99) = 500 / 104 = 4.81. The ideal speedup of 5 is reached only as n grows to infinity; for a finite program the fill time of the pipeline always costs you a little."
+      },
+      {
+        "prompt": "A processor has an L1 cache with a 1-cycle hit time, a 10% miss rate, and a 20-cycle miss penalty. What is the average memory access time (AMAT)?",
+        "options": ["3.0 cycles", "2.1 cycles", "21 cycles", "1.9 cycles"],
+        "answer": 0,
+        "explain": "AMAT = hit time + miss rate * miss penalty = 1 + 0.10 * 20 = 1 + 2 = 3.0 cycles. Note the miss penalty is weighted by the miss rate: only 1 access in 10 pays the 20 cycles, but that is enough to triple the average cost of a memory access."
+      },
+      {
+        "prompt": "A two-level cache: L1 hits in 1 cycle with a 5% miss rate; L2 hits in 10 cycles with a 20% local miss rate; main memory takes 100 cycles. What is the AMAT?",
+        "options": ["2.5 cycles", "6.0 cycles", "3.5 cycles", "12.0 cycles"],
+        "answer": 0,
+        "explain": "Work outward from memory: L2 miss penalty = 100 cycles, so the cost of an L1 miss = L2 hit time + L2 local miss rate * 100 = 10 + 0.20 * 100 = 30 cycles. AMAT = 1 + 0.05 * 30 = 1 + 1.5 = 2.5 cycles. The 20% figure is a LOCAL miss rate (fraction of L2 accesses that miss), which is why it multiplies inside the bracket."
+      },
+      {
+        "prompt": "A 64 KB direct-mapped cache uses 32-byte blocks on a machine with 32-bit byte addresses. How many tag bits are stored per line?",
+        "options": ["11", "5", "16", "21"],
+        "answer": 2,
+        "explain": "Block offset = log2(32) = 5 bits. Number of lines = 64 KB / 32 B = 2048, so index = log2(2048) = 11 bits. Tag = 32 - 11 - 5 = 16 bits. A common trap is forgetting that the index consumes address bits too and answering 27."
+      },
+      {
+        "prompt": "A 32 KB 4-way set-associative cache has 64-byte blocks and 32-bit addresses. How many bits of the address select the set?",
+        "options": ["9", "7", "13", "6"],
+        "answer": 1,
+        "explain": "Total blocks = 32 KB / 64 B = 512. Sets = 512 / 4 ways = 128, so set index = log2(128) = 7 bits. (Offset = 6 bits, tag = 32 - 7 - 6 = 19 bits.) Associativity divides the number of sets, not the number of blocks, which is why 9 (the direct-mapped answer) is wrong."
+      },
+      {
+        "prompt": "Profiling shows 40% of a program's runtime is in a loop that a vector unit can speed up 5x; the rest is untouched. The overall speedup is closest to:",
+        "options": ["5.0", "2.3", "1.9", "1.5"],
+        "answer": 3,
+        "explain": "Amdahl's law: speedup = 1 / ((1 - 0.4) + 0.4/5) = 1 / (0.6 + 0.08) = 1 / 0.68 = 1.47, so about 1.5x. The 60% you did not touch dominates: even an infinite speedup on the 40% would cap you at 1/0.6 = 1.67x. This is why optimising the common case matters more than heroic gains on a small fraction."
+      },
+      {
+        "prompt": "An ISA executes 50% ALU ops (1 cycle), 30% loads/stores (2 cycles) and 20% branches (3 cycles) at a 2 GHz clock. Its native MIPS rating is closest to:",
+        "options": ["2000", "1176", "850", "1429"],
+        "answer": 1,
+        "explain": "CPI = 0.5*1 + 0.3*2 + 0.2*3 = 0.5 + 0.6 + 0.6 = 1.7. MIPS = clock (MHz) / CPI = 2000 / 1.7 = 1176. The 2000 option assumes CPI = 1, the classic mistake of quoting clock rate as performance."
+      },
+      {
+        "prompt": "In a pipelined CPU with base CPI 1, branches are 20% of instructions and each mispredicted-style stall costs 2 cycles with no branch prediction. What speedup would perfect branch prediction give?",
+        "options": ["1.04x", "1.2x", "1.4x", "2.0x"],
+        "answer": 2,
+        "explain": "Without prediction: CPI = 1 + 0.20 * 2 = 1.4. With perfect prediction all branch stalls vanish: CPI = 1.0. Speedup = 1.4 / 1.0 = 1.4x. The calculation shows why even modest per-branch penalties matter: branches are frequent, so their stalls are paid constantly."
+      },
+      {
+        "prompt": "A designer splits a datapath into stages of 150, 120, 160, 140 and 100 ps, with 20 ps of pipeline-register overhead per stage. The maximum clock frequency is closest to:",
+        "options": ["5.56 GHz", "6.25 GHz", "1.45 GHz", "8.33 GHz"],
+        "answer": 0,
+        "explain": "The clock must accommodate the SLOWEST stage plus latch overhead: 160 + 20 = 180 ps, giving f = 1/180 ps = 5.56 GHz. Balancing matters: the 100 ps stage idles 80 ps every cycle. Steady-state speedup over the single-cycle design is (670 + 20) / 180 = 3.83, not 5, because of the unbalanced stages and register overhead."
+      },
+      {
+        "prompt": "A 128-byte direct-mapped cache has 16-byte blocks. A loop alternately reads byte addresses 0 and 128 forever. The steady-state hit rate is:",
+        "options": ["50%", "100%", "25%", "0%"],
+        "answer": 3,
+        "explain": "The cache has 128/16 = 8 lines. Line index = (address / 16) mod 8. Address 0 maps to line 0; address 128 maps to (128/16) mod 8 = 8 mod 8 = 0. Both compete for the same line, so each access evicts the other: every access misses (conflict misses/thrashing). A 2-way set-associative cache of the same total size would hit on every access after the first two."
+      },
+      {
+        "prompt": "On a classic 5-stage MIPS pipeline with full forwarding, how many stall cycles does this pair need?  lw R1, 0(R2)  followed immediately by  add R3, R1, R4",
+        "options": ["0", "1", "2", "3"],
+        "answer": 1,
+        "explain": "This is the load-use hazard. The loaded value only exists at the end of MEM, but the dependent add needs it at the start of its EX, one stage earlier. Forwarding from MEM/WB to EX still leaves a one-cycle gap, so the hardware inserts exactly 1 bubble. Forwarding eliminates stalls for ALU-to-ALU dependences, but not this one; compilers try to schedule an unrelated instruction into the slot."
+      },
+      {
+        "prompt": "A logging routine rewrites the same cache-resident 64-byte buffer 1000 times before it is finally evicted. Which write policy sends the least data to main memory?",
+        "options": [
+          "Write-back: the dirty line is written once on eviction",
+          "Write-through: every store goes straight to memory",
+          "Write-through with a write buffer",
+          "All policies transfer the same total data"
+        ],
+        "answer": 0,
+        "explain": "Write-back only marks the line dirty on each store and writes the 64-byte block to memory once, at eviction: 64 bytes total. Write-through sends every store to memory (a write buffer hides latency but does not reduce traffic), costing on the order of 1000 writes. This is precisely why write-back dominates in modern L1/L2 caches despite its extra coherence complexity."
+      }
+    ]
+  },
+  {
+    "domain": "core",
+    "topic": "COA: Memory Systems and I/O",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "Your program's working set no longer fits and the machine starts touching successively slower storage. Rank these fastest to slowest for access latency:",
+        "options": [
+          "Registers, L1 cache, DRAM, SSD",
+          "L1 cache, registers, DRAM, SSD",
+          "DRAM, L1 cache, registers, SSD",
+          "Registers, DRAM, L1 cache, SSD"
+        ],
+        "answer": 0,
+        "explain": "The memory hierarchy in order: registers (under 1 ns, inside the datapath), L1 cache (a few ns), DRAM main memory (tens of ns), SSD (tens to hundreds of microseconds). Each level trades speed for capacity and cost per byte; caches exist purely to hide the gap between registers and DRAM."
+      },
+      {
+        "prompt": "Why are CPU caches built from SRAM while main memory uses DRAM?",
+        "options": [
+          "SRAM is faster and needs no refresh; DRAM is denser and cheaper per bit",
+          "SRAM is non-volatile while DRAM loses data on power-off",
+          "DRAM is faster but too expensive to use for caches",
+          "SRAM can only be manufactured in small capacities for technical reasons unrelated to cost"
+        ],
+        "answer": 0,
+        "explain": "SRAM stores a bit in a 6-transistor latch: fast, stable, no refresh, but large area per bit. DRAM stores a bit as charge on a single capacitor: one transistor per bit, so far denser and cheaper, but slower and needing periodic refresh because the charge leaks. Both are volatile, which rules out option b."
+      },
+      {
+        "prompt": "A byte-addressable memory of 64 KB is connected to a CPU. How many address lines are needed to address every byte?",
+        "options": ["14", "16", "18", "64"],
+        "answer": 1,
+        "explain": "64 KB = 2^16 bytes, so 16 address lines cover addresses 0 to 65535. In general, n address lines address 2^n locations; work backwards with log2 of the capacity in addressable units."
+      },
+      {
+        "prompt": "You must build a 64K x 8 memory module using 16K x 4 chips. How many chips do you need?",
+        "options": ["4", "6", "8", "16"],
+        "answer": 2,
+        "explain": "Depth: 64K / 16K = 4 rows of chips (selected by 2 extra address bits through a decoder). Width: 8 / 4 = 2 chips side by side per row to make an 8-bit word. Total = 4 * 2 = 8 chips. Multiply the depth factor by the width factor; forgetting one of them gives the wrong answers 4 or 2."
+      },
+      {
+        "prompt": "A CPU checks a keyboard status register in a tight loop waiting for a keypress. The user types at most 5 characters per second. What is the main problem, and the standard fix?",
+        "options": [
+          "Polling wastes almost all CPU cycles; use interrupt-driven I/O so the device signals the CPU",
+          "The status register can wear out; add a hardware debouncer",
+          "Polling misses fast keystrokes; increase the polling loop speed",
+          "Nothing is wrong; polling is always preferred for slow devices"
+        ],
+        "answer": 0,
+        "explain": "At 5 characters/second a modern CPU executes hundreds of millions of instructions between keystrokes, nearly all of them useless status reads. Interrupt-driven I/O inverts control: the CPU runs other work and the keyboard raises an interrupt only when a character is ready. Polling is acceptable only when the wait is known to be very short or interrupts are unavailable."
+      },
+      {
+        "prompt": "During a 4 KB disk-to-memory transfer using DMA, what is the CPU's role?",
+        "options": [
+          "It copies each word from the disk controller to memory",
+          "It initialises the DMA controller, continues other work, and handles one interrupt when the whole block is done",
+          "It must halt completely until the DMA transfer finishes",
+          "It re-executes the DMA setup for every 512-byte sector"
+        ],
+        "answer": 1,
+        "explain": "DMA exists to remove the CPU from the per-word data path. The CPU programs the DMA controller with source, destination and count, then resumes normal execution; the controller moves the data (cycle-stealing bus access) and raises a single completion interrupt. Option a describes programmed I/O, which burns a CPU load/store per word."
+      },
+      {
+        "prompt": "In a memory-mapped I/O design, how does the CPU write to a device's control register?",
+        "options": [
+          "With special IN/OUT instructions using a separate I/O address space",
+          "With an ordinary store instruction to an address reserved for that device",
+          "Only through the DMA controller",
+          "By triggering a software interrupt handled by firmware"
+        ],
+        "answer": 1,
+        "explain": "Memory-mapped I/O places device registers inside the normal address space, so a plain store (e.g. writing to 0x1000_0000) reaches the device, and any addressing mode works. Separate IN/OUT instructions describe port-mapped (isolated) I/O, the x86 legacy alternative. One practical caveat: such addresses must be marked uncacheable, or the device would never see the writes."
+      },
+      {
+        "prompt": "A disk spins at 7200 RPM with an average seek time of 8 ms; transferring the requested sectors takes 0.1 ms. The average time to service a random read is closest to:",
+        "options": ["8.1 ms", "12.3 ms", "16.4 ms", "4.2 ms"],
+        "answer": 1,
+        "explain": "One revolution at 7200 RPM takes 60000/7200 = 8.33 ms, so average rotational latency = half a revolution = 4.17 ms. Total = seek + rotational latency + transfer = 8 + 4.17 + 0.1 = 12.27, about 12.3 ms. Forgetting rotational latency gives 8.1 ms; using a FULL revolution gives about 16.4 ms. Mechanical delays dominate, which is why disks love sequential access and SSDs changed everything."
+      }
+    ]
+  },
+  {
+    "domain": "core",
+    "topic": "Automata Theory and Computability",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "What is the minimum number of states in a DFA accepting all binary strings that end in \"01\"?",
+        "options": ["2", "3", "4", "5"],
+        "answer": 1,
+        "explain": "Track only the useful suffix seen so far: state A = no useful suffix, state B = last symbol was 0, state C = last two symbols were 01 (accepting). Transitions: A -0-> B, A -1-> A, B -0-> B, B -1-> C, C -0-> B, C -1-> A. All three states are pairwise distinguishable (e.g. by the strings \"1\", \"\", vs each other), so 3 is minimal."
+      },
+      {
+        "prompt": "A colleague claims a lexer (a finite automaton) can validate that every '(' in an expression has a matching ')'. Why is this impossible in general?",
+        "options": [
+          "Bracket matching needs unbounded counting, and a DFA has only finitely many states",
+          "Lexers cannot read the ')' character",
+          "It is possible; balanced parentheses form a regular language",
+          "It requires a Turing machine; even a pushdown automaton cannot do it"
+        ],
+        "answer": 0,
+        "explain": "Balanced parentheses is the classic non-regular language: recognising it requires remembering an unbounded nesting depth, but a DFA with k states cannot distinguish depth k from depth k+1 (formally, the pumping lemma kills it). A pushdown automaton handles it easily with a stack, which is exactly why bracket structure is the parser's job, not the lexer's."
+      },
+      {
+        "prompt": "The language L = { 0^n 1^n : n >= 0 } is:",
+        "options": [
+          "Regular, since a DFA can compare the two counts",
+          "Context-free but not regular",
+          "Context-sensitive but not context-free",
+          "Undecidable"
+        ],
+        "answer": 1,
+        "explain": "Not regular: pumping the string 0^p 1^p within its first p symbols changes only the number of 0s, leaving the counts unequal. But it is context-free: the grammar S -> 0S1 | epsilon generates it, and a PDA can push 0s and pop one per 1. Adding a third matched block (0^n 1^n 2^n) is what pushes a language beyond context-free."
+      },
+      {
+        "prompt": "Which strings over {a, b} does the regular expression (a|b)*abb describe?",
+        "options": [
+          "All strings containing abb somewhere",
+          "All strings ending in abb",
+          "All strings starting with abb",
+          "Exactly the string abb"
+        ],
+        "answer": 1,
+        "explain": "(a|b)* consumes any prefix, and the expression then requires the literal suffix abb at the very end, so the language is all strings ending in abb. For 'contains abb somewhere' you would need (a|b)*abb(a|b)*. This is the standard example used to demonstrate the subset construction in compiler texts."
+      },
+      {
+        "prompt": "An NFA has n states. In the worst case, the equivalent minimal DFA produced via subset construction has how many states?",
+        "options": ["n", "n^2", "2^n", "n!"],
+        "answer": 2,
+        "explain": "Subset construction creates one DFA state per reachable SUBSET of NFA states, and there are 2^n subsets. The bound is tight: the language 'nth symbol from the end is 1' has an (n+1)-state NFA but needs 2^n DFA states, because the DFA must remember the last n symbols. In practice most subsets are unreachable, so real lexer DFAs stay small."
+      },
+      {
+        "prompt": "Which statement about closure properties is correct?",
+        "options": [
+          "Context-free languages are closed under intersection",
+          "Regular languages are closed under complement and intersection",
+          "Regular languages are not closed under reversal",
+          "Context-free languages are closed under complement"
+        ],
+        "answer": 1,
+        "explain": "Regular languages are closed under essentially everything: complement (swap accepting states of a DFA), intersection (product construction), union, reversal, concatenation, star. CFLs are NOT closed under intersection: { a^n b^n c^m } and { a^m b^n c^n } are both context-free, but their intersection is { a^n b^n c^n }, which is not. Closure under complement then fails for CFLs too, by De Morgan."
+      },
+      {
+        "prompt": "The language { a^n b^n c^n : n >= 0 } is the standard example of a language that is:",
+        "options": [
+          "Context-free, via the grammar S -> aSbc | epsilon",
+          "Regular, since counting is bounded by the input length",
+          "Context-sensitive but not context-free",
+          "Recursively enumerable but not decidable"
+        ],
+        "answer": 2,
+        "explain": "A PDA's single stack can match two blocks (push a's, pop on b's) but is then empty for the c's; the CFL pumping lemma proves no CFG works. A context-sensitive grammar (or a linear-bounded automaton) handles it easily. The proposed grammar in option a is not context-free in effect: it generates strings like aabcbc where letters interleave, not a^n b^n c^n."
+      },
+      {
+        "prompt": "What is the minimum number of DFA states needed to accept binary strings whose value is divisible by 3 (most significant bit first)?",
+        "options": ["2", "3", "4", "6"],
+        "answer": 1,
+        "explain": "Track the value mod 3. Reading bit b updates the residue r to (2r + b) mod 3, so three states (r = 0, 1, 2) suffice, with r = 0 accepting. The three residues are pairwise distinguishable, so no smaller DFA exists. The same construction gives k states for divisibility by k."
+      },
+      {
+        "prompt": "Your team wants a static-analysis tool that decides, for any program, whether it eventually prints \"DONE\". Computability theory says:",
+        "options": [
+          "This is decidable with sufficiently clever data-flow analysis",
+          "This is undecidable; it reduces from the halting problem (and Rice's theorem applies)",
+          "It is decidable only for programs without loops, therefore decidable in general",
+          "It is NP-complete"
+        ],
+        "answer": 1,
+        "explain": "\"Eventually prints DONE\" is a non-trivial property of the program's behaviour (some programs have it, some do not), so Rice's theorem makes it undecidable. Directly: from any program P and input w, build P' that runs P on w and then prints DONE; deciding the property for P' would decide halting. Real tools cope by approximating: they answer yes/no/maybe, never exactly."
+      },
+      {
+        "prompt": "Which one of these languages over {0,1} IS regular?",
+        "options": [
+          "{ w : w has an even number of 0s }",
+          "{ 0^n 1^n : n >= 1 }",
+          "{ ww : w is any binary string }",
+          "{ w : w is a palindrome }"
+        ],
+        "answer": 0,
+        "explain": "Even number of 0s needs only one bit of memory (parity), so a 2-state DFA accepts it. The others all require unbounded memory: 0^n 1^n needs a counter, palindromes need to recall an unbounded first half (context-free, needs a stack), and ww is not even context-free. Quick heuristic: if recognition needs to compare unbounded counts or halves, it is not regular."
+      }
+    ]
+  },
+  {
+    "domain": "core",
+    "topic": "Compiler Design: Phases and Parsing",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "The C statement  int x = \"hello\";  produces a compile-time diagnostic. Which compiler phase detects this error?",
+        "options": [
+          "Lexical analysis",
+          "Syntax analysis (parsing)",
+          "Semantic analysis",
+          "Code generation"
+        ],
+        "answer": 2,
+        "explain": "The tokens are all valid (lexing passes) and the statement fits the grammar for a declaration with an initialiser (parsing passes). What is wrong is the MEANING: the initialiser's type (char*) does not match the declared type (int). Type checking is the job of semantic analysis, which walks the syntax tree consulting the symbol table."
+      },
+      {
+        "prompt": "How many tokens does a C lexer produce for:  printf(\"Hello %d\", x++);",
+        "options": ["6", "7", "8", "10"],
+        "answer": 2,
+        "explain": "Count them: printf [identifier], ( , \"Hello %d\" [one string-literal token], , [comma], x [identifier], ++ [one operator token, maximal munch], ), ; -- that is 8. The two classic traps: the string literal is a single token regardless of its contents, and ++ is one token, not two + tokens, because lexers take the longest match."
+      },
+      {
+        "prompt": "A recursive-descent parser for  E -> E + T | T  loops forever. What is the standard fix?",
+        "options": [
+          "Increase the lookahead from 1 to 2 tokens",
+          "Eliminate the left recursion: E -> T E',  E' -> + T E' | epsilon",
+          "Swap the alternatives to  E -> T | E + T",
+          "Memoise the recursive calls"
+        ],
+        "answer": 1,
+        "explain": "E -> E + T makes parseE() call parseE() before consuming any input: infinite recursion, and no amount of lookahead or alternative ordering helps. The standard transformation converts left recursion to right recursion with a tail nonterminal: E -> T E', E' -> + T E' | epsilon. It accepts the same language; you then rebuild left-associativity in the semantic actions (typically with a loop)."
+      },
+      {
+        "prompt": "For the grammar  S -> a S b | epsilon  (start symbol S), what is FOLLOW(S)?",
+        "options": ["{ a, $ }", "{ b }", "{ b, $ }", "{ a, b, $ }"],
+        "answer": 2,
+        "explain": "S is the start symbol, so $ is in FOLLOW(S). In the production S -> a S b, the inner S is immediately followed by the terminal b, so b is in FOLLOW(S). Nothing else follows S anywhere, giving FOLLOW(S) = { b, $ }. (FIRST(S) = { a, epsilon }; the pair is what an LL(1) table needs to decide when to apply the epsilon production.)"
+      },
+      {
+        "prompt": "Which statement about LL(1) and LR(1) parsing is correct?",
+        "options": [
+          "Every LL(1) grammar is also LR(1), and LR(1) parsers handle strictly more grammars",
+          "LL(1) is strictly more powerful because it predicts productions top-down",
+          "LR parsers cannot handle left-recursive grammars",
+          "LL(1) and LR(1) accept exactly the same class of grammars"
+        ],
+        "answer": 0,
+        "explain": "LL(1) grammars are a proper subset of LR(1) grammars. LR parsers postpone the choice of production until an entire right-hand side (plus lookahead) has been seen, so they comfortably handle left recursion, which LL cannot. That is exactly backwards from option c: it is LL that chokes on left recursion, and yacc/bison-style LR grammars use it idiomatically for lists and expressions."
+      },
+      {
+        "prompt": "An LR parser for C-style grammar hits a shift-reduce conflict on:  if (a) if (b) s1; else s2;  How is the dangling-else conflict conventionally resolved?",
+        "options": [
+          "Reduce: attach the else to the OUTER if",
+          "Shift: attach the else to the NEAREST unmatched if",
+          "Reject the program as ambiguous",
+          "Require braces around every if body"
+        ],
+        "answer": 1,
+        "explain": "The grammar is ambiguous: the else could close either if. Every mainstream language resolves it by preferring shift, which binds the else to the nearest (innermost) if -- here s2 is the else-branch of if (b). Parser generators like yacc default to shift on shift-reduce conflicts for precisely this case. Programmers who mean the other reading must add braces."
+      },
+      {
+        "prompt": "Translating  x = a + b * c - d  into three-address code (one operator per instruction, respecting C precedence), how many temporaries are needed?",
+        "options": ["2", "3", "4", "5"],
+        "answer": 1,
+        "explain": "t1 = b * c  (highest precedence first), t2 = a + t1, t3 = t2 - d, then x = t3. Three temporaries. Note the left-to-right associativity of + and -: a + t1 happens before subtracting d. An optimiser would later coalesce t3 into x, but the question asks about the straightforward translation."
+      },
+      {
+        "prompt": "A compiler replaces  i * 8  inside a hot loop with  i << 3.  This optimisation is called:",
+        "options": [
+          "Constant folding",
+          "Common subexpression elimination",
+          "Strength reduction",
+          "Loop unrolling"
+        ],
+        "answer": 2,
+        "explain": "Strength reduction replaces an expensive operation with a cheaper equivalent: multiply by a power of two becomes a shift. Constant folding would compute 4 * 2 at compile time; CSE reuses a value already computed; unrolling replicates a loop body. Related loop-level strength reduction turns i*8 recomputed each iteration into an accumulator incremented by 8."
+      },
+      {
+        "prompt": "Given  d = (a + b) * c;  e = (a + b) * f;  with no intervening writes to a or b, which optimisation computes a + b only once?",
+        "options": [
+          "Dead code elimination",
+          "Common subexpression elimination",
+          "Copy propagation",
+          "Peephole optimisation"
+        ],
+        "answer": 1,
+        "explain": "a + b appears twice with identical, unmodified operands, so it is a common subexpression: the compiler computes t = a + b once and reuses t in both statements. Dead code elimination removes computations whose results are never used; copy propagation replaces x with y after x = y. CSE is why hand-hoisting repeated expressions rarely helps a modern optimising compiler."
+      },
+      {
+        "prompt": "Why are lexers specified with regular expressions but parsers with context-free grammars?",
+        "options": [
+          "Regular expressions are Turing-complete but slower, so they are reserved for small jobs",
+          "Token shapes need no nesting so finite automata suffice; program structure nests arbitrarily deep, which needs a stack",
+          "CFGs cannot describe identifiers or numeric literals",
+          "It is purely historical; either formalism works for both jobs"
+        ],
+        "answer": 1,
+        "explain": "Tokens (identifiers, numbers, operators) have flat, finite structure, exactly what regular languages capture, and DFAs scan them in linear time with O(1) state. Program syntax has unbounded nesting (expressions inside expressions, blocks inside blocks), which finite automata provably cannot track but a pushdown automaton -- equivalently a CFG -- can. The split is a complexity-for-power trade made on principle, not history: use the weakest formalism that does each job."
+      }
+    ]
+  },
+  {
+    "domain": "core",
+    "topic": "Digital Logic: K-maps, Flip-flops and FSMs",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "F(A,B,C) = sum of minterms (0, 2, 4, 6). After K-map simplification, F equals:",
+        "options": ["A'", "B'", "C'", "A'B'"],
+        "answer": 2,
+        "explain": "Write the minterms in binary (ABC): 000, 010, 100, 110. A takes both values, B takes both values, but C = 0 in all four. The four cells form a single group of 4 covering everything where C = 0, so F = C'. On the K-map this is one column-pair; grouping all four cells at once avoids the beginner mistake of writing two 2-cell terms like A'C' + AC'."
+      },
+      {
+        "prompt": "You need a counter that cycles through 10 distinct states (a decade counter). What is the minimum number of flip-flops?",
+        "options": ["3", "4", "5", "10"],
+        "answer": 1,
+        "explain": "n flip-flops give 2^n states. 2^3 = 8 < 10, but 2^4 = 16 >= 10, so 4 flip-flops are needed; the counter uses 10 of the 16 states and reset logic skips the other 6. General rule: n = ceil(log2(number of states))."
+      },
+      {
+        "prompt": "A J-K flip-flop has J = 1 and K = 1 permanently. On every active clock edge, the output Q:",
+        "options": ["Sets to 1", "Resets to 0", "Toggles", "Holds its previous value"],
+        "answer": 2,
+        "explain": "The J-K characteristic: J=0,K=0 hold; J=1,K=0 set; J=0,K=1 reset; J=1,K=1 toggle (Q next = Q'). The toggle mode is exactly why J-K (and T) flip-flops build counters: each stage wired to toggle halves the frequency of its clock input."
+      },
+      {
+        "prompt": "In a half adder for bits A and B, the Sum and Carry outputs are:",
+        "options": [
+          "Sum = A AND B, Carry = A XOR B",
+          "Sum = A XOR B, Carry = A AND B",
+          "Sum = A OR B, Carry = A AND B",
+          "Sum = A XOR B, Carry = A OR B"
+        ],
+        "answer": 1,
+        "explain": "Check the truth table: 0+0 = 0 carry 0; 0+1 = 1+0 = 1 carry 0; 1+1 = 0 carry 1. Sum is 1 when the inputs differ -- that is XOR; Carry is 1 only when both are 1 -- that is AND. A full adder chains this idea with a carry-in: Sum = A xor B xor Cin, Cout = AB + Cin(A xor B)."
+      },
+      {
+        "prompt": "What is the 8-bit two's complement representation of -37?",
+        "options": ["11011011", "11011010", "10100101", "11100101"],
+        "answer": 0,
+        "explain": "+37 = 32 + 4 + 1 = 00100101. Invert every bit: 11011010. Add 1: 11011011 (0xDB). Verify: 11011011 as unsigned is 219, and 219 - 256 = -37. The one-bits-flipped-but-forgot-to-add-1 trap is option b."
+      },
+      {
+        "prompt": "A 3-stage ripple counter is clocked at 8 MHz. The output frequency of the final flip-flop is:",
+        "options": ["24 MHz", "4 MHz", "2 MHz", "1 MHz"],
+        "answer": 3,
+        "explain": "Each toggle flip-flop divides frequency by 2, and the stages cascade: 8 MHz -> 4 MHz -> 2 MHz -> 1 MHz after the third stage. An n-stage ripple counter divides by 2^n = 8 here. (The cost of the ripple design: each stage's delay accumulates, so the final output changes 3 propagation delays after the clock edge.)"
+      },
+      {
+        "prompt": "How many select lines does an 8-to-1 multiplexer need?",
+        "options": ["2", "3", "4", "8"],
+        "answer": 1,
+        "explain": "The select lines form a binary code choosing one of 8 inputs: 2^3 = 8, so 3 select lines. In general a 2^n-to-1 MUX needs n select lines. Bonus fact used in exams: an 8:1 MUX can implement ANY 3-variable Boolean function by wiring each data input to the function's value for that minterm."
+      },
+      {
+        "prompt": "A vendor's board gives you an unlimited supply of only ONE gate type, from which you must build any logic circuit. Which gate types would each suffice alone?",
+        "options": [
+          "AND or OR",
+          "XOR or XNOR",
+          "NAND or NOR",
+          "NOT only"
+        ],
+        "answer": 2,
+        "explain": "NAND and NOR are the universal gates: each can build NOT (tie inputs together), then AND/OR follow by De Morgan. AND/OR alone cannot produce inversion; XOR alone cannot produce AND; NOT alone cannot combine signals. This is why early computers (and flash-memory logic) standardised on NAND: one manufacturable primitive builds everything."
+      },
+      {
+        "prompt": "In a sequence-detector FSM, machine M1's output depends only on the current state, while M2's output depends on the current state AND the current input. Classify them:",
+        "options": [
+          "M1 is Mealy, M2 is Moore",
+          "M1 is Moore, M2 is Mealy",
+          "Both are Moore machines",
+          "M2 is not a valid finite state machine"
+        ],
+        "answer": 1,
+        "explain": "Moore: output is a function of state alone (written inside the state bubble); Mealy: output is a function of state and input (written on the transition arc). Practical consequence: a Mealy detector can assert its output in the same cycle the final input symbol arrives and often needs one fewer state; the Moore version's output is glitch-free but one cycle later."
+      },
+      {
+        "prompt": "A flip-flop has clock-to-Q delay 2 ns and setup time 1 ns; the combinational logic between registers takes 5 ns. The maximum clock frequency is:",
+        "options": ["200 MHz", "142.9 MHz", "125 MHz", "100 MHz"],
+        "answer": 2,
+        "explain": "The minimum clock period must fit clock-to-Q + logic + setup = 2 + 5 + 1 = 8 ns, so f_max = 1 / 8 ns = 125 MHz. Leaving out the setup time gives the wrong 142.9 MHz; leaving out clock-to-Q gives 166 MHz. Hold time does not appear in this equation -- it constrains the SHORTEST path, not the clock speed."
+      }
+    ]
+  },
+  {
+    "domain": "core",
+    "topic": "Software Engineering and Discrete Mathematics",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "A startup's client can only describe rough goals and expects to change features every few weeks after seeing demos. Which development approach fits best?",
+        "options": [
+          "Waterfall, to force the client to finalise requirements first",
+          "An iterative/Agile process delivering working increments and absorbing changing requirements",
+          "Big-bang integration after 12 months of development",
+          "The V-model with all test plans fixed upfront"
+        ],
+        "answer": 1,
+        "explain": "Waterfall and the V-model assume requirements can be frozen early and changed only at high cost -- the opposite of this client. Iterative development ships a usable increment every few weeks, gets feedback while change is cheap, and re-plans continuously. Waterfall still fits genuinely fixed-requirement, high-ceremony domains (avionics, regulatory), which is why option a is plausible but wrong here."
+      },
+      {
+        "prompt": "A function's control-flow graph has 9 edges, 7 nodes, and 1 connected component. Its cyclomatic complexity, and what that number means for testing, is:",
+        "options": [
+          "2; the number of loops in the function",
+          "4; an upper bound on statement coverage tests",
+          "4; the number of linearly independent paths, a sensible minimum for branch-covering test cases",
+          "16; the total number of paths through the function"
+        ],
+        "answer": 2,
+        "explain": "V(G) = E - N + 2P = 9 - 7 + 2*1 = 4. Cyclomatic complexity counts linearly independent paths through the code, and McCabe's guidance is to write at least that many tests to cover the decision structure. Equivalent shortcut: number of decision points + 1. It is not the count of ALL paths (which loops make unbounded)."
+      },
+      {
+        "prompt": "After a change to the payment module, a previously fixed bug in the invoice module resurfaces. Which testing practice is designed to catch exactly this?",
+        "options": [
+          "Unit testing of the payment module only",
+          "Regression testing: re-running the existing test suite after every change",
+          "Acceptance testing with the customer",
+          "Stress testing under peak load"
+        ],
+        "answer": 1,
+        "explain": "Regression testing re-runs previously passing tests to detect features broken by new changes -- precisely the resurfaced invoice bug. The deeper practice: every bug fix should add a test that reproduces the bug, so the suite permanently guards against its return. Modern CI pipelines automate this on every commit."
+      },
+      {
+        "prompt": "Module A reaches directly into module B's internal data structures, and B's functions each do five unrelated jobs. What should a redesign aim for?",
+        "options": [
+          "Higher coupling and higher cohesion",
+          "Lower coupling and lower cohesion",
+          "Lower coupling and higher cohesion",
+          "Merge A and B into one module to remove the interface"
+        ],
+        "answer": 2,
+        "explain": "A touching B's internals is tight (content) coupling: changes to B ripple into A. B's grab-bag functions show low cohesion: unrelated responsibilities bundled together. Good design minimises coupling (narrow, explicit interfaces) and maximises cohesion (each module does one thing). Merging the modules (option d) maximises coupling instead of removing it."
+      },
+      {
+        "prompt": "A team wants to catch defects before code reaches the test phase and to spread knowledge of the codebase across members. Which practice most directly serves both goals?",
+        "options": [
+          "Peer code review of every change",
+          "Doubling the QA team's size",
+          "Longer release cycles",
+          "Rewriting modules in a newer language"
+        ],
+        "answer": 0,
+        "explain": "Code review inspects changes before they merge, catching defects at the cheapest possible stage, and the reviewer necessarily learns the code being reviewed, spreading ownership. Industry data (from Fagan's inspections onward) consistently shows review finds a large share of defects at lower cost than downstream testing. The other options address neither goal directly."
+      },
+      {
+        "prompt": "At a kickoff meeting, each of the 12 team members shakes hands exactly once with every other member. How many handshakes occur?",
+        "options": ["144", "132", "66", "72"],
+        "answer": 2,
+        "explain": "Each handshake is an unordered pair of distinct people: C(12,2) = 12*11/2 = 66. The trap answer 132 counts ordered pairs (12*11), double-counting each handshake once per participant. Same formula gives the number of edges in a complete graph K12."
+      },
+      {
+        "prompt": "\"If it rains, the match is cancelled.\" Which statement is logically equivalent (the contrapositive)?",
+        "options": [
+          "If the match is cancelled, it rained",
+          "If it does not rain, the match is not cancelled",
+          "If the match is not cancelled, it did not rain",
+          "The match is cancelled only if it rains"
+        ],
+        "answer": 2,
+        "explain": "p -> q is equivalent to (not q) -> (not p): if the match is NOT cancelled, it did NOT rain. Option a is the converse and option b the inverse; neither is equivalent (the match might be cancelled for other reasons). This equivalence is the backbone of proof by contraposition."
+      },
+      {
+        "prompt": "In a class of 60 students, 40 drink tea, 30 drink coffee, and 15 drink both. How many drink neither?",
+        "options": ["5", "10", "15", "20"],
+        "answer": 0,
+        "explain": "Inclusion-exclusion: |Tea or Coffee| = 40 + 30 - 15 = 55 (adding the sets counts the 15 in both twice, so subtract once). Neither = 60 - 55 = 5. Forgetting to subtract the overlap gives 70 drinkers, an impossibility that signals the mistake."
+      },
+      {
+        "prompt": "An undirected graph has 10 edges. The sum of the degrees of all its vertices is:",
+        "options": ["10", "20", "Depends on the number of vertices", "Cannot be determined"],
+        "answer": 1,
+        "explain": "The handshaking lemma: every edge contributes exactly 2 to the total degree (one at each endpoint), so the sum of degrees = 2 * |E| = 20 regardless of how many vertices there are. Useful corollary tested often: the number of odd-degree vertices in any graph is even."
+      },
+      {
+        "prompt": "What is the minimum number of employees a company must have to GUARANTEE at least two share the same birth month?",
+        "options": ["12", "13", "24", "2"],
+        "answer": 1,
+        "explain": "Pigeonhole principle: 12 months are the pigeonholes. With 12 employees each month could be used exactly once, so no guarantee; with 13, some month must repeat. In general, n+1 pigeons in n holes force a collision. Note the word 'guarantee': 2 employees only make a shared month possible, not certain."
+      }
+    ]
+  }
+]

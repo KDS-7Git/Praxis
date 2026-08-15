@@ -1,0 +1,114 @@
+[
+  {
+    "slug": "c-pointer-reverse-word",
+    "title": "Reverse a word with two pointers",
+    "language": "c",
+    "difficulty": "beginner",
+    "prompt": "Read one word (no spaces, at most 200 characters) and print it reversed -- **without** any library reverse and without array indexing. This is pointer walking, the bread and butter of C strings.\n\nThe technique:\n\n1. Walk a `right` pointer forward until it hits the `'\\0'` terminator, then step back one -- it now points at the last real character.\n2. Keep a `left` pointer at the start. While `left < right`, swap `*left` and `*right`, then move both inwards.\n\nA single-character word must survive unchanged (the loop body never runs because `left < right` is false immediately).\n\nInput: one word on stdin.\nOutput: the reversed word followed by a newline.\n\nExample:\n```\nInput     Output\nhello     olleh\n```",
+    "starter": "#include <stdio.h>\n\nint main(void) {\n    char buf[256];\n    if (scanf(\"%255s\", buf) != 1)\n        return 1;\n    /* TODO: walk a right pointer to the terminator,\n       then swap *left / *right moving inwards. */\n    printf(\"%s\\n\", buf);\n    return 0;\n}\n",
+    "inputs": [
+      "hello\n",
+      "a\n",
+      "interview\n"
+    ],
+    "solution": "#include <stdio.h>\n\nint main(void) {\n    char buf[256];\n    if (scanf(\"%255s\", buf) != 1)\n        return 1;\n    char *left = buf;\n    char *right = buf;\n    while (*right != '\\0')      /* walk to the terminator */\n        right++;\n    right--;                    /* last real character */\n    while (left < right) {\n        char tmp = *left;\n        *left = *right;\n        *right = tmp;\n        left++;\n        right--;\n    }\n    printf(\"%s\\n\", buf);\n    return 0;\n}\n"
+  },
+  {
+    "slug": "c-popcount-kernighan",
+    "title": "Count set bits the Kernighan way",
+    "language": "c",
+    "difficulty": "beginner",
+    "prompt": "For each integer on stdin (until EOF), print how many bits are set in its **32-bit two's-complement** representation, in the format `value -> bits`.\n\nUse Kernighan's trick: `x &= x - 1` clears the lowest set bit, so the loop runs once per set bit instead of once per bit position:\n\n```c\nwhile (x) { x &= x - 1; bits++; }\n```\n\nThe interesting case is negatives. Cast the value to `uint32_t` first: two's complement means `-1` becomes `0xFFFFFFFF`, so it must print `-1 -> 32`. (Never bit-loop on a signed negative -- right-shifting it is implementation-defined; converting to unsigned is well defined.)\n\nInput: whitespace-separated integers, read until EOF.\nOutput: one `value -> bits` line per integer, in input order.\n\nExample:\n```\nInput        Output\n0 1 7 255    0 -> 0\n             1 -> 1\n             7 -> 3\n             255 -> 8\n```",
+    "starter": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void) {\n    long long v;\n    while (scanf(\"%lld\", &v) == 1) {\n        uint32_t x = (uint32_t)v;   /* two's complement view */\n        int bits = 0;\n        /* TODO: Kernighan loop: x &= x - 1 clears lowest set bit */\n        printf(\"%lld -> %d\\n\", v, bits);\n    }\n    return 0;\n}\n",
+    "inputs": [
+      "0 1 7 255\n",
+      "1024 1023 -1\n",
+      "5\n"
+    ],
+    "solution": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void) {\n    long long v;\n    while (scanf(\"%lld\", &v) == 1) {\n        uint32_t x = (uint32_t)v;   /* two's complement view of negatives */\n        int bits = 0;\n        while (x) {\n            x &= x - 1;             /* clears the lowest set bit */\n            bits++;\n        }\n        printf(\"%lld -> %d\\n\", v, bits);\n    }\n    return 0;\n}\n"
+  },
+  {
+    "slug": "c-struct-best-student",
+    "title": "Best student via structs",
+    "language": "c",
+    "difficulty": "intermediate",
+    "prompt": "Read student records into a `struct` and report who has the best average.\n\nInput:\n- Line 1: integer N (1 <= N <= 100), the number of students.\n- Then N lines: `name m1 m2 m3` -- a one-word name (max 63 chars) and three integer marks.\n\nOutput: one line, `best=<name> avg=<average to 2 decimals>`.\n\nIf two students tie on average, the one who appears **first** wins -- so replace the champion only on a **strictly greater** average.\n\nC specifics to practise:\n- Define `struct student { char name[64]; int marks[3]; };` and scan straight into its fields (`s.name` decays to `char *`; the marks need `&`).\n- Bound the string read with `%63s` -- one less than the buffer, because scanf appends `'\\0'`.\n- Compute the average in `double`: `(m0 + m1 + m2) / 3.0` -- dividing by `3` would truncate.\n\nExample:\n```\nInput               Output\n2                   best=Asha avg=90.00\nAsha 80 90 100\nBilal 95 85 80\n```",
+    "starter": "#include <stdio.h>\n\nstruct student {\n    char name[64];\n    int marks[3];\n};\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1 || n <= 0)\n        return 1;\n    /* TODO: scan each record into a struct student,\n       track the best average (strictly greater replaces). */\n    return 0;\n}\n",
+    "inputs": [
+      "3\nAsha 80 90 100\nBilal 95 95 95\nChitra 60 70 80\n",
+      "2\nDev 80 80 80\nEsha 90 70 80\n",
+      "1\nFarid 33 44 55\n"
+    ],
+    "solution": "#include <stdio.h>\n\nstruct student {\n    char name[64];\n    int marks[3];\n};\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1 || n <= 0)\n        return 1;\n    struct student best = {{0}, {0}};\n    double best_avg = -1.0;\n    for (int i = 0; i < n; i++) {\n        struct student s;\n        if (scanf(\"%63s %d %d %d\", s.name, &s.marks[0], &s.marks[1], &s.marks[2]) != 4)\n            return 1;\n        double avg = (s.marks[0] + s.marks[1] + s.marks[2]) / 3.0;\n        if (avg > best_avg) {       /* strictly greater: first of a tie wins */\n            best_avg = avg;\n            best = s;\n        }\n    }\n    printf(\"best=%s avg=%.2f\\n\", best.name, best_avg);\n    return 0;\n}\n"
+  },
+  {
+    "slug": "c-dynamic-array-growth",
+    "title": "Growable array with realloc",
+    "language": "c",
+    "difficulty": "intermediate",
+    "prompt": "Read N and then N integers -- but N can be anything, so a fixed `int arr[1000]` is not acceptable. Store the values in a heap array that starts small (capacity 4) and **doubles with `realloc` whenever it fills**; that doubling is what makes appends amortised O(1).\n\nInput:\n- Line 1: integer N (N >= 1).\n- Then N whitespace-separated integers.\n\nOutput:\n- Line 1: `count=<N> sum=<sum of all values>`\n- Line 2: the values in **reverse** order, space-separated.\n\nThe realloc discipline to practise:\n- Assign to a temporary first: `int *bigger = realloc(data, ...)`. If realloc fails it returns NULL but the old block is still yours to free -- `data = realloc(data, ...)` leaks it on failure.\n- `free` the array before every exit path, success included.\n- Keep the sum in `long long`; N large ints can overflow `int`.\n\nExample:\n```\nInput          Output\n5              count=5 sum=15\n1 2 3 4 5      5 4 3 2 1\n```",
+    "starter": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1 || n <= 0)\n        return 1;\n    size_t cap = 4;\n    int *data = malloc(cap * sizeof *data);\n    if (!data)\n        return 1;\n    /* TODO: read n values, doubling cap with realloc when full;\n       then print count/sum and the values reversed; free the array. */\n    free(data);\n    return 0;\n}\n",
+    "inputs": [
+      "5\n1 2 3 4 5\n",
+      "8\n10 -2 33 7 0 5 5 9\n",
+      "1\n42\n"
+    ],
+    "solution": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1 || n <= 0)\n        return 1;\n    size_t cap = 4;\n    int *data = malloc(cap * sizeof *data);\n    if (!data)\n        return 1;\n    long long sum = 0;\n    for (int i = 0; i < n; i++) {\n        if ((size_t)i == cap) {\n            cap *= 2;                       /* amortised O(1) growth */\n            int *bigger = realloc(data, cap * sizeof *bigger);\n            if (!bigger) {\n                free(data);                 /* realloc failure leaves old block alive */\n                return 1;\n            }\n            data = bigger;\n        }\n        if (scanf(\"%d\", &data[i]) != 1) {\n            free(data);\n            return 1;\n        }\n        sum += data[i];\n    }\n    printf(\"count=%d sum=%lld\\n\", n, sum);\n    for (int i = n - 1; i >= 0; i--)\n        printf(\"%d%c\", data[i], i == 0 ? '\\n' : ' ');\n    free(data);\n    return 0;\n}\n"
+  },
+  {
+    "slug": "c-strtok-words-per-line",
+    "title": "Words per line with strtok",
+    "language": "c",
+    "difficulty": "intermediate",
+    "prompt": "Read stdin line by line with `fgets` and, for every line, print how many whitespace-separated words it contains, as `line <number>: <count> words` (lines numbered from 1). A blank line has 0 words.\n\nThis teaches the real `strtok` contract:\n\n- First call: `strtok(line, \" \\t\\n\")` -- pass the buffer.\n- Every following call: `strtok(NULL, \" \\t\\n\")` -- NULL means \"continue in the same string\".\n- It returns NULL when the string is exhausted, and it **mutates the buffer** (writes `'\\0'` over delimiters) -- fine here, but the reason you never pass it a string literal.\n- Runs of delimiters collapse: `\"  a   b  \"` is 2 tokens, and a line of only spaces yields 0 tokens straight away.\n\nInclude `\\n` in the delimiter set or the newline `fgets` keeps will glue itself onto the last word.\n\nExample:\n```\nInput                  Output\nthe quick brown fox    line 1: 4 words\njumps over             line 2: 2 words\n```",
+    "starter": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char line[1024];\n    int lineno = 0;\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        lineno++;\n        int words = 0;\n        /* TODO: strtok(line, \" \\t\\n\") once, then strtok(NULL, ...) */\n        printf(\"line %d: %d words\\n\", lineno, words);\n    }\n    return 0;\n}\n",
+    "inputs": [
+      "the quick brown fox\njumps over the lazy dog\n",
+      "one\n\ntwo three\n",
+      "   spaced   out   \n"
+    ],
+    "solution": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char line[1024];\n    int lineno = 0;\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        lineno++;\n        int words = 0;\n        char *tok = strtok(line, \" \\t\\n\");\n        while (tok != NULL) {\n            words++;\n            tok = strtok(NULL, \" \\t\\n\");\n        }\n        printf(\"line %d: %d words\\n\", lineno, words);\n    }\n    return 0;\n}\n"
+  },
+  {
+    "slug": "c-matrix-transpose-pointers",
+    "title": "Matrix transpose with pointer arithmetic",
+    "language": "c",
+    "difficulty": "intermediate",
+    "prompt": "Read an R x C integer matrix and print its transpose (C rows of R values, space-separated) -- storing the matrix in **one flat `malloc` block** and addressing it with pointer arithmetic only, no `m[i][j]`.\n\nInput:\n- Line 1: `R C` (both >= 1).\n- Then R x C integers in row-major order.\n\nOutput: the C x R transpose, one row per line, values space-separated.\n\nThe C lessons here:\n- Row-major addressing: element (row, col) of an R x C matrix lives at `*(m + row * C + col)`. The transpose loop just swaps which index runs fastest.\n- Allocate `malloc((size_t)r * (size_t)c * sizeof *m)` -- casting **before** the multiply avoids int overflow for large matrices, and `sizeof *m` stays correct if the element type ever changes.\n- One malloc, one free.\n\nExample:\n```\nInput      Output\n2 3        1 4\n1 2 3      2 5\n4 5 6      3 6\n```",
+    "starter": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int r, c;\n    if (scanf(\"%d %d\", &r, &c) != 2 || r <= 0 || c <= 0)\n        return 1;\n    int *m = malloc((size_t)r * (size_t)c * sizeof *m);\n    if (!m)\n        return 1;\n    /* TODO: read r*c values via *(m + i), then print the transpose\n       using *(m + row * c + col); free m. */\n    free(m);\n    return 0;\n}\n",
+    "inputs": [
+      "2 3\n1 2 3\n4 5 6\n",
+      "3 3\n1 2 3\n4 5 6\n7 8 9\n",
+      "1 4\n9 8 7 6\n"
+    ],
+    "solution": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int r, c;\n    if (scanf(\"%d %d\", &r, &c) != 2 || r <= 0 || c <= 0)\n        return 1;\n    int *m = malloc((size_t)r * (size_t)c * sizeof *m);\n    if (!m)\n        return 1;\n    for (int i = 0; i < r * c; i++) {\n        if (scanf(\"%d\", m + i) != 1) {\n            free(m);\n            return 1;\n        }\n    }\n    for (int col = 0; col < c; col++) {\n        for (int row = 0; row < r; row++)\n            printf(\"%d%c\", *(m + row * c + col), row == r - 1 ? '\\n' : ' ');\n    }\n    free(m);\n    return 0;\n}\n"
+  },
+  {
+    "slug": "c-union-int-bytes",
+    "title": "Peek at an int's bytes with a union",
+    "language": "c",
+    "difficulty": "advanced",
+    "prompt": "How does a 32-bit integer actually sit in memory? Overlay it with a byte array using a union and look:\n\n```c\nunion probe {\n    uint32_t value;\n    uint8_t  bytes[4];\n};\n```\n\nWriting `value` and then reading `bytes` shows the storage order directly (reading a different union member than last written is explicitly allowed in C -- this is the idiomatic type-punning tool).\n\nInput: hexadecimal 32-bit values (no `0x` prefix, e.g. `DEADBEEF`), whitespace-separated, until EOF. Read them with `scanf(\"%lx\", ...)` into an `unsigned long`, then truncate to `uint32_t`.\n\nOutput:\n- For each value: `0x<VALUE> -> b0 b1 b2 b3` where `<VALUE>` is the value as 8 upper-case hex digits and b0..b3 are `bytes[0]`..`bytes[3]` as 2-digit upper-case hex.\n- After all values, one line: `little-endian` or `big-endian`, decided by storing 1 and checking whether `bytes[0] == 1`.\n\nOn x86-64 and ARM Linux (where this judge runs) the least-significant byte comes first, so `12345678` prints `78 56 34 12` -- little-endian.\n\nExample:\n```\nInput       Output\n12345678    0x12345678 -> 78 56 34 12\n            little-endian\n```",
+    "starter": "#include <stdio.h>\n#include <stdint.h>\n\nunion probe {\n    uint32_t value;\n    uint8_t bytes[4];\n};\n\nint main(void) {\n    unsigned long in;\n    while (scanf(\"%lx\", &in) == 1) {\n        union probe p;\n        p.value = (uint32_t)in;\n        /* TODO: print p.value as 0x%08X, then p.bytes[0..3] as %02X */\n    }\n    /* TODO: store 1 in a probe and report little-/big-endian */\n    return 0;\n}\n",
+    "inputs": [
+      "12345678\n",
+      "DEADBEEF 00000001\n",
+      "FF\n"
+    ],
+    "solution": "#include <stdio.h>\n#include <stdint.h>\n\nunion probe {\n    uint32_t value;\n    uint8_t bytes[4];\n};\n\nint main(void) {\n    unsigned long in;\n    while (scanf(\"%lx\", &in) == 1) {\n        union probe p;\n        p.value = (uint32_t)in;\n        printf(\"0x%08X ->\", p.value);\n        for (int i = 0; i < 4; i++)\n            printf(\" %02X\", p.bytes[i]);\n        printf(\"\\n\");\n    }\n    union probe e;\n    e.value = 1;\n    printf(\"%s-endian\\n\", e.bytes[0] == 1 ? \"little\" : \"big\");\n    return 0;\n}\n"
+  },
+  {
+    "slug": "c-linked-list-lifecycle",
+    "title": "Linked list: build, print, free",
+    "language": "c",
+    "difficulty": "advanced",
+    "prompt": "Read integers until EOF and append each to a singly linked list, then print the list and its length, then free every node. The full lifecycle -- because a list you can build but not free is half an exercise.\n\nInput: whitespace-separated integers until EOF (at least one).\n\nOutput:\n- Line 1: the values joined by ` -> `, e.g. `3 -> 1 -> 4`.\n- Line 2: `length=<count>`.\n\nThe C craft to practise:\n- O(1) append with a **tail pointer**: first node becomes both head and tail; afterwards `tail->next = n; tail = n;`. No walking the list per insert.\n- `malloc(sizeof *n)` -- sized from the pointee, immune to renaming the struct.\n- The free loop must save `p->next` **before** `free(p)`; reading `p->next` after freeing is use-after-free:\n\n```c\nwhile (p) { struct node *next = p->next; free(p); p = next; }\n```\n\nExample:\n```\nInput        Output\n3 1 4 1 5    3 -> 1 -> 4 -> 1 -> 5\n             length=5\n```",
+    "starter": "#include <stdio.h>\n#include <stdlib.h>\n\nstruct node {\n    int value;\n    struct node *next;\n};\n\nint main(void) {\n    struct node *head = NULL, *tail = NULL;\n    int x, count = 0;\n    while (scanf(\"%d\", &x) == 1) {\n        /* TODO: malloc a node, append via the tail pointer */\n        count++;\n    }\n    /* TODO: print 'a -> b -> c', then length=count,\n       then free every node (save next before free!). */\n    return 0;\n}\n",
+    "inputs": [
+      "3 1 4 1 5\n",
+      "42\n",
+      "10 20 30\n"
+    ],
+    "solution": "#include <stdio.h>\n#include <stdlib.h>\n\nstruct node {\n    int value;\n    struct node *next;\n};\n\nint main(void) {\n    struct node *head = NULL, *tail = NULL;\n    int x, count = 0;\n    while (scanf(\"%d\", &x) == 1) {\n        struct node *n = malloc(sizeof *n);\n        if (!n)\n            return 1;\n        n->value = x;\n        n->next = NULL;\n        if (tail)\n            tail->next = n;     /* O(1) append */\n        else\n            head = n;\n        tail = n;\n        count++;\n    }\n    for (struct node *p = head; p != NULL; p = p->next)\n        printf(\"%d%s\", p->value, p->next ? \" -> \" : \"\\n\");\n    printf(\"length=%d\\n\", count);\n    struct node *p = head;\n    while (p) {\n        struct node *next = p->next;    /* save before free */\n        free(p);\n        p = next;\n    }\n    return 0;\n}\n"
+  }
+]

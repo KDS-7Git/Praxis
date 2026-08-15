@@ -1,0 +1,170 @@
+[
+  {
+    "slug": "sql-affordable-products",
+    "title": "Affordable products",
+    "language": "sql",
+    "difficulty": "beginner",
+    "prompt": "A small store keeps its catalogue in one table:\n\n```sql\nCREATE TABLE products (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  category TEXT NOT NULL,\n  price INTEGER NOT NULL   -- rupees\n);\n```\n\nList every product that costs strictly less than 1000 rupees. A product priced at exactly 1000 must NOT appear.\n\nOutput columns, in this order: `name`, `price`.\n\nOrder rows by `price` ascending; break price ties by `name` ascending.\n\nThe judge runs your query in sqlite3's default list mode, so a row prints as `Mouse pad|249`. Just SELECT the two columns in order and let sqlite3 format them.",
+    "starter": "-- products(id, name, category, price)\n-- List name, price for products cheaper than 1000,\n-- ordered by price then name.\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE products (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  category TEXT NOT NULL,\n  price INTEGER NOT NULL\n);\nINSERT INTO products VALUES\n  (1, 'USB-C cable', 'accessories', 349),\n  (2, 'Mechanical keyboard', 'peripherals', 4599),\n  (3, 'Mouse pad', 'accessories', 249),\n  (4, 'Webcam', 'peripherals', 1000),\n  (5, 'Laptop stand', 'accessories', 899),\n  (6, 'HDMI adapter', 'accessories', 599);\n",
+      "CREATE TABLE products (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  category TEXT NOT NULL,\n  price INTEGER NOT NULL\n);\nINSERT INTO products VALUES\n  (1, 'Sticker pack', 'merch', 99),\n  (2, 'Keycap set', 'peripherals', 799),\n  (3, 'Cable organiser', 'accessories', 199),\n  (4, 'Phone grip', 'merch', 149);\n",
+      "CREATE TABLE products (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  category TEXT NOT NULL,\n  price INTEGER NOT NULL\n);\nINSERT INTO products VALUES\n  (1, 'Monitor 27in', 'displays', 15999),\n  (2, 'Desk mat', 'accessories', 999),\n  (3, 'Dock station', 'peripherals', 8999);\n"
+    ],
+    "solution": "SELECT name, price\nFROM products\nWHERE price < 1000\nORDER BY price, name;"
+  },
+  {
+    "slug": "sql-city-order-totals",
+    "title": "Order totals per city",
+    "language": "sql",
+    "difficulty": "beginner",
+    "prompt": "Every order a food-delivery app receives lands in one table:\n\n```sql\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  city TEXT NOT NULL,\n  amount INTEGER NOT NULL   -- rupees\n);\n```\n\nProduce one row per city with how many orders it placed and how much it spent in total.\n\nOutput columns, in this order: `city`, `order_count`, `total_amount`.\n\nOrder rows by `city` ascending.\n\nRows print in sqlite3 list mode, e.g. `Delhi|3|1950`.",
+    "starter": "-- orders(id, city, amount)\n-- One row per city: city, order_count, total_amount,\n-- ordered by city.\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  city TEXT NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO orders VALUES\n  (1, 'Delhi', 1200),\n  (2, 'Mumbai', 800),\n  (3, 'Delhi', 450),\n  (4, 'Pune', 2000),\n  (5, 'Mumbai', 1500),\n  (6, 'Delhi', 300);\n",
+      "CREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  city TEXT NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO orders VALUES\n  (1, 'Chennai', 999),\n  (2, 'Kolkata', 100),\n  (3, 'Kolkata', 100),\n  (4, 'Chennai', 1),\n  (5, 'Bengaluru', 5000);\n",
+      "CREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  city TEXT NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO orders VALUES\n  (1, 'Jaipur', 750),\n  (2, 'Jaipur', 250);\n"
+    ],
+    "solution": "SELECT city, COUNT(*) AS order_count, SUM(amount) AS total_amount\nFROM orders\nGROUP BY city\nORDER BY city;"
+  },
+  {
+    "slug": "sql-prolific-authors",
+    "title": "Prolific authors",
+    "language": "sql",
+    "difficulty": "beginner",
+    "prompt": "A library catalogue stores one row per book:\n\n```sql\nCREATE TABLE books (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL,\n  author TEXT NOT NULL\n);\n```\n\nFind every author with **at least 2** books in the catalogue, together with their book count. Authors with a single book must not appear -- and remember that a filter on an aggregate belongs in `HAVING`, not `WHERE`.\n\nOutput columns, in this order: `author`, `book_count`.\n\nOrder rows by `book_count` descending, then `author` ascending.\n\nRows print in sqlite3 list mode, e.g. `Martin|3`.",
+    "starter": "-- books(id, title, author)\n-- Authors with >= 2 books: author, book_count,\n-- ordered by book_count DESC, then author.\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE books (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL,\n  author TEXT NOT NULL\n);\nINSERT INTO books VALUES\n  (1, 'The Pragmatic Programmer', 'Hunt'),\n  (2, 'Clean Code', 'Martin'),\n  (3, 'Clean Architecture', 'Martin'),\n  (4, 'Refactoring', 'Fowler'),\n  (5, 'Analysis Patterns', 'Fowler'),\n  (6, 'Domain-Driven Design', 'Evans'),\n  (7, 'Agile Software Development', 'Martin');\n",
+      "CREATE TABLE books (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL,\n  author TEXT NOT NULL\n);\nINSERT INTO books VALUES\n  (1, 'Monsoon Algorithms', 'Iyer'),\n  (2, 'Graph Safari', 'Das'),\n  (3, 'Recursion Diaries', 'Iyer'),\n  (4, 'Bitwise Tales', 'Das'),\n  (5, 'The Lone Compiler', 'Rao');\n",
+      "CREATE TABLE books (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL,\n  author TEXT NOT NULL\n);\nINSERT INTO books VALUES\n  (1, 'Kernel Notes', 'Mehta'),\n  (2, 'Kernel Notes II', 'Mehta'),\n  (3, 'Solo Essay', 'Nair'),\n  (4, 'Another Solo', 'Pillai');\n"
+    ],
+    "solution": "SELECT author, COUNT(*) AS book_count\nFROM books\nGROUP BY author\nHAVING COUNT(*) >= 2\nORDER BY book_count DESC, author;"
+  },
+  {
+    "slug": "sql-order-receipts",
+    "title": "Order receipts",
+    "language": "sql",
+    "difficulty": "beginner",
+    "prompt": "Customers and their orders live in two tables linked by `customer_id`:\n\n```sql\nCREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL\n);\n```\n\nPrint a receipt line for every order that belongs to a known customer: the order id, the customer's name, and the amount. An order whose `customer_id` matches no customer must be dropped -- that is exactly what an INNER JOIN does.\n\nOutput columns, in this order: `id` (the order id), `name`, `amount`.\n\nOrder rows by order `id` ascending.\n\nRows print in sqlite3 list mode, e.g. `101|Asha|1200`.",
+    "starter": "-- customers(id, name); orders(id, customer_id, amount)\n-- One row per matched order: order id, customer name, amount,\n-- ordered by order id.\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO customers VALUES (1, 'Asha'), (2, 'Bilal'), (3, 'Chitra');\nINSERT INTO orders VALUES\n  (101, 1, 1200),\n  (102, 3, 500),\n  (103, 1, 750),\n  (104, 2, 90);\n",
+      "CREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO customers VALUES (1, 'Dev'), (2, 'Esha');\nINSERT INTO orders VALUES\n  (201, 2, 4000),\n  (202, 99, 999),\n  (203, 1, 150);\n",
+      "CREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO customers VALUES (7, 'Farid');\nINSERT INTO orders VALUES (301, 7, 2599);\n"
+    ],
+    "solution": "SELECT o.id, c.name, o.amount\nFROM orders o\nINNER JOIN customers c ON c.id = o.customer_id\nORDER BY o.id;"
+  },
+  {
+    "slug": "sql-spend-including-silent",
+    "title": "Total spend, silent customers included",
+    "language": "sql",
+    "difficulty": "intermediate",
+    "prompt": "Marketing wants total spend per customer -- **including customers who never ordered**, who must show `0`, not disappear.\n\n```sql\nCREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL\n);\n```\n\nAn INNER JOIN would silently drop the customers with no orders; you need a LEFT JOIN, and `SUM` over zero matched rows yields NULL, so wrap it in `COALESCE(..., 0)`.\n\nOutput columns, in this order: `name`, `total_spent`.\n\nOrder rows by `total_spent` descending, then `name` ascending.\n\nRows print in sqlite3 list mode, e.g. `Asha|1950` and `Bilal|0`.",
+    "starter": "-- customers(id, name); orders(id, customer_id, amount)\n-- Every customer with their total spend (0 if none),\n-- ordered by total_spent DESC, then name.\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO customers VALUES (1, 'Asha'), (2, 'Bilal'), (3, 'Chitra');\nINSERT INTO orders VALUES\n  (101, 1, 1200),\n  (102, 1, 750),\n  (103, 3, 500);\n",
+      "CREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO customers VALUES (1, 'Dev'), (2, 'Esha'), (3, 'Farid'), (4, 'Gita');\nINSERT INTO orders VALUES\n  (201, 2, 300),\n  (202, 2, 450),\n  (203, 4, 5000),\n  (204, 2, 250);\n",
+      "CREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO customers VALUES (1, 'Hema'), (2, 'Irfan');\n"
+    ],
+    "solution": "SELECT c.name, COALESCE(SUM(o.amount), 0) AS total_spent\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nGROUP BY c.id, c.name\nORDER BY total_spent DESC, c.name;"
+  },
+  {
+    "slug": "sql-enrolment-report",
+    "title": "Enrolment report",
+    "language": "sql",
+    "difficulty": "intermediate",
+    "prompt": "A university stores students, courses, and the enrolments that connect them:\n\n```sql\nCREATE TABLE students (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE courses (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL\n);\nCREATE TABLE enrolments (\n  student_id INTEGER NOT NULL,\n  course_id INTEGER NOT NULL,\n  score INTEGER NOT NULL\n);\n```\n\nProduce one row per enrolment showing who scored what in which course. Chain two INNER JOINs through the `enrolments` link table. Students with no enrolments and courses with no students simply do not appear.\n\nOutput columns, in this order: `name` (student), `title` (course), `score`.\n\nOrder rows by student `name` ascending, then course `title` ascending.\n\nRows print in sqlite3 list mode, e.g. `Asha|Databases|88`.",
+    "starter": "-- students(id, name); courses(id, title);\n-- enrolments(student_id, course_id, score)\n-- One row per enrolment: name, title, score,\n-- ordered by name, then title.\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE students (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE courses (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL\n);\nCREATE TABLE enrolments (\n  student_id INTEGER NOT NULL,\n  course_id INTEGER NOT NULL,\n  score INTEGER NOT NULL\n);\nINSERT INTO students VALUES (1, 'Asha'), (2, 'Bilal'), (3, 'Chitra');\nINSERT INTO courses VALUES (10, 'Databases'), (20, 'Networks'), (30, 'Operating Systems');\nINSERT INTO enrolments VALUES\n  (1, 10, 88),\n  (1, 20, 74),\n  (2, 10, 91),\n  (3, 30, 66),\n  (2, 30, 79);\n",
+      "CREATE TABLE students (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE courses (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL\n);\nCREATE TABLE enrolments (\n  student_id INTEGER NOT NULL,\n  course_id INTEGER NOT NULL,\n  score INTEGER NOT NULL\n);\nINSERT INTO students VALUES (1, 'Dev'), (2, 'Esha'), (3, 'Farid');\nINSERT INTO courses VALUES (10, 'Compilers'), (20, 'Machine Learning');\nINSERT INTO enrolments VALUES\n  (2, 20, 95),\n  (1, 10, 58);\n",
+      "CREATE TABLE students (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\nCREATE TABLE courses (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL\n);\nCREATE TABLE enrolments (\n  student_id INTEGER NOT NULL,\n  course_id INTEGER NOT NULL,\n  score INTEGER NOT NULL\n);\nINSERT INTO students VALUES (5, 'Gita');\nINSERT INTO courses VALUES (50, 'Distributed Systems');\nINSERT INTO enrolments VALUES (5, 50, 100);\n"
+    ],
+    "solution": "SELECT s.name, c.title, e.score\nFROM enrolments e\nINNER JOIN students s ON s.id = e.student_id\nINNER JOIN courses c ON c.id = e.course_id\nORDER BY s.name, c.title;"
+  },
+  {
+    "slug": "sql-top2-salaries-no-window",
+    "title": "Top 2 salaries per department (no windows)",
+    "language": "sql",
+    "difficulty": "intermediate",
+    "prompt": "Interviewers love this one: top-N per group **without** window functions.\n\n```sql\nCREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept TEXT NOT NULL,\n  salary INTEGER NOT NULL\n);\n```\n\nFor each department, list the employees with the 2 highest salaries (salaries are distinct within a department; a department with fewer than 2 employees just lists everyone it has).\n\nThe classic trick: an employee is in the top 2 of their department when **fewer than 2 colleagues in the same department earn strictly more**. Express that count as a subquery in the WHERE clause.\n\nOutput columns, in this order: `dept`, `name`, `salary`.\n\nOrder rows by `dept` ascending, then `salary` descending, then `name` ascending.\n\nRows print in sqlite3 list mode, e.g. `engineering|Asha|95000`.",
+    "starter": "-- employees(id, name, dept, salary)\n-- Top 2 earners per dept WITHOUT window functions:\n-- dept, name, salary, ordered by dept, salary DESC, name.\n-- Hint: count colleagues in the same dept who earn strictly more.\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept TEXT NOT NULL,\n  salary INTEGER NOT NULL\n);\nINSERT INTO employees VALUES\n  (1, 'Asha', 'engineering', 95000),\n  (2, 'Bilal', 'engineering', 82000),\n  (3, 'Chitra', 'engineering', 71000),\n  (4, 'Dev', 'sales', 64000),\n  (5, 'Esha', 'sales', 58000),\n  (6, 'Farid', 'sales', 51000);\n",
+      "CREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept TEXT NOT NULL,\n  salary INTEGER NOT NULL\n);\nINSERT INTO employees VALUES\n  (1, 'Gita', 'hr', 47000),\n  (2, 'Hema', 'engineering', 120000),\n  (3, 'Irfan', 'engineering', 99000),\n  (4, 'Joel', 'engineering', 88000),\n  (5, 'Kiran', 'engineering', 76000);\n",
+      "CREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept TEXT NOT NULL,\n  salary INTEGER NOT NULL\n);\nINSERT INTO employees VALUES\n  (1, 'Lata', 'support', 39000),\n  (2, 'Mohan', 'support', 42000),\n  (3, 'Neha', 'design', 65000),\n  (4, 'Om', 'design', 61000);\n"
+    ],
+    "solution": "SELECT dept, name, salary\nFROM employees AS e1\nWHERE (\n  SELECT COUNT(*)\n  FROM employees AS e2\n  WHERE e2.dept = e1.dept AND e2.salary > e1.salary\n) < 2\nORDER BY dept, salary DESC, name;"
+  },
+  {
+    "slug": "sql-delivered-big-spenders",
+    "title": "Customers with a big delivered order",
+    "language": "sql",
+    "difficulty": "intermediate",
+    "prompt": "Support wants to know which customers have at least one **delivered** order worth **500 or more**. Pending or cancelled orders do not count, however large.\n\n```sql\nCREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  city TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL,\n  status TEXT NOT NULL      -- 'delivered' | 'pending' | 'cancelled'\n);\n```\n\nUse `EXISTS` with a correlated subquery: a plain JOIN would emit one row per qualifying order, but each customer must appear **at most once** no matter how many qualifying orders they have.\n\nOutput column: `name` only.\n\nOrder rows by `name` ascending.\n\nRows print one name per line, e.g. `Asha`.",
+    "starter": "-- customers(id, name, city);\n-- orders(id, customer_id, amount, status)\n-- Names of customers having >= 1 order with\n-- status 'delivered' AND amount >= 500, each name once,\n-- ordered by name. Use EXISTS.\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  city TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL,\n  status TEXT NOT NULL\n);\nINSERT INTO customers VALUES\n  (1, 'Asha', 'Delhi'),\n  (2, 'Bilal', 'Mumbai'),\n  (3, 'Chitra', 'Pune');\nINSERT INTO orders VALUES\n  (101, 1, 900, 'delivered'),\n  (102, 2, 2500, 'pending'),\n  (103, 3, 500, 'delivered'),\n  (104, 2, 300, 'delivered');\n",
+      "CREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  city TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL,\n  status TEXT NOT NULL\n);\nINSERT INTO customers VALUES\n  (1, 'Dev', 'Kochi'),\n  (2, 'Esha', 'Surat'),\n  (3, 'Farid', 'Indore');\nINSERT INTO orders VALUES\n  (201, 1, 5000, 'cancelled'),\n  (202, 1, 499, 'delivered'),\n  (203, 2, 501, 'delivered'),\n  (204, 2, 700, 'delivered'),\n  (205, 3, 100, 'pending');\n",
+      "CREATE TABLE customers (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  city TEXT NOT NULL\n);\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY,\n  customer_id INTEGER NOT NULL,\n  amount INTEGER NOT NULL,\n  status TEXT NOT NULL\n);\nINSERT INTO customers VALUES\n  (1, 'Gita', 'Nagpur'),\n  (2, 'Hema', 'Bhopal');\nINSERT INTO orders VALUES\n  (301, 1, 650, 'delivered'),\n  (302, 2, 800, 'delivered'),\n  (303, 2, 1200, 'delivered');\n"
+    ],
+    "solution": "SELECT c.name\nFROM customers c\nWHERE EXISTS (\n  SELECT 1\n  FROM orders o\n  WHERE o.customer_id = c.id\n    AND o.status = 'delivered'\n    AND o.amount >= 500\n)\nORDER BY c.name;"
+  },
+  {
+    "slug": "sql-quarterly-pivot",
+    "title": "Quarterly sales pivot",
+    "language": "sql",
+    "difficulty": "intermediate",
+    "prompt": "Sales arrive as one row per sale, but the report needs one row per region with a column per quarter -- a pivot. SQLite has no PIVOT keyword; you build it with `SUM(CASE ...)` per column.\n\n```sql\nCREATE TABLE sales (\n  id INTEGER PRIMARY KEY,\n  region TEXT NOT NULL,\n  quarter TEXT NOT NULL,    -- 'Q1' | 'Q2' | 'Q3' | 'Q4'\n  amount INTEGER NOT NULL\n);\n```\n\nFor each region output the total for each quarter. A quarter with no sales for that region must show `0` (use `ELSE 0`, so the SUM never turns NULL).\n\nOutput columns, in this order: `region`, `q1`, `q2`, `q3`, `q4`.\n\nOrder rows by `region` ascending.\n\nRows print in sqlite3 list mode, e.g. `North|150|150|90|200`.",
+    "starter": "-- sales(id, region, quarter, amount)\n-- One row per region: region, q1, q2, q3, q4 totals\n-- (0 where a quarter has no sales), ordered by region.\n-- Hint: SUM(CASE WHEN quarter = 'Q1' THEN amount ELSE 0 END)\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE sales (\n  id INTEGER PRIMARY KEY,\n  region TEXT NOT NULL,\n  quarter TEXT NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO sales VALUES\n  (1, 'North', 'Q1', 120),\n  (2, 'North', 'Q2', 150),\n  (3, 'North', 'Q3', 90),\n  (4, 'North', 'Q4', 200),\n  (5, 'South', 'Q1', 80),\n  (6, 'South', 'Q2', 60),\n  (7, 'South', 'Q4', 110),\n  (8, 'North', 'Q1', 30);\n",
+      "CREATE TABLE sales (\n  id INTEGER PRIMARY KEY,\n  region TEXT NOT NULL,\n  quarter TEXT NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO sales VALUES\n  (1, 'East', 'Q1', 500),\n  (2, 'West', 'Q2', 40),\n  (3, 'West', 'Q3', 60),\n  (4, 'West', 'Q2', 25);\n",
+      "CREATE TABLE sales (\n  id INTEGER PRIMARY KEY,\n  region TEXT NOT NULL,\n  quarter TEXT NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO sales VALUES\n  (1, 'Central', 'Q1', 10),\n  (2, 'Central', 'Q2', 20),\n  (3, 'Central', 'Q3', 30),\n  (4, 'Central', 'Q4', 40),\n  (5, 'Coastal', 'Q1', 5),\n  (6, 'Coastal', 'Q2', 15),\n  (7, 'Coastal', 'Q3', 25),\n  (8, 'Coastal', 'Q4', 35);\n"
+    ],
+    "solution": "SELECT region,\n       SUM(CASE WHEN quarter = 'Q1' THEN amount ELSE 0 END) AS q1,\n       SUM(CASE WHEN quarter = 'Q2' THEN amount ELSE 0 END) AS q2,\n       SUM(CASE WHEN quarter = 'Q3' THEN amount ELSE 0 END) AS q3,\n       SUM(CASE WHEN quarter = 'Q4' THEN amount ELSE 0 END) AS q4\nFROM sales\nGROUP BY region\nORDER BY region;"
+  },
+  {
+    "slug": "sql-salary-rank-window",
+    "title": "Salary rank with window functions",
+    "language": "sql",
+    "difficulty": "advanced",
+    "prompt": "Same top-earners question as the classic subquery version -- but now solve it the modern way, and handle ties properly.\n\n```sql\nCREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept TEXT NOT NULL,\n  salary INTEGER NOT NULL\n);\n```\n\nRank employees within each department by salary (highest = rank 1) using `RANK() OVER (PARTITION BY dept ORDER BY salary DESC)`, and keep only rows with rank <= 2. With `RANK`, two people tied on the top salary both get rank 1 and the next person gets rank 3 -- so a tie at the top can yield exactly 2 rows for that department while a lower earner is excluded.\n\nYou cannot filter on a window function in WHERE (it is evaluated after WHERE); wrap the ranked query in a subquery or CTE, then filter outside.\n\nOutput columns, in this order: `dept`, `name`, `salary`, `salary_rank`.\n\nOrder rows by `dept` ascending, then `salary_rank` ascending, then `name` ascending.\n\nRows print in sqlite3 list mode, e.g. `engineering|Asha|90000|1`.",
+    "starter": "-- employees(id, name, dept, salary)\n-- dept, name, salary, salary_rank (RANK per dept by salary DESC),\n-- keep salary_rank <= 2, order by dept, salary_rank, name.\n-- Remember: filter the window result in an outer query.\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept TEXT NOT NULL,\n  salary INTEGER NOT NULL\n);\nINSERT INTO employees VALUES\n  (1, 'Asha', 'engineering', 90000),\n  (2, 'Bilal', 'engineering', 90000),\n  (3, 'Chitra', 'engineering', 75000),\n  (4, 'Dev', 'sales', 60000),\n  (5, 'Esha', 'sales', 52000),\n  (6, 'Farid', 'sales', 48000);\n",
+      "CREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept TEXT NOT NULL,\n  salary INTEGER NOT NULL\n);\nINSERT INTO employees VALUES\n  (1, 'Gita', 'design', 70000),\n  (2, 'Hema', 'design', 66000),\n  (3, 'Irfan', 'design', 64000),\n  (4, 'Joel', 'qa', 45000),\n  (5, 'Kiran', 'qa', 51000);\n",
+      "CREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept TEXT NOT NULL,\n  salary INTEGER NOT NULL\n);\nINSERT INTO employees VALUES\n  (1, 'Lata', 'platform', 110000),\n  (2, 'Mohan', 'platform', 98000),\n  (3, 'Neha', 'platform', 98000),\n  (4, 'Om', 'platform', 87000);\n"
+    ],
+    "solution": "SELECT dept, name, salary, salary_rank\nFROM (\n  SELECT dept, name, salary,\n         RANK() OVER (PARTITION BY dept ORDER BY salary DESC) AS salary_rank\n  FROM employees\n)\nWHERE salary_rank <= 2\nORDER BY dept, salary_rank, name;"
+  },
+  {
+    "slug": "sql-running-balance",
+    "title": "Running account balance",
+    "language": "sql",
+    "difficulty": "advanced",
+    "prompt": "A ledger records every transaction; deposits are positive, withdrawals negative. The statement must show the balance **after each transaction**, per account.\n\n```sql\nCREATE TABLE transactions (\n  id INTEGER PRIMARY KEY,\n  account TEXT NOT NULL,\n  txn_date TEXT NOT NULL,   -- 'YYYY-MM-DD'\n  amount INTEGER NOT NULL   -- positive = deposit, negative = withdrawal\n);\n```\n\nUse a window frame:\n\n```sql\nSUM(amount) OVER (\n  PARTITION BY account\n  ORDER BY txn_date, id\n  ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n)\n```\n\nTwo transactions can share a date, so the frame also orders by `id` -- with `ROWS` and a unique ordering the running total is deterministic even on tied dates (the default `RANGE` frame would lump tied dates together and show them all at the same balance, which is wrong for a statement).\n\nOutput columns, in this order: `account`, `txn_date`, `amount`, `running_balance`.\n\nOrder rows by `account` ascending, then `txn_date` ascending, then `id` ascending.\n\nRows print in sqlite3 list mode, e.g. `ACC1|2026-01-03|5000|5000`.",
+    "starter": "-- transactions(id, account, txn_date, amount)\n-- account, txn_date, amount, running_balance per account\n-- in (txn_date, id) order; use a ROWS window frame.\n-- Order rows by account, txn_date, id.\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE transactions (\n  id INTEGER PRIMARY KEY,\n  account TEXT NOT NULL,\n  txn_date TEXT NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO transactions VALUES\n  (1, 'ACC1', '2026-01-03', 5000),\n  (2, 'ACC1', '2026-01-10', -1200),\n  (3, 'ACC2', '2026-01-04', 3000),\n  (4, 'ACC1', '2026-01-10', -800),\n  (5, 'ACC2', '2026-01-15', 700),\n  (6, 'ACC1', '2026-02-01', 2500);\n",
+      "CREATE TABLE transactions (\n  id INTEGER PRIMARY KEY,\n  account TEXT NOT NULL,\n  txn_date TEXT NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO transactions VALUES\n  (1, 'SAV9', '2026-03-01', 1000),\n  (2, 'SAV9', '2026-03-05', -1500),\n  (3, 'SAV9', '2026-03-09', 200),\n  (4, 'SAV9', '2026-03-09', 800);\n",
+      "CREATE TABLE transactions (\n  id INTEGER PRIMARY KEY,\n  account TEXT NOT NULL,\n  txn_date TEXT NOT NULL,\n  amount INTEGER NOT NULL\n);\nINSERT INTO transactions VALUES\n  (1, 'A1', '2026-05-02', 400),\n  (2, 'B2', '2026-05-02', 900),\n  (3, 'A1', '2026-05-03', -100),\n  (4, 'B2', '2026-05-04', -900),\n  (5, 'B2', '2026-05-06', 50);\n"
+    ],
+    "solution": "SELECT account, txn_date, amount,\n       SUM(amount) OVER (\n         PARTITION BY account\n         ORDER BY txn_date, id\n         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n       ) AS running_balance\nFROM transactions\nORDER BY account, txn_date, id;"
+  },
+  {
+    "slug": "sql-cohort-retention",
+    "title": "Cohort retention, month over month",
+    "language": "sql",
+    "difficulty": "advanced",
+    "prompt": "A product team tracks user activity as one row per (user, month). Months are integer indexes (1 = launch month, 2 = the next month, and so on), which keeps the date arithmetic honest.\n\n```sql\nCREATE TABLE activity (\n  user_id INTEGER NOT NULL,\n  month INTEGER NOT NULL\n);\n```\n\nDefinitions:\n- A user's **cohort** is the first month they were ever active: `MIN(month)` per user.\n- A cohort member is **retained** when they were also active in the month immediately after their cohort month (`cohort_month + 1`).\n\nFor each cohort month, report the cohort size and how many of its members were retained. A cohort where nobody came back must still appear with `0` retained.\n\nBuild it in two steps: a CTE that computes each user's cohort month, then an aggregate over it. `SUM(EXISTS (...))` works nicely in SQLite because `EXISTS` evaluates to 0 or 1.\n\nOutput columns, in this order: `cohort_month`, `cohort_size`, `retained_next_month`.\n\nOrder rows by `cohort_month` ascending.\n\nRows print in sqlite3 list mode, e.g. `1|2|1`.",
+    "starter": "-- activity(user_id, month)\n-- Per cohort month (a user's MIN month):\n-- cohort_month, cohort_size,\n-- retained_next_month = members also active in cohort_month + 1.\n-- Order by cohort_month.\nWITH cohort AS (\n  SELECT ...\n)\nSELECT ...;",
+    "inputs": [
+      "CREATE TABLE activity (\n  user_id INTEGER NOT NULL,\n  month INTEGER NOT NULL\n);\nINSERT INTO activity VALUES\n  (101, 1), (101, 2),\n  (102, 1),\n  (103, 2), (103, 3),\n  (104, 3);\n",
+      "CREATE TABLE activity (\n  user_id INTEGER NOT NULL,\n  month INTEGER NOT NULL\n);\nINSERT INTO activity VALUES\n  (201, 1), (202, 1),\n  (203, 2), (203, 3),\n  (204, 2),\n  (201, 3);\n",
+      "CREATE TABLE activity (\n  user_id INTEGER NOT NULL,\n  month INTEGER NOT NULL\n);\nINSERT INTO activity VALUES\n  (301, 1), (301, 2),\n  (302, 1), (302, 2),\n  (303, 1), (303, 2);\n"
+    ],
+    "solution": "WITH cohort AS (\n  SELECT user_id, MIN(month) AS cohort_month\n  FROM activity\n  GROUP BY user_id\n)\nSELECT c.cohort_month,\n       COUNT(*) AS cohort_size,\n       SUM(EXISTS (\n         SELECT 1 FROM activity a\n         WHERE a.user_id = c.user_id\n           AND a.month = c.cohort_month + 1\n       )) AS retained_next_month\nFROM cohort c\nGROUP BY c.cohort_month\nORDER BY c.cohort_month;"
+  }
+]

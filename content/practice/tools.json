@@ -1,0 +1,470 @@
+[
+  {
+    "domain": "tools",
+    "topic": "Git fundamentals",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "You edited three files but only want two of them in the next commit. Which sequence gets exactly that?",
+        "options": [
+          "git add file1 file2 && git commit",
+          "git commit -a -m 'msg'",
+          "git add . && git commit --exclude file3",
+          "git commit file3 --skip"
+        ],
+        "answer": 0,
+        "explain": "Staging is selective by design: add only the files (or hunks, with add -p) you want, then commit the staged set. commit -a stages every tracked modified file, and the other flags do not exist."
+      },
+      {
+        "prompt": "git status shows app.py under BOTH 'Changes to be committed' and 'Changes not staged for commit'. What does that mean?",
+        "options": [
+          "A Git bug; run git fsck",
+          "You staged a version of app.py, then edited the file again afterwards",
+          "The file is in conflict",
+          "app.py is ignored"
+        ],
+        "answer": 1,
+        "explain": "The index holds the snapshot you staged; the working tree has newer edits on top. Committing now records the staged version only. git add app.py again to include the later edits."
+      },
+      {
+        "prompt": "A new clone of your team's repo shows an empty project folder where 'vendor/lib' should be, and the code will not build. What is the most likely cause?",
+        "options": [
+          "The clone was shallow",
+          "vendor/lib is a submodule that needs git submodule update --init",
+          "The repo is corrupt",
+          "vendor/lib was gitignored"
+        ],
+        "answer": 1,
+        "explain": "Submodule content is not fetched by a plain clone -- only a pointer is. git submodule update --init (or cloning with --recurse-submodules) populates it. A gitignored directory would not appear at all."
+      },
+      {
+        "prompt": "You want to see what you are about to commit -- the exact staged diff. Which command?",
+        "options": [
+          "git diff",
+          "git diff --staged",
+          "git show HEAD",
+          "git log -p -1"
+        ],
+        "answer": 1,
+        "explain": "git diff --staged (alias --cached) compares the index against HEAD: precisely the content the next commit will record. Plain git diff shows working tree vs index; show/log -p display already-made commits."
+      },
+      {
+        "prompt": "Your colleague says 'just push to main', but git push is rejected: 'Updates were rejected because the remote contains work that you do not have'. The safe fix is:",
+        "options": [
+          "git push --force",
+          "git pull --rebase && git push",
+          "Delete the local repo and re-clone",
+          "git push --mirror"
+        ],
+        "answer": 1,
+        "explain": "Someone pushed before you. Pull (with rebase for a clean history) to integrate their commits, then push -- now a fast-forward. Forcing would overwrite their pushed work."
+      },
+      {
+        "prompt": "You created a branch fix/typo two weeks ago, merged it, and it still shows in git branch. What is the housekeeping command, and is it safe?",
+        "options": [
+          "git branch -d fix/typo -- safe; -d refuses to delete unmerged branches",
+          "git branch -D fix/typo -- required for any deletion",
+          "git push origin fix/typo -- deletion happens on push",
+          "git reset --hard fix/typo"
+        ],
+        "answer": 0,
+        "explain": "-d deletes the pointer only if the branch is merged into your current branch, so nothing unreachable is lost. -D is the force variant for unmerged branches. The commits themselves remain on main either way."
+      },
+      {
+        "prompt": "A file called .env with database passwords keeps appearing in git status. The team never wants it committed. What is the correct setup?",
+        "options": [
+          "Commit it once so status is quiet",
+          "Add .env to .gitignore (and git rm --cached .env if it was ever tracked)",
+          "chmod 000 .env",
+          "Rename it to env.txt"
+        ],
+        "answer": 1,
+        "explain": ".gitignore silences untracked noise and prevents accidental adds. If the file is already tracked, ignoring is not enough -- git rm --cached stops tracking while keeping it on disk. Secrets never belong in history."
+      },
+      {
+        "prompt": "git log --oneline shows 'a1b2c3d (HEAD, tag: v1.2.0) Fix rounding' with no branch name next to HEAD. What state are you in?",
+        "options": [
+          "The repo has no branches",
+          "Detached HEAD -- you checked out a tag/commit directly; new commits will not move any branch",
+          "A merge is in progress",
+          "HEAD is corrupted"
+        ],
+        "answer": 1,
+        "explain": "Checking out a tag or raw commit points HEAD at the commit itself. You can look around and build; if you want to keep new commits, create a branch first (git switch -c hotfix), otherwise they dangle when you switch away."
+      },
+      {
+        "prompt": "You need yesterday's version of exactly one file, config.yml, without touching anything else in your working tree. Which command?",
+        "options": [
+          "git reset --hard HEAD@{yesterday}",
+          "git restore --source=HEAD@{yesterday} config.yml",
+          "git revert HEAD config.yml",
+          "git checkout yesterday"
+        ],
+        "answer": 1,
+        "explain": "restore --source pulls one path's content from any commit into your working tree, leaving the branch and other files alone. reset --hard would move the whole branch and wipe other edits; revert creates inverse commits, not file retrievals."
+      },
+      {
+        "prompt": "Which situation produces a merge CONFLICT, rather than an automatic merge?",
+        "options": [
+          "Two branches edited different files",
+          "Two branches edited different functions in the same file",
+          "Two branches edited the same lines of the same file since their merge base",
+          "One branch renamed a file the other did not touch"
+        ],
+        "answer": 2,
+        "explain": "Git's three-way merge combines non-overlapping edits automatically, even within one file. Only overlapping edits to the same region -- where Git cannot know which side should win -- stop the merge and ask a human."
+      }
+    ]
+  },
+  {
+    "domain": "tools",
+    "topic": "Git surgery: undo, rebase & bisect",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "You committed a file containing an AWS secret key in your LAST commit, not yet pushed. Which sequence removes it from history?",
+        "options": [
+          "git revert HEAD",
+          "git rm --cached secrets.env && echo secrets.env >> .gitignore && git commit --amend",
+          "git reset --hard origin/main",
+          "Delete the file and commit again"
+        ],
+        "answer": 1,
+        "explain": "Amending replaces the unpushed commit, so the secret never enters shared history; the ignore entry prevents a repeat. revert or a follow-up delete leaves the key retrievable from the earlier commit -- and once pushed, you must rotate the key and rewrite history with filter-repo."
+      },
+      {
+        "prompt": "The secret WAS pushed to the shared repo an hour ago. What is the correct first action?",
+        "options": [
+          "git commit --amend and force-push quickly",
+          "Rotate/revoke the credential immediately, then clean history with git filter-repo and coordinate the force-push",
+          "Delete the repository",
+          "Add the file to .gitignore"
+        ],
+        "answer": 1,
+        "explain": "Assume any pushed secret is already harvested by scanners -- revocation is the emergency step and no Git command substitutes for it. History rewriting (filter-repo) plus a coordinated force-push then removes the residue."
+      },
+      {
+        "prompt": "git reset --soft HEAD~2 followed by git commit does what overall?",
+        "options": [
+          "Deletes the last two commits and their changes",
+          "Combines the last two commits' changes into one new commit (a manual squash)",
+          "Reverts the last two commits",
+          "Moves the branch forward two commits"
+        ],
+        "answer": 1,
+        "explain": "--soft moves the branch pointer back two commits while keeping all their changes staged; the following commit records them as one. It is the quickest local squash without touching the rebase editor."
+      },
+      {
+        "prompt": "Mid-way through git rebase -i you hit a conflict, panic, and want everything back the way it was before the rebase. Which command?",
+        "options": [
+          "git rebase --abort",
+          "git reset --hard HEAD",
+          "git merge --abort",
+          "rm -rf .git/rebase-merge"
+        ],
+        "answer": 0,
+        "explain": "rebase --abort restores the branch to its pre-rebase state cleanly. reset --hard HEAD only discards working-tree changes at the current (mid-rebase) position, and hand-deleting rebase state directories leaves refs half-moved."
+      },
+      {
+        "prompt": "You finished a rebase yesterday and only now realise a commit went missing. git log does not show it. Where do you look?",
+        "options": [
+          "git stash list",
+          "git reflog -- find the pre-rebase tip and reset or cherry-pick from it",
+          "GitHub's activity feed",
+          "It is unrecoverable"
+        ],
+        "answer": 1,
+        "explain": "The rebase replayed commits into new copies; the originals are unreachable but journaled in the reflog for weeks. Find the old tip (e.g. branch@{n}), then cherry-pick the missing commit or reset the branch to it."
+      },
+      {
+        "prompt": "A regression appeared somewhere in the last 200 commits and `npm test -- --grep checkout` reproduces it. The fastest hunt is:",
+        "options": [
+          "git log -p and read diffs until you spot it",
+          "git bisect start HEAD <good-sha>; git bisect run npm test -- --grep checkout",
+          "git blame src/checkout.js",
+          "Revert the last 200 commits"
+        ],
+        "answer": 1,
+        "explain": "bisect binary-searches ~200 commits in about 8 automated checkouts, using the test's exit code as the verdict, and names the first bad commit. blame shows last-touch per line, which often is not the behavioural culprit."
+      },
+      {
+        "prompt": "During bisect, the current commit fails to BUILD for reasons unrelated to your bug. You cannot call it good or bad. What do you do?",
+        "options": [
+          "git bisect bad, to be safe",
+          "git bisect skip (or exit 125 from a bisect run script)",
+          "git bisect reset and give up",
+          "Fix the build on that commit and commit the fix"
+        ],
+        "answer": 1,
+        "explain": "skip tells bisect this commit is untestable; it picks a nearby one instead. Calling it bad would corrupt the search. In bisect run scripts, exit code 125 means exactly this."
+      },
+      {
+        "prompt": "You rebased your feature branch onto fresh main and now need to update your open PR. The remote branch has your OLD commits. Correct push?",
+        "options": [
+          "git push",
+          "git push --force-with-lease origin feature",
+          "git push --force origin main",
+          "Open a brand-new PR"
+        ],
+        "answer": 1,
+        "explain": "The rebase rewrote your branch, so the push cannot fast-forward -- a forced update of YOUR branch is expected. --force-with-lease refuses to clobber commits you have not seen (e.g. a reviewer's push). Never force main."
+      },
+      {
+        "prompt": "git revert 3f2a1b0 on a shared branch does which of the following?",
+        "options": [
+          "Deletes commit 3f2a1b0 from history",
+          "Creates a NEW commit applying the inverse of 3f2a1b0's changes",
+          "Moves the branch pointer to 3f2a1b0",
+          "Unstages the changes from 3f2a1b0"
+        ],
+        "answer": 1,
+        "explain": "revert is the public-safe undo: history keeps both the original commit and its inverse, so nobody's clone breaks. Deleting or moving pointers on shared branches (reset) orphans teammates' history."
+      },
+      {
+        "prompt": "You want your last 5 messy local commits to become 2 tidy ones before opening a PR. The standard tool is:",
+        "options": [
+          "git commit --amend five times",
+          "git rebase -i HEAD~5 with pick/squash/fixup verbs",
+          "git merge --squash HEAD~5",
+          "git cherry-pick HEAD~5..HEAD"
+        ],
+        "answer": 1,
+        "explain": "Interactive rebase presents the 5 commits as an editable list: keep two as pick, fold the rest into them with squash/fixup, reorder if needed. amend only touches the newest commit, and the other two commands do not restructure a linear run in place."
+      }
+    ]
+  },
+  {
+    "domain": "tools",
+    "topic": "Linux files, processes & permissions",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "A teammate reports the web app 'cannot read its config'. ls -l shows: -rw------- 1 root root /etc/app/config.yml, and the app runs as user 'appsvc'. What is the tightest fix?",
+        "options": [
+          "chmod 777 /etc/app/config.yml",
+          "chown appsvc /etc/app/config.yml (or a group-read arrangement like root:appsvc 640)",
+          "Run the app as root",
+          "Move the config to /tmp"
+        ],
+        "answer": 1,
+        "explain": "600 root:root is readable by root only. Giving the service user ownership -- or group read via root:appsvc with 640 -- grants exactly the needed access. 777 or running as root solves it by demolishing the security model."
+      },
+      {
+        "prompt": "You need the process using the most memory right now. Which is the most direct?",
+        "options": [
+          "ps aux --sort=-%mem | head",
+          "ls -l /proc",
+          "free -h",
+          "df -h"
+        ],
+        "answer": 0,
+        "explain": "ps sorted by %mem descending puts the hungriest process on top (top with M works interactively). free shows totals, not culprits; df is disk space, not memory."
+      },
+      {
+        "prompt": "Your long-running training script must keep running after you close the SSH session tonight. Which launch survives logout?",
+        "options": [
+          "python3 train.py &",
+          "nohup python3 train.py > train.log 2>&1 & (or run it inside tmux)",
+          "python3 train.py; disown",
+          "sudo python3 train.py"
+        ],
+        "answer": 1,
+        "explain": "A plain background job still gets SIGHUP when the session ends. nohup detaches it from the terminal with output captured; tmux/screen keep a reattachable session. disown must target a background job, and sudo changes privileges, not session lifetime."
+      },
+      {
+        "prompt": "kill 8421 has done nothing after 20 seconds; the process still runs. The standard escalation is:",
+        "options": [
+          "kill -9 8421",
+          "kill -HUP 8421",
+          "nice -n 19 8421",
+          "reboot"
+        ],
+        "answer": 0,
+        "explain": "Default kill sends SIGTERM, which the process may catch or ignore. SIGKILL (-9) cannot be caught -- the kernel removes the process. It is the escalation, not the opener, because it allows no cleanup."
+      },
+      {
+        "prompt": "With umask 022, you run `touch notes.txt`. What does ls -l show for it?",
+        "options": [
+          "-rw-r--r--",
+          "-rwxr-xr-x",
+          "-rw-rw-rw-",
+          "-rw-------"
+        ],
+        "answer": 0,
+        "explain": "Files are requested at 666; the 022 mask removes write for group and others: 644 = rw-r--r--. Execute is never granted to new regular files regardless of umask."
+      },
+      {
+        "prompt": "df -h says /var is 100% full. Which command finds WHAT is eating the space?",
+        "options": [
+          "du -sh /var/* | sort -h",
+          "cat /var",
+          "stat /var",
+          "free -h"
+        ],
+        "answer": 0,
+        "explain": "du sums usage per entry; sorting human-readably surfaces the biggest offender (usually /var/log or a runaway cache). stat shows one inode's metadata and free is RAM, not disk."
+      },
+      {
+        "prompt": "You must let group 'devs' collaborate in /srv/proj so that files created by any member are group-writable and group-owned by devs. Beyond chgrp -R devs, what completes it?",
+        "options": [
+          "chmod -R 777 /srv/proj",
+          "chmod 2775 /srv/proj (setgid on the directory) and a group-friendly umask like 002",
+          "chown root /srv/proj",
+          "Nothing; groups are automatic"
+        ],
+        "answer": 1,
+        "explain": "The setgid bit on a directory makes new files inherit its group instead of each creator's primary group, and umask 002 keeps them group-writable. 777 opens the share to every user on the machine."
+      },
+      {
+        "prompt": "A script fails with 'Permission denied' on /data/reports/out.csv, but ls -l shows the FILE is 666. What else can block the write?",
+        "options": [
+          "The filesystem is case-sensitive",
+          "A missing x (or w) bit on one of the parent directories in the path",
+          "The file is too large",
+          "666 forbids writes"
+        ],
+        "answer": 1,
+        "explain": "Reaching a file requires execute (traverse) on every directory in its path, and creating/renaming needs w on the parent. namei -l /data/reports/out.csv shows the whole chain and pinpoints the blocker."
+      },
+      {
+        "prompt": "Which command shows every process listening on TCP ports, with the owning program names?",
+        "options": [
+          "ps aux | grep LISTEN",
+          "sudo ss -tlnp",
+          "ip addr",
+          "ping localhost"
+        ],
+        "answer": 1,
+        "explain": "ss -tlnp lists TCP listeners numerically with process info (sudo reveals other users' processes). ps does not show sockets; ip addr shows interfaces; ping tests reachability."
+      },
+      {
+        "prompt": "In /tmp (drwxrwxrwt), user bob tries to delete alice's file scratch.dat and is denied, despite /tmp being world-writable. Why?",
+        "options": [
+          "/tmp is read-only at night",
+          "The sticky bit (the trailing t) restricts deletion to the file's owner (and root)",
+          "alice's file is setuid",
+          "bob needs to be in the tmp group"
+        ],
+        "answer": 1,
+        "explain": "On sticky directories, write permission lets you create files, but unlinking requires owning the file (or the directory, or being root). That is precisely why shared scratch spaces set the sticky bit."
+      }
+    ]
+  },
+  {
+    "domain": "tools",
+    "topic": "Shell pipelines & scripting",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "From nginx access.log (IP is field 1), you need the top 3 IPs by request count. Which pipeline?",
+        "options": [
+          "awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -3",
+          "awk '{print $1}' access.log | uniq -c | head -3",
+          "sort -k1 access.log | head -3",
+          "grep -c . access.log"
+        ],
+        "answer": 0,
+        "explain": "Extract the field, sort so duplicates are adjacent, uniq -c to count groups, sort the counts descending, take three. Skipping the first sort (option B) undercounts non-adjacent repeats."
+      },
+      {
+        "prompt": "Your script contains: rm -rf \"$BUILD_DIR/\" and BUILD_DIR is unset due to a typo. Which shebang-adjacent line would have stopped the disaster before rm ran?",
+        "options": [
+          "set -x",
+          "set -euo pipefail (the -u aborts on the unset expansion)",
+          "trap cleanup EXIT",
+          "ulimit -n 1024"
+        ],
+        "answer": 1,
+        "explain": "With -u, expanding the unset BUILD_DIR is a fatal error, so rm never executes with an empty prefix (which would target '/'). set -x only traces; traps and ulimits do not validate variables."
+      },
+      {
+        "prompt": "grep 'ERROR' app.log | head -1 exits successfully even when grep found nothing, hiding failures in your CI script. Which setting makes pipeline failures visible?",
+        "options": [
+          "set -o pipefail",
+          "set -v",
+          "2>/dev/null",
+          "export GREP_STRICT=1"
+        ],
+        "answer": 0,
+        "explain": "A pipeline's default status is the LAST command's, and head succeeds. pipefail makes the pipeline fail if any stage fails, so grep's non-zero (no match) status propagates. (Note grep treats 'no match' as exit 1 by design.)"
+      },
+      {
+        "prompt": "You wrote: for f in $(ls *.csv); do wc -l $f; done -- and it breaks on 'sales report.csv'. The robust rewrite is:",
+        "options": [
+          "for f in *.csv; do wc -l \"$f\"; done",
+          "for f in `ls *.csv`; do wc -l '$f'; done",
+          "ls *.csv | xargs wc -l",
+          "find . -name *.csv -exec wc -l +"
+        ],
+        "answer": 0,
+        "explain": "Globbing directly in for preserves each filename as one word, and quoting \"$f\" keeps it intact. Parsing ls output splits on spaces (and single quotes stop expansion entirely); the unquoted find pattern gets shell-expanded before find runs."
+      },
+      {
+        "prompt": "A cron-run backup script works when you run it by hand but fails in cron with 'aws: command not found'. Most likely cause?",
+        "options": [
+          "cron cannot run scripts",
+          "cron's environment has a minimal PATH that lacks ~/.local/bin (or wherever aws lives); use absolute paths or set PATH in the script",
+          "The script needs chmod 777",
+          "AWS blocks cron traffic"
+        ],
+        "answer": 1,
+        "explain": "cron starts a non-interactive shell with a bare environment -- your .bashrc PATH edits are absent. Scripts meant for cron should set PATH explicitly or call binaries by absolute path; this is the classic works-in-terminal-fails-in-cron bug."
+      },
+      {
+        "prompt": "You need every .log file under /var/log older than 30 days compressed, safe against spaces in names. Which command?",
+        "options": [
+          "find /var/log -name '*.log' -mtime +30 -print0 | xargs -0 gzip",
+          "find /var/log -name *.log -mtime -30 | xargs gzip",
+          "ls /var/log/*.log | grep 30 | gzip",
+          "gzip /var/log/**.log --older 30d"
+        ],
+        "answer": 0,
+        "explain": "-mtime +30 means strictly older than 30 days, and the -print0/-0 pair passes NUL-delimited names that spaces cannot break. Option B has an unquoted glob, -30 (newer than), and unsafe splitting."
+      },
+      {
+        "prompt": "In a script, you must stop with a clear message if the first argument is missing. The idiomatic one-liner is:",
+        "options": [
+          "src=\"${1:?usage: backup.sh <dir>}\"",
+          "if [ $1 ]; then exit; fi",
+          "src=$1 || exit",
+          "read src"
+        ],
+        "answer": 0,
+        "explain": "${1:?message} expands $1 or aborts printing the message to stderr with non-zero status -- argument validation in one token. [ $1 ] with no quotes breaks on empty/space values, and assignment never fails just because $1 is empty."
+      },
+      {
+        "prompt": "./deploy.sh 2>&1 | tee deploy.log -- what does this command line achieve?",
+        "options": [
+          "Runs deploy silently",
+          "Shows stdout+stderr live on screen AND records both into deploy.log",
+          "Logs stdout only, discarding errors",
+          "Creates two log files"
+        ],
+        "answer": 1,
+        "explain": "2>&1 folds stderr into stdout, and tee splits the combined stream to both the terminal and the file -- the standard way to watch a deploy while keeping evidence."
+      },
+      {
+        "prompt": "Your script should continue with a default when CONFIG is unset, not crash under set -u. Which expansion?",
+        "options": [
+          "cfg=\"${CONFIG:-/etc/app/default.yml}\"",
+          "cfg=$CONFIG || cfg=default",
+          "cfg=\"${CONFIG:?}\"",
+          "unset -f CONFIG"
+        ],
+        "answer": 0,
+        "explain": "${VAR:-fallback} expands to the fallback when VAR is unset or empty, and it does not trip set -u. ${VAR:?} does the opposite (aborts), and the || form never triggers on an empty assignment."
+      },
+      {
+        "prompt": "A pipeline must process a 40 GB log on a machine with 8 GB RAM. Which statement is true?",
+        "options": [
+          "It will be OOM-killed; split the file first",
+          "grep/sed/awk stream line by line, so memory stays tiny -- but a full sort of the whole file may need temporary disk space",
+          "Only Python can handle files that size",
+          "You must load it into a database first"
+        ],
+        "answer": 1,
+        "explain": "Classic Unix filters hold only the current line (plus small state), so file size barely matters. sort is the exception: it spills sorted runs to temp files and merges them -- fine, but disk-hungry. Streaming is the whole point of pipelines."
+      }
+    ]
+  }
+]

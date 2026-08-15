@@ -17,6 +17,7 @@ import {
 import { getCoverage } from './topics.js';
 import { getResources, getPracticeSet } from '../practice/service.js';
 import { getTracks } from '../learn/service.js';
+import { getSkillPlanItems } from '../learn/skillmap.js';
 import { getOverview } from '../tracker/queries.js';
 import { activeWeekTopicSlugs } from './roadmap.js';
 import { getDecayHighlights } from './decay.js';
@@ -359,7 +360,7 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
 
   /** Why the decay signal is missing, when it is. Reported, not swallowed. */
   let decayError: string | null = null;
-  const [overview, coverage, weak, revisions, tracks, decay, progress, accepted] = await Promise.all([
+  const [overview, coverage, weak, revisions, tracks, decay, progress, accepted, skills] = await Promise.all([
     getOverview(userId), getCoverage(userId), computeWeaknesses(userId), getRevisions(userId, 12), getTracks(),
     // A failure here must not take the plan down, but it must not read as "nothing is decaying"
     // in silence either: an empty list is a claim about the user, and a broken query is not.
@@ -371,6 +372,11 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
     }),
     getPlanProgress(userId, date),
     acceptedIndex(userId),
+    // Skill-roadmap lessons for the day (focused domains). Failure degrades this ONE section.
+    getSkillPlanItems(userId, date, isToday).catch((e) => {
+      console.warn(`[plan] skill items failed: ${e instanceof Error ? e.message : String(e)}`);
+      return { focused: [] as string[], items: [] as any[] };
+    }),
   ]);
 
   // Split the accepted history around the plan date: solved ON that day → the user did it as
@@ -643,6 +649,13 @@ export async function getDailyPlan(userId: number, dateRaw?: string) {
     /** Which platform led today's rotation (each takes the lead in turn, day by day). */
     leadPlatform: primary,
     focus,
+    /**
+     * Skill-roadmap lessons for this day. Today: each focused domain's completed-today lessons
+     * plus the next ones up to its pace. Past days: the lessons actually completed that day.
+     * Lesson completion is its own observed record (the Learn page's "mark complete"), so these
+     * carry no tick keys — `done` here is server-observed truth.
+     */
+    skills,
     solve,
     revise,
     reviseReasons,

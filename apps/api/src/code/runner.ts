@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const RUNNER_IMAGE = 'praxis-runner';
+// Versioned tag: bumping it makes every install rebuild the image on next run, which is how
+// a new toolchain (sqlite3 for SQL judging) reaches machines that already had the old image.
+const RUNNER_IMAGE = 'praxis-runner:v2';
 const RUNNER_CTX = join(__dirname, '../../../../infra/docker/runner');
 
 export interface LangSpec { file: string; cmd: string; }
@@ -19,6 +21,10 @@ export const LANGS: Record<string, LangSpec> = {
   java: { file: 'Main.java', cmd: 'cd /code && javac Main.java && java Main < /code/input.txt' },
   go: { file: 'main.go', cmd: 'cd /code && go run main.go < /code/input.txt' },
   bash: { file: 'main.sh', cmd: 'bash /code/main.sh < /code/input.txt' },
+  // SQLite session: the test's stdin (a seed script — CREATE TABLE + INSERTs) runs first, then
+  // the submitted query, in ONE in-memory database. --bail turns a SQL error into a non-zero
+  // exit so a broken query judges as failed instead of silently printing nothing.
+  sql: { file: 'main.sql', cmd: 'cat /code/input.txt /code/main.sql | sqlite3 --batch --bail :memory:' },
 };
 
 export const supportedLanguages = Object.keys(LANGS);

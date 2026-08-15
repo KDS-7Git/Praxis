@@ -1,10 +1,30 @@
 import type { FastifyInstance } from 'fastify';
 import { requireUser } from '../http.js';
 import { getTracks, getTrack, getLesson, getQuiz, submitQuiz, gradeQuizItems, markLessonComplete, getProgress, getTrackProgress, getLessonExercise } from './service.js';
+import { getSkillOverview, getSkillRoadmap, setSkillFocus } from './skillmap.js';
 import { enqueueJob } from '../ai/generation.js';
 import { getProvider } from '../ai/provider.js';
 
 export async function learnRoutes(app: FastifyInstance) {
+  // ── Skill roadmaps: every domain's month→week→day, driven by curriculum progression ──
+  app.get('/api/skillmap', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    return getSkillOverview(uid);
+  });
+  app.get('/api/skillmap/:domain', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const r = await getSkillRoadmap(uid, (req.params as any).domain);
+    return r ?? reply.code(404).send({ error: 'no curriculum for that domain' });
+  });
+  app.post('/api/skillmap/:domain/focus', async (req, reply) => {
+    const uid = requireUser(req, reply); if (uid == null) return;
+    const b = (req.body ?? {}) as { focused?: boolean; pace?: number };
+    try {
+      return await setSkillFocus(uid, (req.params as any).domain, b.focused !== false, b.pace);
+    } catch (e: any) {
+      return reply.code(e?.statusCode ?? 500).send({ error: e?.message ?? 'could not update focus' });
+    }
+  });
   app.get('/api/learn/tracks', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
     return { tracks: await getTracks() };

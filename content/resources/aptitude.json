@@ -1,0 +1,76 @@
+[
+  {
+    "domain": "aptitude",
+    "topic": "Aptitude -- Learn & Drill",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "IndiaBix -- Quantitative Aptitude",
+        "url": "https://www.indiabix.com/aptitude/questions-and-answers/",
+        "kind": "article",
+        "note": "The biggest free MCQ bank, organised by exactly the topics placement papers use, with worked answers. The site design is dated and the discussion threads under questions are hit-and-miss -- trust the official explanation, not the comments."
+      },
+      {
+        "title": "IndiaBix -- Logical Reasoning",
+        "url": "https://www.indiabix.com/logical-reasoning/questions-and-answers/",
+        "kind": "article",
+        "note": "Series, syllogisms, blood relations and arrangement sets in the same MCQ format as the real tests. Do timed batches of 20 rather than browsing."
+      },
+      {
+        "title": "IndiaBix -- Verbal Ability",
+        "url": "https://www.indiabix.com/verbal-ability/questions-and-answers/",
+        "kind": "article",
+        "note": "Spotting-errors, synonyms/antonyms and comprehension drills. Good for volume; the grammar explanations are terse, so pair it with a proper grammar reference when you get one wrong."
+      },
+      {
+        "title": "Khan Academy -- Arithmetic",
+        "url": "https://www.khanacademy.org/math/arithmetic",
+        "kind": "course",
+        "note": "If percentages, fractions or ratios feel shaky rather than merely slow, fix the foundation here first. Clear videos and unlimited practice, free -- but it teaches maths, not exam shortcuts, so return to drills afterwards."
+      },
+      {
+        "title": "Khan Academy -- Probability library",
+        "url": "https://www.khanacademy.org/math/statistics-probability/probability-library",
+        "kind": "course",
+        "note": "The best free grounding for probability intuition (sample spaces, independence, without-replacement). Worth two evenings before attempting P&C question banks."
+      },
+      {
+        "title": "R.S. Aggarwal -- Quantitative Aptitude for Competitive Examinations (S. Chand)",
+        "url": "https://en.wikipedia.org/wiki/R._S._Aggarwal",
+        "kind": "book",
+        "note": "The standard Indian placement-prep book: enormous solved-example coverage of every chapter in this track. Editions barely change, so a second-hand or older copy is fine. Use it as a question mine; some solution methods are slower than the shortcut techniques taught here."
+      }
+    ]
+  },
+  {
+    "domain": "aptitude",
+    "topic": "Placement Test Patterns & Company Prep",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "TCS NQT -- official page",
+        "url": "https://www.tcs.com/careers/tcs-nqt",
+        "kind": "docs",
+        "note": "The authoritative source for NQT registration windows, sections and format. Always confirm the current pattern here -- third-party sites frequently describe outdated versions of the test."
+      },
+      {
+        "title": "Infosys Careers",
+        "url": "https://www.infosys.com/careers.html",
+        "kind": "docs",
+        "note": "Official route to Infosys off-campus drives and the InfyTQ/Springboard learning platform. The aptitude sections of Infosys tests lean on reasoning puzzles and verbal ability more than heavy arithmetic."
+      },
+      {
+        "title": "Wipro Careers",
+        "url": "https://careers.wipro.com/",
+        "kind": "docs",
+        "note": "Official listing for Wipro's fresher hiring (Elite NTH and similar). Check eligibility criteria and the announced test pattern here rather than relying on coaching-site summaries."
+      },
+      {
+        "title": "PrepInsta -- free aptitude sections",
+        "url": "https://prepinsta.com/aptitude/",
+        "kind": "article",
+        "note": "Useful company-wise breakdowns of recent test patterns and topic weightages. Honest caveat: the site pushes its paid 'Prime' subscription aggressively and gates some content -- the free formulas, patterns and practice sets are still worth it if you ignore the upsell."
+      }
+    ]
+  }
+]

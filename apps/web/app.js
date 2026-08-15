@@ -220,7 +220,7 @@ function icon(name, size) {
 const NAV_GROUPS = [
   { sec: 'Track', items: [
     { v: 'dashboard', label: 'Dashboard', icon: 'dashboard', desc: 'Everything, at a glance' },
-    { v: 'roadmap', label: 'Roadmap', icon: 'roadmap', desc: 'Your month, week by week' },
+    { v: 'roadmap', label: 'Roadmap', icon: 'roadmap', desc: 'Month → week → day, every skill' },
     { v: 'plan', label: 'Daily Plan', icon: 'plan', desc: "Today's focused rep" },
     { v: 'activity', label: 'Activity', icon: 'activity', desc: 'Per-platform history' },
     { v: 'contests', label: 'Contests', icon: 'contests', desc: 'What is coming up' },
@@ -330,6 +330,9 @@ const DOMAIN_META = {
   webdev: { icon: 'globe', color: '#f472b6', label: 'Web Development', short: 'Web Dev' },
   devops: { icon: 'infinity', color: '#38bdf8', label: 'DevOps & Cloud', short: 'DevOps' },
   aiml: { icon: 'brain', color: '#facc15', label: 'AI & Machine Learning', short: 'AI/ML' },
+  core: { icon: 'grid', color: '#5eead4', label: 'Core CS Subjects', short: 'Core CS' },
+  aptitude: { icon: 'bulb', color: '#ff9e64', label: 'Aptitude & Reasoning', short: 'Aptitude' },
+  tools: { icon: 'terminal', color: '#9ece6a', label: 'Developer Tools', short: 'Tools' },
 };
 const dmeta = (d) => DOMAIN_META[d] || { icon: 'dot', color: 'var(--accent)', label: humanize(d) };
 // Slug/enum → human label: "dynamic-programming" → "Dynamic Programming", "two_pointers" → "Two Pointers".
@@ -1864,7 +1867,10 @@ async function vLearn() {
     const shown = _learnDomain ? domains.filter((d) => d === _learnDomain) : domains;
     $('lnBody').innerHTML = shown.map((dom) => {
       const list = withProg.filter((t) => t.domain === dom);
-      return secHead(dom, `${list.length} track${list.length > 1 ? 's' : ''}`) +
+      // Each domain section links straight to its skill roadmap — the catalogue answers
+      // "what exists", the roadmap answers "where am I and what's next".
+      return secHead(dom, `${list.length} track${list.length > 1 ? 's' : ''}`).replace('</div>',
+        `<a class="wk-open" href="#/roadmap/skill/${esc(dom)}" style="margin-left:10px">roadmap ${icon('arrowRight', 12)}</a></div>`) +
         `<div class="course-grid mb">${list.map(card).join('')}</div>`;
     }).join('') || '<div class="empty">No tracks in this domain yet.</div>';
     $('lnBody').querySelectorAll('.course-card').forEach((c) => {
@@ -2152,7 +2158,7 @@ const FIG_STYLE_LABEL = {
   timeline: 'Timeline / sequence', compare: 'Side-by-side compare', tree: 'Tree / hierarchy',
   stack: 'Layered stack', plot: 'Plot / axes',
 };
-const FIG_DOMAINS = ['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber', 'systemdesign', 'webdev', 'devops', 'aiml'];
+const FIG_DOMAINS = ['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber', 'systemdesign', 'webdev', 'devops', 'aiml', 'core', 'aptitude', 'tools'];
 const FIG_PLACEHOLDER = 'e.g. show how a TCP handshake goes back and forth between client and server, with the flag on each arrow';
 
 /** Open the panel, or close it again — built once, so the prompt survives a toggle. */
@@ -2914,8 +2920,8 @@ function bindIdeToggles() {
 }
 
 // ── Code Lab ──
-const SNIP = { python: 'n = int(input())\nprint(sum(range(1, n + 1)))', javascript: 'const n=+require("fs").readFileSync(0,"utf8").trim();\nconsole.log(n*n)', cpp: '#include<bits/stdc++.h>\nusing namespace std;\nint main(){int n;cin>>n;cout<<n*n<<"\\n";}', c: '#include<stdio.h>\nint main(){int n;scanf("%d",&n);printf("%d\\n",n*n);}', java: 'import java.util.*;\npublic class Main{public static void main(String[] a){Scanner s=new Scanner(System.in);System.out.println(s.nextInt());}}', go: 'package main\nimport "fmt"\nfunc main(){var n int;fmt.Scan(&n);fmt.Println(n)}', bash: 'read n\necho $((n*n))' };
-const EXT = { python: 'py', javascript: 'js', typescript: 'ts', cpp: 'cpp', c: 'c', java: 'java', go: 'go', bash: 'sh', ruby: 'rb', rust: 'rs', php: 'php', csharp: 'cs', kotlin: 'kt' };
+const SNIP = { python: 'n = int(input())\nprint(sum(range(1, n + 1)))', javascript: 'const n=+require("fs").readFileSync(0,"utf8").trim();\nconsole.log(n*n)', cpp: '#include<bits/stdc++.h>\nusing namespace std;\nint main(){int n;cin>>n;cout<<n*n<<"\\n";}', c: '#include<stdio.h>\nint main(){int n;scanf("%d",&n);printf("%d\\n",n*n);}', java: 'import java.util.*;\npublic class Main{public static void main(String[] a){Scanner s=new Scanner(System.in);System.out.println(s.nextInt());}}', go: 'package main\nimport "fmt"\nfunc main(){var n int;fmt.Scan(&n);fmt.Println(n)}', bash: 'read n\necho $((n*n))', sql: '-- stdin (the panel below) is executed first as the seed script, then this file.\nCREATE TABLE IF NOT EXISTS t(x INT);\nINSERT INTO t VALUES (1),(2),(3);\nSELECT sum(x) FROM t;' };
+const EXT = { python: 'py', javascript: 'js', typescript: 'ts', cpp: 'cpp', c: 'c', java: 'java', go: 'go', bash: 'sh', ruby: 'rb', rust: 'rs', php: 'php', csharp: 'cs', kotlin: 'kt', sql: 'sql' };
 const ext = (l) => EXT[l] || 'txt';
 const setStatus = (el, text, kind) => { if (!el) return; el.className = 'ide-status' + (kind ? ' ' + kind : ''); el.innerHTML = text; };
 // One-shot Run: writes stdout/stderr into a terminal panel and flips the status + live dot.
@@ -2977,7 +2983,7 @@ async function vCode() {
     // reference solution happens to be written in only hides work from people.
     const items = allEx.filter((e) =>
       (!activeTier || tierOf(e.difficulty) === activeTier) &&
-      (!q || `${e.title} ${e.difficulty}`.toLowerCase().includes(q)));
+      (!q || `${e.title} ${e.difficulty} ${e.language}`.toLowerCase().includes(q)));
     $('exCount').textContent = `${items.length} exercise${items.length === 1 ? '' : 's'}`;
     // Ordered render plan: a group header, then its rows, per difficulty tier.
     const plan = [];
@@ -2998,7 +3004,9 @@ async function vCode() {
     if (!plan.length) { listEl.innerHTML = `<div class="empty">No exercises match${q ? ' your search' : ''}.</div>`; return; }
     const nodeHtml = (n) => n.head
       ? `<div class="ex-group-head" style="--dcol:${n.col}">${esc(n.head)}<span class="ct">${n.count}</span></div>`
-      : `<div class="row-link" data-ex="${esc(n.ex.slug)}">${diffBadge(n.ex.difficulty)}<span class="grow">${esc(n.ex.title)}</span>${n.starter ? `<span class="chip">${esc(n.starter)} starter</span>` : ''}${n.ex.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">solve ${icon('arrowRight', 13)}</span></div>`;
+      // SQL exercises are the one class that is NOT language-portable (the "input" is a seed
+      // script the query runs against), so they always carry their identity chip.
+      : `<div class="row-link" data-ex="${esc(n.ex.slug)}">${diffBadge(n.ex.difficulty)}<span class="grow">${esc(n.ex.title)}</span>${n.ex.language === 'sql' ? '<span class="chip">SQL</span>' : n.starter ? `<span class="chip">${esc(n.starter)} starter</span>` : ''}${n.ex.source === 'generated' ? '<span class="badge ai">AI</span>' : ''}<span class="meta">solve ${icon('arrowRight', 13)}</span></div>`;
     const sentinel = document.createElement('div'); sentinel.className = 'ex-sentinel';
     const more = document.createElement('div'); more.className = 'ex-more'; more.innerHTML = '<span class="spinner"></span> loading more…';
     listEl.appendChild(sentinel); listEl.appendChild(more);
@@ -3064,23 +3072,25 @@ async function vExercise(slug) {
   view().innerHTML = loading();
   const [e, langs] = await Promise.all([api('/api/code/exercises/' + slug), api('/api/code/languages')]);
   if (!e || e.error) { view().innerHTML = '<div class="empty">Exercise not found.</div>'; return; }
-  // The judge compares stdin→stdout, so ANY supported language may be used to solve.
-  const L = langs.languages || [e.language];
+  // The judge compares stdin→stdout, so ANY supported language may be used to solve —
+  // EXCEPT SQL, in both directions. A SQL exercise's "input" is a seed script the query runs
+  // against inside one SQLite session (nothing to read on stdin), and a stdin-reading program
+  // can't be seeded that way; so SQL exercises lock to SQL and other exercises don't offer it.
+  const isSql = e.language === 'sql';
+  const L = isSql ? ['sql'] : (langs.languages || [e.language]).filter((l) => l !== 'sql');
   const starterFor = (lang) => (lang === e.language && e.starter) ? e.starter : (SNIP[lang] ?? '');
-  // The editor language is a *choice*, not a property of the problem: the judge
-  // only compares stdin→stdout, so any supported language solves any exercise.
-  // Default to whatever the reader last worked in, falling back to the language
-  // the reference solution happens to be written in (that's the one with a
-  // real starter template).
+  // The editor language is a *choice*, not a property of the problem. Default to whatever
+  // the reader last worked in, falling back to the language the reference solution happens
+  // to be written in (that's the one with a real starter template).
   const preferred = localStorage.getItem('praxis_solve_lang');
-  const startLang = L.includes(preferred) ? preferred : e.language;
+  const startLang = isSql ? 'sql' : (L.includes(preferred) ? preferred : e.language);
   view().innerHTML = subbar({
     back: '#/code', backLabel: 'Code Lab', title: e.title,
     actions: `<span class="ide-timer" id="exTimer" title="Time on this problem">${icon('clock', 13)} 0:00</span>`,
   }) + `
     <div class="prob-head">
       <h1>${esc(e.title)}</h1>
-      <div class="prob-meta">${diffBadge(e.difficulty)}<span class="chip">${e.num_tests} hidden tests</span><span class="chip">stdin → stdout</span><span class="chip">solve in any language</span></div>
+      <div class="prob-meta">${diffBadge(e.difficulty)}<span class="chip">${e.num_tests} hidden tests</span>${isSql ? '<span class="chip">SQLite</span><span class="chip">seed script → result set</span>' : '<span class="chip">stdin → stdout</span><span class="chip">solve in any language</span>'}</div>
     </div>
     <div class="workspace" id="ws">
       <section class="ws-pane">
@@ -4271,7 +4281,8 @@ async function vRoadmap(period) {
     isArchive ? 'An archived plan — shown exactly as it was written at the time.'
       : 'Your month → week → day plan. The weekly theme drives today\'s track; every past day stays open so you can see what actually happened.',
     `${(hist.months || []).length > 1 || isArchive ? `<select id="rmPeriod" style="width:auto">${(hist.months || []).map((mo) => `<option value="${esc(mo.period)}"${mo.period === m.period ? ' selected' : ''}>${esc(monthLabel(mo.period))}</option>`).join('')}</select>` : ''}
-     ${isArchive ? '<a class="btn ghost sm" href="#/roadmap">Current month</a>' : `<button class="btn ghost sm" id="rmRegen">${icon('refresh', 14)} Regenerate</button>`}`) + `
+     ${isArchive ? '<a class="btn ghost sm" href="#/roadmap">Current month</a>' : `<button class="btn ghost sm" id="rmRegen">${icon('refresh', 14)} Regenerate</button>`}`) +
+    roadmapTabs('dsa') + `
     <section class="card mb focus-card"><div class="card-body focus-body">
       <div class="focus-glyph">${icon('roadmap', 24)}</div>
       <div class="focus-txt"><div class="kicker">${esc(monthLabel(m.period))} · monthly goal</div>
@@ -4368,6 +4379,164 @@ async function vRoadmapWeek(weekKey, fromMonth) {
   bindSubbar();
 }
 
+// ── Skill roadmaps: every domain, month → week → day ─────────────────────────
+// The DSA tab is the coverage-driven plan above; these are curriculum-driven
+// roadmaps for every other skill (OS, DBMS, networks, security, languages, …).
+// One hub, one drill-down per domain — the same three-level shape, no clutter.
+const roadmapTabs = (active) => `<div class="rm-tabs">
+  <a href="#/roadmap" class="${active === 'dsa' ? 'on' : ''}">DSA & CP</a>
+  <a href="#/roadmap/skills" class="${active === 'skills' ? 'on' : ''}">All skills</a></div>`;
+
+function bindSkillFocus(rerender) {
+  view().querySelectorAll('[data-focus]').forEach((b) => b.onclick = async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const on = !b.classList.contains('on');
+    b.disabled = true;
+    const r = await post('/api/skillmap/' + encodeURIComponent(b.dataset.focus) + '/focus', { focused: on });
+    if (r.error) { b.disabled = false; toast(r.error, 'err'); return; }
+    toast(on ? 'On your daily plan — lessons will appear each day' : 'Removed from your daily plan', 'ok');
+    rerender();
+  });
+}
+
+function skillCardHtml(d) {
+  const m = dmeta(d.domain);
+  const next = (d.next || [])[0];
+  const t = d.tracks || [];
+  return `<a class="sk-card${d.focused ? ' focused' : ''}" style="--dcol:${m.color}" href="#/roadmap/skill/${esc(d.domain)}">
+    <div class="sk-head"><span class="di">${icon(m.icon, 18)}</span><b>${esc(m.label)}</b>
+      <button class="sk-star${d.focused ? ' on' : ''}" data-focus="${esc(d.domain)}" title="${d.focused ? 'On your daily plan — click to remove' : 'Focus this skill: its next lessons join your daily plan'}">${icon('target', 15)}</button></div>
+    <div class="pbar"><i style="width:${d.lessons.percent}%"></i></div>
+    <div class="sk-meta mono">${d.lessons.done}/${d.lessons.total} lessons · ${d.lessons.percent}% · ${t.length} track${t.length === 1 ? '' : 's'}</div>
+    <div class="pills sk-pills">
+      ${d.quizzes && d.quizzes.total ? `<span class="chip">${d.quizzes.taken}/${d.quizzes.total} quizzes</span>` : ''}
+      ${d.practice && d.practice.questions ? `<span class="chip">${d.practice.questions} practice Qs</span>` : ''}
+      ${d.exercises && d.exercises.total ? `<span class="chip">${d.exercises.passed}/${d.exercises.total} judged</span>` : ''}
+      ${d.labs ? `<span class="chip">${d.labs.solved}/${d.labs.total} labs</span>` : ''}
+    </div>
+    <div class="sk-next faint">${next ? `next: ${esc(next.title)}` : 'curriculum complete ✓'}</div>
+    <div class="week-foot"><span class="mono faint" style="font-size:.72rem">${d.focused ? `pace ${d.pace}/day${d.projected ? ' · done ' + esc(d.projected.date) : ''}` : ''}</span>
+      <span class="wk-open">roadmap ${icon('arrowRight', 12)}</span></div>
+  </a>`;
+}
+
+async function vSkillHub() {
+  view().innerHTML = loading('Mapping every skill…');
+  const r = await api('/api/skillmap');
+  if (r.error) { view().innerHTML = head('Skill Roadmaps', '') + `<div class="empty">${esc(r.error)}</div>`; return; }
+  const doms = r.domains || [];
+  const focused = doms.filter((d) => d.focused), rest = doms.filter((d) => !d.focused);
+  const tot = r.totals || { lessons: { done: 0, total: 0 } };
+  view().innerHTML = head('Skill Roadmaps',
+    'Every domain, the same month → week → day treatment the DSA plan gets. Focus a skill and its next lessons ride along on your daily plan.',
+    `<span class="chip">${tot.lessons.done}/${tot.lessons.total} lessons platform-wide</span>`) +
+    roadmapTabs('skills') + `
+    ${focused.length ? `<h2 class="sk-sec">Active roadmaps <span>feeding your daily plan</span></h2>
+       <div class="sk-grid mb">${focused.map(skillCardHtml).join('')}</div>` : `
+       <section class="card mb"><div class="card-body" style="display:flex;gap:12px;align-items:center">
+         <span style="color:var(--accent);display:flex">${icon('target', 22)}</span>
+         <p class="dim" style="margin:0">No skill is focused yet. Hit the ${icon('target', 12)} on any card and that skill's next lessons appear on your <a href="#/plan">daily plan</a> at your chosen pace — the roadmap then tracks a projected finish date.</p>
+       </div></section>`}
+    <h2 class="sk-sec">All domains <span>${rest.length} more</span></h2>
+    <div class="sk-grid">${rest.map(skillCardHtml).join('')}</div>`;
+  bindSkillFocus(() => vSkillHub());
+}
+
+// One domain in full: where you are, this week's slice, monthly milestones, the
+// stage-by-stage curriculum, and every practical surface the domain has.
+async function vSkillRoadmap(domain) {
+  view().innerHTML = loading('Charting the roadmap…');
+  const r = await api('/api/skillmap/' + encodeURIComponent(domain || ''));
+  if (r.error) {
+    view().innerHTML = head('Skill Roadmap', '') + `<div class="empty">${esc(r.error)}</div>
+      <div class="row" style="justify-content:center"><a class="btn ghost" href="#/roadmap/skills">All skills</a></div>`;
+    return;
+  }
+  const m = dmeta(r.domain);
+  const pos = r.position;
+  const stages = r.stages || [];
+  const firstOpen = pos ? pos.stage : null;
+  const prac = r.practical || {};
+  const langsChips = (prac.exercises || []).map((x) => `<a class="chip" href="#/code" title="Judged ${esc(x.language)} exercises in the Code Lab">${esc(x.language)} ${x.passed}/${x.total}</a>`).join('');
+  const paceSel = `<select id="skPace" style="width:auto" title="Lessons per day this roadmap plans for">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}"${n === r.pace ? ' selected' : ''}>${n}/day</option>`).join('')}</select>`;
+
+  // 28-day activity strip (lessons completed per day in THIS domain).
+  const days = Array.from({ length: 28 }, (_, i) => shiftDate(new Date().toISOString().slice(0, 10), i - 27));
+  const maxAct = Math.max(1, ...days.map((d) => (r.activity || {})[d] || 0));
+  const actStrip = days.map((d) => {
+    const n = (r.activity || {})[d] || 0;
+    return `<i title="${esc(shortDate(d))}: ${n} lesson${n === 1 ? '' : 's'}" style="height:${n ? Math.max(18, Math.round(n / maxAct * 100)) : 6}%;${n ? 'background:var(--dcol)' : ''}"></i>`;
+  }).join('');
+
+  const stageHtml = (st, i) => `
+    <details class="stage" style="--dcol:${m.color}"${st.slug === firstOpen ? ' open' : ''}>
+      <summary><span class="st-n mono">${String(i + 1).padStart(2, '0')}</span><span class="st-t">${esc(st.title)}</span>
+        <div class="pbar"><i style="width:${st.percent}%"></i></div>
+        <span class="st-c mono">${st.done}/${st.total}</span></summary>
+      <div class="st-body">
+        ${st.summary ? `<p class="faint" style="font-size:.8rem;margin:9px 0 3px">${esc(st.summary)}</p>` : ''}
+        <ul class="list">${(st.lessons || []).map((l) => `<li>
+          <span class="${l.completed ? 'sk-done' : 'sk-todo'}">${icon(l.completed ? 'check' : 'dot', 14)}</span>
+          <span class="grow"><a href="#/lesson/${l.id}">${esc(l.title)}</a></span>
+          ${l.completed && l.completedAt ? `<span class="meta">${esc(relPast(l.completedAt))}</span>` : ''}</li>`).join('')}</ul>
+        ${(st.quizzes || []).length ? `<div class="pills" style="margin:8px 0 4px">${st.quizzes.map((q) => `<a class="chip" href="#/learn/${esc(st.slug)}" title="Open the track to take this quiz">${icon('practice', 11)} ${esc(q.title)}${q.best != null ? ` · best ${q.best}%` : ''}</a>`).join('')}</div>` : ''}
+      </div>
+    </details>`;
+
+  view().innerHTML = subbar({ back: '#/roadmap/skills', backLabel: 'All skills', title: m.label }) +
+    head(m.label, `The full ${esc(m.label)} path — ${stages.length} stage${stages.length === 1 ? '' : 's'}, ${r.lessons.total} lessons, with the practical work attached to each.`,
+      `<button class="sk-star lg${r.focused ? ' on' : ''}" data-focus="${esc(r.domain)}" style="--dcol:${m.color}" title="${r.focused ? 'On your daily plan — click to remove' : 'Focus: put this roadmap on your daily plan'}">${icon('target', 15)} ${r.focused ? 'Focused' : 'Focus'}</button>
+       ${r.focused ? paceSel : ''}`) + `
+    <section class="card mb focus-card" style="--dcol:${m.color}"><div class="card-body focus-body">
+      <div class="focus-glyph" style="color:${m.color}">${icon(m.icon, 24)}</div>
+      <div class="focus-txt">
+        <div class="kicker">you are here</div>
+        <h2>${r.lessons.percent}% — ${r.lessons.done} of ${r.lessons.total} lessons</h2>
+        ${pos ? `<p class="dim">Up next: <a href="#/lesson/${pos.lesson.id}"><b>${esc(pos.lesson.title)}</b></a> in ${esc(pos.stageTitle)} (stage ${pos.stageIndex + 1} of ${stages.length}).</p>` : '<p class="dim">Every lesson in this domain is complete — keep it warm with the quizzes and practice below.</p>'}
+        ${r.projected ? `<p class="faint" style="font-size:.8rem;margin-top:6px">At ${r.pace} lesson${r.pace === 1 ? '' : 's'}/day you finish the whole path in ~${r.projected.days} days (${esc(r.projected.date)}).</p>` : ''}
+      </div>
+      ${pos ? `<a class="btn" href="#/lesson/${pos.lesson.id}">Continue ${icon('arrowRight', 14)}</a>` : ''}
+    </div></section>
+
+    <div class="sk-cols mb">
+      <section class="card"><div class="card-head"><h2>${icon('calendar', 16)} This week</h2><span class="hint">next ${r.week.target} at your pace</span></div>
+        <div class="card-body" style="padding:6px 18px">${(r.week.upcoming || []).length ? `<ul class="list">${r.week.upcoming.slice(0, 7).map((u) => `<li>
+          <span class="grow"><a href="#/lesson/${u.id}">${esc(u.title)}</a></span><span class="meta">${esc(u.track)}</span></li>`).join('')}</ul>
+          ${r.week.upcoming.length > 7 ? `<p class="faint" style="font-size:.75rem;margin:6px 2px">+ ${r.week.upcoming.length - 7} more to stay on pace this week.</p>` : ''}` : '<div class="empty">Nothing left — the path is complete.</div>'}</div></section>
+      <section class="card"><div class="card-head"><h2>${icon('flag', 16)} This month</h2><span class="hint">milestones at ${r.pace}/day</span></div>
+        <div class="card-body" style="padding:6px 18px">${(r.month.milestones || []).length ? `<ul class="list">${r.month.milestones.map((ms) => `<li>
+          <span class="grow">finish <b>${esc(ms.track)}</b></span><span class="meta">${ms.remaining} left · by ${esc(ms.finishBy)}</span></li>`).join('')}</ul>` : '<div class="empty">No milestones — everything is done.</div>'}
+        <div class="sk-act" style="--dcol:${m.color};margin:10px 2px 6px">${actStrip}</div>
+        <p class="faint" style="font-size:.72rem;margin:0 2px 6px">lessons completed · last 28 days</p></div></section>
+    </div>
+
+    <h2 class="sk-sec">Stage by stage <span>${stages.length} stages — open one to see its lessons</span></h2>
+    ${stages.map(stageHtml).join('')}
+
+    <h2 class="sk-sec">Practice it for real <span>the hands-on layer</span></h2>
+    <div class="sk-cols mb">
+      <section class="card"><div class="card-head"><h2>${icon('practice', 16)} Drills & quizzes</h2></div>
+        <div class="card-body">
+          ${(prac.practiceBanks || []).length ? `<p class="dim" style="margin-top:0">Timed MCQ sets: ${prac.practiceBanks.map((b) => `${b.count} ${esc(humanize(b.difficulty))}`).join(' · ')}.</p>
+            <a class="btn ghost" href="#/practice?domain=${esc(r.domain)}">Start a practice set ${icon('arrowRight', 14)}</a>` : '<p class="dim" style="margin-top:0">No question bank for this domain yet — generate one in the AI Studio.</p>'}
+          ${(prac.quizzes || []).length ? `<p class="faint" style="font-size:.78rem;margin:12px 0 0">${prac.quizzes.filter((q) => q.attempts > 0).length}/${prac.quizzes.length} track quizzes attempted.</p>` : ''}
+        </div></section>
+      <section class="card"><div class="card-head"><h2>${icon('code', 16)} Build & break</h2></div>
+        <div class="card-body">
+          ${langsChips ? `<p class="dim" style="margin-top:0">Judged coding exercises for this domain:</p><div class="pills">${langsChips}</div>` : ''}
+          ${(prac.labs || []).length ? `<p class="dim" style="margin-top:${langsChips ? '12px' : '0'}">Hands-on labs: ${prac.labs.map((l) => `${esc(humanize(l.category))} ${l.solved}/${l.total}`).join(' · ')}.</p><a class="btn ghost" href="#/cyber">Open the Cyber Range ${icon('arrowRight', 14)}</a>` : ''}
+          ${!langsChips && !(prac.labs || []).length ? '<p class="dim" style="margin-top:0">This domain is theory-first — its practical work lives in the quizzes and practice sets.</p>' : ''}
+        </div></section>
+    </div>`;
+  bindSubbar();
+  bindSkillFocus(() => vSkillRoadmap(domain));
+  if ($('skPace')) $('skPace').onchange = async () => {
+    const r2 = await post('/api/skillmap/' + encodeURIComponent(domain) + '/focus', { focused: true, pace: Number($('skPace').value) });
+    if (r2.error) { toast(r2.error, 'err'); return; }
+    toast('Pace updated', 'ok'); vSkillRoadmap(domain);
+  };
+}
+
 // A plan checkbox. Ticks live on the server keyed by a stable, content-derived
 // item key, so they survive a device change and no longer break when the list
 // reorders. An item the tracker can *see* you completed shows as auto-done.
@@ -4428,6 +4597,19 @@ async function vPlan(dateArg) {
         <a class="hintlink" href="#/mentor/${esc(u.platform)}/${encodeURIComponent(u.id)}" title="Get a hint to finally crack this">${icon('bulb', 13)} hint</a></li>`).join('')}</ul>
         <p class="faint" style="font-size:.76rem;margin:8px 2px 0">Finish one of these and — because you fought for it — it goes straight into your revision ladder.</p></div></section>` : '';
 
+  // Skill-roadmap lessons riding along on the day. `done` is server-observed truth (the
+  // lesson page's "mark complete"), so these render as records, not tickable boxes.
+  const skillItems = (p.skills && p.skills.items) || [];
+  const skillFocused = (p.skills && p.skills.focused) || [];
+  const skillsCard = (skillItems.length || (!past && skillFocused.length)) ? `
+      <section class="card"><div class="card-head"><h2>${icon('learn', 16)} Skill track</h2><a class="hint" href="#/roadmap/skills">${past ? 'lessons that day' : 'from your skill roadmaps'} ${icon('arrowRight', 12)}</a></div>
+        <div class="card-body" style="padding:6px 18px"><ul class="list">${skillItems.map((s) => {
+          const dm = dmeta(s.domain);
+          return `<li><span class="${s.done ? 'sk-done' : 'sk-todo'}" title="${s.done ? 'Completed — recorded from the lesson page' : 'Open the lesson and mark it complete there'}">${icon(s.done ? 'check' : 'dot', 14)}</span>
+            <span class="grow"><a href="#/lesson/${s.id}">${esc(s.title)}</a></span>
+            <span class="chip" style="font-size:.66rem;color:${dm.color}">${esc(domLabel(s.domain))}</span></li>`;
+        }).join('') || '<div class="empty">All caught up — nothing queued from your focused skills today.</div>'}</ul></div></section>` : '';
+
   // A past day with no slate on record was never planned — say that, rather than dressing
   // today's suggestions up as that day's history.
   view().innerHTML = head(past ? shortDate(D) : 'Today',
@@ -4446,7 +4628,7 @@ async function vPlan(dateArg) {
         </div>${focusChain}</div></section>` : ''}
     ${unrecorded ? '' : `<div class="plan-prog mb"><div class="plan-prog-bar"><i id="planBar"></i></div><span class="mono faint" id="planProg"></span></div>`}
     ${!unrecorded && (decayCard || unfinishedCard) ? `<div class="weakness-grid mb">${decayCard}${unfinishedCard}</div>` : ''}
-    ${unrecorded ? `<div class="empty" style="padding:38px 20px">Nothing was planned for this day. Days are recorded when you open the plan — your solves, revisions and ticks from that day are still counted everywhere else.</div>` : `<div class="plan-grid">
+    ${unrecorded ? `<div class="empty" style="padding:38px 20px">Nothing was planned for this day. Days are recorded when you open the plan — your solves, revisions and ticks from that day are still counted everywhere else.</div>${skillItems.length ? `<div class="plan-grid" style="margin-top:14px">${skillsCard}</div>` : ''}` : `<div class="plan-grid">
       <section class="card"><div class="card-head"><h2>${icon('code', 16)} Solve</h2><span class="hint">${solve.length} at your level</span></div>
         <div class="card-body" style="padding:6px 18px"><ul class="list">${solve.map((s) => `<li>${planChk(s)}<span class="diff dim">${s.rating || s.difficulty || ''}</span><span class="grow"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></span>${platBadge(s.platform)}<a class="hintlink" href="#/mentor/${esc(s.platform)}/${encodeURIComponent(s.id)}" title="Get a hint for this exact problem">${icon('bulb', 13)} hint</a></li>`).join('') || '<div class="empty">Connect a platform for picks.</div>'}</ul></div></section>
 
@@ -4465,6 +4647,7 @@ async function vPlan(dateArg) {
       <section class="card"><div class="card-head"><h2>${icon('practice', 16)} Drill</h2><span class="hint">keep fundamentals sharp</span></div>
         <div class="card-body"><p class="dim" style="margin-top:0;display:flex;gap:9px;align-items:flex-start">${planChk(p.drill)}<span>${p.drill.count} ${esc(humanize(p.drill.difficulty))} ${esc(domLabel(p.drill.domain))} questions — a quick timed set.</span></p>
           <a class="btn ghost" href="#/practice?domain=${esc(p.drill.domain)}&difficulty=${esc(p.drill.difficulty)}&n=${p.drill.count}">Start the drill ${icon('arrowRight', 14)}</a></div></section>
+      ${skillsCard}
     </div>`}
     <section class="card" style="margin-top:16px"><div class="card-head"><h2>Coverage</h2><a href="#/coverage">full topic map ${icon('arrowRight', 13)}</a></div><div class="card-body"><div class="cov-mini">${covBar(p.coverage || {})}</div></div></section>`;
 
@@ -4925,7 +5108,10 @@ function router() {
   $('sidebar').classList.remove('open');
   const routes = {
     dashboard: vDashboard,
-    roadmap: () => (parts[1] === 'week' ? vRoadmapWeek(parts[2], routeQuery.get('period')) : vRoadmap(parts[1])),
+    roadmap: () => (parts[1] === 'week' ? vRoadmapWeek(parts[2], routeQuery.get('period'))
+      : parts[1] === 'skills' ? vSkillHub()
+      : parts[1] === 'skill' ? vSkillRoadmap(parts[2])
+      : vRoadmap(parts[1])),
     plan: () => vPlan(parts[1]), coverage: vCoverage, activity: vActivity, contests: () => (!parts[1] ? vContests()
       : parts[1] === 'analysis' ? vContestAnalysis()
       : vContestDetail(parts[1], decodeURIComponent(parts.slice(2).join('/')))), mentor: () => vMentor(parts[1], parts.slice(2).join('/')), interview: vInterview, practice: () => vPractice(routeQuery), resources: vResources, generate: vGenerate, settings: () => vSettings(parts[1]),

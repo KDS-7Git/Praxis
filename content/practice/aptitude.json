@@ -1,0 +1,748 @@
+[
+  {
+    "domain": "aptitude",
+    "topic": "Percentages, Ratios & Averages",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "What is 20% of 450?",
+        "options": [
+          "80",
+          "90",
+          "95",
+          "110"
+        ],
+        "answer": 1,
+        "explain": "20% = 1/5, and 450/5 = 90."
+      },
+      {
+        "prompt": "36 is what percent of 240?",
+        "options": [
+          "12%",
+          "15%",
+          "18%",
+          "20%"
+        ],
+        "answer": 1,
+        "explain": "36/240 = 3/20 = 15%."
+      },
+      {
+        "prompt": "A number is increased by 20% and the result is then decreased by 20%. The net change is:",
+        "options": [
+          "No change",
+          "4% decrease",
+          "4% increase",
+          "2% decrease"
+        ],
+        "answer": 1,
+        "explain": "Factors: 1.2 x 0.8 = 0.96, a 4% decrease. Formula: 20 - 20 - (20)(20)/100 = -4%."
+      },
+      {
+        "prompt": "In a school, 60% of the students are boys. If there are 240 boys, how many students are there in total?",
+        "options": [
+          "360",
+          "400",
+          "420",
+          "480"
+        ],
+        "answer": 1,
+        "explain": "0.6 x total = 240, so total = 240/0.6 = 400."
+      },
+      {
+        "prompt": "Two numbers are in the ratio 2:3 and their sum is 45. The smaller number is:",
+        "options": [
+          "15",
+          "18",
+          "20",
+          "27"
+        ],
+        "answer": 1,
+        "explain": "5 parts = 45, so 1 part = 9. Smaller = 2 x 9 = 18 (larger is 27; check 18 + 27 = 45)."
+      },
+      {
+        "prompt": "Rs 1,200 is divided between two people in the ratio 5:7. The larger share is:",
+        "options": [
+          "Rs 500",
+          "Rs 600",
+          "Rs 700",
+          "Rs 840"
+        ],
+        "answer": 2,
+        "explain": "12 parts = 1200, 1 part = 100; the larger share is 7 x 100 = Rs 700."
+      },
+      {
+        "prompt": "If a:b = 3:4 and b:c = 2:5, then a:c is:",
+        "options": [
+          "3:5",
+          "3:10",
+          "6:5",
+          "2:5"
+        ],
+        "answer": 1,
+        "explain": "a:c = (a:b outer x inner terms) = (3x2):(4x5) = 6:20 = 3:10."
+      },
+      {
+        "prompt": "The average of the first 10 natural numbers is:",
+        "options": [
+          "5",
+          "5.5",
+          "6",
+          "4.5"
+        ],
+        "answer": 1,
+        "explain": "Average of 1..n is (n+1)/2 = 11/2 = 5.5."
+      },
+      {
+        "prompt": "The average of 5 numbers is 27. If the number 35 is removed, the average of the remaining 4 numbers is:",
+        "options": [
+          "24",
+          "25",
+          "26",
+          "23"
+        ],
+        "answer": 1,
+        "explain": "Total = 5 x 27 = 135. Remaining total = 135 - 35 = 100, and 100/4 = 25."
+      },
+      {
+        "prompt": "The average of 12, 15, 18 and 15 is:",
+        "options": [
+          "14",
+          "15",
+          "16",
+          "17"
+        ],
+        "answer": 1,
+        "explain": "Sum = 12 + 15 + 18 + 15 = 60; 60/4 = 15."
+      },
+      {
+        "prompt": "Two numbers are in the ratio 4:5. If 8 is added to each, the ratio becomes 6:7. The smaller number is:",
+        "options": [
+          "12",
+          "16",
+          "20",
+          "24"
+        ],
+        "answer": 1,
+        "explain": "(4x+8)/(5x+8) = 6/7 gives 28x + 56 = 30x + 48, so x = 4. Smaller = 16 (check: 24/28 = 6:7)."
+      },
+      {
+        "prompt": "A student scoring 25% of the total marks fails by 30 marks, while a student scoring 50% gets 45 marks more than the pass mark. The pass mark is:",
+        "options": [
+          "90",
+          "100",
+          "105",
+          "120"
+        ],
+        "answer": 2,
+        "explain": "0.25T + 30 = 0.5T - 45, so 0.25T = 75 and T = 300. Pass = 0.25 x 300 + 30 = 105 (check: 150 - 45 = 105)."
+      }
+    ]
+  },
+  {
+    "domain": "aptitude",
+    "topic": "Interest & Profit-Loss",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "The simple interest on Rs 5,000 at 8% per annum for 3 years is:",
+        "options": [
+          "Rs 1,000",
+          "Rs 1,200",
+          "Rs 1,250",
+          "Rs 1,400"
+        ],
+        "answer": 1,
+        "explain": "SI = 5000 x 8 x 3 / 100 = Rs 1,200."
+      },
+      {
+        "prompt": "What sum earns Rs 600 as simple interest in 4 years at 5% per annum?",
+        "options": [
+          "Rs 2,500",
+          "Rs 3,000",
+          "Rs 3,600",
+          "Rs 4,000"
+        ],
+        "answer": 1,
+        "explain": "P = SI x 100/(R x T) = 600 x 100/(5 x 4) = Rs 3,000."
+      },
+      {
+        "prompt": "The compound interest on Rs 10,000 at 10% per annum for 2 years (compounded annually) is:",
+        "options": [
+          "Rs 2,000",
+          "Rs 2,100",
+          "Rs 2,200",
+          "Rs 1,900"
+        ],
+        "answer": 1,
+        "explain": "Two-year growth = 10 + 10 + 100/100 = 21%; CI = 0.21 x 10000 = Rs 2,100."
+      },
+      {
+        "prompt": "The difference between compound and simple interest on Rs 8,000 for 2 years at 5% per annum is:",
+        "options": [
+          "Rs 10",
+          "Rs 20",
+          "Rs 40",
+          "Rs 25"
+        ],
+        "answer": 1,
+        "explain": "For 2 years, CI - SI = P(R/100)^2 = 8000 x (0.05)^2 = 8000 x 0.0025 = Rs 20."
+      },
+      {
+        "prompt": "A sum doubles itself in 5 years at simple interest. The annual rate is:",
+        "options": [
+          "10%",
+          "15%",
+          "20%",
+          "25%"
+        ],
+        "answer": 2,
+        "explain": "Doubling means interest = principal, so R x T = 100; R = 100/5 = 20%."
+      },
+      {
+        "prompt": "An article bought for Rs 800 is sold for Rs 920. The profit percent is:",
+        "options": [
+          "12%",
+          "15%",
+          "18%",
+          "20%"
+        ],
+        "answer": 1,
+        "explain": "Profit = 120 on 800 = 120/800 = 15%."
+      },
+      {
+        "prompt": "A watch sold at a 20% loss brings Rs 480. Its cost price was:",
+        "options": [
+          "Rs 560",
+          "Rs 576",
+          "Rs 600",
+          "Rs 620"
+        ],
+        "answer": 2,
+        "explain": "SP = 0.8 x CP, so CP = 480/0.8 = Rs 600."
+      },
+      {
+        "prompt": "Two items are each sold at Rs 990 -- one at 10% profit, the other at 10% loss. The overall result is:",
+        "options": [
+          "No profit, no loss",
+          "Loss of Rs 20",
+          "Profit of Rs 20",
+          "Loss of Rs 45"
+        ],
+        "answer": 1,
+        "explain": "CP1 = 990/1.1 = 900; CP2 = 990/0.9 = 1100. Total CP = 2000 against SP 1980: a loss of Rs 20 (equal SPs with equal +/-p% always lose)."
+      },
+      {
+        "prompt": "A trader marks up goods by 50% and then gives a 20% discount. His profit percent is:",
+        "options": [
+          "30%",
+          "20%",
+          "25%",
+          "10%"
+        ],
+        "answer": 1,
+        "explain": "1.5 x 0.8 = 1.2, so 20% profit. The 50 - 20 = 30% option is the additive trap."
+      },
+      {
+        "prompt": "If the cost price of 12 articles equals the selling price of 10 articles, the profit percent is:",
+        "options": [
+          "16.67%",
+          "20%",
+          "25%",
+          "12%"
+        ],
+        "answer": 1,
+        "explain": "SP/CP per article = 12/10 = 1.2, i.e. 20% profit."
+      }
+    ]
+  },
+  {
+    "domain": "aptitude",
+    "topic": "Time, Work, Speed & Distance",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "A can finish a job in 12 days and B in 18 days. Working together they need:",
+        "options": [
+          "7 1/5 days",
+          "6 days",
+          "7 1/2 days",
+          "8 days"
+        ],
+        "answer": 0,
+        "explain": "Job = LCM(12,18) = 36 units; rates 3 + 2 = 5 units/day; 36/5 = 7.2 = 7 1/5 days."
+      },
+      {
+        "prompt": "A and B together finish a work in 6 days; A alone takes 9 days. B alone takes:",
+        "options": [
+          "15 days",
+          "18 days",
+          "12 days",
+          "21 days"
+        ],
+        "answer": 1,
+        "explain": "Job = 18 units; A+B = 3/day, A = 2/day, so B = 1/day: 18 days."
+      },
+      {
+        "prompt": "A can do a job in 10 days. He works for 4 days and leaves; B finishes the remaining work in 9 days. B alone would do the whole job in:",
+        "options": [
+          "12 days",
+          "15 days",
+          "18 days",
+          "13.5 days"
+        ],
+        "answer": 1,
+        "explain": "A leaves 6/10 = 3/5 of the job. B does 3/5 in 9 days, so the whole job takes 9 x 5/3 = 15 days."
+      },
+      {
+        "prompt": "12 men can complete a wall in 8 days. To finish it in 6 days, how many men are needed?",
+        "options": [
+          "14",
+          "16",
+          "18",
+          "20"
+        ],
+        "answer": 1,
+        "explain": "Work = 12 x 8 = 96 man-days; 96/6 = 16 men."
+      },
+      {
+        "prompt": "A pipe fills a tank in 4 hours while a drain empties it in 6 hours. With both open, the empty tank fills in:",
+        "options": [
+          "10 hours",
+          "12 hours",
+          "8 hours",
+          "24 hours"
+        ],
+        "answer": 1,
+        "explain": "Tank = 12 units; net rate = 3 - 2 = 1 unit/hour; 12 hours."
+      },
+      {
+        "prompt": "54 km/h expressed in metres per second is:",
+        "options": [
+          "12 m/s",
+          "15 m/s",
+          "18 m/s",
+          "20 m/s"
+        ],
+        "answer": 1,
+        "explain": "54 x 5/18 = 15 m/s."
+      },
+      {
+        "prompt": "Walking at 5/6 of his usual speed, a man is 10 minutes late. His usual time for the walk is:",
+        "options": [
+          "40 min",
+          "50 min",
+          "60 min",
+          "45 min"
+        ],
+        "answer": 1,
+        "explain": "Time becomes 6/5 of usual, i.e. 1/5 extra. 1/5 of usual = 10 min, so usual = 50 min."
+      },
+      {
+        "prompt": "A 150 m long train travelling at 54 km/h crosses a pole in:",
+        "options": [
+          "8 s",
+          "10 s",
+          "12 s",
+          "15 s"
+        ],
+        "answer": 1,
+        "explain": "54 km/h = 15 m/s; time = 150/15 = 10 seconds."
+      },
+      {
+        "prompt": "A 200 m train crosses a 300 m platform in 25 seconds. Its speed is:",
+        "options": [
+          "60 km/h",
+          "72 km/h",
+          "80 km/h",
+          "90 km/h"
+        ],
+        "answer": 1,
+        "explain": "Distance = 200 + 300 = 500 m; speed = 500/25 = 20 m/s = 20 x 18/5 = 72 km/h."
+      },
+      {
+        "prompt": "A boat goes 20 km downstream in 2 hours and 12 km upstream in 3 hours. The speed of the stream is:",
+        "options": [
+          "2 km/h",
+          "3 km/h",
+          "4 km/h",
+          "7 km/h"
+        ],
+        "answer": 1,
+        "explain": "Downstream 10 km/h, upstream 4 km/h; stream = (10 - 4)/2 = 3 km/h (boat = 7 km/h)."
+      },
+      {
+        "prompt": "A car travels 60 km at 30 km/h and another 60 km at 60 km/h. Its average speed for the whole journey is:",
+        "options": [
+          "45 km/h",
+          "40 km/h",
+          "42 km/h",
+          "48 km/h"
+        ],
+        "answer": 1,
+        "explain": "Total 120 km in 2 + 1 = 3 hours: 40 km/h. Equal distances take the harmonic mean, not 45."
+      },
+      {
+        "prompt": "Two trains 110 m and 140 m long run towards each other at 60 km/h and 90 km/h. They cross each other in:",
+        "options": [
+          "5 s",
+          "6 s",
+          "8 s",
+          "10 s"
+        ],
+        "answer": 1,
+        "explain": "Relative speed = 150 km/h = 125/3 m/s; distance = 250 m; time = 250 x 3/125 = 6 s."
+      }
+    ]
+  },
+  {
+    "domain": "aptitude",
+    "topic": "Permutations, Combinations & Probability",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "How many distinct arrangements can be formed from the letters of BANANA?",
+        "options": [
+          "720",
+          "120",
+          "60",
+          "360"
+        ],
+        "answer": 2,
+        "explain": "6 letters with A three times and N twice: 6!/(3! x 2!) = 720/12 = 60."
+      },
+      {
+        "prompt": "How many 4-digit numbers can be formed from the digits 1, 2, 3, 4, 5 without repetition?",
+        "options": [
+          "625",
+          "120",
+          "24",
+          "100"
+        ],
+        "answer": 1,
+        "explain": "5P4 = 5 x 4 x 3 x 2 = 120."
+      },
+      {
+        "prompt": "A committee of 2 men and 2 women is chosen from 4 men and 5 women. The number of ways is:",
+        "options": [
+          "40",
+          "60",
+          "80",
+          "120"
+        ],
+        "answer": 1,
+        "explain": "C(4,2) x C(5,2) = 6 x 10 = 60."
+      },
+      {
+        "prompt": "In how many ways can 7 people sit around a circular table?",
+        "options": [
+          "5040",
+          "720",
+          "2520",
+          "120"
+        ],
+        "answer": 1,
+        "explain": "Circular arrangements of n people = (n-1)! = 6! = 720 (rotations are identical)."
+      },
+      {
+        "prompt": "How many diagonals does a regular decagon (10 sides) have?",
+        "options": [
+          "45",
+          "35",
+          "40",
+          "30"
+        ],
+        "answer": 1,
+        "explain": "All vertex pairs C(10,2) = 45, minus the 10 sides = 35 diagonals."
+      },
+      {
+        "prompt": "One card is drawn from a standard pack. The probability that it is an ace is:",
+        "options": [
+          "1/26",
+          "1/13",
+          "1/4",
+          "4/13"
+        ],
+        "answer": 1,
+        "explain": "4 aces out of 52 cards: 4/52 = 1/13."
+      },
+      {
+        "prompt": "Two fair coins are tossed. The probability of exactly one head is:",
+        "options": [
+          "1/4",
+          "1/2",
+          "3/4",
+          "1/3"
+        ],
+        "answer": 1,
+        "explain": "Outcomes HH, HT, TH, TT; exactly one head in HT and TH: 2/4 = 1/2."
+      },
+      {
+        "prompt": "Two dice are rolled. The probability that the sum is at least 10 is:",
+        "options": [
+          "1/12",
+          "1/6",
+          "5/36",
+          "1/9"
+        ],
+        "answer": 1,
+        "explain": "Sums 10, 11, 12 have 3 + 2 + 1 = 6 outcomes out of 36: 6/36 = 1/6."
+      },
+      {
+        "prompt": "A bag holds 3 red, 4 green and 5 blue balls. One ball is drawn. The probability it is NOT blue is:",
+        "options": [
+          "5/12",
+          "7/12",
+          "1/2",
+          "3/4"
+        ],
+        "answer": 1,
+        "explain": "Non-blue balls = 3 + 4 = 7 of 12: P = 7/12 (equivalently 1 - 5/12)."
+      },
+      {
+        "prompt": "One card is drawn from a pack. The probability that it is a face card (J, Q or K) is:",
+        "options": [
+          "1/13",
+          "3/13",
+          "4/13",
+          "1/4"
+        ],
+        "answer": 1,
+        "explain": "12 face cards (3 per suit x 4 suits) out of 52: 12/52 = 3/13."
+      }
+    ]
+  },
+  {
+    "domain": "aptitude",
+    "topic": "Number System & Series",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "The unit digit of 3^47 is:",
+        "options": [
+          "1",
+          "3",
+          "7",
+          "9"
+        ],
+        "answer": 2,
+        "explain": "Powers of 3 cycle 3, 9, 7, 1. 47 mod 4 = 3, so the third member: 7."
+      },
+      {
+        "prompt": "The remainder when 3^100 is divided by 5 is:",
+        "options": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "answer": 0,
+        "explain": "3^4 = 81 leaves remainder 1 mod 5, and 100 is a multiple of 4, so the remainder is 1."
+      },
+      {
+        "prompt": "The HCF of 36 and 84 is:",
+        "options": [
+          "6",
+          "12",
+          "18",
+          "24"
+        ],
+        "answer": 1,
+        "explain": "36 = 2^2 x 3^2, 84 = 2^2 x 3 x 7; common part 2^2 x 3 = 12."
+      },
+      {
+        "prompt": "The LCM of 12, 18 and 24 is:",
+        "options": [
+          "48",
+          "72",
+          "96",
+          "144"
+        ],
+        "answer": 1,
+        "explain": "Highest powers: 2^3 x 3^2 = 8 x 9 = 72."
+      },
+      {
+        "prompt": "The smallest number which, when divided by 6, 8 or 12, leaves remainder 2 in each case is:",
+        "options": [
+          "24",
+          "26",
+          "50",
+          "38"
+        ],
+        "answer": 1,
+        "explain": "LCM(6,8,12) = 24; the required number is 24 + 2 = 26 (26 = 6x4+2 = 8x3+2 = 12x2+2)."
+      },
+      {
+        "prompt": "The sum of the first 20 odd numbers is:",
+        "options": [
+          "200",
+          "400",
+          "420",
+          "380"
+        ],
+        "answer": 1,
+        "explain": "The first n odd numbers sum to n^2 = 20^2 = 400."
+      },
+      {
+        "prompt": "How many numbers between 100 and 300 are divisible by 7?",
+        "options": [
+          "27",
+          "28",
+          "29",
+          "30"
+        ],
+        "answer": 1,
+        "explain": "First multiple 105, last 294: (294 - 105)/7 + 1 = 27 + 1 = 28."
+      },
+      {
+        "prompt": "Find the next term: 5, 11, 23, 47, ?",
+        "options": [
+          "93",
+          "95",
+          "94",
+          "97"
+        ],
+        "answer": 1,
+        "explain": "Each term is double the previous plus 1: 47 x 2 + 1 = 95 (differences 6, 12, 24 double)."
+      },
+      {
+        "prompt": "Find the next term: 1, 2, 6, 24, 120, ?",
+        "options": [
+          "600",
+          "720",
+          "620",
+          "840"
+        ],
+        "answer": 1,
+        "explain": "Multipliers are x2, x3, x4, x5, so next is x6: 120 x 6 = 720 (the factorials)."
+      },
+      {
+        "prompt": "Find the wrong term: 2, 5, 10, 17, 26, 38",
+        "options": [
+          "5",
+          "17",
+          "26",
+          "38"
+        ],
+        "answer": 3,
+        "explain": "The pattern is n^2 + 1: 2, 5, 10, 17, 26, 37. The listed 38 breaks it."
+      }
+    ]
+  },
+  {
+    "domain": "aptitude",
+    "topic": "Reasoning Mix: Arrangements, Syllogisms & Blood Relations",
+    "difficulty": "advanced",
+    "questions": [
+      {
+        "prompt": "Six people A-F sit in a row facing north. A sits third to the left of B; C sits at an extreme end; D is immediately to the right of A; E sits second to the left of C. Who sits at the extreme left end?",
+        "options": [
+          "A",
+          "F",
+          "E",
+          "D"
+        ],
+        "answer": 1,
+        "explain": "pos(B) = pos(A) + 3 allows A at 1, 2 or 3. A=1 and A=3 die (E would clash with B or fall off the row); A=2 gives D=3, B=5, C=6, E=4, leaving F at seat 1. Order: F A D E B C."
+      },
+      {
+        "prompt": "Six people P, Q, R, S, T, U sit around a circular table facing the centre. P is opposite R; Q is immediately to R's right; S is immediately to P's left; U sits adjacent to R. Who sits opposite S?",
+        "options": [
+          "T",
+          "Q",
+          "U",
+          "P"
+        ],
+        "answer": 2,
+        "explain": "Facing the centre: right = anticlockwise, left = clockwise. Fix P; R is 3 away; Q is anticlockwise of R; S is clockwise of P. R's free neighbour seat goes to U, which lands exactly opposite S; T takes the last seat."
+      },
+      {
+        "prompt": "Statements: Some cats are dogs. All dogs are birds. Conclusions: I. Some cats are birds. II. All birds are dogs.",
+        "options": [
+          "Only I follows",
+          "Only II follows",
+          "Both follow",
+          "Neither follows"
+        ],
+        "answer": 0,
+        "explain": "The cats-dogs overlap lies inside dogs, which lies wholly inside birds, so some cats are birds. II illegally reverses 'All dogs are birds'."
+      },
+      {
+        "prompt": "Statements: All roses are flowers. No flower is red. Conclusion: No rose is red.",
+        "options": [
+          "Follows",
+          "Does not follow",
+          "Follows only if roses exist",
+          "Cannot be determined"
+        ],
+        "answer": 0,
+        "explain": "Roses sit inside flowers and the red set is disjoint from all flowers, hence from all roses. The conclusion holds in every valid diagram."
+      },
+      {
+        "prompt": "A is the brother of B; B is the daughter of C; D is the father of A. How is C related to D?",
+        "options": [
+          "Sister",
+          "Wife",
+          "Mother",
+          "Daughter"
+        ],
+        "answer": 1,
+        "explain": "A and B are siblings, so D (A's father) is also B's father. C, B's other parent, must be the mother -- i.e. D's wife."
+      },
+      {
+        "prompt": "P + Q means P is the mother of Q; P - Q means P is the father of Q. In R - S + T, how is R related to T?",
+        "options": [
+          "Father",
+          "Uncle",
+          "Maternal grandfather",
+          "Brother"
+        ],
+        "answer": 2,
+        "explain": "R - S: R is S's father. S + T: S is T's mother. So R is the father of T's mother: maternal grandfather."
+      },
+      {
+        "prompt": "A man walks 10 km south, 6 km east, 10 km north and finally 2 km east. How far and in which direction is he from the start?",
+        "options": [
+          "8 km east",
+          "8 km west",
+          "6 km east",
+          "12 km east"
+        ],
+        "answer": 0,
+        "explain": "North-south legs cancel (10 - 10 = 0); east legs add: 6 + 2 = 8 km east."
+      },
+      {
+        "prompt": "What day of the week was 1 January 2000?",
+        "options": [
+          "Friday",
+          "Saturday",
+          "Sunday",
+          "Monday"
+        ],
+        "answer": 1,
+        "explain": "1999 complete years = 1600 + 300 + 99. Odd days: 0 + 1 + (24 leap x2 + 75 ordinary x1 = 123 -> 123 mod 7 = 4) = 5 so far; add 1 for 1 Jan itself: 6 -> Saturday (0 = Sunday)."
+      },
+      {
+        "prompt": "Five lectures P, Q, R, S, T are held Monday to Friday, one per day. S is on Monday; R is on Wednesday; Q is immediately after P; T is not on Friday. On which day is T?",
+        "options": [
+          "Tuesday",
+          "Thursday",
+          "Friday",
+          "Wednesday"
+        ],
+        "answer": 0,
+        "explain": "Free days are Tue, Thu, Fri; the only consecutive free pair for (P, Q) is Thu-Fri. T avoids Friday, so T takes Tuesday."
+      },
+      {
+        "prompt": "P is the brother of Q; R is the mother of P; S is the father of R. How is Q related to S?",
+        "options": [
+          "Grandson",
+          "Granddaughter",
+          "Grandchild (gender cannot be determined)",
+          "Nephew"
+        ],
+        "answer": 2,
+        "explain": "R is the mother of both P and Q, and S is R's father, so Q is S's grandchild -- but nothing states Q's gender, so grandson/granddaughter cannot be chosen."
+      }
+    ]
+  }
+]

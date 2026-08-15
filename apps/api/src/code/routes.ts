@@ -96,6 +96,12 @@ export async function codeRoutes(app: FastifyInstance) {
     const row = ex.rows[0];
     const language = b.language ?? row.language;
     if (!supportedLanguages.includes(language)) return reply.code(400).send({ error: 'unsupported language' });
+    // SQL exercises aren't language-portable: their "stdin" is a seed script executed in the
+    // same SQLite session as the submission, so judging them in a stdin-reading language (or
+    // judging a stdin exercise as SQL) compares apples to parse errors.
+    if ((row.language === 'sql') !== (language === 'sql')) {
+      return reply.code(400).send({ error: row.language === 'sql' ? 'this exercise is judged as SQL' : 'SQL cannot solve a stdin → stdout exercise' });
+    }
     try {
       const outcome = await runAgainstTests(language, b.code, row.tests);
       await query(

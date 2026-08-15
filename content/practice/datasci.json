@@ -1,0 +1,375 @@
+[
+  {
+    "domain": "aiml",
+    "topic": "pandas & NumPy",
+    "difficulty": "beginner",
+    "questions": [
+      {
+        "prompt": "You add an array of shape (3, 1) to an array of shape (4,) in NumPy. What is the shape of the result?",
+        "options": [
+          "(4, 3)",
+          "(3, 4)",
+          "It raises a broadcasting error",
+          "(3, 1)"
+        ],
+        "answer": 1,
+        "explain": "Align shapes right-to-left: (3,1) vs (4,). The trailing dims are 1 and 4 - compatible because one is 1, stretching to 4. The (4,) array gains a leading dim of 1, stretching to 3. Result: (3, 4), containing every pairwise sum."
+      },
+      {
+        "prompt": "b = np.arange(12).reshape(3, 4). What is b[2, 1]?",
+        "options": [
+          "9",
+          "6",
+          "8",
+          "7"
+        ],
+        "answer": 0,
+        "explain": "arange(12) is 0..11 filled row by row: row 0 = [0,1,2,3], row 1 = [4,5,6,7], row 2 = [8,9,10,11]. Row index 2, column index 1 is the second element of the last row: 9."
+      },
+      {
+        "prompt": "a = np.arange(5); b = a[1:4]; b[0] = 99. What does a now contain?",
+        "options": [
+          "It raises an error: slices are read-only",
+          "[0, 1, 2, 3, 4] - unchanged",
+          "[99, 1, 2, 3, 4]",
+          "[0, 99, 2, 3, 4]"
+        ],
+        "answer": 3,
+        "explain": "Basic slicing returns a view sharing the original's memory. b[0] is the same element as a[1], so writing 99 through the view changes a to [0, 99, 2, 3, 4]. Use a[1:4].copy() when you need an independent array."
+      },
+      {
+        "prompt": "What does pd.Series([10, 20, np.nan, 30]).mean() return?",
+        "options": [
+          "nan",
+          "60.0",
+          "15.0",
+          "20.0"
+        ],
+        "answer": 3,
+        "explain": "pandas reductions skip NaN by default (skipna=True): (10 + 20 + 30) / 3 = 60 / 3 = 20.0. Note the divisor is 3, the count of non-missing values - not 4. Raw NumPy's np.mean would return nan instead."
+      },
+      {
+        "prompt": "You sort a DataFrame by score descending: top = df.sort_values('score', ascending=False). Which expression reliably returns the highest-scoring row?",
+        "options": [
+          "top[0]",
+          "top.iloc[0]",
+          "top.head()[1]",
+          "top.loc[0]"
+        ],
+        "answer": 1,
+        "explain": "Sorting reorders rows but keeps their original index labels, so top.loc[0] fetches whichever row was labelled 0 before sorting - not the top row. iloc[0] is positional: the first row of the sorted frame. top[0] would look for a column named 0."
+      },
+      {
+        "prompt": "df[df['age'] > 30 and df['city'] == 'Pune'] raises 'truth value of a Series is ambiguous'. What is the correct form?",
+        "options": [
+          "df[[df['age'] > 30, df['city'] == 'Pune']]",
+          "df.filter('age > 30 and city == Pune')",
+          "df[(df['age'] > 30) & (df['city'] == 'Pune')]",
+          "df[df['age'] > 30 && df['city'] == 'Pune']"
+        ],
+        "answer": 2,
+        "explain": "Python's 'and' tries to collapse each Series to a single True/False, which is ambiguous for arrays. Element-wise boolean logic uses & (and), | (or), ~ (not), with each condition parenthesised because & binds tighter than comparison operators."
+      },
+      {
+        "prompt": "In Python, [1, 2, 3] * 2 versus np.array([1, 2, 3]) * 2 give:",
+        "options": [
+          "[2, 4, 6] versus array([2, 4, 6])",
+          "Both raise a TypeError",
+          "[1, 2, 3, 1, 2, 3] versus array([2, 4, 6])",
+          "[1, 2, 3, 1, 2, 3] versus array([1, 2, 3, 1, 2, 3])"
+        ],
+        "answer": 2,
+        "explain": "List multiplication repeats the sequence: [1,2,3,1,2,3]. NumPy defines * element-wise: [2,4,6]. Same operator, completely different semantics - a classic source of bugs when a 'list of numbers' silently isn't an array."
+      },
+      {
+        "prompt": "sales has rows (team, amount): (A, 10), (A, 20), (A, 30), (B, 5), (B, 15). What does sales.groupby('team')['amount'].sum() return?",
+        "options": [
+          "A: 60, B: 20",
+          "A single number, 80",
+          "A: 20, B: 10",
+          "A: 30, B: 15"
+        ],
+        "answer": 0,
+        "explain": "groupby splits rows by team and sums within each group: A = 10 + 20 + 30 = 60, B = 5 + 15 = 20. The result is one row per group (a Series indexed by team), not a single grand total - that would be sales['amount'].sum() = 80."
+      },
+      {
+        "prompt": "s = pd.Series(['a', 'b', 'a', 'c', 'a', 'b']). What are s.nunique() and the top entry of s.value_counts()?",
+        "options": [
+          "2, and 'a' with count 4",
+          "6, and 'a' with count 3",
+          "3, and 'b' with count 2",
+          "3, and 'a' with count 3"
+        ],
+        "answer": 3,
+        "explain": "nunique counts distinct values: {a, b, c} = 3. value_counts returns frequencies sorted descending: a appears 3 times (positions 0, 2, 4), b twice, c once - so the top entry is 'a': 3."
+      },
+      {
+        "prompt": "df has shape (100, 6). After filtered = df[df['age'] > 30], which is true about filtered's shape?",
+        "options": [
+          "Fewer or equal rows, still exactly 6 columns",
+          "Always exactly (100, 6) - filtering only hides rows",
+          "Fewer rows and fewer columns, since unused columns are dropped",
+          "(100, 7), because the mask is added as a column"
+        ],
+        "answer": 0,
+        "explain": "A boolean row mask selects rows only; every column survives. If 42 rows satisfy the condition, filtered.shape is (42, 6). The mask itself is a separate Series and is never added to the frame unless you assign it."
+      }
+    ]
+  },
+  {
+    "domain": "aiml",
+    "topic": "Statistics & Hypothesis Testing",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "Five support tickets took 20, 22, 24, 26, and 108 minutes. Which summary is right, and which statistic should headline the report?",
+        "options": [
+          "Mean 40, median 26 - report the mean, which uses all the data",
+          "Mean 40, median 24 - report the median, since one extreme ticket drags the mean above 4 of the 5 values",
+          "Mean 24, median 40 - report the mean",
+          "Mean 44, median 24 - both are equally representative"
+        ],
+        "answer": 1,
+        "explain": "Sum = 20+22+24+26+108 = 200, so mean = 200/5 = 40. Sorted, the middle value is 24. The mean exceeds four of the five observations because of the single 108-minute outlier - the median (24) describes the typical ticket honestly; mention the outlier separately."
+      },
+      {
+        "prompt": "A sample of 36 response times has standard deviation 12 ms. What is the standard error of the sample mean?",
+        "options": [
+          "0.33 ms",
+          "12 ms",
+          "2 ms",
+          "6 ms"
+        ],
+        "answer": 2,
+        "explain": "SE = s / sqrt(n) = 12 / sqrt(36) = 12 / 6 = 2 ms. The sd (12) describes the spread of individual response times; the SE (2) describes how precisely the mean is pinned down - they answer different questions."
+      },
+      {
+        "prompt": "n = 100 sessions, sample mean 100 s, sample sd 20 s. What is the approximate 95% confidence interval for the true mean?",
+        "options": [
+          "(60.8 s, 139.2 s)",
+          "(96.1 s, 103.9 s)",
+          "(98 s, 102 s)",
+          "(80 s, 120 s)"
+        ],
+        "answer": 1,
+        "explain": "SE = 20/sqrt(100) = 2, so the interval is 100 +/- 1.96 x 2 = 100 +/- 3.92 = (96.08, 103.92). Option b applies 1.96 to the sd instead of the SE - that describes where individual sessions fall, not where the mean lies."
+      },
+      {
+        "prompt": "Your 95% CI for average basket value is (412, 448). Which statement is a correct reading?",
+        "options": [
+          "95% of individual baskets are worth between 412 and 448",
+          "There is a 95% probability the true mean lies between 412 and 448",
+          "The true mean is certainly between 412 and 448",
+          "Values in roughly the 412-448 range are compatible with our data; the procedure that built this interval captures the true mean in 95% of repeated samples"
+        ],
+        "answer": 3,
+        "explain": "The confidence level describes the long-run behaviour of the interval-building procedure, not a probability statement about this fixed (already-determined) true mean, and it says nothing about the spread of individual baskets - that would need the sd, not the SE."
+      },
+      {
+        "prompt": "A test of a new ranking algorithm returns p = 0.04. What exactly does that number mean?",
+        "options": [
+          "The probability that the null hypothesis is true is 4%",
+          "The effect is large enough to matter in production",
+          "If the algorithm truly had no effect, results at least this extreme would occur in about 4% of experiments",
+          "There is a 96% chance the new algorithm is better"
+        ],
+        "answer": 2,
+        "explain": "A p-value is P(data at least this extreme | null is true) - it conditions on the null, so it can never be the probability OF the null, nor of the alternative. And it says nothing about effect size: with enough data, trivially small effects earn tiny p-values."
+      },
+      {
+        "prompt": "Latency scores are roughly normal with mean 100 ms and sd 15 ms. A request took 130 ms. Its z-score, and roughly what fraction of requests are slower?",
+        "options": [
+          "z = 0.5; about 31% are slower",
+          "z = 2.0; about 2.3% are slower",
+          "z = 1.5; about 6.7% are slower",
+          "z = 2.0; about 5% are slower"
+        ],
+        "answer": 1,
+        "explain": "z = (130 - 100) / 15 = 30/15 = 2.0. For a normal distribution, about 2.3% of values lie beyond +2 sd (the 97.7th percentile). The '5%' figure belongs to +/-1.96 sd two-tailed - a one-sided question takes half of it."
+      },
+      {
+        "prompt": "You want to test whether subscription tier (free/pro/team) is associated with support-contact status (contacted / not). Which test, and why?",
+        "options": [
+          "Chi-square test of independence on the 3x2 count table - both variables are categorical",
+          "Two-sample t-test on the tier column",
+          "Pearson correlation between tier and contact status",
+          "One-sample z-test against 50%"
+        ],
+        "answer": 0,
+        "explain": "Both variables are categorical, so the question is whether the contingency-table counts deviate from what independence predicts - the chi-square test's exact job. t-tests need a numeric outcome; correlating an unordered tier coding produces a number with no meaning."
+      },
+      {
+        "prompt": "A team tests 20 independent metrics after a release, alpha = 0.05, and no metric truly changed. How many false positives should they expect, on average?",
+        "options": [
+          "About 1 (20 x 0.05)",
+          "Exactly 0.05",
+          "About 5",
+          "Zero - the tests protect against that"
+        ],
+        "answer": 0,
+        "explain": "Each test has a 5% false-positive rate under the null, so the expected count is 20 x 0.05 = 1. (The chance of at least one is 1 - 0.95^20, about 64%.) This is why a lone p = 0.04 among 20 metrics is weak evidence, and why primary metrics are pre-registered."
+      },
+      {
+        "prompt": "Individual purchase amounts are heavily right-skewed. You take samples of n = 200 and compute the mean of each. What does the CLT say about the distribution of those sample means?",
+        "options": [
+          "Nothing can be said unless the population is normal",
+          "Uniform between the population minimum and maximum",
+          "Right-skewed, exactly like the population",
+          "Approximately normal, centred on the population mean, with spread sigma/sqrt(200) - despite the skewed population"
+        ],
+        "answer": 3,
+        "explain": "The CLT's point is precisely that the population's shape stops mattering for the distribution of means at moderate n: means of n = 200 skewed purchases are close to normal, centred on mu, with standard error sigma/sqrt(n). This is what licenses CI and t-test formulas on non-normal data."
+      },
+      {
+        "prompt": "A signup rate of 10% is measured on 900 visitors. What is the standard error of that proportion, and the approximate 95% CI?",
+        "options": [
+          "SE = 0.1 pp; CI roughly 9.8% to 10.2%",
+          "SE = 10 pp; the CI spans 0% to 30%",
+          "SE = 1 pp; CI roughly 8% to 12%",
+          "SE = 3 pp; CI roughly 4% to 16%"
+        ],
+        "answer": 2,
+        "explain": "SE = sqrt(p(1-p)/n) = sqrt(0.10 x 0.90 / 900) = sqrt(0.0001) = 0.01 = 1 percentage point. CI = 10% +/- 1.96 x 1 pp = (8.04%, 11.96%). A '10%' on a dashboard quietly means 'somewhere around 8-12%' at this sample size."
+      },
+      {
+        "prompt": "A/B test on order value: control n = 100, mean 50, sd 8; variant n = 100, mean 52, sd 8. Compute t and conclude at alpha = 0.05.",
+        "options": [
+          "t = 0.25, so the groups are identical",
+          "The t-test cannot be used because the means differ",
+          "t = 2.0 exactly, so the result is significant",
+          "SE = sqrt(0.64 + 0.64) = 1.13, t = 2/1.13 = 1.77, p = 0.08 - fail to reject; the +2 effect is plausible but not established at this sample size"
+        ],
+        "answer": 3,
+        "explain": "SE_diff = sqrt(8^2/100 + 8^2/100) = sqrt(1.28) = 1.131; t = (52-50)/1.131 = 1.77, two-sided p around 0.078 > 0.05. The correct language: not detected at this power - not 'no effect'. A larger sample (or the observed CI, roughly -0.2 to +4.2) tells you what to do next."
+      },
+      {
+        "prompt": "A pricing experiment reports p = 0.25 with 95% CI for the revenue lift of (-1%, +6%), n = 80 per arm. The PM writes 'pricing has no effect'. What is the statistically honest summary?",
+        "options": [
+          "The PM is right: p > 0.05 proves the null hypothesis",
+          "The test was underpowered: effects as large as +6% remain compatible with the data, so we failed to detect an effect - we did not demonstrate its absence",
+          "Rerunning until p < 0.05 would settle the question",
+          "The effect is exactly the CI midpoint, +2.5%"
+        ],
+        "answer": 1,
+        "explain": "Failing to reject with a wide CI means the experiment couldn't distinguish 'nothing' from 'commercially large'. p-values never prove the null; the CI's upper edge (+6%) is exactly the effect the business cares about. The fixes are more data or a more sensitive design - never repeated reruns, which is p-hacking."
+      }
+    ]
+  },
+  {
+    "domain": "aiml",
+    "topic": "Feature Engineering & Evaluation",
+    "difficulty": "intermediate",
+    "questions": [
+      {
+        "prompt": "For a linear model you encode city as pune=0, delhi=1, mumbai=2, chennai=3. Validation is mediocre and coefficients look strange. Why, and what encoding fixes it?",
+        "options": [
+          "The integers are too small; multiply them by 100",
+          "Integer codes impose a fake order and spacing on nominal categories; one-hot encoding gives each city its own column and coefficient",
+          "City should be dropped - text data never helps linear models",
+          "Alphabetical order must be used for the codes"
+        ],
+        "answer": 1,
+        "explain": "A single coefficient on the coded column forces 'chennai = 3 x delhi' style arithmetic that has no meaning. One-hot lets the model learn an independent effect per city. Tree models can tolerate integer codes because they split on thresholds; linear models cannot."
+      },
+      {
+        "prompt": "A notebook calls scaler.fit_transform(X) on all 10,000 rows, then train_test_split. Scores later drop in production. What was wrong with the evaluation?",
+        "options": [
+          "StandardScaler should never be used with tree models",
+          "train_test_split must always come after model fitting",
+          "The scaler learnt the test rows' statistics before the split - preprocessing must be fit on the training split only (or inside a Pipeline within CV)",
+          "The test set was too large"
+        ],
+        "answer": 2,
+        "explain": "Fitting any preprocessor on data that includes the test rows leaks their distribution into training - the reported score describes a world where the model had previews of test data. The Pipeline pattern re-fits preprocessing inside each fold and kills the whole bug class."
+      },
+      {
+        "prompt": "A churn model's strongest feature is 'account_manager_escalation_flag', set by staff when a customer says they intend to leave. Offline AUC is 0.97. What is this?",
+        "options": [
+          "Target leakage - the feature is caused by the churn you're predicting and won't carry that information at prediction time; remove it",
+          "A sampling artefact fixed by more data",
+          "Multicollinearity, fixable with regularisation",
+          "A genuinely predictive feature that should be kept"
+        ],
+        "answer": 0,
+        "explain": "The flag encodes the label ('is churning') collected after the fact you want to predict. At scoring time - before anyone knows who churns - it is absent or means something else, so production performance collapses. Suspiciously high offline scores are the standard symptom."
+      },
+      {
+        "prompt": "You are predicting next-month sales from three years of monthly data. Which evaluation split is correct?",
+        "options": [
+          "Use all data for training; validation is unnecessary for forecasting",
+          "Leave-one-out CV over randomly ordered months",
+          "A random 80/20 shuffle of all months",
+          "Train on the earlier period, validate on the most recent months (time-based split) - the model must never train on data from after its validation period"
+        ],
+        "answer": 3,
+        "explain": "Random splits let the model learn from the future (trend, seasonality, late-period shifts) that it will never have in production, inflating scores. Forecasting is evaluated the way it will be used: fit on the past, test strictly forward - TimeSeriesSplit formalises this."
+      },
+      {
+        "prompt": "A dataset is 95% 'no fraud'. A model that outputs 'no fraud' for every transaction scores what accuracy and what fraud recall?",
+        "options": [
+          "95% accuracy, 95% recall",
+          "50% accuracy, 50% recall",
+          "95% accuracy, 0% recall - which is why accuracy alone is meaningless here",
+          "5% accuracy, 0% recall"
+        ],
+        "answer": 2,
+        "explain": "It is correct on all 95% of negatives (accuracy 0.95) while catching none of the 5% frauds (recall 0). Any imbalanced problem needs metrics that see the minority class: precision/recall, F1, PR-AUC - and a majority-class baseline to compare against."
+      },
+      {
+        "prompt": "A classifier produces TP = 30, FP = 10, FN = 20. Compute precision, recall, and F1.",
+        "options": [
+          "Precision 0.75, recall 0.60, F1 = 0.675",
+          "Precision 0.75, recall 0.60, F1 = 0.667",
+          "Precision 0.60, recall 0.75, F1 = 0.667",
+          "Precision 0.50, recall 0.50, F1 = 0.50"
+        ],
+        "answer": 1,
+        "explain": "Precision = TP/(TP+FP) = 30/40 = 0.75. Recall = TP/(TP+FN) = 30/50 = 0.60. F1 = 2PR/(P+R) = 2 x 0.75 x 0.6 / 1.35 = 0.9/1.35 = 0.667 - the harmonic mean, sitting below the arithmetic mean (0.675) because it punishes imbalance between P and R."
+      },
+      {
+        "prompt": "For a fraud model where positives are 0.5% of traffic, which evaluation view is most informative?",
+        "options": [
+          "Accuracy at the default 0.5 threshold",
+          "ROC-AUC alone, since it is threshold-independent",
+          "Log-loss on the majority class only",
+          "The precision-recall curve (PR-AUC) plus recall at an operationally acceptable precision - PR focuses on the rare class, where ROC-AUC can look flatteringly high"
+        ],
+        "answer": 3,
+        "explain": "With 199 negatives per positive, ROC's false-positive rate divides by a huge negative count, so even sloppy models score high AUC. Precision-recall re-expresses performance in the terms the fraud team lives with: of what we flag, how much is real, and how much fraud do we catch."
+      },
+      {
+        "prompt": "You run 5-fold cross-validation on 1,000 rows. What happens mechanically?",
+        "options": [
+          "Five models are trained, each on 800 rows, each validated on a distinct 200-row fold; the five scores are averaged and their spread reported",
+          "One model is trained five times on the same 1,000 rows",
+          "Five different algorithms are compared on one split",
+          "The data is split 5%/95% five times"
+        ],
+        "answer": 0,
+        "explain": "k-fold partitions the data into 5 folds of 200; each fold takes one turn as validation while the other 800 rows train a fresh model. Every row is validated on exactly once. The mean estimates performance; the fold-to-fold spread is a free stability diagnostic."
+      },
+      {
+        "prompt": "Your demand model reaches test RMSE 12.0. A DummyRegressor predicting the training mean scores RMSE 11.0 on the same test set. What is the correct conclusion?",
+        "options": [
+          "The model is worse than predicting a constant - it has learnt nothing useful (likely leakage-free but signal-free, or overfit); do not ship it",
+          "RMSE cannot be compared across models",
+          "The model is fine because 12.0 is a small number",
+          "Average the two models to get RMSE 11.5"
+        ],
+        "answer": 0,
+        "explain": "A baseline is the zero point of the scale: scoring worse than 'always predict the mean' means negative learnt value (equivalently R-squared < 0 on that test set). Without the baseline the 12.0 looks respectable - which is exactly why baselines come first, before any model."
+      },
+      {
+        "prompt": "On a validation set your model's absolute errors are 1, 1, 1, and 9 (units). Compute MAE and RMSE, and interpret the gap.",
+        "options": [
+          "MAE = 3.0, RMSE = sqrt(21) = 4.58 - RMSE is pulled up by the single large error, so a big RMSE-MAE gap flags occasional severe misses",
+          "MAE = 4.58, RMSE = 3.0 - MAE weights outliers more",
+          "MAE = 12, RMSE = 84",
+          "MAE = 3.0, RMSE = 3.0 - the two always agree"
+        ],
+        "answer": 0,
+        "explain": "MAE = (1+1+1+9)/4 = 3.0. RMSE = sqrt((1+1+1+81)/4) = sqrt(84/4) = sqrt(21) = 4.58. Squaring makes the 9 contribute 81 of the 84 total, so RMSE >= MAE always, and the gap measures how much a few large errors dominate - choose the metric by whether big misses hurt disproportionately."
+      }
+    ]
+  }
+]

@@ -211,6 +211,14 @@ export async function markLessonComplete(userId: number, lessonId: number) {
 const LANG_BY_TRACK: Record<string, string> = {
   'lang-python': 'python', 'lang-cpp': 'cpp', 'lang-javascript': 'javascript',
   'lang-java': 'java', 'lang-go': 'go', 'lang-bash': 'bash',
+  'lang-c': 'c', 'lang-sql': 'sql',
+  'dbms': 'sql', 'linux-fundamentals': 'bash', 'git-version-control': 'bash',
+  'data-science': 'python', 'computer-organization': 'c',
+  'operating-systems': 'c', 'os-internals': 'c',
+};
+/** Fallback judged-exercise language when the track itself doesn't name one. */
+const LANG_BY_DOMAIN: Record<string, string> = {
+  dbms: 'sql', os: 'c', core: 'c', tools: 'bash', webdev: 'javascript', aiml: 'python',
 };
 
 /** Suggest a runnable code exercise related to a lesson (so learners practice in code). */
@@ -220,7 +228,7 @@ export async function getLessonExercise(lessonId: number) {
     [lessonId]);
   if (!l.rows.length) return null;
   const row = l.rows[0];
-  const language = LANG_BY_TRACK[row.track_slug] ?? (row.domain === 'lang' ? 'python' : 'python');
+  const language = LANG_BY_TRACK[row.track_slug] ?? LANG_BY_DOMAIN[row.domain] ?? 'python';
   const ex = await query<{ slug: string; title: string; language: string; difficulty: string }>(
     `select slug, title, language, difficulty from code_exercises where language=$1 limit 40`, [language]);
   if (!ex.rows.length) return { language, exercise: null, lessonTitle: row.title };

@@ -1,0 +1,114 @@
+[
+  {
+    "slug": "bash-sum-stdin",
+    "title": "Sum every number on stdin",
+    "language": "bash",
+    "difficulty": "beginner",
+    "prompt": "Read whitespace-separated integers from stdin -- any mix of one-per-line and several-per-line -- and print their sum as a single line.\n\nInput: integers (possibly negative) separated by spaces and/or newlines.\n\nOutput: one line containing the sum.\n\n`awk` is the natural tool: it splits every line into fields for you, so the whole job is one loop over `NF`. Adding `+ 0` in the print forces a numeric result even if nothing was read.\n\nExample:\n```\nInput          Output\n10 20 30       100\n40\n```",
+    "starter": "#!/usr/bin/env bash\n# Sum all whitespace-separated integers from stdin.\n# Hint: awk splits fields for you; loop i=1..NF.\n",
+    "inputs": [
+      "3\n5\n7\n",
+      "10 20 30\n40\n",
+      "-5\n5\n12\n"
+    ],
+    "solution": "#!/usr/bin/env bash\nawk '{ for (i = 1; i <= NF; i++) sum += $i } END { print sum + 0 }'\n"
+  },
+  {
+    "slug": "bash-csv-second-column",
+    "title": "Pull one column out of CSV",
+    "language": "bash",
+    "difficulty": "beginner",
+    "prompt": "Each stdin line is a simple comma-separated record (no quoting, no embedded commas):\n\n```\nname,city,score\n```\n\nPrint only the `city` column -- the **second** field of every line, one per line. Note that a field may contain spaces (`New Delhi`), which is exactly why splitting on commas, not whitespace, matters: set awk's field separator with `-F','`.\n\nExample:\n```\nInput                 Output\nAsha,Delhi,91         Delhi\nBilal,Mumbai,78       Mumbai\n```",
+    "starter": "#!/usr/bin/env bash\n# Print the 2nd comma-separated field of each line.\n# Hint: awk -F','\n",
+    "inputs": [
+      "Asha,Delhi,91\nBilal,Mumbai,78\nChitra,Pune,85\n",
+      "Dev,New Delhi,70\nEsha,Navi Mumbai,88\n",
+      "Farid,Kochi,64\n"
+    ],
+    "solution": "#!/usr/bin/env bash\nawk -F',' '{ print $2 }'\n"
+  },
+  {
+    "slug": "bash-word-frequency",
+    "title": "Word frequency, highest first",
+    "language": "bash",
+    "difficulty": "intermediate",
+    "prompt": "Count how often each word appears on stdin (words are separated by spaces, tabs, or newlines; matching is case-sensitive) and print one `word=count` line per distinct word.\n\nSort the report by count **descending**, ties broken by word **ascending**.\n\nThis is the classic five-stage pipeline:\n\n1. `tr -s '[:space:]' '\\n'` -- one word per line\n2. `sed '/^$/d'` -- drop empties\n3. `sort` -- group duplicates together (uniq only collapses *adjacent* lines)\n4. `uniq -c` -- count each run\n5. `sort -k1,1nr -k2,2` -- order the report\n\nSet `LC_ALL=C` first so both sorts are byte-wise and reproducible on any machine -- locale-dependent collation is a real bug in shell pipelines.\n\nExample:\n```\nInput                              Output\nthe cat and the dog and the bird   the=3\n                                   and=2\n                                   bird=1\n                                   cat=1\n                                   dog=1\n```",
+    "starter": "#!/usr/bin/env bash\nexport LC_ALL=C\n# tr words onto their own lines, drop blanks, sort | uniq -c,\n# then sort by count desc / word asc and reshape to word=count.\n",
+    "inputs": [
+      "the cat and the dog and the bird\n",
+      "apple apple apple\n",
+      "red\tblue red\ngreen blue red\n"
+    ],
+    "solution": "#!/usr/bin/env bash\nexport LC_ALL=C\ntr -s '[:space:]' '\\n' | sed '/^$/d' | sort | uniq -c | sort -k1,1nr -k2,2 | awk '{ print $2 \"=\" $1 }'\n"
+  },
+  {
+    "slug": "bash-sed-error-messages",
+    "title": "Extract error messages with sed",
+    "language": "bash",
+    "difficulty": "intermediate",
+    "prompt": "An application log has one event per line:\n\n```\n2026-08-01 10:02:11 INFO: service started\n2026-08-01 10:02:45 ERROR: disk full\n```\n\nPrint **only the message text of ERROR lines** -- everything after `\"ERROR: \"` -- and nothing at all for INFO/WARN lines.\n\nDo it with a single `sed` command combining its two superpowers: `-n` suppresses default printing, and the `p` flag on a substitution prints only lines where the substitution actually matched. So `sed -n 's/^.*ERROR: //p'` filters and transforms in one pass -- no `grep | sed` chain needed.\n\nExample:\n```\nInput                                     Output\n2026-08-01 10:02:11 INFO: service started disk full\n2026-08-01 10:02:45 ERROR: disk full\n```",
+    "starter": "#!/usr/bin/env bash\n# Keep only ERROR lines, print just their message text.\n# Hint: sed -n 's/.../.../p' does filter + transform in one pass.\n",
+    "inputs": [
+      "2026-08-01 10:02:11 INFO: service started\n2026-08-01 10:02:45 ERROR: disk full\n2026-08-01 10:03:00 WARN: high memory\n2026-08-01 10:04:12 ERROR: connection refused\n",
+      "2026-08-02 09:00:00 INFO: boot\n2026-08-02 09:15:21 ERROR: certificate expired\n2026-08-02 09:16:02 INFO: retrying\n",
+      "2026-08-03 00:00:01 ERROR: out of memory\n2026-08-03 00:00:02 ERROR: worker crashed\n2026-08-03 00:00:03 ERROR: restart loop detected\n"
+    ],
+    "solution": "#!/usr/bin/env bash\nsed -n 's/^.*ERROR: //p'\n"
+  },
+  {
+    "slug": "bash-status-code-count",
+    "title": "Count HTTP status codes",
+    "language": "bash",
+    "difficulty": "intermediate",
+    "prompt": "Each stdin line is a minimal access-log record -- method, path, status code:\n\n```\nGET /index.html 200\nGET /missing 404\n```\n\nPrint one line per distinct status code with its count, formatted `code count`, sorted by code ascending (numeric).\n\nCount with an awk associative array keyed on the last field (`$NF`). One catch: awk's `for (k in array)` iterates in **unspecified order**, so never trust it for output ordering -- pipe the END-block output through `sort -n` instead.\n\nExample:\n```\nInput               Output\nGET / 200           200 2\nGET /x 404          404 1\nPOST /login 200\n```",
+    "starter": "#!/usr/bin/env bash\n# Count occurrences of the status code (last field) per line.\n# Output: 'code count' sorted by code ascending.\n# Hint: awk array keyed on $NF, then sort -n (for..in order is random!).\n",
+    "inputs": [
+      "GET /index.html 200\nGET /missing 404\nPOST /api/login 200\nGET /admin 403\nGET / 200\n",
+      "GET /a 500\nGET /b 500\nGET /c 502\nPOST /d 201\nGET /e 500\nPUT /f 204\n",
+      "GET /health 200\nGET /health 200\n"
+    ],
+    "solution": "#!/usr/bin/env bash\nawk '{ counts[$NF]++ } END { for (code in counts) print code, counts[code] }' | sort -n\n"
+  },
+  {
+    "slug": "bash-fizzbuzz",
+    "title": "FizzBuzz in pure bash",
+    "language": "bash",
+    "difficulty": "beginner",
+    "prompt": "Read a single integer N (N >= 1) from stdin and print the numbers 1 to N, one per line, except:\n\n- multiples of 3 print `Fizz`\n- multiples of 5 print `Buzz`\n- multiples of both print `FizzBuzz`\n\nNo awk needed -- this is a tour of bash arithmetic: `read -r n`, a C-style `for (( i = 1; i <= n; i++ ))` loop, and `(( i % 15 == 0 ))` arithmetic tests. Check the 15 case first, or 15 will match the 3-branch and print `Fizz`.\n\nExample:\n```\nInput   Output\n5       1\n        2\n        Fizz\n        4\n        Buzz\n```",
+    "starter": "#!/usr/bin/env bash\nread -r n\n# for (( i = 1; i <= n; i++ )); do ... done\n# Test i % 15 first, then i % 3, then i % 5.\n",
+    "inputs": [
+      "15\n",
+      "5\n",
+      "1\n"
+    ],
+    "solution": "#!/usr/bin/env bash\nread -r n\nfor (( i = 1; i <= n; i++ )); do\n  if (( i % 15 == 0 )); then\n    echo \"FizzBuzz\"\n  elif (( i % 3 == 0 )); then\n    echo \"Fizz\"\n  elif (( i % 5 == 0 )); then\n    echo \"Buzz\"\n  else\n    echo \"$i\"\n  fi\ndone\n"
+  },
+  {
+    "slug": "bash-reverse-each-line",
+    "title": "Reverse every line",
+    "language": "bash",
+    "difficulty": "beginner",
+    "prompt": "Print each stdin line with its characters in reverse order (the lines themselves stay in their original order).\n\n`rev(1)` exists on Linux but is not POSIX, so build it portably in awk: walk the line back-to-front with `substr($0, i, 1)` and accumulate into a new string. Spaces inside the line are characters too -- `abc def` becomes `fed cba`.\n\nExample:\n```\nInput     Output\nhello     olleh\nworld     dlrow\n```",
+    "starter": "#!/usr/bin/env bash\n# Reverse the characters of each line.\n# Hint: awk loop from length($0) down to 1 using substr.\n",
+    "inputs": [
+      "hello\nworld\n",
+      "madam\n",
+      "abc def\nx\n"
+    ],
+    "solution": "#!/usr/bin/env bash\nawk '{ out = \"\"; for (i = length($0); i > 0; i--) out = out substr($0, i, 1); print out }'\n"
+  },
+  {
+    "slug": "bash-min-max-avg",
+    "title": "Min, max and average with awk",
+    "language": "bash",
+    "difficulty": "intermediate",
+    "prompt": "Read one integer per line (at least one line; values may be negative) and print a single summary line:\n\n```\nmin=<minimum> max=<maximum> avg=<average to 2 decimal places>\n```\n\nTwo classic pitfalls this exercise checks:\n\n1. Initialise min and max from the **first value** (`NR == 1 { mn = $1; mx = $1 }`), not from 0 -- an all-negative input breaks the lazy version.\n2. Format the average with `printf \"%.2f\"`, not `print`, to control the decimals.\n\nExample:\n```\nInput   Output\n4       min=4 max=42 avg=18.00\n8\n15\n16\n23\n42\n```",
+    "starter": "#!/usr/bin/env bash\n# One integer per line -> 'min=A max=B avg=C.CC'.\n# Hint: seed mn/mx on NR==1; printf \"%.2f\" for the average.\n",
+    "inputs": [
+      "4\n8\n15\n16\n23\n42\n",
+      "-10\n0\n10\n",
+      "7\n"
+    ],
+    "solution": "#!/usr/bin/env bash\nawk 'NR == 1 { mn = $1; mx = $1 } { if ($1 < mn) mn = $1; if ($1 > mx) mx = $1; sum += $1 } END { printf \"min=%d max=%d avg=%.2f\\n\", mn, mx, sum / NR }'\n"
+  }
+]

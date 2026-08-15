@@ -8,6 +8,7 @@ RUN apk add --no-cache \
       bash \
       openjdk21-jdk \
       go \
+      sqlite \
     && adduser -D -H runner
 ENV GOCACHE=/tmp/gocache GOPATH=/tmp/go
 USER runner

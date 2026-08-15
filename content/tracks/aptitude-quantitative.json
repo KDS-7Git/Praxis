@@ -1,0 +1,377 @@
+{
+  "slug": "aptitude-quantitative",
+  "title": "Quantitative Aptitude",
+  "domain": "aptitude",
+  "summary": "The fast placement-test techniques for every quantitative topic on TCS NQT, Infosys, Wipro and campus papers -- fraction toolkits, LCM methods and alligation, drilled through worked exam problems.",
+  "order": 70,
+  "lessons": [
+    {
+      "slug": "percentages",
+      "title": "Percentages: the Fraction Toolkit",
+      "kind": "read",
+      "body": "## Percentages: the Fraction Toolkit\n\nPlacement tests give you roughly 45 seconds per quantitative question. The single biggest speed upgrade is refusing to compute percentages the school way. Instead, convert every percentage to a fraction, multiply, and convert back. This lesson builds that reflex.\n\n### Memorise this table cold\n\n| Fraction | Percent | Fraction | Percent |\n|---|---|---|---|\n| 1/2 | 50% | 1/8 | 12.5% |\n| 1/3 | 33.33% | 1/9 | 11.11% |\n| 1/4 | 25% | 1/11 | 9.09% |\n| 1/5 | 20% | 1/12 | 8.33% |\n| 1/6 | 16.67% | 1/16 | 6.25% |\n| 1/7 | 14.28% | 1/20 | 5% |\n\nMultiples come free: 37.5% = 3/8, 62.5% = 5/8, 87.5% = 7/8, 66.67% = 2/3, 8.33% = 1/12. When a question contains 12.5%, 16.67%, 11.11% or similar, the examiner is *telling* you to use fractions -- decimals will bury you.\n\n> Rule of thumb: any percentage ending in .5, .33, .67, .28, .11 or .09 is a fraction in disguise.\n\n### Worked example 1 -- direct computation\n\n**Find 37.5% of 640.**\n\nSchool way: 640 x 37.5 / 100 = long multiplication. Fraction way: 37.5% = 3/8, and 640/8 = 80, so the answer is 3 x 80 = **240**. Two seconds, no pen.\n\n### Worked example 2 -- reverse percentage\n\n**A number increased by 12.5% gives 720. Find the number.**\n\n12.5% = 1/8, so the new number is 9/8 of the original. Original = 720 x 8/9 = **640**. The trap answer is 720 - 90 = 630 (taking 12.5% of the *new* value); the fraction habit makes the trap impossible, because you think in eighths of the *original* from the start.\n\n### Worked example 3 -- successive changes\n\n**A town's population of 8,000 grows 10% one year and falls 5% the next. Final population?**\n\nUse multiplying factors: growth of 10% is x1.1, fall of 5% is x0.95.\n\n8000 x 1.1 x 0.95 = 8800 x 0.95 = 8800 - 440 = **8,360**.\n\nFor two successive changes of a% and b% there is also the net-change formula:\n\n```text\nnet % change = a + b + ab/100\nHere: 10 + (-5) + (10)(-5)/100 = 5 - 0.5 = +4.5%  ->  8000 x 1.045 = 8360\n```\n\nThe formula shines when the answer options are percentages: a 20% rise followed by a 20% fall is 20 - 20 - 400/100 = **-4%**, never zero. Examiners love this trap.\n\n### The price-consumption pair\n\nIf price rises by a fraction 1/n, consumption must fall by 1/(n+1) to keep expenditure constant (and vice versa: a fall of 1/n allows a rise of 1/(n-1)).\n\n**Price of petrol rises 25%. By what % must a family cut usage to keep the bill unchanged?**\n\n25% = 1/4, so consumption falls by 1/5 = **20%**. Check: 1.25 x 0.8 = 1. No algebra needed in the exam -- but you should derive it once at home so you trust it.\n\n### Percentage points vs percent\n\nIf a party's vote share moves from 40% to 44%, it gained 4 *percentage points* but 10 *percent* (4/40). Data-interpretation sets exploit this distinction constantly; read which one the question asks for.\n\n### Switching the base\n\n\"A's salary is 25% more than B's. By what percent is B's salary less than A's?\" The tempting answer, 25%, is wrong because the base changes. A = 5/4 of B, so B = 4/5 of A -- B is 1/5 = **20% less**. The fraction form makes base-switching automatic: more by 1/n means less by 1/(n+1), exactly the price-consumption rule again. Similarly \"x is what % of y\" always divides by the thing after \"of\": 45 is 45/60 = 75% of 60, while 60 is 133.33% of 45. Before answering any comparison question, say out loud which quantity is the base; half the wrong options exist only because of this ambiguity.\n\n### Try it yourself\n\nSolve on paper with fractions only, then check:\n\n1. Find 62.5% of 480.\n2. A salary is raised 20% and then cut 10%. What is the net percentage change?\n3. 40% of a number is 128. What is 75% of the same number?\n\n**Answers:**\n\n1. 62.5% = 5/8; 480/8 = 60; 5 x 60 = **300**.\n2. Factors: 1.2 x 0.9 = 1.08, so **+8%** (formula: 20 - 10 - 200/100 = 8).\n3. Number = 128 x 100/40 = 320; 75% = 3/4; 3/4 x 320 = **240**.\n"
+    },
+    {
+      "slug": "ratio-proportion",
+      "title": "Ratio & Proportion Without Algebra",
+      "kind": "read",
+      "body": "## Ratio & Proportion Without Algebra\n\nMost ratio questions collapse to one of three moves: *chain* two ratios through a common term, *distribute* a total across parts, or *shift* a ratio by adding the same number to both sides. Learn the three moves and you stop writing equations.\n\n### Move 1 -- chaining ratios\n\nTo combine a:b and b:c, make the b's equal by cross-multiplying.\n\n**If a:b = 2:3 and b:c = 4:5, find a:b:c.**\n\nb is 3 in the first ratio and 4 in the second; LCM is 12. Scale the first by 4 and the second by 3:\n\n```text\na : b = 2:3  -> x4 ->  8:12\nb : c = 4:5  -> x3 ->  12:15\na : b : c = 8 : 12 : 15\n```\n\nShortcut for just a:c -- multiply the outer terms and the inner terms: a:c = (2x4):(3x5) = 8:15. Same answer, five seconds.\n\n### Move 2 -- distributing a total\n\n**Divide Rs 6,500 among A, B, C in the ratio 1/2 : 1/3 : 1/4.**\n\nNever work with fractional ratios. Multiply through by the LCM of the denominators (12): the ratio becomes 6:4:3, which has 6+4+3 = 13 parts. Each part = 6500/13 = Rs 500.\n\n| Person | Parts | Share |\n|---|---|---|\n| A | 6 | Rs 3,000 |\n| B | 4 | Rs 2,000 |\n| C | 3 | Rs 1,500 |\n\nSanity check: shares must sum to the total (3000+2000+1500 = 6500). Do this check every time -- it costs three seconds and catches most slips.\n\n> Rule of thumb: a ratio of fractions 1/p : 1/q : 1/r flips to qr : pr : pq after clearing denominators. For 1/2 : 1/3 : 1/4 that is 12/2 : 12/3 : 12/4 = 6 : 4 : 3.\n\n### Move 3 -- shifting a ratio\n\n**Two numbers are in the ratio 5:8. Adding 6 to each gives 2:3. Find the numbers.**\n\nLet the numbers be 5x and 8x (one variable, not two):\n\n```text\n(5x + 6) / (8x + 6) = 2/3\n15x + 18 = 16x + 12\nx = 6   ->  numbers are 30 and 48\n```\n\nExam-mode alternative: test the options. If an option says \"30 and 48\", add 6 to get 36 and 54, which is 2:3. Ticking options against the condition is often faster than solving, and it is immune to algebra slips.\n\n### Proportion in one line\n\nFour numbers are in proportion when a:b = c:d, i.e. ad = bc (\"product of extremes = product of means\"). Typical one-liners:\n\n- **Fourth proportional** to 4, 9, 12: 4/9 = 12/x, so x = 27.\n- **Mean proportional** between 4 and 25: sqrt(4 x 25) = 10.\n- **Direct variation**: 8 pens cost Rs 96, so 15 pens cost 96 x 15/8 = Rs 180.\n\n### Worked example -- mixture ratio shift\n\n**A 50-litre mixture has milk and water in the ratio 7:3. How much water must be added to make the ratio 7:5?**\n\nMilk = 7/10 x 50 = 35 L, water = 15 L. Milk does not change, so keep its 7 parts fixed: 7 parts = 35 L means 1 part = 5 L, so the new water level of 5 parts = 25 L. Add 25 - 15 = **10 litres**. Anchoring on the unchanged quantity is the trick; students who set up x/(50+x) equations waste a minute.\n\n### Worked example -- coins in a bag\n\n**A bag has Rs 1, 50 paise and 25 paise coins in the ratio 3:4:5, worth Rs 62.50 in total. How many coins of each type?**\n\nConvert coin *counts* to rupee *values* before adding: 3x coins of Rs 1 are worth 3x, 4x fifty-paise coins are worth 2x, 5x quarter coins are worth 1.25x. Total 6.25x = 62.50 gives x = 10: **30, 40 and 50 coins**. The ratio in the question is of counts, the total is of value -- mixing the two is the designed trap, and the value-conversion row (x1, x0.5, x0.25) is the defence. The same shape appears with notes of different denominations and with tickets of different prices.\n\n### Try it yourself\n\n1. If a:b = 3:4 and b:c = 5:6, find a:b:c.\n2. Divide Rs 4,500 among three people in the ratio 2:3:4.\n3. The ratio of two numbers is 4:5. If 8 is added to each, the ratio becomes 6:7. Find the smaller number.\n\n**Answers:**\n\n1. LCM of 4 and 5 is 20: (3:4)x5 = 15:20, (5:6)x4 = 20:24, so **15:20:24**.\n2. 9 parts; each part Rs 500; shares **Rs 1,000, Rs 1,500, Rs 2,000**.\n3. (4x+8)/(5x+8) = 6/7 gives 28x+56 = 30x+48, x = 4; smaller number = **16**.\n"
+    },
+    {
+      "slug": "averages-alligation",
+      "title": "Averages & Alligation: the Deviation Method",
+      "kind": "read",
+      "body": "## Averages & Alligation: the Deviation Method\n\nThe average questions on TCS NQT, Infosys and similar papers are never about adding a column of numbers. They are about what happens when one value joins, leaves, or was misread -- and about mixing two groups. Both have mechanical shortcuts.\n\n### Deviations, not totals\n\nTo average 47, 52, 49, 55, 47, guess a base (50) and average the deviations: -3, +2, -1, +5, -3 sum to 0, so the average is 50 + 0/5 = 50. With ugly numbers the saving is huge. This \"assumed mean\" trick is also how you verify answers quickly.\n\n### One value joins or leaves\n\nThe workhorse identity: **new member = new average + (old count) x (change in average)** when someone joins; when someone leaves, **leaver = old average - (new count) x (change)** works the same way. You can always fall back on totals:\n\n**Worked example 1.** The average of 5 numbers is 42. When a sixth joins, the average becomes 44. Find the sixth number.\n\nTotals way: new total - old total = 6x44 - 5x42 = 264 - 210 = **54**.\nShortcut way: the newcomer must supply the new average (44) *plus* 2 extra for each of the 5 old members: 44 + 5x2 = 54. Same thing, but the second form is mental arithmetic.\n\n**Worked example 2.** The average of 11 numbers is 50. The average of the first six is 49 and of the last six is 52. Find the sixth number.\n\nThe first six and last six together count the sixth number twice:\n\n```text\n6x49 + 6x52 - 11x50 = 294 + 312 - 550 = 56\n```\n\nThe overlap pattern (\"first m, last n, total k with one shared element\") appears on nearly every placement paper. The shared element = sum of the two group totals minus the grand total.\n\n### Weighted average\n\n**A class has 30 students averaging 55 marks and another 20 students averaging 65. Combined average?**\n\n(30x55 + 20x65)/50 = (1650 + 1300)/50 = **59**. Notice the answer sits closer to 55 -- weighted towards the bigger group. If an option is exactly midway (60), it is a trap for people who forgot the weights.\n\n### Alligation: weighted average in reverse\n\nAlligation answers \"in what ratio must I mix?\" Draw the cross:\n\n```text\ncheaper (c)        dearer (d)\n        \\          /\n          mean (m)\n        /          \\\n (d - m)            (m - c)\n ratio  cheaper : dearer = (d - m) : (m - c)\n```\n\n**Worked example 3.** Rice at Rs 40/kg is mixed with rice at Rs 60/kg so the mixture is worth Rs 45/kg. Ratio?\n\n(60-45):(45-40) = 15:5 = **3:1** (three parts of the cheap rice to one of the dear). Sanity check: 45 is much closer to 40, so the cheap rice must dominate -- it does.\n\nAlligation is not just for prices. Use it for average marks of two sections, average speeds over equal *times*, percentage concentrations, profit percentages on two lots -- anything that is a weighted average of two group values.\n\n### The misread-value correction\n\n**The average of 20 numbers was computed as 35, but one entry was read as 64 instead of 46. Find the correct average.**\n\nDo not recompute anything. The total was inflated by 64 - 46 = 18, so the average was inflated by 18/20 = 0.9. Correct average = 35 - 0.9 = **34.1**. General rule: correction to the average = (wrong value - true value)/count, with the sign telling you whether to add or subtract. The same one-liner handles \"a player's score of 78 was entered as 87\" and \"one weight was recorded 2 kg too light\" -- placement papers recycle this endlessly because the naive route (rebuild the sum) wastes a minute.\n\n> Rule of thumb: the mixing ratio is the *distances to the mean, crossed*. The group whose value is closer to the mean has the larger share.\n\n### Try it yourself\n\n1. What is the average of the first 50 natural numbers?\n2. The average of 8 numbers is 20. Every number is multiplied by 3. What is the new average?\n3. In what ratio must tea at Rs 30/kg be mixed with tea at Rs 50/kg so that the mixture costs Rs 42/kg?\n\n**Answers:**\n\n1. Average of 1..n is (n+1)/2 = 51/2 = **25.5**.\n2. Scaling every value scales the average: 20 x 3 = **60**.\n3. (50-42):(42-30) = 8:12 = **2:3** (cheaper : dearer).\n"
+    },
+    {
+      "slug": "profit-loss-discount",
+      "title": "Profit, Loss & Discount by Multiplying Factors",
+      "kind": "read",
+      "body": "## Profit, Loss & Discount by Multiplying Factors\n\nEvery profit-loss question is a chain of multiplications on the cost price (CP). Write the chain, not the percentages: 20% profit is x1.2, 10% loss is x0.9, 25% discount is x0.75, 40% markup is x1.4. The chain reads left to right and never lies.\n\n```text\nCP --(markup m%)--> Marked Price --(discount d%)--> Selling Price\nSP = CP x (1 + m/100) x (1 - d/100)\n```\n\n### Worked example 1 -- markup then discount\n\n**A trader marks goods 40% above cost and offers a 25% discount. His profit percent?**\n\nSP = CP x 1.4 x 0.75 = CP x 1.05, so profit = **5%**. The intuitive-but-wrong answer 40 - 25 = 15% is always among the options. Successive percentages *never* add; they multiply.\n\nThe same one-liner handles successive discounts: 20% and 10% off is x0.8 x 0.9 = x0.72, a single discount of **28%**, not 30%.\n\n### Worked example 2 -- \"CP of m articles = SP of n articles\"\n\n**The cost price of 18 articles equals the selling price of 15 articles. Find the profit percent.**\n\nLet each article sell for Rs s and cost Rs c. Then 18c = 15s, so s/c = 18/15 = 1.2 -> **20% profit**.\n\n> Rule of thumb: CP of m = SP of n means profit/loss factor = m/n. If m > n it is profit; if m < n, loss. (CP of 12 = SP of 15 gives 12/15 = 0.8, a 20% loss.)\n\n### Worked example 3 -- the false-weight trader\n\n**A shopkeeper sells at cost price but uses a 900 g weight instead of 1 kg. Profit percent?**\n\nHe gives 900 g and charges for 1000 g. Profit is on what he *gives*: 100/900 = 1/9 = **11.11%** (not 10%). General formula: gain% = error/(true value - error) x 100. The 1/9 = 11.11% fraction from the percentages lesson pays off here.\n\n### Loss and recovery\n\n**An item sold at a 20% loss fetches Rs 480. At what price must it sell to gain 15%?**\n\nCP = 480/0.8 = Rs 600. Required SP = 600 x 1.15 = **Rs 690**. Two divisions/multiplications; no equations. The pattern \"given SP at one percentage, find SP at another\" is always: divide out one factor, multiply in the other -- 480 x (1.15/0.8).\n\n### The equal-price, equal-percent trap\n\n**Two watches are each sold at Rs 990; one at 10% profit, the other at 10% loss. Net result?**\n\nNever say \"break-even\". CP1 = 990/1.1 = 900, CP2 = 990/0.9 = 1100. Total CP = 2000, total SP = 1980: a **loss of Rs 20**. Whenever two items sell at the *same price* with equal profit and loss percentages p, there is always a net loss of p^2/100 percent (here 1% of 2000 = 20). If instead the *cost prices* were equal, the result would be exactly break-even -- the question hinges on which is equal.\n\n### Discount vocabulary that trips people\n\n- **Marked price (MP)** is the label; discount always acts on MP, never on CP.\n- \"Profit on cost\" vs \"profit on sales\": profit of 25% on cost = 20% on sales (1/4 vs 1/5 of different bases). If a question says \"gains 20% on the selling price\", profit = 20% of SP, so CP = 0.8 x SP.\n- \"Buy 4, get 1 free\" is 5 articles for the price of 4: a discount of 1/5 = 20%, not 25%. Count what leaves the shop versus what is paid for.\n\n### Designing the markup\n\nShops work backwards: they decide the profit they want *after* the discount they will advertise. The chain gives the required markup directly: (1 + m)(1 - d) = (1 + g). To earn 20% after a 25% discount, 1 + m = 1.2/0.75 = 1.6 -- mark up **60%**. This reversed form is a favourite phrasing (\"at what percent above cost must a trader mark his goods so that after allowing a discount of 25% he still gains 20%?\"), and it is the same multiplication chain read right to left, so no new formula is needed.\n\n### Try it yourself\n\n1. A bicycle bought for Rs 600 is sold for Rs 690. Find the profit percent.\n2. A jacket marked Rs 500 gets successive discounts of 10% and 20%. Find the final price.\n3. A phone sold at a 20% loss brings Rs 480. What selling price would give a 15% profit?\n\n**Answers:**\n\n1. Profit = 90 on 600 = 90/600 = **15%**.\n2. 500 x 0.9 x 0.8 = **Rs 360** (a 28% single discount, not 30%).\n3. CP = 480/0.8 = 600; SP = 600 x 1.15 = **Rs 690**.\n"
+    },
+    {
+      "slug": "interest",
+      "title": "Simple & Compound Interest at Exam Speed",
+      "kind": "read",
+      "body": "## Simple & Compound Interest at Exam Speed\n\nInterest questions reward people who know four shortcuts and punish everyone else with two minutes of formula grinding. Here are the four.\n\n### The two formulas (30 seconds of theory)\n\n```text\nSimple interest:    SI = P x R x T / 100          (interest is flat every year)\nCompound interest:  Amount = P x (1 + R/100)^T    (interest earns interest)\n```\n\nUnder SI the money grows in a straight line; under CI it grows by a constant *factor* each year. Everything below is about avoiding the exponent.\n\n### Shortcut 1 -- doubling and tripling under SI\n\nIf a sum doubles, the interest earned equals the principal, i.e. R x T = 100. Triples: R x T = 200.\n\n**Worked example 1.** A sum doubles in 8 years at simple interest. Find the rate.\n\nR = 100/8 = **12.5% p.a.** No formula sheet needed. (Triples in 10 years? R = 200/10 = 20%.)\n\n### Shortcut 2 -- two-year CI as a single percentage\n\nFor 2 years, the net CI growth is r + r + r^2/100 (the successive-change formula from the percentages lesson).\n\n**Worked example 2.** Find the compound interest on Rs 12,000 at 10% p.a. for 2 years.\n\nNet growth = 10 + 10 + 100/100 = 21%, so CI = 0.21 x 12000 = **Rs 2,520**.\nFor 3 years at 10% the multiplier is 1.331 (memorise 1.1^2 = 1.21, 1.1^3 = 1.331, 1.05^2 = 1.1025, 1.2^2 = 1.44); CI on 12,000 = 0.331 x 12000 = Rs 3,972.\n\n### Shortcut 3 -- the CI-SI gap\n\nFor the same P, R, T the interests differ only because CI compounds:\n\n```text\n2 years:  CI - SI = P (R/100)^2\n3 years:  CI - SI = P (R/100)^2 x (3 + R/100)\n```\n\n**Worked example 3.** The difference between CI and SI on Rs 5,000 for 2 years at 4% p.a.?\n\n5000 x (0.04)^2 = 5000 x 0.0016 = **Rs 8**. This question appears almost verbatim on every bank/placement paper; the two-year gap formula turns it into one multiplication. It also runs backwards: \"difference is Rs 8 at 4% for 2 years, find the sum\" gives P = 8 / 0.0016 = 5,000.\n\n### Shortcut 4 -- rule of 72 for doubling under CI\n\nYears to double at compound interest is roughly 72/R. At 10% money doubles in about 7.2 years; at 8%, about 9 years. Placement questions that ask \"approximately how long...\" are testing exactly this estimate; options are spaced widely enough that 72/R lands you on the right one.\n\n### Half-yearly and quarterly compounding\n\nCompounded half-yearly means half the rate, twice the periods: 20% p.a. for 1 year half-yearly = 10% per period for 2 periods = x1.21. Quarterly: quarter rate, 4x periods. The exam trap is applying the full rate to each half-year.\n\n**Quick check.** Rs 8,000 at 20% p.a. compounded half-yearly for 1 year: 8000 x 1.1 x 1.1 = Rs 9,680, so CI = Rs 1,680 -- versus Rs 1,600 with annual compounding. More compounding, more interest, always.\n\n### Instalment sense (know the shape)\n\n\"EMI-style\" SI questions (\"what annual instalment clears Rs X in n years at r%?\") are rare in mass tests; if one appears, work with values of options rather than deriving -- each instalment accrues SI for the years remaining, and the option that totals the debt wins.\n\n### Two amounts, two times (SI)\n\n**A sum amounts to Rs 700 in 2 years and Rs 800 in 4 years at simple interest. Find the sum and the rate.**\n\nUnder SI the amount grows by the same interest every year, so the growth from year 2 to year 4 -- Rs 100 over 2 years -- pins the yearly interest at Rs 50. Roll back: principal = 700 - 2 x 50 = **Rs 600**, and the rate = 50/600 = 1/12 = **8.33% p.a.** (the fraction table again). No formula, just \"constant yearly step\". If the two amounts came from *compound* interest instead, the ratio of amounts would give the factor: 800/700 = (1+r/100)^2 -- messier, which is why examiners keep this template on simple interest.\n\n### Try it yourself\n\n1. A sum triples in 10 years at simple interest. What is the annual rate?\n2. Find the compound interest on Rs 6,000 at 5% p.a. for 2 years.\n3. Roughly how many years does money take to double at 9% p.a. compound interest?\n\n**Answers:**\n\n1. Tripling means interest = 2P, so R x 10 = 200, **R = 20% p.a.**\n2. Net = 5 + 5 + 25/100 = 10.25%; CI = 6000 x 0.1025 = **Rs 615**.\n3. Rule of 72: 72/9 = **about 8 years** (exact: 1.09^8 = 1.99).\n"
+    },
+    {
+      "slug": "time-and-work",
+      "title": "Time & Work: the LCM Method",
+      "kind": "read",
+      "body": "## Time & Work: the LCM Method\n\nBan the fractions. The moment you write 1/12 + 1/18, you have chosen the slow road. Instead, declare the job to be LCM-many *units* of work, so every rate becomes a whole number of units per day. This one habit makes the whole chapter mental arithmetic.\n\n### The core move\n\n**Worked example 1.** A finishes a job in 12 days, B in 18 days. Together?\n\nLet the job = LCM(12,18) = 36 units. Then A does 36/12 = 3 units/day, B does 36/18 = 2 units/day. Together 5 units/day, so time = 36/5 = **7.2 days** (7 days and 1/5 of a day). Compare with the fraction method -- same answer, triple the writing.\n\n> Rule of thumb: job = LCM of all the given times. Rates become integers; questions become division.\n\n### Someone leaves midway\n\n**Worked example 2.** A can do a job in 10 days. He works 4 days and leaves; B finishes the rest in 9 days. How long would B alone take for the whole job?\n\nJob = 10 units (A's 10 days at 1/day is simplest here). A does 4 units, leaving 6 units = 3/5 of the job for B. B does 3/5 of a job in 9 days, so the full job takes 9 x 5/3 = **15 days**. The general step: find the *fraction* left, then scale B's time up by its reciprocal.\n\n### Pairs working together\n\n**Worked example 3.** A and B finish in 12 days, B and C in 15, C and A in 20. How long do all three take together, and A alone?\n\nJob = LCM(12,15,20) = 60 units.\n\n| Pair | Units/day |\n|---|---|\n| A+B | 5 |\n| B+C | 4 |\n| C+A | 3 |\n\nAdding all three rows counts each person twice: 2(A+B+C) = 12, so A+B+C = 6 units/day. All three together: 60/6 = **10 days**. A alone = (A+B+C) - (B+C) = 6 - 4 = 2 units/day, so **30 days**. Subtracting a pair from the total is the standard finishing move -- never solve simultaneous equations for this.\n\n### Efficiency language\n\n\"A is twice as good a workman as B\" means rate(A) = 2 x rate(B), so A's *time* is half of B's. If together they take 14 days: rates B and 2B give 3B x 14 = job, so B alone = 42 days, A alone = 21 days. Efficiency and time are inversely proportional -- efficiency ratio 3:2 means time ratio 2:3.\n\n### Men-days: the conservation law\n\nWork = men x days (x hours, if given). It is a conserved quantity, like distance = speed x time.\n\n**15 men finish a wall in 12 days. How many days for 9 men?** 15 x 12 = 9 x d, so d = 20 days. With hours: M1 D1 H1 / W1 = M2 D2 H2 / W2. Plug, cross-multiply, done. Watch for the wording \"how many *more* men\" -- compute the new headcount, then subtract the old one.\n\n### Wages split\n\nWages divide in the ratio of *work done*, which equals the ratio of rates when times are equal. If A (3 units/day) and B (2 units/day) finish a job together, a payment of Rs 1,500 splits 3:2 -> Rs 900 and Rs 600. If they worked different numbers of days, use units actually contributed, not rates.\n\n### Mixed crews\n\n**If 3 men or 5 women can finish a job in 15 days, how long will 6 men and 5 women take?**\n\n\"Or\" gives you each group's full-crew time. One man's daily work = 1/(3x15) = 1/45; one woman's = 1/(5x15) = 1/75. The mixed crew does 6/45 + 5/75 = 2/15 + 1/15 = 3/15 = 1/5 of the job per day: **5 days**. In LCM units: job = 225, man = 5/day, woman = 3/day, crew = 30 + 15 = 45/day, 225/45 = 5. Read \"or\" versus \"and\" carefully -- \"3 men and 5 women in 15 days\" would describe one combined crew and needs a second equation before individuals can be separated.\n\n### Try it yourself\n\n1. A can do a job in 10 days and B in 15 days. How long together?\n2. 15 men can finish a project in 12 days. In how many days will 9 men finish it?\n3. A and B together take 8 days; A alone takes 12. How long does B alone take?\n\n**Answers:**\n\n1. Job = 30 units; rates 3 + 2 = 5/day; 30/5 = **6 days**.\n2. 15 x 12 = 180 man-days; 180/9 = **20 days**.\n3. Job = 24 units; A+B = 3/day, A = 2/day, so B = 1/day -> **24 days**.\n"
+    },
+    {
+      "slug": "pipes-cisterns",
+      "title": "Pipes & Cisterns: Inlets Minus Outlets",
+      "kind": "read",
+      "body": "## Pipes & Cisterns: Inlets Minus Outlets\n\nPipes-and-cisterns is time-and-work with one twist: some workers undo work. Fill pipes add units; drain pipes subtract. Keep the LCM habit from the previous lesson and add a sign column.\n\n### The signed-rate table\n\n**Worked example 1.** Pipe A fills a tank in 6 hours, pipe B in 8 hours, and drain C empties it in 12 hours. All three open -- when is the tank full?\n\nTank = LCM(6,8,12) = 24 units.\n\n| Pipe | Rate (units/hr) |\n|---|---|\n| A | +4 |\n| B | +3 |\n| C | -2 |\n| Net | +5 |\n\nTime = 24/5 = **4.8 hours** = 4 hours 48 minutes. The entire chapter is this table with different rows.\n\n> Rule of thumb: if the net rate ever comes out negative, the tank is emptying -- questions about \"when will a full tank drain\" use the same table read the other way.\n\n### Finding the leak\n\n**Worked example 2.** A pipe can fill a tank in 8 hours, but because of a leak it takes 10 hours. How long would the leak alone take to empty the full tank?\n\nTank = 40 units. Pipe = +5/hr. With the leak the net is 40/10 = +4/hr. So the leak = 5 - 4 = 1 unit/hr, and it drains 40 units in **40 hours**. In fraction language that was 1/8 - 1/10 = 1/40 -- the LCM table just does it without denominators.\n\n### Pipe shut midway\n\n**Worked example 3.** A fills in 10 minutes, B in 15. Both open together; B is closed after 4 minutes. Total time to fill?\n\nTank = 30 units; A = +3, B = +2. First 4 minutes: 5 x 4 = 20 units done, 10 left. A alone finishes 10 units in 10/3 minutes. Total = 4 + 10/3 = **7 min 20 s** (7 1/3 min). The pattern: work done in phase 1, remainder divided by the remaining rate. Never try to average the rates -- phases with different crews must be computed separately.\n\n### Alternate-minute questions\n\nIf A (fills in 12 min) and B (fills in 15 min) open in alternate minutes starting with A: tank = 60 units, A = +5, B = +4, each 2-minute cycle adds 9 units. After 6 full cycles (12 min): 54 units. Minute 13 (A): +5 -> 59. Minute 14 (B): only 1 unit needed, at 4 units/min that takes 1/4 min. Answer: 13 min 15 s. The discipline: stop cycling when a whole cycle would overshoot, then step minute by minute.\n\n### When litres enter: finding capacity\n\n**A pipe can fill a tank in 2 hours. A leak at the bottom drains 4 litres per minute, and with the leak open the tank takes 3 hours to fill. What is the tank's capacity?**\n\nWork in litres per minute. The pipe supplies C/120 L/min (C = capacity); with the leak the net inflow is C/180. The difference is the leak: C/120 - C/180 = 4. LCM of 120 and 180 is 360, so C(3 - 2)/360 = 4, giving C = **1,440 litres**. Capacity questions are the one place unit-based (LCM) thinking must give way to real litres -- the moment a question mentions litres per minute, set up rates in litres and solve for C.\n\n### Reading the question correctly\n\nThree phrasings that change the arithmetic:\n\n- \"Emptied in x hours\" for an outlet gives a *negative* rate; \"can empty the **full** tank\" is capacity/x.\n- \"Two pipes fill a tank in 12 and 16 minutes; a waste pipe makes the fill time 8 minutes when all are open\" -- the waste pipe's rate is found by subtraction: 1/12 + 1/16 - 1/8 with LCM 48 gives 4 + 3 - 6 = 1 unit/min out of 48, so the waste pipe alone empties in 48 minutes.\n- \"Half filled tank\" or \"tank is one-third full\" -- scale the remaining units before dividing by the net rate.\n\n### Try it yourself\n\n1. Two pipes fill a tank in 5 hours and 20 hours. How long together?\n2. An inlet fills a tank in 10 hours while a drain empties it in 15 hours. Both open on an empty tank -- time to fill?\n3. Pipes filling in 12 min and 16 min are opened with a waste pipe, and the tank fills in 8 min. How long would the waste pipe alone take to empty the full tank?\n\n**Answers:**\n\n1. Tank = 20 units; 4 + 1 = 5/hr; **4 hours**.\n2. Tank = 30 units; +3 - 2 = 1/hr; **30 hours**.\n3. Tank = 48 units; 4 + 3 - x = 6 per min, so x = 1; **48 minutes**.\n"
+    },
+    {
+      "slug": "time-speed-distance",
+      "title": "Time, Speed & Distance: Ratios over Formulas",
+      "kind": "read",
+      "body": "## Time, Speed & Distance: Ratios over Formulas\n\nDistance = speed x time is the whole theory. The marks, however, go to people who exploit *proportionality*: for a fixed distance, speed and time are inversely proportional -- so speed ratio 5:6 means time ratio 6:5, and you can often finish without knowing the actual distance at all.\n\n### Unit conversion first\n\n```text\nkm/h -> m/s : multiply by 5/18        m/s -> km/h : multiply by 18/5\n54 km/h = 15 m/s      72 km/h = 20 m/s      90 km/h = 25 m/s      36 km/h = 10 m/s\n```\n\nMemorise those four anchors; almost every train question uses one of them. If you see 54, 72, 90 or 36 km/h in a question, the examiner chose it so the m/s value is a whole number.\n\n### Worked example 1 -- the late-walker\n\n**Walking at 5/6 of his usual speed, a man reaches office 10 minutes late. Find his usual time.**\n\nSpeed becomes 5/6, so time becomes 6/5 of usual -- an extra 1/5 of the usual time. That extra is 10 minutes, so usual time = 50 minutes.\n\n```text\nextra time = usual time x (6/5 - 1) = usual/5 = 10  ->  usual = 50 min\n```\n\nNo distance, no speed value, just the ratio. Any \"walking at a/b of usual speed, arrives t minutes late/early\" question is: usual time = t / (b/a - 1).\n\n### Worked example 2 -- average speed is NOT the average of speeds\n\n**A car goes from P to Q at 40 km/h and returns at 60 km/h. Average speed for the round trip?**\n\nFor equal *distances*, average speed is the harmonic mean 2ab/(a+b) = 2x40x60/100 = **48 km/h**, not 50. Reason: the car spends more time at the slower speed. If the two legs took equal *times* instead, the average would be the simple mean (a+b)/2. Check which one the question fixes -- distance or time -- before touching the formula.\n\n### Worked example 3 -- meeting head-on\n\n**Two towns are 27 km apart. A walks from one at 4 km/h and B from the other at 5 km/h, starting together, moving toward each other. When and where do they meet?**\n\nApproach speed = 4 + 5 = 9 km/h, so they meet after 27/9 = **3 hours**, at which point A has covered 4 x 3 = **12 km** from his end. Opposite directions: add speeds. Same direction: subtract (the gap closes at the difference). This add/subtract reflex is the backbone of the trains lesson next.\n\n### Early/late pair questions\n\n\"At 10 km/h he is 6 min late; at 12 km/h he is 4 min early.\" The distance is constant, so d/10 - d/12 = 10 minutes = 1/6 hour. LCM style: d x (6-5)/60 = 1/6, d = 10 km. The pattern: difference of times at the two speeds equals the swing between late and early (late + early, in hours).\n\n### Effective thinking with three quantities\n\nIf a question gives two of {speed, time, distance} in ratio form, convert immediately to the third:\n\n- Speeds 3:4 over the same distance -> times 4:3.\n- Times 2:5 at the same speed -> distances 2:5.\n- A covers in 6 h what B covers in 4 h -> speed(A):speed(B) = 4:6 = 2:3.\n\n### Stoppages: the one-line answer\n\n**Excluding stoppages, a bus averages 60 km/h; including stoppages, 45 km/h. How many minutes per hour does it stop?**\n\nIn each hour it loses 15 km of progress, which at its running speed of 60 km/h costs 15/60 of an hour = **15 minutes**. The general shortcut: stoppage minutes per hour = (difference of speeds / faster speed) x 60. This question appears on nearly every TCS NQT paper and takes ten seconds once you have seen the pattern -- and several minutes if you try to set up distances.\n\n> Rule of thumb: when actual numbers are missing, assume the LCM as the distance -- exactly like the time-and-work trick. \"Speeds 3:4, distance 24 km\" gives times 8 and 6 instantly.\n\n### Try it yourself\n\n1. Convert 90 km/h to m/s.\n2. A car covers a distance at 40 km/h and returns at 60 km/h. Find the average speed.\n3. A bus covers 240 km in 4 hours. How long will it take at 80 km/h?\n\n**Answers:**\n\n1. 90 x 5/18 = **25 m/s**.\n2. 2x40x60/(40+60) = **48 km/h**.\n3. Current speed 60 km/h (irrelevant except as a check); time = 240/80 = **3 hours**.\n"
+    },
+    {
+      "slug": "trains-boats-streams",
+      "title": "Trains, Boats & Streams",
+      "kind": "read",
+      "body": "## Trains, Boats & Streams\n\nTwo families of questions, one idea each. Trains: the distance covered while \"crossing\" is the train's own length plus whatever it crosses. Boats: the stream adds to or subtracts from the boat's speed. Everything else is distance = speed x time.\n\n### Trains: what length is actually covered?\n\n| Crossing... | Distance covered |\n|---|---|\n| a pole / a standing man | train's length L |\n| a platform / bridge of length P | L + P |\n| another train (lengths L1, L2) | L1 + L2 |\n\n**Worked example 1.** A 180 m train running at 72 km/h passes a pole. Time?\n\n72 km/h = 20 m/s. Time = 180/20 = **9 seconds**. (This is why the km/h anchors matter -- 72 was chosen to give 20.)\n\n**Worked example 2.** A 150 m train crosses a 350 m platform in 25 seconds. Find its speed in km/h.\n\nDistance = 150 + 350 = 500 m. Speed = 500/25 = 20 m/s = 20 x 18/5 = **72 km/h**. The classic error is dividing only the platform length by the time; the train's nose-to-tail journey covers both lengths.\n\n**Crossing moving things.** Use *relative speed*: opposite directions add, same direction subtract. Two trains of lengths 110 m and 140 m moving toward each other at 60 and 90 km/h: relative speed 150 km/h = 125/3 m/s; distance 250 m; time = 250 x 3/125 = **6 s**. A train overtaking a walker moving the same way at 6 km/h subtracts: relative speed = train - 6.\n\n**Same-direction overtake.** A 100 m train at 72 km/h overtakes a 120 m train at 54 km/h on a parallel track. Relative speed = 72 - 54 = 18 km/h = 5 m/s; distance = 100 + 120 = 220 m; time = 220/5 = **44 s**. Overtaking always feels slow because the relative speed is small -- if an option for a same-direction question is under 10 seconds, it is almost certainly the opposite-direction answer planted as a trap. Also note which train the question times: \"how long does the faster train take to pass the slower one\" still uses both lengths, but \"to pass the driver of the slower train\" uses only the faster train's length.\n\n### Boats: two speeds, two directions\n\nLet b = boat speed in still water, s = stream speed.\n\n```text\ndownstream speed = b + s        upstream speed = b - s\nb = (down + up)/2               s = (down - up)/2\n```\n\n**Worked example 3.** A boat goes 20 km downstream in 2 hours and 12 km upstream in 3 hours. Find the boat's still-water speed and the stream's speed.\n\nDown = 10 km/h, up = 4 km/h. So b = (10+4)/2 = **7 km/h**, s = (10-4)/2 = **3 km/h**. The half-sum/half-difference pair is the entire chapter; write it at the top of your rough sheet on test day.\n\n### Round trips upstream and down\n\n\"12 km up and back, boat 9 km/h, stream 3 km/h -- total time?\" Up at 6, down at 12: time = 12/6 + 12/12 = 2 + 1 = 3 hours. Note the average speed for the round trip is 24/3 = 8 km/h, *less* than the still-water 9 -- the stream always costs time overall, because you spend longer in the slow direction. If an answer option equals the still-water speed, it is a trap.\n\n### Ratio shortcut for boats\n\nIf downstream and upstream times for the *same distance* are in ratio t1:t2, then speeds are t2:t1, so\n\n```text\nb : s = (t2 + t1) : (t2 - t1)\n```\n\n\"Takes twice as long upstream as downstream\" gives times 2:1 -> down:up speeds 2:1 -> b:s = 3:1. One line instead of simultaneous equations.\n\n### Try it yourself\n\n1. Two trains of lengths 110 m and 140 m run toward each other at 60 km/h and 90 km/h. How long do they take to cross each other?\n2. A 120 m train passes a man walking at 6 km/h in the opposite direction in 6 seconds. Find the train's speed.\n3. A boat's still-water speed is 9 km/h in a 3 km/h stream. How long does it take to go 24 km downstream and return?\n\n**Answers:**\n\n1. Relative 150 km/h = 125/3 m/s; (110+140) / (125/3) = **6 seconds**.\n2. Relative speed = 120 m / 6 s = 20 m/s = 72 km/h; train = 72 - 6 = **66 km/h**.\n3. Down: 24/12 = 2 h; up: 24/6 = 4 h; total **6 hours**.\n"
+    },
+    {
+      "slug": "permutations-combinations",
+      "title": "Permutations & Combinations: Choose, Then Arrange",
+      "kind": "read",
+      "body": "## Permutations & Combinations: Choose, Then Arrange\n\nOne decision drives everything: does order matter? If yes, you are counting arrangements (nPr); if no, selections (nCr). When a question mixes both, do it in two stages -- *choose* the people, *then* arrange them -- and multiply.\n\n```text\nnPr = n!/(n-r)!   arrangements      nCr = n!/(r!(n-r)!)   selections\nnPr = nCr x r!    (choose r, then arrange the r)\n```\n\nAnchors worth memorising: 5! = 120, 6! = 720, 7! = 5040; C(n,2) = n(n-1)/2.\n\n### Worked example 1 -- repeated letters\n\n**How many distinct arrangements does BANANA have?**\n\nSix letters with A three times and N twice: 6!/(3! x 2!) = 720/12 = **60**. Divide by the factorial of each repeat count. (MISSISSIPPI: 11!/(4!4!2!) -- same rule, bigger numbers.)\n\n### Worked example 2 -- the block and the gaps\n\n**4 boys and 3 girls sit in a row. In how many ways if (a) the girls must sit together, (b) no two girls sit together?**\n\n(a) Glue the girls into one block: now 5 objects arrange in 5! ways, and the girls arrange inside the block in 3! ways: 120 x 6 = **720**.\n\n(b) Seat the boys first: 4! = 24. They create 5 gaps (including both ends): `_ B _ B _ B _ B _`. Place the 3 girls in 3 different gaps, order mattering: 5P3 = 60. Total 24 x 60 = **1440**.\n\n> Rule of thumb: \"together\" = glue into a block (multiply by internal arrangements); \"never together\" = seat the others, then drop into gaps. Do not try to subtract \"together\" from the total for (b) -- that only excludes *all three* together, not pairs.\n\n### Worked example 3 -- committees with conditions\n\n**From 5 men and 4 women, form a 3-member committee with at least 2 women.**\n\nSplit by cases on the number of women:\n\n| Women | Men | Ways |\n|---|---|---|\n| 2 | 1 | C(4,2) x C(5,1) = 6 x 5 = 30 |\n| 3 | 0 | C(4,3) = 4 |\n\nTotal **34**. \"At least/at most\" always means clean case-work -- or complement counting: total C(9,3) = 84 minus committees with 0 or 1 woman (C(5,3) + C(4,1)C(5,2) = 10 + 40 = 50) = 34. Same answer both ways; use whichever has fewer cases.\n\n### Quick patterns that recur on tests\n\n- **Handshakes / matches / diagonals**: pairs from n people = C(n,2). Handshakes among 12 people = 66. Diagonals of an n-gon = C(n,2) - n (subtract the sides); a decagon has 45 - 10 = 35.\n- **Digit counting**: 3-digit numbers from digits 1-5 without repetition = 5 x 4 x 3 = 60. With repetition allowed = 5^3 = 125. If 0 is among the digits, the leading position loses one choice -- count it first.\n- **Circular arrangements**: n people around a table = (n-1)! because rotations are identical; 7 people = 720. If the necklace/garland can also be flipped, halve it.\n- **Words in dictionary order / rank of a word**: count how many words start with earlier letters, layer by layer -- tedious but mechanical; leave it for last unless you have practised it.\n\n### Choosing \"any number\" of things\n\nSelecting *at least one* item from n distinct items is 2^n - 1 (each item is in or out, minus the empty choice). \"A shop stocks 6 kinds of sweets; how many non-empty assortments of kinds can a box contain?\" 2^6 - 1 = **63**. If a question says \"at least one of each of two categories\", multiply the per-category counts: from 4 novels and 3 comics, choosing at least one of each = (2^4 - 1)(2^3 - 1) = 15 x 7 = 105. The signature of this family is the word \"any number\" or \"one or more\" -- the moment you see it, think powers of two, not nCr sums (they are equal, but 2^n is instant).\n\n### Try it yourself\n\n1. How many distinct arrangements does the word LEADER have?\n2. In a room of 12 people everyone shakes hands with everyone else once. How many handshakes?\n3. In how many ways can 7 people be seated around a circular table?\n\n**Answers:**\n\n1. 6 letters, E repeated twice: 6!/2! = **360**.\n2. C(12,2) = 12x11/2 = **66**.\n3. (7-1)! = **720**.\n"
+    },
+    {
+      "slug": "probability",
+      "title": "Probability: Count Two Things",
+      "kind": "read",
+      "body": "## Probability: Count Two Things\n\nPlacement probability is counting in disguise: P(event) = favourable outcomes / total outcomes, with both counts coming from the previous lesson's tools. The craft is in choosing *what* to count and in using the complement when \"at least one\" appears.\n\n### The standard sample spaces\n\n| Experiment | Total outcomes |\n|---|---|\n| one die | 6 |\n| two dice | 36 (ordered pairs) |\n| three coins | 8 |\n| one card from a pack | 52 (4 suits x 13 ranks; 12 face cards) |\n| two cards together | C(52,2) = 1326 |\n\nTreat dice as *ordered* pairs -- (3,6) and (6,3) are different outcomes. Most dice errors come from counting unordered pairs against a 36-outcome space.\n\n### Worked example 1 -- two dice\n\n**P(sum = 9) when two dice are rolled?**\n\nFavourable: (3,6), (4,5), (5,4), (6,3) -- 4 outcomes. P = 4/36 = **1/9**. For sums, the counts run 1,2,3,4,5,6,5,4,3,2,1 for totals 2 through 12; knowing that little pyramid answers any \"sum\" question instantly (e.g. P(sum >= 10) = (3+2+1)/36 = 1/6).\n\n### Worked example 2 -- \"at least one\" means complement\n\n**Three coins are tossed. P(at least one head)?**\n\nComplement: no heads at all = TTT, probability 1/8. Answer = 1 - 1/8 = **7/8**. Any phrasing with \"at least one\" should trigger 1 - P(none); direct case-work (exactly 1, 2, 3 heads) gets the same 7/8 but takes four times as long.\n\n### Worked example 3 -- drawing without replacement\n\n**A bag has 4 red and 5 blue balls. Two are drawn together. P(both blue)?**\n\nCombinations way: C(5,2)/C(9,2) = 10/36 = **5/18**.\nSequential way: (5/9) x (4/8) = 20/72 = 5/18. Both are correct; the sequential way generalises better (\"first red then blue\" = 4/9 x 5/8), the combinations way is faster for \"both\"/\"all\" questions. After each draw without replacement, both numerator and denominator shrink by one.\n\n### OR means add (minus the overlap), AND means multiply (if independent)\n\n**One card is drawn. P(king or heart)?**\n\nP(king) + P(heart) - P(king of hearts) = 4/52 + 13/52 - 1/52 = 16/52 = **4/13**. Forgetting to subtract the overlap is the single most common card error.\n\nIndependent events multiply: P(two sixes in two rolls) = 1/6 x 1/6 = 1/36. Mutually exclusive events add with no overlap term. \"Independent\" and \"mutually exclusive\" are different properties -- exclusive events are maximally *dependent* (one happening forbids the other).\n\n### Odds language\n\n\"Odds in favour 3:2\" means P = 3/5 (favourable : unfavourable, so probability = 3/(3+2)). Convert odds to probability before doing anything else.\n\n### Two people attempt the same problem\n\n**A solves a problem with probability 1/2, B with probability 1/3, independently. What is the probability the problem gets solved?**\n\n\"Solved\" means at least one succeeds -- complement again: P(neither) = (1/2)(2/3) = 1/3, so P(solved) = 1 - 1/3 = **2/3**. Adding 1/2 + 1/3 = 5/6 is wrong because both may solve it; the addition rule needs the overlap subtracted (1/2 + 1/3 - 1/6 = 2/3, same answer, more work). For \"exactly one solves\": (1/2)(2/3) + (1/2)(1/3) = 1/2. Success/failure of shooters hitting a target, machines failing, and candidates clearing a cut-off all reuse this template word for word.\n\n### The leap-year classic\n\nA leap year has 366 days = 52 weeks + 2 extra days. The extra pair is one of (Sun,Mon), (Mon,Tue) ... (Sat,Sun) -- 7 equally likely pairs, of which 2 contain a Sunday. P(53 Sundays) = **2/7**. An ordinary year has 1 extra day, so P(53 Sundays) = 1/7. This exact question has appeared on every major Indian placement test for a decade.\n\nFinal sanity habit: every probability you write must land in [0, 1], and the probabilities of an event and its complement must sum to exactly 1. If your \"at least one\" answer is smaller than your \"exactly one\" answer, one of them is wrong -- catching that costs five seconds and saves the mark.\n\n### Try it yourself\n\n1. What is the probability that a leap year has 53 Sundays?\n2. One card is drawn from a well-shuffled pack. P(a king or a heart)?\n3. Two cards are drawn together from a pack. P(both are aces)?\n\n**Answers:**\n\n1. 2 extra days, 7 possible pairs, 2 contain Sunday: **2/7**.\n2. 4/52 + 13/52 - 1/52 = 16/52 = **4/13**.\n3. C(4,2)/C(52,2) = 6/1326 = **1/221**.\n"
+    },
+    {
+      "slug": "number-system",
+      "title": "Number System: Divisibility, Remainders, Unit Digits",
+      "kind": "read",
+      "body": "## Number System: Divisibility, Remainders, Unit Digits\n\nNumber-system questions look scary (2^50 divided by 7!) and are actually the most mechanical marks on the paper. Four tools cover nearly everything: divisibility rules, unit-digit cycles, remainder patterns, and the HCF-LCM pair.\n\n### Divisibility rules you must know\n\n| Divisor | Rule |\n|---|---|\n| 3 / 9 | digit sum divisible by 3 / 9 |\n| 4 / 8 | last 2 / last 3 digits divisible by 4 / 8 |\n| 6 | divisible by both 2 and 3 |\n| 11 | (sum of odd-position digits) - (sum of even-position digits) divisible by 11 (0 counts) |\n| 12, 15, 18... | split into coprime factors: 12 = 3 x 4, 15 = 3 x 5, 18 = 2 x 9 |\n\n**Worked example 1.** Find the digit x if 5x37 is divisible by 9. Digit sum = 15 + x must be a multiple of 9, so x = **3**. Missing-digit questions are always rule lookups, never division.\n\n### Unit digits cycle every 4 (at most)\n\nPowers repeat their last digit in short cycles: 2 -> 2,4,8,6; 3 -> 3,9,7,1; 7 -> 7,9,3,1; 8 -> 8,4,2,6; while 0,1,5,6 never change and 4, 9 alternate.\n\n**Worked example 2.** Unit digit of 7^45?\n\nCycle of 7 has length 4. 45 mod 4 = 1, so the answer is the 1st member of the cycle: **7**. Recipe: exponent mod 4 (using remainder 4 in place of 0), read the cycle.\n\n### Remainders: find the power that gives 1\n\n**Worked example 3.** Remainder when 2^50 is divided by 7?\n\n2^3 = 8 leaves remainder 1 when divided by 7. Write 50 = 3x16 + 2, so 2^50 = (2^3)^16 x 2^2, which leaves the same remainder as 1^16 x 4 = **4**. The whole method: find the small power of the base that leaves remainder 1 (or -1), reduce the exponent, finish by hand. With remainder -1 the pattern alternates: 5^2 = 25 leaves -1 mod 13, so 5^20 = (5^2)^10 leaves (-1)^10 = 1.\n\n### HCF and LCM: which one does the story want?\n\n- **HCF** questions distribute or cut things into the *largest equal* pieces: \"greatest length measuring 84 cm and 126 cm exactly\" = HCF(84,126) = 42 cm.\n- **LCM** questions synchronise repeating events: \"bells toll every 6, 8, 12 seconds; when do they next toll together?\" LCM = 24 s. In 30 minutes they coincide 1800/24 = 75 times after the start (76 counting the initial toll -- read the wording).\n- The identity HCF x LCM = product of the two numbers rescues many questions: HCF 12 and LCM 72 with one number 24 gives the other = 12 x 72/24 = 36.\n- \"Leaves remainder r when divided by each of a, b, c\" -> number = LCM(a,b,c) x k + r. Smallest such number above r: LCM + r (e.g. divided by 6, 8, 12 leaving 2: 24 + 2 = 26).\n- \"Greatest number that divides x and y leaving remainders p and q\" -> HCF(x-p, y-q). Largest number dividing 245 and 1029 leaving remainder 5 in both = HCF(240, 1024) = 16.\n\n### Trailing zeros in a factorial\n\nZeros come from factors of 5 (2s are plentiful): zeros in n! = floor(n/5) + floor(n/25) + floor(n/125) + ...\n\n**Zeros in 100!** = 20 + 4 = **24**. This exact question, with 100! or 150!, is a placement-paper regular.\n\n### Sum formulas that save a minute each\n\n```text\n1 + 2 + ... + n            = n(n+1)/2          (1..100 -> 5050)\n1^2 + 2^2 + ... + n^2      = n(n+1)(2n+1)/6    (1..10 squares -> 385)\nfirst n odd numbers        = n^2               (first 20 odds -> 400)\nfirst n even numbers       = n(n+1)            (first 20 evens -> 420)\n```\n\nCounting multiples in a range is the same skill: multiples of 7 between 100 and 300 run from 105 to 294, so there are (294 - 105)/7 + 1 = 28 of them. The +1 is the classic off-by-one; anchor on the first and last multiples, never on the raw endpoints.\n\n### Try it yourself\n\n1. How many zeros does 100! end with?\n2. What is the smallest 4-digit number divisible by 88?\n3. The HCF and LCM of two numbers are 12 and 72. If one number is 24, find the other.\n\n**Answers:**\n\n1. floor(100/5) + floor(100/25) = 20 + 4 = **24**.\n2. 1000/88 = 11.36..., so 88 x 12 = **1056**.\n3. 12 x 72 / 24 = **36**.\n"
+    },
+    {
+      "slug": "ages-mixtures-partnership",
+      "title": "Ages, Mixtures & Partnership",
+      "kind": "read",
+      "body": "## Ages, Mixtures & Partnership\n\nThree small chapters that share one virtue: each has a single template. Ages want a timeline, mixtures want the replacement formula, partnership wants capital x time. Master the template; the questions barely vary.\n\n### Ages: put everything on a timeline\n\nWrite two columns -- \"now\" and \"then\" -- and shift *everyone* by the same number of years. The classic error is ageing one person only.\n\n**Worked example 1.** A father is four times as old as his son. In 20 years he will be twice as old. Find their ages.\n\n| | Now | +20 years |\n|---|---|---|\n| Father | 4S | 4S + 20 |\n| Son | S | S + 20 |\n\nCondition: 4S + 20 = 2(S + 20), so 2S = 20, S = 10. Son **10**, father **40**. Check: in 20 years, 60 vs 30 -- twice. Always check; age arithmetic is easy to flip.\n\nRatio version: \"ages in ratio 4:5 now, 5:6 after 4 years\" -> (4x+4)/(5x+4) = 5/6 -> 24x + 24 = 25x + 20 -> x = 4, ages 16 and 20. When both statements are ratios, one variable per ratio unit is enough; never introduce two unknowns.\n\n### Mixtures: removal and replacement\n\nRemoving a fraction of a mixture removes that fraction of *each component*; topping up with water only adds water. Repeatedly replacing k litres out of V leaves\n\n```text\npure part remaining = V x (1 - k/V)^n     after n replacement rounds\n```\n\n**Worked example 2.** A vessel holds 40 L of milk. 4 L are removed and replaced with water, twice. How much milk remains?\n\n40 x (1 - 4/40)^2 = 40 x (0.9)^2 = 40 x 0.81 = **32.4 L**. The formula works because each round keeps 90% of whatever milk is present. If the question asks for the milk : water ratio, that is 32.4 : 7.6 = 81:19.\n\nSimple additions do not need the formula: 60 L with milk:water 2:1 (40 L milk, 20 L water) plus 20 L of water becomes 40:40 = **1:1**. Track the component that does not change.\n\n### Partnership: profit follows capital x time\n\nPartners share profit in the ratio of (money invested) x (months invested). Equal times cancel; different entry dates do not.\n\n**Worked example 3.** A invests Rs 5,000 for 12 months; B invests Rs 6,000 but joins after 6 months. Profit is Rs 16,000. A's share?\n\n```text\nA : B = 5000 x 12 : 6000 x 6 = 60000 : 36000 = 5 : 3\nA's share = 5/8 x 16000 = Rs 10,000\n```\n\nThe \"joins later\" phrasing just shortens B's months. Watch for mid-year top-ups: \"B added Rs 2,000 after 4 months\" splits B's line into 6000x4 + 8000x8.\n\nA working partner sometimes takes a salary or a fixed percentage *before* the split -- deduct it from the profit first, then divide the remainder in the capital-time ratio.\n\n### Family totals across time\n\n**Five years ago, the total age of a family of four was 104 years. A baby has since been born, and the family's average age today is 25 years. How old is the baby?**\n\nAge the original four to today: 104 + 4x5 = 124. Today's family of five averages 25, so the total is 125. Baby = 125 - 124 = **1 year old**. The move worth remembering: *every living member gains exactly one year per year*, so group totals grow by (members x years) -- unless membership changed, which is precisely what these questions hide. Deaths work the same way in reverse: remove the person's age at the moment they left the group, then age the remainder.\n\n> Rule of thumb: in all three chapters, find the quantity that stays fixed (the age gap, the unchanged component, the capital-months) and hang the calculation on it. The age *difference* between two people never changes -- many shortcuts start there.\n\n### Try it yourself\n\n1. The ages of two friends are in the ratio 4:5. In 4 years the ratio becomes 5:6. Find their present ages.\n2. A 60 L mixture has milk and water in ratio 2:1. After adding 20 L of water, what is the new ratio?\n3. A invests Rs 8,000 for 12 months. B joins after 4 months with Rs 12,000. In what ratio do they share the year's profit?\n\n**Answers:**\n\n1. (4x+4)/(5x+4) = 5/6 -> x = 4: ages **16 and 20**.\n2. Milk 40, water 20+20 = 40: ratio **1:1**.\n3. 8000x12 : 12000x8 = 96000 : 96000 = **1:1** (equal shares).\n"
+    },
+    {
+      "slug": "data-interpretation",
+      "title": "Data Interpretation: Approximate First, Compute Last",
+      "kind": "read",
+      "body": "## Data Interpretation: Approximate First, Compute Last\n\nDI sets are the highest-scoring section per minute *if* you refuse to do exact arithmetic until forced. The options are usually 5-10% apart; estimation to 2 significant figures picks the right one most of the time. Work through this table -- every technique below refers to it.\n\n| Year | Revenue (Rs lakh) | Expense (Rs lakh) |\n|---|---|---|\n| 2021 | 480 | 400 |\n| 2022 | 540 | 432 |\n| 2023 | 600 | 510 |\n| 2024 | 720 | 600 |\n\n### Worked example 1 -- growth over a period\n\n**By what percent did revenue grow from 2021 to 2024?**\n\n(720 - 480)/480 = 240/480 = 1/2 = **50%**. Two habits: (a) the denominator is always the *earlier* value; (b) look for a fraction before dividing -- 240/480 collapses instantly, no long division.\n\n### Worked example 2 -- comparing ratios across rows\n\n**In which year was profit as a percentage of expense the highest?**\n\nProfits: 80, 108, 90, 120. Ratios to expense: 80/400, 108/432, 90/510, 120/600. Do NOT compute four percentages. Simplify each as a fraction: 80/400 = 1/5 = 20%; 108/432 = 1/4 = 25%; 90/510 < 90/450 = 1/5, so below 20%; 120/600 = 1/5 = 20%. Winner: **2022**. Cross-multiplication settles any two fractions you cannot eyeball: a/b vs c/d -> compare ad with bc.\n\n### Worked example 3 -- pie-chart arithmetic\n\nPie charts use 3.6 degrees per 1% (360 degrees = 100%). If \"Rent\" occupies 72 degrees of a Rs 5,40,000 budget: 72/3.6 = 20%, and 20% of 5,40,000 = **Rs 1,08,000**. Going the other way, an item worth 15% spans 54 degrees. Keep the 3.6 factor on your rough sheet; degree-to-rupee questions are pure multiplication.\n\n### The approximation playbook\n\n- **Round both numbers the same way** when dividing: 35,846/1,20,193 is approx 36/120 = 30% (the exact value is 29.8%). Rounding numerator up and denominator down inflates the result -- do it deliberately only to test a boundary (\"is it above 30%?\").\n- **10% blocks** for percentages: 10% of 432 is 43.2, so 25% is 43.2 x 2.5 = 108. Any percentage builds from 10%, 5% (half of it) and 1%.\n- **Compare growth by factors, not differences**: 480 -> 720 is x1.5; 400 -> 600 is also x1.5. Equal factors mean equal percentage growth -- spotting this kills entire question parts.\n- **Averages of a column**: sum in lakh once, divide once; for 480+540+600+720 group to (480+720) + (540+600) = 1200 + 1140 = 2340, average 585. Pair numbers that sum to round figures.\n\n### What to compute exactly\n\nOnly two situations force exact work: options within about 2% of each other, and questions asking for an actual value (\"total profit in Rs\"). Even then, compute the *difference* from a round anchor: 108 x 25 = 108 x 100/4 = 2700, rather than multiplying 108 x 25 digit by digit.\n\n### Reading the chart itself\n\nMost DI errors are reading errors, not arithmetic errors. Before question 1 of a set, spend fifteen seconds on: the units (\"Rs lakh\", \"in thousands\", \"%\"), whether a line chart is *cumulative* or per-period (a cumulative line never falls; subtracting adjacent points recovers the yearly values), and whether a two-axis chart plots revenue on the left axis and percentage on the right. In multi-chart sets (a pie of market share plus a table of totals), write the linking value -- the grand total -- at the top of your rough work, because every sub-question passes through it. And when a question says \"approximately\", the examiners have deliberately made exact computation painful; estimating is the intended method, not a shortcut.\n\n> Rule of thumb: read the options *before* calculating. The spread between options tells you the precision required, and eliminating two absurd options often turns a calculation into a comparison.\n\n### Try it yourself\n\nUse the table above.\n\n1. What was the total profit across the four years?\n2. By what percent did expenses rise from 2021 to 2023?\n3. What is the ratio of 2022 revenue to 2024 revenue?\n\n**Answers:**\n\n1. 80 + 108 + 90 + 120 = **Rs 398 lakh**.\n2. (510 - 400)/400 = 110/400 = **27.5%**.\n3. 540:720 = **3:4**.\n"
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Arithmetic shortcuts under pressure",
+      "lessonSlug": "percentages",
+      "questions": [
+        {
+          "prompt": "The price of petrol rises by 25%. By what percentage must a family cut its consumption so that its petrol bill stays the same?",
+          "options": [
+            "25%",
+            "20%",
+            "12.5%",
+            "30%"
+          ],
+          "answer": 1,
+          "explain": "25% = 1/4, so a price rise of 1/4 needs a consumption cut of 1/5 = 20%. Check: 1.25 x 0.8 = 1."
+        },
+        {
+          "prompt": "A shopkeeper marks an article 40% above cost price and then gives a 25% discount on the marked price. His net profit percentage is:",
+          "options": [
+            "15%",
+            "10%",
+            "5%",
+            "0% (no profit, no loss)"
+          ],
+          "answer": 2,
+          "explain": "Chain the factors: 1.4 x 0.75 = 1.05, i.e. a 5% profit. Percentages multiply; 40 - 25 = 15% is the trap."
+        },
+        {
+          "prompt": "The incomes of A and B are in the ratio 3:4 and their expenditures in the ratio 2:3. If each saves Rs 200, what is A's income?",
+          "options": [
+            "Rs 600",
+            "Rs 800",
+            "Rs 400",
+            "Rs 1,200"
+          ],
+          "answer": 0,
+          "explain": "Let incomes be 3x, 4x and expenses 2y, 3y. Then 3x - 2y = 200 and 4x - 3y = 200. Solving (multiply first by 3, second by 2 and subtract): x = 200, y = 200. A's income = 3x = Rs 600; check B: 800 - 600 = 200."
+        },
+        {
+          "prompt": "The average of 11 numbers is 50. The average of the first six is 49 and of the last six is 52. What is the sixth number?",
+          "options": [
+            "50",
+            "56",
+            "44",
+            "60"
+          ],
+          "answer": 1,
+          "explain": "The first six and last six overlap in the sixth number: 6x49 + 6x52 - 11x50 = 294 + 312 - 550 = 56."
+        },
+        {
+          "prompt": "A sum of money doubles itself in 8 years at simple interest. The annual rate of interest is:",
+          "options": [
+            "8%",
+            "10%",
+            "12.5%",
+            "16%"
+          ],
+          "answer": 2,
+          "explain": "Doubling under SI means interest earned = principal, so R x T = 100. R = 100/8 = 12.5% p.a."
+        },
+        {
+          "prompt": "The compound interest on Rs 8,000 at 10% per annum for 2 years, compounded annually, is:",
+          "options": [
+            "Rs 1,600",
+            "Rs 1,680",
+            "Rs 1,760",
+            "Rs 800"
+          ],
+          "answer": 1,
+          "explain": "Two-year net growth = 10 + 10 + 10x10/100 = 21%. CI = 0.21 x 8000 = Rs 1,680. (Rs 1,600 is the simple-interest figure.)"
+        },
+        {
+          "prompt": "Successive discounts of 20% and 10% on an article are equivalent to a single discount of:",
+          "options": [
+            "30%",
+            "28%",
+            "25%",
+            "32%"
+          ],
+          "answer": 1,
+          "explain": "Remaining price factor = 0.8 x 0.9 = 0.72, so the single discount is 1 - 0.72 = 28%. Successive percentages never simply add."
+        },
+        {
+          "prompt": "In what ratio must tea costing Rs 60/kg be mixed with tea costing Rs 90/kg so that the mixture is worth Rs 70/kg?",
+          "options": [
+            "1:2",
+            "2:1",
+            "3:1",
+            "1:3"
+          ],
+          "answer": 1,
+          "explain": "Alligation: cheaper : dearer = (90-70) : (70-60) = 20:10 = 2:1. The mean 70 is closer to 60, so the cheaper tea dominates."
+        }
+      ]
+    },
+    {
+      "title": "Counting and chance",
+      "lessonSlug": "permutations-combinations",
+      "questions": [
+        {
+          "prompt": "How many distinct arrangements can be made from the letters of the word APPLE?",
+          "options": [
+            "120",
+            "60",
+            "24",
+            "100"
+          ],
+          "answer": 1,
+          "explain": "5 letters with P repeated twice: 5!/2! = 120/2 = 60."
+        },
+        {
+          "prompt": "From 5 men and 4 women, a committee of 3 is formed with at least 2 women. How many such committees are possible?",
+          "options": [
+            "30",
+            "34",
+            "40",
+            "84"
+          ],
+          "answer": 1,
+          "explain": "Exactly 2 women: C(4,2) x C(5,1) = 6 x 5 = 30. Exactly 3 women: C(4,3) = 4. Total 34."
+        },
+        {
+          "prompt": "At a meeting of 12 people, every person shakes hands with every other person exactly once. How many handshakes take place?",
+          "options": [
+            "132",
+            "66",
+            "144",
+            "72"
+          ],
+          "answer": 1,
+          "explain": "Handshakes are unordered pairs: C(12,2) = 12x11/2 = 66. (132 counts each handshake twice.)"
+        },
+        {
+          "prompt": "In how many ways can 4 boys and 3 girls be seated in a row so that all three girls sit together?",
+          "options": [
+            "720",
+            "1440",
+            "5040",
+            "144"
+          ],
+          "answer": 0,
+          "explain": "Glue the girls into one block: 5 objects arrange in 5! = 120 ways; the girls arrange within the block in 3! = 6 ways. 120 x 6 = 720."
+        },
+        {
+          "prompt": "Two fair dice are rolled. What is the probability that the sum of the numbers is 9?",
+          "options": [
+            "1/6",
+            "1/9",
+            "1/12",
+            "5/36"
+          ],
+          "answer": 1,
+          "explain": "Favourable ordered pairs: (3,6), (4,5), (5,4), (6,3) = 4 out of 36. P = 4/36 = 1/9."
+        },
+        {
+          "prompt": "Three fair coins are tossed together. What is the probability of getting at least one head?",
+          "options": [
+            "3/8",
+            "1/2",
+            "7/8",
+            "5/8"
+          ],
+          "answer": 2,
+          "explain": "Complement: P(no heads) = P(TTT) = 1/8, so P(at least one head) = 1 - 1/8 = 7/8."
+        },
+        {
+          "prompt": "A bag contains 4 red and 5 blue balls. Two balls are drawn together at random. What is the probability that both are blue?",
+          "options": [
+            "5/18",
+            "25/81",
+            "2/9",
+            "5/9"
+          ],
+          "answer": 0,
+          "explain": "C(5,2)/C(9,2) = 10/36 = 5/18. Sequentially: (5/9) x (4/8) = 5/18. (25/81 wrongly assumes replacement.)"
+        },
+        {
+          "prompt": "One card is drawn from a standard 52-card pack. What is the probability that it is a king or a heart?",
+          "options": [
+            "17/52",
+            "4/13",
+            "1/4",
+            "9/26"
+          ],
+          "answer": 1,
+          "explain": "P(king) + P(heart) - P(king of hearts) = 4/52 + 13/52 - 1/52 = 16/52 = 4/13. Subtract the overlap once."
+        }
+      ]
+    },
+    {
+      "title": "Numbers and data sets",
+      "lessonSlug": "number-system",
+      "questions": [
+        {
+          "prompt": "What is the unit digit of 7^45?",
+          "options": [
+            "1",
+            "3",
+            "7",
+            "9"
+          ],
+          "answer": 2,
+          "explain": "Powers of 7 cycle 7, 9, 3, 1 with period 4. 45 mod 4 = 1, so the unit digit is the first in the cycle: 7."
+        },
+        {
+          "prompt": "What is the remainder when 2^50 is divided by 7?",
+          "options": [
+            "1",
+            "2",
+            "4",
+            "6"
+          ],
+          "answer": 2,
+          "explain": "2^3 = 8 leaves remainder 1 mod 7. 50 = 3x16 + 2, so 2^50 = (2^3)^16 x 2^2, giving remainder 1 x 4 = 4."
+        },
+        {
+          "prompt": "The LCM of 84 and 126 is:",
+          "options": [
+            "504",
+            "252",
+            "168",
+            "126"
+          ],
+          "answer": 1,
+          "explain": "HCF(84,126) = 42, and LCM = 84 x 126 / 42 = 252."
+        },
+        {
+          "prompt": "What is the greatest number that divides both 245 and 1029, leaving a remainder of 5 in each case?",
+          "options": [
+            "8",
+            "12",
+            "16",
+            "24"
+          ],
+          "answer": 2,
+          "explain": "The number must divide 245-5 = 240 and 1029-5 = 1024 exactly. HCF(240, 1024) = 16."
+        },
+        {
+          "prompt": "How many zeros does 100! (100 factorial) end with?",
+          "options": [
+            "20",
+            "24",
+            "25",
+            "10"
+          ],
+          "answer": 1,
+          "explain": "Count factors of 5: floor(100/5) + floor(100/25) = 20 + 4 = 24."
+        },
+        {
+          "prompt": "For what digit x is the four-digit number 7x52 divisible by 9?",
+          "options": [
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "answer": 2,
+          "explain": "Digit sum = 7 + x + 5 + 2 = 14 + x must be a multiple of 9, so x = 4. Check: 7452/9 = 828."
+        },
+        {
+          "prompt": "A company's quarterly sales (Rs lakh) were Q1: 120, Q2: 150, Q3: 180, Q4: 150. By what percentage did sales grow from Q1 to Q3?",
+          "options": [
+            "60%",
+            "50%",
+            "33.3%",
+            "40%"
+          ],
+          "answer": 1,
+          "explain": "(180 - 120)/120 = 60/120 = 1/2 = 50%. The denominator is the earlier quarter."
+        },
+        {
+          "prompt": "A household's monthly income is Rs 1,20,193 and its expenditure is Rs 84,347. Approximately what percentage of income is saved?",
+          "options": [
+            "20%",
+            "25%",
+            "30%",
+            "40%"
+          ],
+          "answer": 2,
+          "explain": "Savings = 120193 - 84347 = 35,846. Approximate 36/120 = 30% (exact: 29.8%). Round both numbers the same way and the options separate cleanly."
+        }
+      ]
+    }
+  ]
+}

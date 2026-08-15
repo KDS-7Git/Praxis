@@ -1,0 +1,102 @@
+[
+  {
+    "domain": "core",
+    "topic": "Computer Organization & Architecture",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "Nand2Tetris: The Elements of Computing Systems",
+        "url": "https://www.nand2tetris.org/",
+        "kind": "course",
+        "note": "Build a working computer from NAND gates up to an OS in 12 projects. The single best way to make COA concrete instead of memorised; part 1 (hardware) is the payoff for GATE-style architecture questions."
+      },
+      {
+        "title": "MIT 6.004 Computation Structures (OCW)",
+        "url": "https://ocw.mit.edu/courses/6-004-computation-structures-spring-2017/",
+        "kind": "course",
+        "note": "Full MIT lectures, notes and problems covering digital logic through pipelined processors and caches. More rigorous than Nand2Tetris; the pipelining and cache units map directly onto exam numericals."
+      },
+      {
+        "title": "Patterson & Hennessy, Computer Organization and Design",
+        "url": "https://en.wikipedia.org/wiki/Computer_Organization_and_Design",
+        "kind": "book",
+        "note": "The standard COA textbook (RISC-V or MIPS edition). Use it as the reference for datapath, hazards, AMAT and Amdahl worked examples; reading chapters 4-5 carefully beats any summary article."
+      },
+      {
+        "title": "CS:APP - Computer Systems: A Programmer's Perspective",
+        "url": "https://csapp.cs.cmu.edu/",
+        "kind": "book",
+        "note": "CMU's systems book: caches, linking, virtual memory and assembly from the programmer's side rather than the hardware designer's. Best for understanding WHY cache-friendly code is fast; the labs (bomb lab, cache lab) are superb practice."
+      },
+      {
+        "title": "Ben Eater: Build an 8-bit computer from scratch",
+        "url": "https://www.youtube.com/beneater",
+        "kind": "video",
+        "note": "Breadboard-level videos building a CPU from TTL chips. Watch when registers, buses, clocks and control signals feel abstract; not a syllabus resource, but nothing makes fetch-decode-execute click faster."
+      }
+    ]
+  },
+  {
+    "domain": "core",
+    "topic": "Compilers & Theory of Computation",
+    "level": "intermediate",
+    "items": [
+      {
+        "title": "Crafting Interpreters (free online book)",
+        "url": "https://craftinginterpreters.com/",
+        "kind": "book",
+        "note": "Build two complete interpreters (Java tree-walker, then a C bytecode VM) with every line explained. The most readable path from 'phases of a compiler' as trivia to actually writing a scanner, parser and evaluator."
+      },
+      {
+        "title": "Sipser, Introduction to the Theory of Computation",
+        "url": "https://en.wikipedia.org/wiki/Introduction_to_the_Theory_of_Computation",
+        "kind": "book",
+        "note": "The definitive automata/computability text and the source of most GATE TOC question styles. Its proofs (pumping lemma, undecidability by reduction) are short and readable; do the chapter 1-4 exercises rather than skimming."
+      },
+      {
+        "title": "Stanford Online: Compilers (Alex Aiken)",
+        "url": "https://online.stanford.edu/courses/soe-ycscs1-compilers",
+        "kind": "course",
+        "note": "The classic self-paced compilers course: lexing, LL/LR parsing theory, semantic analysis and codegen, with a full COOL-language project. Denser than Crafting Interpreters; pick it when you want the parsing-table theory GATE asks about."
+      }
+    ]
+  },
+  {
+    "domain": "core",
+    "topic": "Digital Logic - Hands-on Practice",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "HDLBits: Verilog practice problems",
+        "url": "https://hdlbits.01xz.net/wiki/Main_Page",
+        "kind": "course",
+        "note": "Hundreds of small auto-graded Verilog exercises: gates, K-maps, flip-flops, FSMs. The fastest feedback loop for digital logic anywhere; the K-map and FSM problem sets are direct exam preparation even if you never write Verilog again."
+      },
+      {
+        "title": "NandGame",
+        "url": "https://nandgame.com/",
+        "kind": "course",
+        "note": "A browser puzzle game: build inverters, adders, flip-flops and eventually a CPU from NAND gates by dragging wires. Zero setup, genuinely fun, and a gentler on-ramp to the same ideas as Nand2Tetris part 1."
+      }
+    ]
+  },
+  {
+    "domain": "core",
+    "topic": "GATE CS & Self-Study Roadmaps",
+    "level": "beginner",
+    "items": [
+      {
+        "title": "GATE official website (syllabus & papers)",
+        "url": "https://gate2026.iitg.ac.in/",
+        "kind": "docs",
+        "note": "The authoritative CS syllabus and previous papers. Caveat: the organising IIT rotates yearly, so the domain changes each cycle - if this link has gone stale, search 'GATE <year> official website' and download the CS syllabus PDF from there, not from coaching sites."
+      },
+      {
+        "title": "Teach Yourself Computer Science",
+        "url": "https://teachyourselfcs.com/",
+        "kind": "article",
+        "note": "An opinionated map of the 9 core CS subjects with exactly one book and one video course recommended per subject, and honest reasoning about why. Use it to decide WHAT to study deeply; it deliberately refuses to be a shortcut."
+      }
+    ]
+  }
+]

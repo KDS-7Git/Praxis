@@ -1,0 +1,365 @@
+{
+  "slug": "logical-reasoning",
+  "title": "Logical Reasoning & Verbal Ability",
+  "domain": "aptitude",
+  "summary": "Grid methods, Venn diagrams, odd-day counting and verbal traps -- the systematic techniques that turn reasoning and English sections into mechanical marks on placement tests.",
+  "order": 71,
+  "lessons": [
+    {
+      "slug": "number-letter-series",
+      "title": "Number & Letter Series",
+      "kind": "read",
+      "body": "## Number & Letter Series\n\nSeries questions are pattern lookups, and there are only about six patterns in circulation. The professional approach: write the differences under the terms in five seconds, and if that fails, test ratios, then squares/cubes, then two interleaved series. Stop guessing; run the checklist.\n\n### The difference row\n\n**Worked example 1.** 2, 6, 12, 20, 30, ?\n\n```text\nterms:        2    6    12    20    30    ?\ndifferences:    4     6     8     10    (12)\n```\n\nDifferences climb by 2, so the next difference is 12 and the answer is 30 + 12 = **42**. (Bonus recognition: these are n(n+1) -- 1x2, 2x3, 3x4... The formula view and the difference view always agree; use whichever appears first.)\n\nIf the first difference row is not obvious, take differences *again* -- a second-level constant means the series is quadratic.\n\n### Sum-of-previous and multiply-shift\n\n**Worked example 2.** 3, 4, 7, 11, 18, 29, ?\n\nDifferences are 1, 3, 4, 7, 11 -- the series itself, shifted. That is the Fibonacci signature: each term is the sum of the previous two. 18 + 29 = **47**.\n\n**Worked example 3.** 5, 11, 23, 47, ?\n\nDifferences 6, 12, 24 double each time -- a multiply pattern. Test \"x2 + 1\": 5 -> 11 -> 23 -> 47 works, so next is 47 x 2 + 1 = **95**. When differences grow *exponentially*, the rule is multiplicative (x2, x3, x2+1, x2-1, x3+2...); when they grow *linearly*, it is additive.\n\n### The rest of the checklist\n\n| Signature | Pattern family | Example |\n|---|---|---|\n| differences constant | arithmetic | 7, 12, 17, 22 |\n| differences grow by fixed step | quadratic / n(n+1) | 2, 6, 12, 20 |\n| ratio constant | geometric | 3, 6, 12, 24 |\n| terms near squares/cubes | n^2 +- k, n^3 +- k | 2, 5, 10, 17 (n^2+1) |\n| two rules alternate | interleaved series | 1, 50, 4, 45, 9, 40 (squares / -5) |\n| factorial-ish growth | x2, x3, x4... | 1, 2, 6, 24, 120 |\n\n**Wrong-term questions** (\"find the number that does not belong\") use the same checklist: fit the majority pattern, and the misfit is the answer. In 2, 5, 10, 17, 26, 38 the pattern n^2 + 1 predicts 37, so **38** is the wrong term. Fit the pattern to five of the six terms -- never let the wrong term define your pattern.\n\n### Letter series: think in positions\n\nConvert letters to numbers instantly using the anchors E=5, J=10, O=15, T=20, Y=25 (\"EJOTY\"). Every letter is at most two steps from an anchor: R = T - 2 = 18, L = J + 2 = 12.\n\n**Worked example 4.** A, C, F, J, O, ?\n\nPositions: 1, 3, 6, 10, 15 -- differences 2, 3, 4, 5, so next difference 6: position 21 = **U**. Letter series are number series wearing costumes; the EJOTY anchors remove the costume fast enough to matter.\n\nAlternating letter series (A, Z, B, Y, C, X...) are two interleaved series -- one from each end of the alphabet. For pairs like AZ, BY, CX note that the positions sum to 27 (\"opposite letters\"); placement papers love opposites (A-Z, B-Y, ... M-N).\n\n> Rule of thumb: 30 seconds on the difference row, 15 on ratios/squares, 15 on interleaving. If nothing fits after a minute, mark for review and move on -- series questions are all-or-nothing marks.\n\nOne more habit that pays: sanity-check the *size* of your answer before looking at options. A series whose terms roughly double should have a next term roughly double the last -- if your candidate is smaller than the final given term in an increasing series, the pattern you fitted is wrong. And when two patterns both fit the given terms (it happens), the options disambiguate: only one of your two candidate answers will be listed.\n\n### Try it yourself\n\n1. Find the next term: 1, 4, 9, 16, 25, ?\n2. Find the next term: 5, 11, 23, 47, ?\n3. Find the next letter: B, D, G, K, P, ?\n\n**Answers:**\n\n1. Perfect squares: **36**.\n2. Each term is double the previous plus one: 47 x 2 + 1 = **95**.\n3. Positions 2, 4, 7, 11, 16 with differences 2, 3, 4, 5; next is 16 + 6 = 22 = **V**.\n"
+    },
+    {
+      "slug": "coding-decoding",
+      "title": "Coding-Decoding: Find the Shift",
+      "kind": "read",
+      "body": "## Coding-Decoding: Find the Shift\n\nCoding questions encode a word by a mechanical rule and ask you to apply the same rule elsewhere. Three rules cover almost every placement question: a constant alphabet shift, a reversal or pairing, and letter-to-number substitution. Diagnose the rule from ONE letter pair, verify on a second, then apply.\n\n### Constant shift (the workhorse)\n\n**Worked example 1.** If PENCIL is written as QFODJM, how is PAPER written?\n\nCompare P -> Q: shift +1. Verify on E -> F: also +1. Apply +1 to PAPER:\n\n```text\nP -> Q,  A -> B,  P -> Q,  E -> F,  R -> S      answer: QBQFS\n```\n\n**Worked example 2.** If TERMINAL is coded as SDQLHMZK, code the word CREDIT.\n\nT -> S is -1; verify E -> D, R -> Q: yes, every letter moves one back (A wraps to Z: A -> Z). CREDIT becomes **BQDCHS** (C->B, R->Q, E->D, D->C, I->H, T->S).\n\nSpeed habit: check the shift on the *first and last* letters only, then trust it. Writing the whole alphabet out costs 20 seconds; EJOTY anchors (E=5, J=10, O=15, T=20, Y=25) cost none.\n\nWatch for the two shift variants: **progressive shifts** (+1, +2, +3... per position -- diagnose by comparing shifts at positions 1 and 2) and **mixed direction** (odd positions +1, even positions -1). If one verification letter breaks your rule, suspect these before abandoning the shift idea.\n\n### Reversal and opposites\n\nSome codes reverse the word (STAR -> RATS), and some replace each letter by its \"opposite\" (position sums to 27: A<->Z, B<->Y, C<->X...). If the coded word's first letter matches the original's last, think reversal. If shifts look random but large, test opposites: M(13) -> N(14) is the giveaway pair, and CAT -> XZG confirms (C->X, A->Z, T->G).\n\n### Letter-to-number substitution\n\n**Worked example 3.** If CAT = 24, what is DOG?\n\nCAT: 3 + 1 + 20 = 24, the sum of positions. DOG = 4 + 15 + 7 = **26**. Other substitutions: product of positions, sum x 2, or per-letter digits concatenated (A=1... so BAD = 214). Compute the given word's value under \"sum\" first -- it is the rule 80% of the time -- and only try alternatives when the sum fails.\n\n### Word-and-symbol codes\n\n\"In a certain language, 'pit nac mo' means 'red sweet fruit', 'mo dun' means 'red apple'...\" -- these are intersection puzzles, not letter puzzles. The common word between two phrases must map to the common meaning: mo appears with both phrases and \"red\" is the shared meaning, so mo = red. Build a small table, strike out resolved words, and the question (\"which word means 'apple'?\") answers itself: dun. Never try to translate whole phrases at once -- resolve one word at a time by intersecting.\n\n### Decoding direction\n\nHalf the questions run backwards: \"QBQFS is the code for which word?\" Apply the *inverse* shift (-1 if the code used +1). Mistakes here come from applying the forward rule out of habit -- write the direction (+1 encode / -1 decode) in your rough work before touching the letters.\n\n### Sixty-second drill order\n\nUnder exam pressure, run the diagnostics in this fixed order -- it matches how often each rule actually appears:\n\n1. **Constant shift?** Compare first letters, verify last letters. (Most common by far.)\n2. **Reversal?** First coded letter = last original letter.\n3. **Opposites?** Positions sum to 27 on a test pair.\n4. **Position arithmetic?** Word maps to a number: try the sum of positions.\n5. **Phrase code?** Multiple phrases given: intersect, one word at a time.\n\nIf none of the five fits, look for a hybrid (reverse *then* shift is the usual combination -- STAR -> TBUS-style codes where the reversed word takes +1). The rule set is small; the examiners vary the packaging, not the machinery.\n\n### Try it yourself\n\n1. If MADRAS is coded as NBESBT, how is BOMBAY coded?\n2. In a code where each letter moves one step back (B becomes A), how is WALK coded?\n3. If BAT = 23 under the position-sum rule, what is CAB?\n\n**Answers:**\n\n1. Shift +1: **CPNCBZ**.\n2. Shift -1 with wrap: W->V, A->Z, L->K, K->J: **VZKJ**.\n3. Check BAT: 2 + 1 + 20 = 23. CAB = 3 + 1 + 2 = **6**.\n"
+    },
+    {
+      "slug": "blood-relations",
+      "title": "Blood Relations: Draw the Tree",
+      "kind": "read",
+      "body": "## Blood Relations: Draw the Tree\n\nBlood-relation questions are unsolvable in your head past two links and trivial on paper. The method: draw a family tree with a fixed notation, decode the statement from the *inside out*, and read the answer off the drawing.\n\n### Notation (pick one, never vary)\n\n```text\nsquares/[] = male      circles/() = female     ? = unknown gender\n=  between two people  : married couple\n|  vertical line       : parent above, child below\n--- horizontal line    : siblings\n```\n\nLabel every person the moment they appear. If gender is unknown, mark \"?\" -- assuming gender is the number one cause of wrong answers (\"cousin\", \"child\" and names like Kiran give no gender).\n\n### Decode from the inside out\n\n**Worked example 1.** Pointing to a photograph, Ram says, \"She is the daughter of my grandfather's only son.\" How is the woman related to Ram?\n\nInnermost phrase first: \"my grandfather's only son\". The grandfather's only son must be Ram's father (Ram's father is a son of the grandfather; \"only\" removes uncles). So the sentence collapses to \"daughter of my father\" -- the woman is Ram's **sister**. Notice you never drew the grandfather's whole family; the phrase \"only son\" pruned it.\n\n**Worked example 2.** Pointing to a man, Sita says, \"His mother is the only daughter of my mother.\" How is the man related to Sita?\n\n\"The only daughter of my mother\" = Sita herself. So the man's mother is Sita: he is her **son**. The self-reference (\"only daughter of my mother/father\") appears constantly; train yourself to substitute \"me\" the instant you see it.\n\n### Coded relations (the A + B puzzles)\n\nModern papers compress relations into operators: \"P + Q means P is the mother of Q; P - Q means P is the father of Q.\"\n\n**Worked example 3.** Using those definitions, what does R - S + T say about R and T?\n\nRead left to right, building the tree: R - S means R is S's father; S + T means S is T's mother. Draw it:\n\n```text\n[R]\n |\n(S) = ...\n |\n T\n```\n\nR is the father of T's mother: **maternal grandfather**. With operator chains of three or more, always draw; the operators are designed so that mental tracking swaps a generation somewhere. When the question asks \"which expression means X is the uncle of Y\", test each option by drawing its little tree -- elimination through drawing is faster than deriving the expression yourself.\n\n### The traps worth naming\n\n- **Gender-free conclusions**: from \"A is B's child and C's brother\" you cannot call A a son. If the question offers both \"son\" and \"daughter\", the correct option is often \"cannot be determined\".\n- **In-law compression**: \"the husband of my mother's sister\" is simply \"uncle\" in exam vocabulary; mother's/father's siblings and their spouses are all uncle/aunt, and their children are cousins.\n- **\"Only son/only daughter\"** prunes the tree -- use it to collapse phrases, as in the worked examples.\n- **Generation counting**: grandfather's brother is a *grand*-uncle, one generation above the uncle. Count the vertical bars in your drawing, not the words in the sentence.\n\nA note on speed: a two-link statement (\"my father's sister\") deserves no drawing -- collapse it verbally to \"aunt\" and move on. The tree earns its keep from three links upward, and *always* for operator chains and for family-photo questions where several statements accumulate. Decide in the first five seconds which regime you are in, and never draw grudgingly in the long regime -- a clean tree answers the follow-up questions (\"how many females in the family?\") for free.\n\n### Try it yourself\n\n1. Pointing to a girl, Arun says, \"She is the daughter of my father's only son.\" How is the girl related to Arun?\n2. A is B's sister; C is B's mother; D is C's father. How is A related to D?\n3. If X + Y means X is the mother of Y and X x Y means X is the father of Y, what does A x B + C say about A and C?\n\n**Answers:**\n\n1. \"My father's only son\" = Arun himself, so she is Arun's **daughter**.\n2. A and B are C's children, and C is D's child: A is D's **granddaughter**.\n3. A is father of B, and B is mother of C: A is C's **maternal grandfather**.\n"
+    },
+    {
+      "slug": "direction-sense",
+      "title": "Direction Sense: Track Coordinates, Not Pictures",
+      "kind": "read",
+      "body": "## Direction Sense: Track Coordinates, Not Pictures\n\nDirection questions fail people who draw casual sketches. The reliable method is bookkeeping: keep a running (east, north) position and a facing arrow, update per move, and answer from the final numbers. North is always up on your page; put the compass rose in the corner of your rough sheet once and reuse it all paper.\n\n### The coordinate ledger\n\n**Worked example 1.** A man walks 5 km north, turns right and walks 3 km, turns right again and walks 5 km. How far and in which direction is he from the start?\n\n| Move | Facing | Displacement | Position (E, N) |\n|---|---|---|---|\n| start | north | - | (0, 0) |\n| 5 km | north | (0, +5) | (0, 5) |\n| right -> east, 3 km | east | (+3, 0) | (3, 5) |\n| right -> south, 5 km | south | (0, -5) | (3, 0) |\n\nFinal position (3, 0): exactly **3 km east** of the start. The two 5-km legs cancel -- visible instantly in the N column, invisible in a messy sketch.\n\n**Worked example 2.** A cyclist rides 10 km south, 6 km east, 10 km north, then 2 km east. Distance from start?\n\nN: -10 + 10 = 0. E: 6 + 2 = 8. Answer: **8 km east**. When north-south legs cancel, the answer is pure east-west arithmetic.\n\nWhen the components do NOT cancel, use Pythagoras: 3 km east and 4 km north puts you 5 km away, to the **north-east**. Placement papers use 3-4-5, 6-8-10 and 5-12-13 triangles almost exclusively -- if your legs are not one of those triples, re-check the ledger.\n\n### Turns: update the facing, not the map\n\n\"Left\" and \"right\" are relative to the walker's current facing. The cycle N -> E -> S -> W -> N is one right turn each step (left turns go the other way). A 180-degree turn (\"turns back\") flips the facing. Track facing in its own column, exactly as in the table above; each turn updates *facing only*, each walk updates *position only*. Questions that end \"which direction is he facing?\" are asking about the facing column alone -- no distances needed.\n\n**Worked example 3.** Start facing north; turn 90 degrees clockwise, then 180 degrees anticlockwise. Final facing? N -> E (90 cw) -> W (180 from E). **West**.\n\n### Shadow questions\n\nThe sun rises in the east: morning shadows point **west**; it sets in the west: evening shadows point **east**. At noon shadows are minimal and point north (in India, north of the Tropic of Cancer's sun path).\n\n**If, in the morning, a pole's shadow falls to Vimal's right while he faces the pole, which direction is Vimal facing?** Morning shadow points west, and it is on his right; if west is to his right, he faces **south**. Solve these by placing the known direction (shadow = west) and rotating yourself into the description.\n\n> Rule of thumb: distances go in the ledger, turns go in the facing column, shadows resolve to west (morning) or east (evening) first. Never answer \"left\" or \"right\" -- final answers are always compass directions and distances.\n\nTwo wording traps to respect. \"Towards his left\" mid-journey depends on the *current* facing, not the original one -- this is why the facing column exists. And \"how far from the start\" asks for straight-line displacement, while \"how much distance did he walk\" asks for the total path length; a question that walks 5 + 3 + 5 km wants 3 km for the first phrasing and 13 km for the second. Read the last line of the question before answering, because both numbers will be among the options.\n\n### Try it yourself\n\n1. A woman walks 3 km east, then 4 km north. How far is she from the start and in what direction?\n2. Facing north, a man turns 90 degrees clockwise, then 180 degrees anticlockwise. Which way does he face?\n3. A man walks 20 m north, turns left and walks 15 m, turns left again and walks 20 m. Where is he relative to the start?\n\n**Answers:**\n\n1. Pythagoras: sqrt(9 + 16) = **5 km, north-east**.\n2. N -> E -> **west**.\n3. N cancels (20 up, 20 down after two lefts); net **15 m west**.\n"
+    },
+    {
+      "slug": "seating-arrangements",
+      "title": "Seating Arrangements: the Grid Method",
+      "kind": "read",
+      "body": "## Seating Arrangements: the Grid Method\n\nSeating questions are constraint-satisfaction, and the winning technique is the one solvers use: draw the seats as a fixed grid, place the most constrained person first, and branch on paper (never in your head) when a clue allows two positions.\n\n### Linear: number the seats\n\n**Worked example 1.** Five people A, B, C, D, E sit in a row facing north. A sits at the extreme left; C sits in the middle; B is immediately to the right of C; E is not adjacent to B. Who sits at the extreme right?\n\nNumber seats 1-5 left to right. Facing north means *their* right is your right (page right) -- the friendly case.\n\n```text\n1:A   2:?   3:C   4:B   5:?\n```\n\nE cannot be adjacent to B, so E is not seat 5 (and not 3, taken): E = 2, leaving D = 5. Answer: **D**. Fill order matters: two absolute clues (A, C) first, then the relative clue (B), then the negative clue (E). Negative clues (\"not adjacent\", \"not at an end\") are eliminators -- apply them last, when few seats remain.\n\nIf the row faces **south**, their left-right is mirrored: \"right of X\" now means page-left. Decide the mirror once, write \"right = page-left\" above the grid, and stop re-thinking it per clue. In two-row puzzles (one row faces north, the other south), each row keeps its own mirror rule.\n\n### Circular: fix one person, learn the right-hand rule\n\nDraw a circle with 6 ticks. For people facing the **centre**: their right is anticlockwise, their left is clockwise. (Stand on a clock face at 12 looking at the centre: your right hand points at 9, which is anticlockwise.) Facing **outward** flips both.\n\n**Worked example 2.** Six people A-F face the centre. A is opposite D; B is immediately to A's left; F is immediately to D's right; C is immediately to D's left. Who is opposite B?\n\nFix A at the top -- circles have no \"seat 1\", so pin the first person and place everyone relative to them. Opposite of A (of 6 seats) is 3 seats away: D at the bottom. B = A's left = clockwise from A. F = D's right = anticlockwise from D. C = D's left = clockwise from D. That fills, going clockwise from A: A, B, F, D, C, and the last seat gets E. Opposite B (3 seats away) is **C**. Every placement here used only the right/left rule plus \"opposite = +3\"; that is the whole technology for circles of 6 (for 8 people, opposite = +4 and \"second to the right\" = 2 anticlockwise).\n\n### Branching without fear\n\nWhen a clue gives two options (\"B is at one of the ends\"), draw BOTH grids side by side and push the next clue through each. One grid usually dies within two clues -- cross it out. Keeping a single grid and mentally toggling is how people lose these marks under time pressure. Two clean part-filled grids beat one smudged one.\n\n> Rule of thumb: absolute positions first, relative second, negatives last, branches on paper. And re-read the question stem -- after solving the whole arrangement, people still answer \"left of C\" when asked \"right of C\".\n\n### Try it yourself\n\n1. V, W, X, Y, Z sit in a row facing north. V is in the middle; X is immediately to V's right; W is at the extreme right; Z is at the extreme left. Who sits second from the left?\n2. Six people M, N, O, P, Q, R face the centre of a round table. M is opposite P, and N is immediately to M's right. Who is second to N's right?\n3. Four people A, B, C, D sit around a square table facing AWAY from the centre. A is opposite C, and B is immediately to A's right. Who is immediately to C's left?\n\n**Answers:**\n\n1. Seats: Z, ?, V, X, W -- the empty seat 2 must be Y: **Y**.\n2. Facing centre, right = anticlockwise: N is one seat anticlockwise of M, so two more anticlockwise lands opposite M: **P**.\n3. Facing outward, right = clockwise: B is clockwise of A; C's left = anticlockwise of C = the seat clockwise of A = **B**.\n"
+    },
+    {
+      "slug": "puzzles-elimination",
+      "title": "Floor & Scheduling Puzzles: Elimination Tables",
+      "kind": "read",
+      "body": "## Floor & Scheduling Puzzles: Elimination Tables\n\nFloors, weekdays, months, boxes in a stack -- these are all the same puzzle: N slots in a fixed order, N items, and clues that pin, relate, or forbid. The professional tool is the elimination table: slots down the side, and every deduction written as a tick or a cross. Memory is not part of the method.\n\n### Worked example 1 -- floors\n\n**Five people live in a 5-floor building (1 = ground, 5 = top). B lives on floor 1. E lives immediately above A. A lives above C but below D. Who lives on the top floor?**\n\nSet up the slots and place the absolute clue (B = 1). Now take \"E = A + 1\" and test A's possible floors:\n\n| If A is on... | E is on... | C < A? | D > A possible? | Verdict |\n|---|---|---|---|---|\n| 2 | 3 | C must be 1 = B | - | dead |\n| 3 | 4 | C = 2, fine | D = 5, fine | works |\n| 4 | 5 | C in {2,3} | D > 4 but 5 taken by E | dead |\n\nOne survivor: B1, C2, A3, E4, **D5**. The table did the branching for us -- each row is a branch, and contradictions kill rows. Never test branches mentally; write the little table, it takes 40 seconds.\n\n### Worked example 2 -- scheduling\n\n**Five lectures P, Q, R, S, T run Monday to Friday, one per day. S is on Monday; R is on Wednesday; Q is immediately after P; T is not on Friday. Find each lecture's day.**\n\nAbsolute clues first: S = Mon, R = Wed. The pair (P, Q) needs two *consecutive free* days. Free days are Tue, Thu, Fri; the only consecutive free pair is Thu-Fri. So P = Thu, Q = Fri, and T takes Tuesday -- consistent with \"T is not on Friday\". Final: **S Mon, T Tue, R Wed, P Thu, Q Fri**.\n\nThe consecutive-pair scan is the signature move for scheduling: blocked days chop the week into gaps, and the pair must fit inside one gap. Write the gaps out (\"free: Tue | Thu Fri\") rather than hunting mentally.\n\n### Worked example 3 -- matching puzzles\n\n**Three friends A, B, C live in Delhi, Mumbai and Chennai (one each). B lives in Mumbai; A does not live in Delhi. Who lives in Delhi?**\n\nDraw the classic cross-out grid:\n\n```text\n        Delhi   Mumbai   Chennai\nA         X       X        OK\nB         X       OK       X\nC        OK       X        X\n```\n\nB = Mumbai fills a row and kills its column; \"A not Delhi\" crosses one cell; A must take Chennai, forcing C = **Delhi**. With 3x3 grids this feels like overkill -- but the same grid at 5x5 (five people, five professions) is the only method that survives, and placement papers go to 5x5 routinely. One grid per attribute pair (person-city, person-profession); link them through the person.\n\n### Reading clues like a lawyer\n\n- \"Immediately above\" fixes adjacency AND order; \"above\" fixes order only. The single most common puzzle error is treating \"above\" as \"immediately above\".\n- \"Not on the top floor\" is an eliminator -- record the cross at once, use it late.\n- Count parity: if clues mention \"the person on an even-numbered floor\", only floors 2 and 4 qualify in a 5-floor building.\n- After solving, verify EVERY clue once against the final arrangement (15 seconds). Puzzle sets ask 3-5 questions on one arrangement; an unverified arrangement can sink all five.\n\n### Try it yourself\n\n1. In a 4-floor building, R lives on floor 1 and S on floor 4. P lives above Q. Which floor does Q live on?\n2. Three tasks X, Y, Z run on Mon, Tue, Wed (one per day). Z is not on Monday; Y is on Tuesday. When is X?\n3. A, B and C are a doctor, an engineer and a teacher (one each). C is not the doctor; B is the teacher. Who is the doctor?\n\n**Answers:**\n\n1. Free floors are 2 and 3; P above Q forces Q = **2**, P = 3.\n2. Y = Tue; Z avoids Mon so Z = Wed, leaving X = **Monday**.\n3. B is the teacher; C is not the doctor, so C is the engineer and **A is the doctor**.\n"
+    },
+    {
+      "slug": "syllogisms",
+      "title": "Syllogisms: the Venn Method",
+      "kind": "read",
+      "body": "## Syllogisms: the Venn Method\n\nA syllogism gives you two or three statements (\"All pens are books...\") and asks which conclusions follow. The only safe method is Venn diagrams with one discipline added: a conclusion follows ONLY if it is true in **every** diagram the statements allow -- not just in the diagram you happened to draw first.\n\n### The four statement types\n\n| Statement | Minimal drawing | What it does NOT say |\n|---|---|---|\n| All A are B | circle A inside circle B | does not say some B are outside A (A could equal B) |\n| No A is B | two separate circles | - |\n| Some A are B | two overlapping circles | does NOT say some A are not B |\n| Some A are not B | part of A outside B | says nothing about the overlap |\n\nThe right-hand column is where marks are lost. \"Some A are B\" is compatible with \"All A are B\" -- exam logic is not conversational English.\n\n### Worked example 1 -- the classic trap\n\n**Statements: All pens are books. Some books are pencils.**\n**Conclusions: I. Some pens are pencils. II. Some pencils are books.**\n\nDraw pens inside books. Now, where does the pencil circle overlap books? The statements do not say. It can overlap books *away from* the pens region:\n\n```text\n[ books  ( pens )      ( pencils-overlap ) ]\n```\n\nSince a valid diagram exists where pens and pencils never touch, conclusion I does **not** follow. Conclusion II is just statement 2 read backwards (\"some books are pencils\" = \"some pencils are books\" -- 'some' converts), so II **follows**. Answer: only II.\n\n> Rule of thumb: to kill a conclusion, hunt for ONE legal diagram where it fails. To accept it, convince yourself it survives every arrangement. Your default drawing should be the *least* connected one.\n\n### Worked example 2 -- a negative premise\n\n**Statements: All roses are flowers. No flower is red.**\n**Conclusions: I. No rose is red. II. Some flowers are roses.**\n\nRoses sit inside flowers; the red circle is disjoint from flowers, hence disjoint from everything inside flowers. I **follows**. For II: \"All roses are flowers\" guarantees flowers contains the roses -- provided roses exist. Placement-exam convention assumes the classes are non-empty, so II **follows** too (this convention is standard on Indian tests; GMAT-style logic differs).\n\n### Worked example 3 -- chaining through the middle term\n\n**Statements: Some cats are dogs. All dogs are birds.**\n**Conclusions: I. Some cats are birds. II. All birds are dogs.**\n\nThe cats-dogs overlap region lies inside dogs, and all of dogs sits inside birds -- so that overlap is inside birds: some cats are definitely birds. I **follows**. II reverses \"All dogs are birds\", which is illegal (\"all\" does not convert). Answer: only I.\n\n### Either-or endings\n\nWhen two conclusions individually fail but exhaust the possibilities between them (\"Some A are B\" / \"No A is B\"), the answer is \"either I or II follows\". Spot the complementary pairs: some/none, some/some-not, all/some-not, sharing both terms. If the pair shares terms and covers all cases, and neither follows alone -- that is the either-or answer. This pattern is deliberately placed to punish people who memorise \"if it doesn't follow, cross it\".\n\n### Speed protocol for the exam\n\n1. Draw the minimal diagram for the premises (10 seconds).\n2. For each conclusion, try to break it with an alternative legal diagram (10 seconds each).\n3. Check conversions: \"some\" flips freely; \"no\" flips freely; \"all\" does not.\n4. Check for the either-or pattern before finalising \"neither follows\".\n\nThree statements work the same way -- chain the diagrams. The middle term (the one appearing in two statements) is your anchor circle; draw it first.\n\n### Try it yourself\n\n1. All A are B; all B are C. Does \"All A are C\" follow?\n2. Some S are T; no T is U. Does \"Some S are not U\" follow?\n3. All X are Y; some Y are Z. Does \"Some X are Z\" follow?\n\n**Answers:**\n\n1. **Yes** -- nesting chains: A inside B inside C.\n2. **Yes** -- the S-and-T overlap lies inside T, which is fully outside U, so those S are not U.\n3. **No** -- the Y-Z overlap may avoid the X region entirely (same trap as worked example 1).\n"
+    },
+    {
+      "slug": "data-sufficiency",
+      "title": "Data Sufficiency: the Decision Procedure",
+      "kind": "read",
+      "body": "## Data Sufficiency: the Decision Procedure\n\nData sufficiency (DS) questions do not ask for the answer -- they ask whether the answer *could be found*. Fighting that instinct is the whole game: the moment you catch yourself computing the actual value, stop. You are grading the statements, not solving the problem.\n\n### The five standard options\n\nPractically every DS question uses this option set (memorise it as A-E):\n\n```text\nA. Statement 1 ALONE is sufficient, 2 alone is not\nB. Statement 2 ALONE is sufficient, 1 alone is not\nC. BOTH together are sufficient, neither alone is\nD. EACH statement alone is sufficient\nE. Even together they are not sufficient\n```\n\n### The decision procedure (never deviate)\n\n1. Test statement 1 **alone** -- forget statement 2 exists. Sufficient or not?\n2. Test statement 2 **alone** -- forget statement 1, and forget anything you learned while testing it.\n3. Only if BOTH failed alone, combine them.\n4. Map (yes/yes) -> D, (yes/no) -> A, (no/yes) -> B, (no/no + combined yes) -> C, (no/no + combined no) -> E.\n\nThe classic failure is contamination at step 2: your brain keeps statement 1's information. Physically cover statement 1 with a finger while testing statement 2 -- it sounds silly and it works.\n\n### What \"sufficient\" means\n\nA statement is sufficient when it forces exactly ONE answer to the question. For a yes/no question, \"always no\" is sufficient! (\"Is x > 10?\" with a statement forcing x = 3 is sufficient -- the answer is a definite no.) A statement that allows both yes and no is insufficient. For a value question, two possible values = insufficient.\n\n### Worked example 1 -- value question\n\n**What is x? (1) x^2 = 16. (2) x >= 0.**\n\nS1 alone: x is 4 or -4 -- two values, insufficient. S2 alone: infinitely many values, insufficient. Together: x^2 = 16 and x >= 0 force x = 4. One value -- sufficient. Answer: **C**. (Trap: people \"remember\" that square roots are positive and answer A; the equation x^2 = 16 has two roots.)\n\n### Worked example 2 -- when even both fail\n\n**What is the two-digit number? (1) The digits sum to 9. (2) The digits differ by 3.**\n\nS1: 18, 27, 36... insufficient. S2: 14, 25, 36, 63... insufficient. Together: digits (a, b) with a+b = 9 and |a-b| = 3 give {6, 3}: both 63 and 36 qualify. Still two candidates -- **E**. The lesson: \"together\" must still force uniqueness; narrowing to two is failure.\n\n### Worked example 3 -- yes/no question\n\n**Is a > b? (1) a - b > 0. (2) a^2 > b^2.**\n\nS1: a - b > 0 literally is a > b -- sufficient, answer always yes. S2: a^2 > b^2 holds for a = 3, b = 1 (yes) and also for a = -3, b = 1 (no, since -3 < 1). Both outcomes possible -- insufficient. Answer: **A**. Squares, reciprocals and inequalities are the DS trap zoo: squaring destroys sign information, so any statement phrased in squares should make you test a negative case.\n\n### Habits that bank marks\n\n- Write \"1: S/NS, 2: S/NS\" in the margin as you go; map to A-E at the end. It prevents option-letter slips under pressure.\n- Test *boundary and negative* cases deliberately: 0, 1, negatives, fractions between 0 and 1. Most \"insufficient\" discoveries come from one of those four.\n- Geometry DS: a figure is NOT drawn to scale; a statement is sufficient only if the constraint pins the quantity for every legal figure.\n- Do not solve further than the sufficiency verdict -- if a linear equation in one variable appears, it is sufficient; you never need its root.\n\n### Try it yourself\n\nState A, B, C, D or E:\n\n1. What is the area of the triangle? (1) The base is 10 cm. (2) The height is 6 cm.\n2. Is p divisible by 6? (1) p is divisible by 3. (2) p is divisible by 4.\n3. What is the average of five numbers? (1) Their sum is 200. (2) The largest is 60.\n\n**Answers:**\n\n1. **C** -- area needs base AND height; each alone leaves it open.\n2. **C** -- together p is divisible by 12, hence by 6; each alone allows counterexamples (3 alone: p = 3; 4 alone: p = 4).\n3. **A** -- average = 200/5 = 40 from (1); (2) says nothing about the total.\n"
+    },
+    {
+      "slug": "clocks-calendars",
+      "title": "Clocks & Calendars: the Odd-Days Method",
+      "kind": "read",
+      "body": "## Clocks & Calendars: the Odd-Days Method\n\nTwo mini-topics, one mark each on most papers, both fully mechanical once you own two facts: the minute hand gains 5.5 degrees per minute on the hour hand, and calendars advance by \"odd days\" (remainders mod 7).\n\n### Clocks: one formula\n\nHour hand: 0.5 degrees/min. Minute hand: 6 degrees/min. Angle between them at H hours M minutes:\n\n```text\nangle = | 30H - 5.5M |        (if > 180, subtract from 360)\n```\n\n**Worked example 1.** Angle at 3:15? |30x3 - 5.5x15| = |90 - 82.5| = **7.5 degrees**. (Not zero -- at quarter past three the hour hand has crept past the 3.)\n\n**Worked example 2.** When do the hands coincide between 4 and 5 o'clock? At 4:00 the gap is 120 degrees; the minute hand closes it at 5.5 degrees/min: 120/5.5 = 240/11 = **21 9/11 minutes past 4**. The same machinery answers right-angle and opposite questions: right angles need gap 90 (or 270), opposite needs 180. Hands coincide 11 times in 12 hours (not 12 -- the 11/12 family of answers all come from the 5.5 rate).\n\n### Calendars: odd days\n\n\"Odd days\" = days left over after complete weeks. A period with 3 odd days shifts the weekday by 3.\n\n| Block | Odd days |\n|---|---|\n| ordinary year (365 d) | 1 |\n| leap year (366 d) | 2 |\n| 100 years | 5 |\n| 200 years | 3 |\n| 300 years | 1 |\n| 400 years | 0 |\n| ordinary month of 31 d / 30 d / 28 d | 3 / 2 / 0 |\n\nCentury leap rule: divisible by 4 is leap, EXCEPT centuries, which must be divisible by 400. So 1900 was not a leap year; 2000 was.\n\n**Worked example 3 -- day of 15 August 1947.**\n\nCount odd days from the reference \"0 odd days = day before 1 Jan 0001; weekday codes 0=Sun, 1=Mon ... 6=Sat\".\n\n```text\n1600 years -> 0 odd days\n 300 years -> 1\n 46 years (1901-1946): 11 leap + 35 ordinary -> 11x2 + 35 = 57 -> 57 mod 7 = 1\n 1947 up to 15 Aug: 31+28+31+30+31+30+31+15 = 227 days -> 227 mod 7 = 3\n total: 0 + 1 + 1 + 3 = 5  -> Friday\n```\n\nIndia's first Independence Day was a **Friday** -- and every step was a remainder. Count the leap years in a partial century as floor(years/4) minus any skipped centuries in range.\n\n**Same-date shifts.** The same date next year moves +1 weekday, or +2 if a 29 February lies in between. 15 Aug 2026 is a Saturday; 29 Feb never intervenes before 15 Aug 2027 (2027 is ordinary anyway), so 15 Aug 2027 is a **Sunday**. For \"day after N days\" questions, just take N mod 7: 61 days after a Wednesday is 61 mod 7 = 5 days on -> Monday.\n\n**Repeating calendars.** A year's calendar repeats when the total odd days since it sum to 0 mod 7 with matching leap status: for an ordinary year like 2026 the next identical calendar is 2037 (+11 years is one common gap; +6 and +11 both occur depending on leap positioning) -- on tests, just accumulate odd days year by year until they hit 7's multiple with the same leap type.\n\n**The last-day fact.** Because 400 years contribute 0 odd days, the weekday of any date repeats every 400 years -- and a favourite corollary: the last day of a century (31 December of year x00) can only be Monday, Wednesday, Friday or Sunday. A question offering \"Saturday\" or \"Tuesday\" for a century's end is answerable without any counting at all. File this with the other free marks: hands coincide 11 times in 12 hours, and a month's odd days come from its length alone.\n\n### Try it yourself\n\n1. What is the angle between the hands at 9:30?\n2. Using odd days, what day of the week was 1 January 2001?\n3. If today is Wednesday, what day will it be 61 days from now?\n\n**Answers:**\n\n1. |30x9 - 5.5x30| = |270 - 165| = **105 degrees**.\n2. 2000 complete years: 0 (400-year blocks) -> 0 odd days; 1 Jan 2001 adds 1 day -> code 1 = **Monday**.\n3. 61 mod 7 = 5; Wednesday + 5 = **Monday**.\n"
+    },
+    {
+      "slug": "reading-comprehension",
+      "title": "Reading Comprehension: a Repeatable Strategy",
+      "kind": "read",
+      "body": "## Reading Comprehension: a Repeatable Strategy\n\nRC on placement tests is not literature -- passages run 150-400 words and the questions come from a fixed menu: main idea, specific detail, inference, vocabulary-in-context, and tone. A repeatable routine beats \"read carefully and hope\" every time.\n\n### The routine\n\n1. **Skim the questions first** (10 seconds, stems only, not options). You now know whether to hunt for numbers, names, or an argument.\n2. **Read the passage once at speed**, marking structure: what is the topic sentence of each paragraph? Where does the author pivot (\"however\", \"but\", \"critics argue\")? Do not memorise details -- note WHERE they live.\n3. **Answer detail questions by relocating**: find the two lines that contain the fact and re-read only them. Every detail answer must be pointable-to; if you cannot point at the line, you are guessing.\n4. **Answer main-idea questions last** if unsure -- the detail questions will have forced a second pass that sharpens your summary.\n\n### Question types and their traps\n\n| Type | Stem sounds like | Trap options look like |\n|---|---|---|\n| Main idea | \"The primary purpose...\" | too narrow (one paragraph) or too broad (the whole field) |\n| Detail | \"According to the passage...\" | true facts NOT stated in the passage |\n| Inference | \"It can be inferred...\" | restatements that go one step too far |\n| Vocab in context | \"'X' most nearly means...\" | the word's most common meaning (context often uses a secondary one) |\n| Tone | \"The author's attitude...\" | extreme words (condemns, celebrates) when the passage is mildly critical/appreciative |\n\n> Rule of thumb: the correct answer is provably tied to specific lines and is usually *duller* than the traps. Options containing \"always\", \"never\", \"completely\", \"only\" fail unless the passage is equally absolute.\n\n### Worked mini-passage\n\n*\"Remote work was expected to empty city offices permanently. Yet by 2025, most large employers had settled on hybrid schedules rather than full remote work. Surveys suggest the driver was not productivity, which held steady, but the difficulty of training junior staff without in-person contact.\"*\n\n**Q1. The main point?** Not \"remote work failed\" (too strong -- productivity held steady), not \"surveys are unreliable\" (never said). It is that hybrid, not full remote, became the norm -- **for training reasons**. The pivot word \"Yet\" carries the thesis; pivots almost always do.\n\n**Q2. According to the passage, productivity under remote work...** \"held steady\" -- a relocation question; the answer is those two words, and an option saying \"improved\" is the planted trap (plausible, unstated).\n\n**Q3. It can be inferred that junior staff...** benefit from in-person contact during training -- one small step from \"difficulty of training junior staff without in-person contact\". An option like \"junior staff prefer office work\" goes beyond the text: preference was never discussed. That distance -- stated difficulty vs claimed preference -- is exactly the inference line placement tests draw.\n\n### Pacing and order of attack\n\nRC costs more time per mark than any other verbal question, so schedule it: on a 25-minute verbal section, do sentence correction and para-jumbles first, RC last. Within a passage set, answer detail and vocab questions before main idea and tone. If the passage is dense and the clock is against you, detail questions are still bankable from targeted re-reading -- main-idea questions are not.\n\nBuild reading volume outside test prep: editorials and technology journalism at 250+ words per minute with a one-line summary after each is the highest-yield homework; the exam skill is compressing paragraphs into arrows (\"remote -> hybrid, because training\"). Two weeks of that habit moves RC accuracy more than any amount of question-bank grinding, because the bottleneck is comprehension speed, not technique.\n\n### Try it yourself\n\nUse the mini-passage above.\n\n1. Which single word signals the passage's pivot from expectation to reality?\n2. Does the passage state that remote work reduced productivity?\n3. Which is the better inference: (a) employers valued mentoring enough to shape schedules around it, or (b) employers doubted remote workers' honesty?\n\n**Answers:**\n\n1. **\"Yet\"** -- contrast connectors carry the thesis.\n2. **No** -- it says productivity \"held steady\"; the reduction claim is a trap.\n3. **(a)** -- training difficulty drove hybrid schedules; honesty is never mentioned.\n"
+    },
+    {
+      "slug": "sentence-correction",
+      "title": "Sentence Correction & Common Grammar Traps",
+      "kind": "read",
+      "body": "## Sentence Correction & Common Grammar Traps\n\nSentence-correction questions recycle a short list of error types. Learn to scan for the list -- subject-verb agreement, pronouns, tense, modifiers, parallelism, idioms -- instead of asking \"does this sound right?\", because the test deliberately makes wrong options sound natural.\n\n### Subject-verb agreement: find the real subject\n\nThe subject is often separated from the verb by a prepositional phrase; the noun nearest the verb is bait.\n\n| Wrong | Right | Why |\n|---|---|---|\n| Neither of the answers **are** correct. | Neither of the answers **is** correct. | \"Neither\" is singular; \"of the answers\" is a modifier. |\n| The quality of these products **have** improved. | ...**has** improved. | Subject is \"quality\", not \"products\". |\n| One of the boys **were** late. | One of the boys **was** late. | \"One\" is the subject. |\n| Each of the players **have** a locker. | ...**has** a locker. | \"Each\" is singular, always. |\n\nSpecial cases: *either/neither ... or/nor* -- the verb agrees with the NEARER subject (\"Neither the manager nor the workers **were** told\"; swap the order and it becomes **was**). Collective nouns (team, committee, government) take a singular verb when acting as one body: \"The committee **has** decided.\" Phrases joined by *along with / as well as / together with* do NOT pluralise the subject: \"The captain, along with the players, **was** felicitated.\"\n\n### Pronouns and comparisons\n\n- Pronouns need one unambiguous antecedent: \"Ramesh told Suresh that **he** had won\" fails -- who won? Correct options restructure the sentence.\n- Compare like with like: \"The population of Delhi is larger than **Mumbai**\" compares a population with a city; it must be \"than **that of** Mumbai\".\n- \"Between you and **I**\" is wrong -- prepositions take object pronouns: \"between you and **me**\".\n\n### Tense consistency and modifiers\n\n- Timeline harmony: \"He **said** that he **is** coming\" should be \"...he **was** coming\" (reported speech backshifts). \"Since 2019 she **works** here\" needs the present perfect: \"has worked / has been working\".\n- Dangling modifier: \"**Walking down the street, the trees** looked beautiful\" makes the trees walk. The doer of the opening phrase must be the subject that follows the comma: \"Walking down the street, **I found** the trees beautiful.\"\n\n### The Indian-English trap list\n\nThese are idiomatic errors that placement papers test relentlessly because they are common in everyday Indian usage:\n\n| Avoid | Use |\n|---|---|\n| discuss **about** the plan | discuss the plan |\n| return **back**, revert **back** | return, revert |\n| **one of my friend** | one of my friend**s** |\n| married **with** her | married her / married **to** her |\n| **cope up with** pressure | cope with pressure |\n| good **in** mathematics | good **at** mathematics |\n| **more better**, **most fastest** | better, fastest |\n| the **two first** chapters | the **first two** chapters |\n\n\"One of the + plural noun\" also drives a verb trap: \"He is one of the students who **works** hard\" -- the clause \"who work hard\" refers to *students* (plural), so **work** is right in formal grammar; expect either convention in coaching material, but standard tests follow the plural.\n\n### Exam scan order\n\nRead the underlined part and check, in order: (1) verb -- agreement and tense; (2) pronouns -- number and reference; (3) modifier next to the comma; (4) parallelism in lists (\"reading, writing and **to swim**\" fails); (5) idiom/preposition. The first three catch 80% of errors. Between two grammatically legal options, prefer the shorter, more direct one -- wordiness (\"in spite of the fact that\" vs \"although\") is itself tested. And in spot-the-error formats, remember that \"No error\" is a real option that is correct roughly a fifth of the time -- do not invent a fault to avoid choosing it.\n\n### Try it yourself\n\nCorrect each sentence:\n\n1. \"The list of candidates were displayed on the board.\"\n2. \"Being a rainy day, the match was cancelled.\"\n3. \"She is senior than me in this company.\"\n\n**Answers:**\n\n1. \"The list of candidates **was** displayed...\" -- subject is \"list\".\n2. \"**It being a rainy day**, the match was cancelled\" (or \"Because it was a rainy day...\") -- the match is not \"being a rainy day\".\n3. \"She is senior **to** me...\" -- senior/junior/superior/inferior/prefer take *to*, never *than*.\n"
+    },
+    {
+      "slug": "para-jumbles-critical-reasoning",
+      "title": "Para Jumbles & Critical Reasoning",
+      "kind": "read",
+      "body": "## Para Jumbles & Critical Reasoning\n\nTwo question families finish the verbal section: rearranging shuffled sentences into a paragraph, and judging short arguments. Both are structure problems -- find the skeleton, not the meaning of every word.\n\n### Para jumbles: anchors and mandatory pairs\n\nDo not try orders one by one (4 sentences = 24 orders). Instead:\n\n1. **Find the opener.** The opening sentence introduces the topic with a full noun phrase and stands alone. Sentences starting with pronouns (he, this, they), connectors (however, therefore, but) or definite back-references (\"such a policy\") can almost never open.\n2. **Find mandatory pairs.** A pronoun links to its noun; \"for example\" follows a claim; effects follow causes; dates run chronologically. Each pair collapses the search space.\n3. **Check the closer.** Summaries, results, and \"finally/thus\" sentences close.\n\n**Worked example.** Arrange:\n\n```text\nA. It failed within a week.\nB. The team skipped load testing to meet the deadline.\nC. The product launched on schedule.\n```\n\n\"It\" in A needs an antecedent -- \"the product\" from C, so C comes before A. B explains the failure's cause and sets the scene: the natural order is cause -> event -> consequence: **B, C, A** (\"The team skipped load testing... The product launched on schedule. It failed within a week.\"). Notice the pronoun test and the cause-effect test independently produce the same order -- when two signals agree, lock the answer and move on.\n\nIn 5-6 sentence jumbles, find the opener and one mandatory pair, then *check the options*: usually only one offered sequence respects both, and you never construct the full order yourself.\n\n### Critical reasoning: skeleton first\n\nStrip every argument to: **premise(s) -> conclusion**. The conclusion is what the author wants you to accept; premises are the support. Words like \"therefore, thus, so, clearly\" flag conclusions; \"because, since, as\" flag premises.\n\n**Worked example.** *\"All employees who completed training passed the audit. Rhea passed the audit. Therefore Rhea completed training.\"*\n\nSkeleton: training -> pass (premise); Rhea passed (premise); Rhea trained (conclusion). The arrow runs from training to passing, and the argument drives it backwards -- passing does not imply training (untrained people might pass too). This is the **converse error** (affirming the consequent), and it is the single most tested fallacy. Valid form for comparison: \"Rhea did NOT pass; therefore she did not complete training\" -- the contrapositive -- is airtight.\n\n### Strengthen, weaken, assumption\n\n- **Assumption**: the unstated premise the argument needs. Test with negation: if negating the option destroys the argument, it is the assumption. (\"The new tool will cut costs\" assumes staff will actually use the tool; negate it and the argument collapses.)\n- **Strengthen**: adds independent support for the causal link (\"costs fell at a rival that adopted the same tool\").\n- **Weaken**: attacks the link, often by supplying an alternative cause (\"costs fell mainly because raw-material prices dropped\"). Note that weakening does NOT require proving the conclusion false -- only making it less likely.\n\nCorrelation-to-causation is the other exam staple: \"Cities with more gyms have healthier residents, so gyms cause health\" -- reversed causation (healthy people open gyms) or a third factor (income) are the standard weakeners. When two options both weaken, pick the one attacking the *specific* causal mechanism, not the topic in general.\n\n### Statement-conclusion discipline\n\nFor \"does the conclusion follow?\" questions, use only what is written -- outside knowledge is a trap by design. \"Some doctors are rich; all rich people pay tax\" does not tell you doctors *earn* the money honestly, deserve it, or anything else beyond: some doctors pay tax.\n\n### Try it yourself\n\n1. Which sentence cannot open a paragraph: (a) \"The metro changed how the city commutes.\" (b) \"However, this success came at a cost.\"\n2. \"If it rains, the ground gets wet. The ground is wet.\" Does \"It rained\" follow?\n3. \"Our ad campaign ran in June; sales rose in July, so the campaign worked.\" Name one alternative explanation that would weaken this.\n\n**Answers:**\n\n1. **(b)** -- \"However\" and \"this success\" both demand an earlier sentence.\n2. **No** -- converse error; a burst pipe also wets grounds. (\"The ground is dry, so it did not rain\" WOULD follow.)\n3. Any alternative cause: a festival season in July, a price cut, a competitor's stock-out -- each supplies a different reason for the July rise.\n"
+    }
+  ],
+  "quizzes": [
+    {
+      "title": "Series and codes",
+      "lessonSlug": "number-letter-series",
+      "questions": [
+        {
+          "prompt": "Find the next term: 2, 6, 12, 20, 30, ?",
+          "options": [
+            "36",
+            "40",
+            "42",
+            "44"
+          ],
+          "answer": 2,
+          "explain": "Differences are 4, 6, 8, 10 -- rising by 2 -- so the next difference is 12: 30 + 12 = 42. (The terms are n(n+1).)"
+        },
+        {
+          "prompt": "Find the next term: 3, 4, 7, 11, 18, 29, ?",
+          "options": [
+            "40",
+            "47",
+            "45",
+            "36"
+          ],
+          "answer": 1,
+          "explain": "Each term is the sum of the previous two (Fibonacci-style): 18 + 29 = 47."
+        },
+        {
+          "prompt": "Find the next letter: A, C, F, J, O, ?",
+          "options": [
+            "T",
+            "U",
+            "S",
+            "V"
+          ],
+          "answer": 1,
+          "explain": "Positions 1, 3, 6, 10, 15 with gaps 2, 3, 4, 5; next gap 6 gives position 21 = U."
+        },
+        {
+          "prompt": "In a code, each letter's alphabet position is summed, so CAT = 3+1+20 = 24. What is DOG?",
+          "options": [
+            "25",
+            "26",
+            "22",
+            "29"
+          ],
+          "answer": 1,
+          "explain": "D + O + G = 4 + 15 + 7 = 26."
+        },
+        {
+          "prompt": "If PENCIL is written as QFODJM, how is PAPER written in the same code?",
+          "options": [
+            "QBQFS",
+            "QBQDS",
+            "OZODQ",
+            "QCQGS"
+          ],
+          "answer": 0,
+          "explain": "P->Q shows a +1 shift, verified by E->F. Applying +1: P->Q, A->B, P->Q, E->F, R->S = QBQFS."
+        },
+        {
+          "prompt": "If MADRAS is coded as NBESBT, what is the code for BOMBAY?",
+          "options": [
+            "CPNCBZ",
+            "CPNCBY",
+            "APLAZX",
+            "CQNCBZ"
+          ],
+          "answer": 0,
+          "explain": "Each letter moves +1 (M->N, A->B...). B->C, O->P, M->N, B->C, A->B, Y->Z gives CPNCBZ."
+        },
+        {
+          "prompt": "Find the wrong term in the series: 1, 4, 9, 16, 23, 36",
+          "options": [
+            "4",
+            "16",
+            "23",
+            "36"
+          ],
+          "answer": 2,
+          "explain": "The series is the perfect squares 1, 4, 9, 16, 25, 36 -- so 23 breaks the pattern (it should be 25)."
+        },
+        {
+          "prompt": "In a certain code TERMINAL is written as SDQLHMZK. How is CREDIT written?",
+          "options": [
+            "BQDCHS",
+            "DSFEJU",
+            "BQDDHS",
+            "BQECHS"
+          ],
+          "answer": 0,
+          "explain": "T->S is -1, verified across the word (A wraps to Z). C->B, R->Q, E->D, D->C, I->H, T->S = BQDCHS."
+        }
+      ]
+    },
+    {
+      "title": "Arrangements and puzzles",
+      "lessonSlug": "seating-arrangements",
+      "questions": [
+        {
+          "prompt": "A, B, C, D, E sit in a row facing north. A is at the extreme left, C is in the middle, B is immediately to the right of C, and E is not adjacent to B. Who sits at the extreme right?",
+          "options": [
+            "B",
+            "D",
+            "E",
+            "C"
+          ],
+          "answer": 1,
+          "explain": "Seats 1-5: A=1, C=3, B=4. E cannot sit beside B, so E is not seat 5; E takes seat 2 and D takes seat 5."
+        },
+        {
+          "prompt": "Six friends P, Q, R, S, T, U sit around a circular table facing the centre. P is opposite S, Q is immediately to P's right, T is opposite Q, and U is immediately to S's left. Who is immediately to P's left?",
+          "options": [
+            "R",
+            "T",
+            "U",
+            "Q"
+          ],
+          "answer": 0,
+          "explain": "Facing the centre, right = anticlockwise and left = clockwise. Fix P; S is 3 seats away; Q sits anticlockwise of P; T opposite Q; U clockwise of S. The only seat left -- clockwise of P -- goes to R."
+        },
+        {
+          "prompt": "In a 5-floor building (1 = lowest), B lives on floor 1, E lives immediately above A, and A lives above C but below D. Who lives on the top floor?",
+          "options": [
+            "E",
+            "A",
+            "D",
+            "C"
+          ],
+          "answer": 2,
+          "explain": "Testing A's floor: A=3 is the only choice that fits (E=4, C=2, D=5). A=2 forces C onto B's floor; A=4 leaves no floor above 4 for D. So D is on floor 5."
+        },
+        {
+          "prompt": "Pointing to a photograph, Ram says, 'She is the daughter of my grandfather's only son.' How is the woman related to Ram?",
+          "options": [
+            "Cousin",
+            "Mother",
+            "Sister",
+            "Aunt"
+          ],
+          "answer": 2,
+          "explain": "'My grandfather's only son' is Ram's father, so she is the daughter of Ram's father -- his sister."
+        },
+        {
+          "prompt": "A man walks 5 km north, turns right and walks 3 km, then turns right again and walks 5 km. How far and in which direction is he from his starting point?",
+          "options": [
+            "3 km west",
+            "3 km east",
+            "8 km north",
+            "5 km east"
+          ],
+          "answer": 1,
+          "explain": "The two 5-km legs (north then south) cancel; only the 3 km eastward leg remains: 3 km east."
+        },
+        {
+          "prompt": "Statements: All pens are books. Some books are pencils. Which conclusion follows? I: Some pens are pencils. II: Some pencils are books.",
+          "options": [
+            "Only I",
+            "Only II",
+            "Both I and II",
+            "Neither"
+          ],
+          "answer": 1,
+          "explain": "The pencil circle can overlap books away from the pens region, so I need not hold. II merely converts 'some books are pencils', which is always valid."
+        },
+        {
+          "prompt": "Question: Is n even? Statement 1: n^2 is even. Statement 2: n + 1 is odd. Which statement(s) are sufficient?",
+          "options": [
+            "Only statement 1",
+            "Only statement 2",
+            "Both together needed",
+            "Each alone is sufficient"
+          ],
+          "answer": 3,
+          "explain": "S1: a square is even only when the number itself is even -- sufficient. S2: n + 1 odd forces n even -- sufficient. Either alone settles it."
+        },
+        {
+          "prompt": "15 August 2026 falls on a Saturday. On what day does 15 August 2027 fall?",
+          "options": [
+            "Saturday",
+            "Sunday",
+            "Monday",
+            "Friday"
+          ],
+          "answer": 1,
+          "explain": "The intervening 365 days contain no 29 February (2027 is an ordinary year), so the weekday moves forward by exactly one: Sunday."
+        }
+      ]
+    },
+    {
+      "title": "Verbal ability check",
+      "lessonSlug": "sentence-correction",
+      "questions": [
+        {
+          "prompt": "Choose the correct sentence:",
+          "options": [
+            "Neither of the answers are correct.",
+            "Neither of the answers is correct.",
+            "Neither of the answer is correct.",
+            "Neither answers are correct."
+          ],
+          "answer": 1,
+          "explain": "'Neither' is a singular subject; 'of the answers' is just a modifier. Singular subject takes 'is'."
+        },
+        {
+          "prompt": "Choose the correct sentence:",
+          "options": [
+            "The committee have decided to postpone the event.",
+            "The committee has decided to postpone the event.",
+            "The committee are deciding as one body.",
+            "The committee is decide to postpone."
+          ],
+          "answer": 1,
+          "explain": "A collective noun acting as a single body takes a singular verb: 'has decided'."
+        },
+        {
+          "prompt": "Which word is closest in meaning to CANDID?",
+          "options": [
+            "Secretive",
+            "Frank",
+            "Rude",
+            "Clever"
+          ],
+          "answer": 1,
+          "explain": "Candid means open and honest in expression -- frank. Rudeness is neither implied nor required."
+        },
+        {
+          "prompt": "Which word is most nearly OPPOSITE to OBSOLETE?",
+          "options": [
+            "Ancient",
+            "Worn",
+            "Current",
+            "Broken"
+          ],
+          "answer": 2,
+          "explain": "Obsolete means out of date or no longer in use; 'current' (modern, in use) is the antonym."
+        },
+        {
+          "prompt": "Arrange into a coherent paragraph: A. He packed his bags that night. B. Ravi received the offer letter on Monday. C. The company asked him to join within a week. D. By Friday he was at his new desk in Pune.",
+          "options": [
+            "BCAD",
+            "CBAD",
+            "BACD",
+            "ABCD"
+          ],
+          "answer": 0,
+          "explain": "B introduces Ravi and the event (openers avoid pronouns); C explains the deadline; A reacts ('that night'); D concludes the timeline. BCAD."
+        },
+        {
+          "prompt": "The idiom 'to bite the bullet' means:",
+          "options": [
+            "To speak harshly",
+            "To face a painful situation with courage",
+            "To act in haste",
+            "To take revenge"
+          ],
+          "answer": 1,
+          "explain": "To bite the bullet is to brace yourself and endure something difficult or unpleasant."
+        },
+        {
+          "prompt": "'All employees who completed training passed the audit. Rhea passed the audit.' Which conclusion follows?",
+          "options": [
+            "Rhea completed the training.",
+            "Rhea did not complete the training.",
+            "Everyone who passed the audit was trained.",
+            "None of these conclusions follows."
+          ],
+          "answer": 3,
+          "explain": "The premise runs training -> passing. Inferring training from passing is the converse error: untrained people may also have passed."
+        },
+        {
+          "prompt": "Fill in the blank: 'She is good ___ mathematics.'",
+          "options": [
+            "in",
+            "at",
+            "on",
+            "with"
+          ],
+          "answer": 1,
+          "explain": "The standard idiom is 'good at' a subject or skill. 'Good in' is a common Indian-English trap tested on placement papers."
+        }
+      ]
+    }
+  ]
+}
