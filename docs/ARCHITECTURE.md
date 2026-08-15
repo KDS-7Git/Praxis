@@ -39,13 +39,13 @@ peeled off into its own service later without touching callers.
 | `auth` | Local accounts, sessions/JWT, per-user encryption keys | Postgres |
 | `tracker` | Submissions, ratings, solved sets, heatmap aggregation | integrations, Postgres |
 | `contests` | Unified contest calendar, reminders | integrations, scheduler |
-| `learn` | Tracks, lessons, practice tests, mastery model | content, ai |
+| `learn` | Tracks, lessons, practice tests, skill roadmaps, mastery model | content, ai |
 | `mentor` | Personalization profile, hints, revision scheduling | ai, tracker |
 | `chat` | General-purpose conversation threads + saved transcripts | ai, DB |
 | `cyber` | Cyber tracks + lab lifecycle | labs orchestrator, ai |
 | `notify` | Fan-out to push / email / Telegram, device registry | scheduler, DB |
 | `figures` | LaTeX/TikZ → SVG rendering + content-addressed cache | filesystem, TeX toolchain |
-| `code` | Sandboxed multi-language runner + judged exercises | Docker daemon |
+| `code` | Sandboxed multi-language runner + judged exercises (stdin→stdout and SQL) | Docker daemon |
 | `practice` | Practice banks, resources | DB |
 
 **Rule:** modules never import each other's internals — only their public service interface
@@ -117,6 +117,55 @@ returns the full report (`decaying`, `steady`, `summary`, `counts`, `methodology
 also a coverage dimension. Every join in the module is a `LEFT` join — an inner join silently
 dropped every submission whose problem is untagged, roughly 73% of history, and the resulting
 scores looked entirely plausible.
+
+### The skill-roadmap engine
+
+**`learn/skillmap.ts`** gives every learning domain the month→week→day treatment, not just DSA.
+The two roadmaps are deliberately driven by different signals: the DSA roadmap (`ai/roadmap.ts`)
+is coverage-driven — what your solved problems say you know — while a skill roadmap is
+curriculum-driven: a domain's tracks in order are the stages, its lessons are the steps, and
+quizzes, practice banks, judged exercises and (for cyber) labs are the practical layer attached to
+each stage.
+
+Three routes serve it. `GET /api/skillmap` is the hub — every domain's lessons done/total,
+per-track progress, next lessons and grand totals. `GET /api/skillmap/:domain` is one domain in
+full: per-lesson stage detail, the "position" (the first incomplete lesson walking stages in
+order), this week's slice (the next pace×7 lessons), monthly finish-by milestones per remaining
+track, a 28-day activity strip, and the practical layer. `POST /api/skillmap/:domain/focus`
+`{ focused, pace }` puts a domain on the daily plan (pace 1–10 lessons/day, default 2); an unknown
+domain is a 404, because a focus row for a typo would sit in the daily plan forever claiming a
+curriculum with zero lessons.
+
+Everything above is **computed on request, never persisted**. The curriculum is stable and lesson
+completion is monotonic, so a projection recomputed live can never drift from the truth the way a
+stored copy could. The one persisted thing is the focus choice itself — a decision, not a fact —
+one `plans` row per user (`kind='skillfocus'`, see [`DATA_MODEL.md`](DATA_MODEL.md)). Focused
+domains feed `GET /api/plan`'s additive `skills` field: today is the lessons completed today (they
+stay visible as done — an item must never vanish the moment it is finished) topped up with the
+next incomplete lessons to pace per focused domain, capped at 12; a past date is the lessons
+actually completed that day — observed history, never a reconstruction. `done` is server-observed
+from `lesson_progress`, so skill items have no tick keys.
+
+### The code runner
+
+**`code/`** executes untrusted submissions in a throwaway container — `--network none`, all
+capabilities dropped, `no-new-privileges`, memory/CPU/pids/file-size quotas, an in-container
+`timeout` — and judges them against hidden test cases with trimmed output comparison, revealing
+per-test pass/fail but never the expected outputs. The image tag is versioned
+(**`praxis-runner:v2`**) and the version bump *is* the upgrade mechanism: `ensureRunnerImage()`
+builds only when the tag is absent, so bumping it makes every install rebuild on next run — how a
+new toolchain reaches machines that already have the old image, with no separate migration step.
+v2 added `sqlite` for SQL judging.
+
+SQL is the one language whose "stdin" is not standard input: the submission is judged as
+`cat input.txt main.sql | sqlite3 --batch --bail :memory:`, so each test's input — a full seed
+script of `CREATE TABLE`s and `INSERT`s — runs in the *same* in-memory SQLite session before the
+submitted query, and `--bail` turns a SQL error into a non-zero exit so a broken query judges as
+failed rather than silently printing nothing. Because that input is not language-portable, SQL
+exercises lock to SQL and stdin→stdout exercises exclude SQL, enforced on the server as a 400 as
+well as in the client. Expected outputs are never hand-written: at boot the seeder derives each
+test's `expected` by running the exercise's reference solution through this same sandbox, so a
+seeded exercise is correct by construction.
 
 ## Why these technologies
 

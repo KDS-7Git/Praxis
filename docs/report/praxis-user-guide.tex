@@ -1,0 +1,1189 @@
+% Praxis — User Guide
+% A complete end-user guide: what every screen is for, how to use it, and what
+% every option means. Written for a learner, not a developer.
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{fontspec}       % compile with XeLaTeX/LuaLaTeX
+\usepackage{titlesec}
+\usepackage{titling}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+% ── Palette (mirrors the app) ──
+\definecolor{bg}{HTML}{0A0E14}
+\definecolor{accent}{HTML}{1F9D63}
+\definecolor{accent2}{HTML}{0B8352}
+\definecolor{violet}{HTML}{7C5CFF}
+\definecolor{cyan}{HTML}{1A8FE0}
+\definecolor{ink}{HTML}{12203A}
+\definecolor{dim}{HTML}{51607A}
+\definecolor{line}{HTML}{D3DBE6}
+\definecolor{codebg}{HTML}{F4F6FA}
+
+\hypersetup{colorlinks=true, linkcolor=accent2, urlcolor=cyan, citecolor=violet}
+
+% Fonts: fall back gracefully if not installed
+\IfFontExistsTF{Inter}{\setmainfont{Inter}}{}
+\IfFontExistsTF{JetBrains Mono}{\setmonofont{JetBrains Mono}[Scale=0.92]}{}
+
+\titleformat{\section}{\Large\bfseries\color{ink}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{accent2}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{ink}}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.4em}{0.6em}
+
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small\color{dim}Praxis — User Guide}
+\rhead{\small\color{dim}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{line},
+  breaklines=true, columns=fullflexible,
+  keywordstyle=\color{violet}, commentstyle=\color{dim}\itshape,
+  stringstyle=\color{accent2}, showstringspaces=false,
+  xleftmargin=6pt, framexleftmargin=6pt, aboveskip=8pt, belowskip=8pt,
+}
+
+\newtcolorbox{infobox}[1][]{colback=codebg,colframe=accent,boxrule=0.6pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt,#1}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\route}[2]{\code{#1}~\code{#2}}
+\setlist[itemize]{leftmargin=1.3em, topsep=2pt, itemsep=1pt}
+
+\begin{document}
+
+% ── Title page ──
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\Huge\bfseries\color{ink} Praxis}\\[0.4cm]
+{\LARGE\color{accent2} Developer Command Centre}\\[1.2cm]
+{\Large\bfseries User Guide}\\[0.5cm]
+{\large\color{dim} Every screen $\cdot$ Every option $\cdot$ What it is for}\\[2cm]
+\begin{infobox}[width=0.8\textwidth]
+\small
+Praxis pulls your whole practice life into one place: your solved problems from every site you
+use, a month-to-day study plan, courses you can read and then prove in code, a judged coding
+lab, timed tests, an AI mentor that hints without spoiling, mock interviews with a blunt
+scorecard, and a range of hands-on security labs. This guide walks through all of it, screen by
+screen, and explains what every option actually does.
+\end{infobox}
+\vfill
+{\color{dim}\small For learners using Praxis. Version 0.3 line.\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Getting started}
+% =====================================================================
+Praxis is most useful once it knows what you have already solved. Three steps get you there,
+and they take about five minutes.
+
+\subsection{Step 1 — connect a platform}
+Open \textbf{Settings $\rightarrow$ Platforms}. Pick a site from the \emph{Platform} dropdown —
+Codeforces, LeetCode, AtCoder, GeeksforGeeks, CodeChef or GitHub under \emph{Coding}; CTFtime,
+TryHackMe or Hack The Box under \emph{Cybersecurity} — type the handle you use there, and press
+\textbf{Connect}.
+
+The label above the handle box changes to match the site, because the sites disagree about what
+to call you: Codeforces wants a \emph{Handle}, LeetCode and GeeksforGeeks want a
+\emph{Username}, CTFtime wants the \emph{Team ID} (the number in your CTFtime team URL). A short
+hint under the box tells you exactly what syncs from the handle alone.
+
+\begin{infobox}
+\textbf{You do not need a cookie or a password.} Your solved counts, ratings, rating graph,
+activity heatmap and contest history all come from public data. A session cookie only ever adds
+one thing: the \emph{source code} of your past submissions, which the AI Mentor can then read
+when you ask it to find the bug in your own attempt. Everything else works without it.
+\end{infobox}
+
+\subsection{Step 2 — sync}
+Press the \textbf{Sync} button in the top bar. Praxis fetches your recent submissions from every
+connected platform and reports what it got. This first pass is deliberately quick; a background
+job then keeps walking backwards through your history over the following minutes and hours, so
+your numbers grow after that first sync without you doing anything. See
+\S\ref{sec:faq-history} if the first sync looks thin.
+
+Settings $\rightarrow$ Platforms also shows a per-platform progress line: how far back the
+importer has reached and roughly how much is left.
+
+\subsection{Step 3 — look at the Dashboard, then the Daily Plan}
+The \textbf{Dashboard} is the ``is this thing working'' screen: your handles, solved count,
+streak, heatmap and rating graph. If those look right, Praxis has a true picture of you.
+
+Then press \textbf{Start daily plan}. The Daily Plan is the screen you will use most: one
+focused rep of solve, revise, read and drill, chosen from your actual weak spots.
+
+\subsection{Optional — your first mock interview}
+When you want to know where you really stand, go to \textbf{Interview}. Read the brief, leave
+the level at \textbf{L3}, tick the acknowledgement, and press \textbf{Begin interview}. It will
+take over your screen, time you, and hand you a scorecard that names what you got wrong.
+Chapter~\ref{sec:interview} explains every part of it.
+
+% =====================================================================
+\section{Finding your way around}
+% =====================================================================
+\subsection{The shell}
+Every screen sits inside the same frame:
+
+\begin{itemize}
+  \item \textbf{Navigation} — grouped into \emph{Track} (Dashboard, Roadmap, Daily Plan,
+        Activity, Contests), \emph{Learn} (Learn, Coverage, Code Lab, Practice, Resources) and
+        \emph{Level up} (Chat, AI Mentor, Interview, AI Studio, Cyber Range), plus Settings on
+        its own. You can have this as a vertical side rail or a horizontal top bar — see
+        \S\ref{sec:set-stylings}. The side rail collapses to icons with the chevron, and stays
+        collapsed until you expand it again.
+  \item \textbf{Sync} — refetches from every connected platform. Safe to press any time.
+  \item \textbf{Theme} — flips between dark and light instantly.
+  \item \textbf{Profile} — the avatar control switches between learner profiles when you have
+        more than one (\S\ref{sec:set-profiles}).
+  \item \textbf{Breadcrumb} — the small \code{\textasciitilde/} path on the left tells you which
+        screen you are on.
+\end{itemize}
+
+\subsection{How wide a screen gets}
+Praxis picks a width per screen rather than forcing one measure on everything. Articles and
+Settings stay narrow because long lines of prose are hard to read; the Code Lab, the Cyber Range
+labs, Chat and the interview room take the full window, because there you want pixels for the
+editor. You can shift the whole scheme with \emph{Content width} in Settings.
+
+\subsection{Sessions you cannot escape by reloading}
+A timed practice test and a live interview are deliberately hard to walk away from. If you
+refresh, close the tab or crash mid-session, the next time Praxis loads it stops you with a
+\textbf{``You have a session in progress''} prompt and offers to resume or discard it. The clock
+kept running while you were away — you cannot buy time by reloading. An \emph{untimed} practice
+paper is not treated this way: there is no clock to cheat, so walking away simply abandons it.
+
+
+% =====================================================================
+\section{Track — where you stand}
+% =====================================================================
+\subsection{Dashboard}
+The one-screen answer to ``how am I doing''. It merges every connected coding platform into a
+single picture instead of five browser tabs.
+
+\begin{itemize}
+  \item \textbf{Profile strip} — your avatar and one chip per connected platform, each with the
+        handle and current rating. A red dot on a chip means the last sync for that platform
+        failed; open Settings $\rightarrow$ Platforms to see why.
+  \item \textbf{Start today's plan} — a shortcut into the Daily Plan.
+  \item \textbf{Four counters} — solved, total submissions, current streak (with your longest
+        underneath), and active days.
+  \item \textbf{Activity heatmap} — a day-by-day grid of everything you did. The range dropdown
+        picks the window; the two small buttons switch between the calendar grid and a
+        month-by-month layout. Hover any cell for that day's counts.
+  \item \textbf{Rating} — your rating graph, with one tab per platform that publishes ratings.
+  \item \textbf{Skill graph} — solved problems by topic tag, longest bar first.
+  \item \textbf{Contest radar} — the next five contests you could enter.
+  \item \textbf{Recent submissions} — the last ten, with verdicts, linked back to the original
+        problem.
+\end{itemize}
+
+By default the Dashboard counts coding activity only. Cyber Range labs are tracked separately so
+that a week of security practice does not silently inflate your DSA streak; if you would rather
+see them merged, turn on \emph{Count Cyber Range labs in my streak} in Settings.
+
+\subsection{Roadmap}\label{sec:roadmap}
+The Dashboard says where you are. The Roadmap says where you are going --- and it now says it
+for everything you are learning, not just algorithms. Two tabs split the page: \textbf{DSA \&
+CP}, the coverage-driven plan for your problem-solving life, and \textbf{All skills}, a live
+roadmap for every domain in the Learn catalogue.
+
+\subsubsection*{The DSA \& CP tab}
+Your solving plan, at three zoom levels that all stay visible: the \textbf{month} sets a
+coverage goal, each \textbf{week} carries a theme and a target number of solves, and each
+\textbf{day} is the plan you actually work.
+
+\begin{itemize}
+  \item \textbf{Monthly goal} — a coverage figure to move from and to (``Coverage 34\%
+        $\rightarrow$ 48\%''), a target number of solves, and a coach note.
+  \item \textbf{The last three weeks} — a strip of days, coloured by how much you solved. Click
+        any day to open what actually happened on it.
+  \item \textbf{Week by week} — one card per week, each labelled \emph{done}, \emph{this week}
+        or \emph{ahead}. The current week links straight to today's track; a past week opens a
+        review of what was planned next to what landed.
+  \item \textbf{Contest post-mortem} — if you compete, this reads your rated rounds and says
+        whether you are improving, sliding or steady, with the best and worst rounds marked and
+        a suggested next focus.
+  \item \textbf{Month picker and Regenerate} — the dropdown opens an archived month, shown
+        exactly as it was written at the time; \emph{Regenerate} rebuilds the current month from
+        your present coverage. Archived months are never regenerated, because a plan you can
+        rewrite after the fact is not a record.
+\end{itemize}
+
+\subsubsection*{The All-skills hub}
+The second tab gives every learning domain --- operating systems, aptitude, developer tools,
+security, all fourteen of them --- the same treatment DSA gets. One card per domain shows a
+progress bar with lessons done out of total, chips counting the quizzes, practice questions,
+judged exercises and labs that exist for it, the next lesson waiting for you, and a
+\textbf{focus star}.
+
+Starring a domain is how you tell Praxis ``this is what I am working on''. A focused domain
+gets a \textbf{pace} --- one to five lessons a day --- and in return shows a projected finish
+date on its card, sorts to the top under \emph{Active roadmaps}, and starts feeding your Daily
+Plan (below). Only the star and the pace are ever stored; everything else on these screens is
+computed live from what you have actually completed, so the roadmap can never drift out of
+date or flatter you.
+
+\subsubsection*{A domain's own roadmap}
+Opening a card gives that domain a page of its own:
+
+\begin{itemize}
+  \item \textbf{You are here} --- the header names your exact position: the first lesson you
+        have not finished, walking the curriculum in order, with a \textbf{Continue} button
+        that drops you straight into it.
+  \item \textbf{This week} --- the next slice of lessons at your pace, named one by one, so
+        the week has a concrete edge instead of a vague intention.
+  \item \textbf{This month} --- a finish-by milestone for each remaining track, computed from
+        what is left at your pace, plus a 28-day strip of your actual lesson activity.
+  \item \textbf{Stages} --- the whole curriculum, track by track, collapsible: every lesson
+        with its done tick, and quiz chips showing your best score where you have taken one.
+  \item \textbf{Practice it for real} --- the hands-on exits for this domain: its question
+        banks in Practice, its judged exercises in the Code Lab, and (for security) its labs
+        in the Cyber Range. Reading is the start of a skill, not the end of it.
+\end{itemize}
+
+\subsection{Daily Plan}
+Today's rep, in four parts, with a progress bar across the top. Ticking an item saves
+immediately, so the plan survives closing the tab.
+
+\begin{itemize}
+  \item \textbf{Today's focus} — one topic, with the reason it was chosen, and a three-step
+        chain: read the concept, solve a concrete problem, and only then unlock a hint. The
+        third step is deliberately last — a hint before a real attempt teaches nothing.
+  \item \textbf{Slipping away} — topics you have not touched in a while, marked \emph{cooling}
+        or \emph{stale}, with a link to drill them. Topics that are still fresh are not listed
+        here.
+  \item \textbf{Unfinished business} — problems you attempted and never solved, with the number
+        of attempts. These are your clearest weaknesses. Finish one and it goes straight into
+        your revision ladder, precisely because you fought for it.
+  \item \textbf{Solve} — problems at your level, drawn from all your connected platforms. Each
+        row links to the problem and offers a hint for that exact problem.
+  \item \textbf{Revise} — spaced-repetition items that are due, each with the reason it came
+        back.
+  \item \textbf{Read} — an article or two matched to the focus topic, plus the learning track
+        that covers it.
+  \item \textbf{Skill track} — today's lessons from the domains you have starred on the
+        Roadmap's \emph{All skills} tab (\S\ref{sec:roadmap}): the next lessons in each
+        focused domain, up to your chosen pace. The tick on these is unlike every other item
+        on the plan — it is \emph{observed}, not pressed. There is no checkbox; a lesson shows
+        as done because you actually completed it in Learn, and on a past day the card lists
+        the lessons you really finished that day. History, not reconstruction.
+  \item \textbf{Drill} — a short timed question set, sized and aimed for you. One click starts
+        it.
+\end{itemize}
+
+The arrows in the header walk back through previous days. A past day shows what you actually
+did. A past day on which you never opened Praxis says so plainly rather than dressing today's
+suggestions up as that day's history.
+
+\subsection{Activity}
+The Dashboard merges your platforms; Activity separates them. Pick \emph{All sources}, a single
+platform, or \emph{Cyber labs}, and the heatmap, counters and recent list all narrow to just
+that source.
+
+This is the screen for questions like ``how much AtCoder have I actually done this year''. The
+\emph{Solved} counter shows your authoritative all-time figure where the platform publishes one,
+marked \emph{all-time}, while submissions and active days describe the last twelve months.
+
+\subsection{Contests}
+Every upcoming contest across every platform, soonest first, with the time remaining and the
+duration. The chips at the top filter by platform and combine — clicking two shows both.
+
+\subsubsection*{Contest coach}
+Above the list sits a coach that exists to keep you actually competing:
+
+\begin{itemize}
+  \item how many rated rounds you have entered recently, and in total;
+  \item the \textbf{next contest} you could enter, with the exact start time;
+  \item a \textbf{virtual round} — a past contest matched to your rating, to run as timed
+        practice when nothing live is scheduled soon, with a line explaining why that one;
+  \item your recent participation, foldable, with the rating change for each round.
+\end{itemize}
+
+\subsubsection*{Contest analysis}
+\emph{Analyse past contests} opens the follow-up questions a rating delta cannot answer: which
+problems you got, how fast you got them, and — the actionable half — what you failed to solve
+and which topics those belonged to. Opening a single contest gives the deep dive for that round.
+
+% =====================================================================
+\section{Learn — building the knowledge}
+% =====================================================================
+\subsection{Learn (tracks and lessons)}
+Self-contained courses grouped by domain --- \textbf{43 tracks across 14 domains, 693 lessons}
+in all. Alongside DSA, operating systems, DBMS, computer networks, OOP, languages, system
+design, web development, DevOps, AI/ML and security, three domains are new:
+
+\begin{itemize}
+  \item \textbf{Core CS Subjects} --- computer organization, compiler design, theory of
+        computation, digital logic, software engineering and discrete mathematics: the
+        university subjects that exams and interviews quietly assume you know;
+  \item \textbf{Aptitude \& Reasoning} --- quantitative aptitude, and logical and verbal
+        reasoning, for placement papers and screening tests;
+  \item \textbf{Developer Tools} --- Git and Linux, taught properly rather than picked up in
+        fragments.
+\end{itemize}
+
+The existing domains grew too: \textbf{data science} joined AI/ML, and \textbf{mobile
+development} joined web development. Each track is a syllabus of numbered lessons.
+
+The Learn index shows \textbf{Continue where you left off} first (started but unfinished, most
+recent first), then every track grouped by domain, with progress on each card and a rough time
+estimate. The domain chips filter the page, and each domain's section header links to that
+domain's skill roadmap (\S\ref{sec:roadmap}), so you can go from browsing a subject to seeing
+exactly where you stand in it.
+
+\subsubsection*{Inside a lesson}
+A lesson reads like a proper article, not a slide:
+
+\begin{itemize}
+  \item a breadcrumb back to the track, its position (``Lesson 4 of 18''), reading time, and
+        whether a quiz is attached;
+  \item an \textbf{On this page} rail on wide screens, tracking your scroll;
+  \item \textbf{multi-language code tabs} — where a lesson shows the same program in several
+        languages, they are grouped into one tabbed block. Pick a language once and every code
+        block on the page follows, on this and later lessons; set your default under Settings
+        $\rightarrow$ Stylings $\rightarrow$ Code. Each block has a copy button;
+  \item \textbf{figures} — diagrams drawn for the article. \emph{Add a diagram} draws new ones
+        for the lesson; \emph{Custom figure} lets you describe a picture in your own words,
+        preview it, and insert it only if you like it;
+  \item \textbf{Practice this in code} — a matched judged exercise, so the idea gets proven
+        rather than nodded at;
+  \item \textbf{Mark complete}, the quiz button, and Previous/Next.
+\end{itemize}
+
+\subsubsection*{Explain it back}
+At the foot of every lesson, if the feature is on, sits \textbf{Explain it back} — a Feynman
+check. Write the core idea in your own words and it is graded on three things: what you nailed,
+what you left out, and any misconception you have picked up. It is the fastest way to find out
+whether you actually understood the lesson or merely recognised it. Needs a real AI provider;
+switch it off in Settings if you want to reduce AI usage.
+
+\subsection{Coverage}
+A map of the whole core curriculum: every topic, coloured \emph{strong}, \emph{learning},
+\emph{weak} or \emph{untouched}, with the number you have solved on each. The four counters at
+the top give the summary — percentage covered, strong topics, weak spots, untouched.
+
+Clicking a topic is the point of the screen. It opens, inline, what to actually \emph{do} about
+that topic: the lesson that teaches it, six problems to attempt across your platforms, and a
+button to drill it in a practice set. A coverage map you can only look at is a poster.
+
+\textbf{Cross-platform practice} suggests transferring a pattern you have already solved on one
+site to an equivalent problem on another — the same idea, unfamiliar packaging.
+
+\begin{infobox}
+Coverage is computed from the topic tags of problems you have solved, so it is richest for
+Codeforces, which tags everything. LeetCode and AtCoder do not expose tags on submissions, so a
+LeetCode-heavy history can under-report until the tags are enriched. The \emph{LLM tag
+cross-check} setting exists for exactly this.
+\end{infobox}
+
+\subsection{Code Lab}
+A sandboxed IDE plus a library of judged exercises.
+
+\subsubsection*{The scratch buffer}
+The panel at the top is a playground: pick a language, write anything, give it stdin, press
+\textbf{Run}. Output appears in the console below. \textbf{Reset} restores the starter snippet
+for the current language.
+
+\subsubsection*{Exercises}
+Below the scratch buffer is the exercise browser, searchable by title and filterable by
+Beginner / Intermediate / Advanced, grouped by tier and loaded as you scroll. Exercises marked
+\textbf{AI} were generated in AI Studio.
+
+Opening one gives you a two-pane workspace with a draggable divider:
+
+\begin{itemize}
+  \item \textbf{Description} — the statement.
+  \item \textbf{Examples} — worked sample inputs and outputs.
+  \item \textbf{Editorial} — deliberately behind a button. \emph{Generate editorial} writes an
+        explanation on demand, and the reference solution sits behind a second click. An
+        editorial you read before trying teaches almost nothing.
+  \item \textbf{Review} — reads your current code back to you: structure, edge cases and
+        complexity, not merely whether it passes.
+  \item \textbf{The editor} — a language dropdown, custom stdin for \emph{Run}, and
+        \textbf{Submit} to send your code to the judge and the hidden tests.
+  \item \textbf{A solve timer} in the header, which freezes the moment all tests pass.
+\end{itemize}
+
+For stdin~$\rightarrow$~stdout exercises the judge compares standard input to standard output,
+so \emph{any} supported language solves \emph{any} of them — the language on a starter template
+is a convenience, not a requirement. Switching languages offers to swap in that language's
+starter, unless you have already written something of your own. SQL exercises are the one
+exception, and get their own rules below.
+
+\subsubsection*{SQL exercises}
+Not everything worth judging reads stdin, so the lab also judges \textbf{SQL}. A SQL exercise
+--- marked with a \textbf{SQL} chip in the exercise list --- hands you a database instead of an
+input stream: each test seeds a fresh, throwaway SQLite database (the tables and rows a test
+describes \emph{are} its input), then runs your query in that same session and compares what it
+returns. You write only the SQL; a statement that errors fails the test outright rather than
+being skipped.
+
+Because the seed and the query are two halves of the same test, the language rules tighten in
+both directions: a SQL exercise locks the editor to SQL, and SQL cannot be submitted against a
+stdin~$\rightarrow$~stdout exercise — in either case you are told plainly, rather than left
+staring at a mysterious failure. The twelve SQL exercises climb a real ladder: SELECT and
+filtering, GROUP BY and HAVING, joins, subqueries and EXISTS, a CASE pivot, window functions,
+running totals, and finally cohort retention.
+
+The library also gained dedicated \textbf{bash} and \textbf{C} sets — text processing with
+awk, sed, sort and uniq, and log parsing on the bash side; pointers, bit manipulation, structs,
+dynamic arrays and a linked list on the C side. Every reference solution in these sets was
+machine-verified before shipping.
+
+\subsection{Practice (timed tests)}
+Exam-style question sets, sampled and shuffled fresh on every attempt, so re-taking a subject is
+never the same paper twice. The banks now cover the whole catalogue: alongside the established
+subjects sit new banks for \textbf{aptitude and reasoning}, \textbf{Core CS subjects}
+(GATE-flavoured, with worked computations behind the answers), \textbf{developer tools}
+(scenario-style Git and Linux) and \textbf{data science} — so anything you can read in Learn is
+also something you can be examined on.
+
+Choose a \textbf{subject} (or all subjects), a \textbf{difficulty} (mixed, beginner,
+intermediate, advanced) and how many \textbf{questions} — 5 to 30 — then press \textbf{Start
+test}. You get:
+
+\begin{itemize}
+  \item a countdown sized to the paper: roughly 60, 90 or 120 seconds per question by
+        difficulty;
+  \item a question palette showing answered, unanswered and flagged questions;
+  \item flags for review, so you can move past a question and come back;
+  \item answers hidden until you submit — no drip-feed of correctness while the clock runs.
+\end{itemize}
+
+A timed paper is a proctored session: it takes over the screen and survives a reload with the
+clock still running. After you submit you get your score, a per-question review, and \textbf{What
+to study next} — resources matched to the topics you actually lost marks on, not a generic list.
+
+\subsection{Resources}
+Curated references and written notes for every topic, searchable across title, topic and note,
+and filterable by domain. Web links open at the source; text articles open in a reader overlay
+with Previous/Next to page through everything currently on screen. Items marked \textbf{AI} were
+written in AI Studio.
+
+% =====================================================================
+\section{Level up — the AI surfaces}
+% =====================================================================
+Four of the five screens in this group talk to a language model. What that model is depends on
+how your instance is configured (Settings $\rightarrow$ AI and Features). Without a real
+provider they do not vanish — they degrade, and each one says so on screen rather than quietly
+handing you something worse. \S\ref{sec:faq-ai} explains exactly what degrades.
+
+\subsection{Chat}
+A plain conversation with the configured model. This is the one AI surface that is \emph{not}
+grounded in a specific problem or lesson: ask it anything.
+
+\begin{itemize}
+  \item \textbf{New chat} starts a thread; threads are saved automatically and listed in the
+        left rail, so you can come back to one days later.
+  \item Threads can be renamed and deleted from that rail.
+  \item Enter sends, Shift+Enter adds a line.
+  \item The chip in the header names the provider and model actually answering you.
+\end{itemize}
+
+If no real model is configured, Chat tells you immediately rather than letting the first send be
+how you find out — and a failed turn is never written into your history as if the model had said
+something.
+
+\subsection{AI Mentor}
+The mentor helps you solve a problem \emph{without} solving it for you. It works out the full
+solution privately, then hands you only as much of it as the level you asked for allows.
+
+\subsubsection*{Asking for a hint}
+Pick a \textbf{platform} and type a \textbf{problem ID} — a Codeforces problem code, a LeetCode
+slug, a number, or simply a URL. Or pick \textbf{Custom question} and paste the full problem
+text, and the mentor hints from exactly what you pasted. Then pick a \textbf{hint level} and
+press the button.
+
+\subsubsection*{The hint ladder}
+The six levels are a ladder, and each rung is derived from the same private solution, so they
+never contradict each other.
+
+{\small
+\begin{longtable}{@{}p{1.3cm}p{4.6cm}p{8.4cm}@{}}
+\toprule
+\textbf{Level} & \textbf{What it gives} & \textbf{Use it when} \\ \midrule
+\endhead
+L0 & Restates the problem in plain terms and pins down the constraints. No approach at all. & You have read the statement twice and still are not sure what is being asked. \\
+L1 & Names only the broad \emph{family} of ideas the problem lives in. No algorithm, no data structure. & You understand the question but have no idea where to start looking. \\
+L2 & Nudges toward the right data structure or the invariant to maintain. Still no full algorithm. & You have a direction but cannot see what to keep track of. \\
+L3 & The algorithm skeleton at a high level; the logic is left for you to fill in. & You know roughly what to do and want the shape confirmed before you commit. \\
+L4 & Reads \emph{your} code and points at the specific bug or missing case — without rewriting it. & You have an attempt that is wrong and you cannot see why. Attach your code first. \\
+L5 & The full worked solution. A deliberate, gated reveal. & You are done fighting and want to learn the solution properly. \\
+\bottomrule
+\end{longtable}}
+
+\noindent Two things are worth knowing. First, L0 and L1 are held to their promise
+mechanically, not just asked politely: a rung that names a concrete algorithm or data structure
+at those levels is replaced, because naming the mechanism at L0 hands over the answer and is the
+single worst way this feature can fail you. Second, \textbf{follow-ups stay at the same level} —
+asking ``can you clarify?'' after an L1 hint gets you a clearer L1 hint, not an L2 one. To go
+deeper you raise the level yourself, on purpose.
+
+Taking an L5 reveal is recorded, and the problem is added to your revision ladder — you will be
+asked to come back to it.
+
+\subsubsection*{The rest of the screen}
+\begin{itemize}
+  \item \textbf{Learner profile} — a summary of how you solve, and your strong topics.
+  \item \textbf{Attach your code} — the fold-out box under the ask form. Required for L4 to be
+        useful.
+  \item \textbf{Suggested problems} — picks across all your connected platforms.
+  \item \textbf{Revisions} — what is due for review, each with the reason. \emph{Got it} pushes
+        it further out; \emph{Again} brings it back sooner.
+  \item \textbf{Chat history} — only the conversations you saved with \emph{Save to history}.
+        You can reread, continue or delete them. If you would rather keep everything
+        automatically, turn on \emph{Auto-save AI-mentor exchanges} in Settings.
+\end{itemize}
+
+\subsection{AI Studio}
+Where you make your own content. Choose a \textbf{kind} — lesson, quiz, practice questions, web
+resources, a written article, a code exercise, or a Cyber Range lab — then the fields for that
+kind appear: domain, language, category, lab type, topic, difficulty and count. Type a topic and
+press \textbf{Generate}.
+
+Jobs run one at a time and appear in the \textbf{Jobs} list with a live status, what they
+produced, and a link to open the result. A failed job says why, in full.
+
+\begin{infobox}
+Generated \textbf{labs are auto-exploited before they are published}. If the automated check
+cannot actually capture the flag, the lab is rejected rather than shipped — you should never be
+handed a security challenge that has no solution. This is why a lab takes a minute or two rather
+than seconds.
+\end{infobox}
+
+\subsubsection*{Concept diagram}
+Describe something you want to understand and get a drawn picture of it. Diagrams you have drawn
+are kept in a strip below, newest first, each downloadable as an SVG or as its LaTeX source.
+Drawing a diagram from this card does not modify any article; it is a picture to keep. To attach
+one to a lesson, use \emph{Add a diagram} on the lesson itself.
+
+\subsubsection*{Ask the Library}
+At the top of AI Studio, when enabled, sits \textbf{Ask the Library}: a question answered
+\emph{only} from your own content — your lessons, labs, resources and problems — with numbered
+citations you can click through to the source. \textbf{Search} does the same lookup without the
+answer, returning matching items and their scores. Both need a real AI provider; the card is
+hidden entirely when the feature is switched off, rather than offered and then refused.
+
+\textbf{What it will and will not answer.} Ask it about anything your library covers and it
+answers from the passages themselves, citing them. Ask it something your library has no material
+on and it says so — ``nothing in your library explains that'' — with the score of the closest
+passage it found, rather than assembling a confident-sounding answer out of the least-unrelated
+pages it happens to hold. Between those two cases sits a narrow band where it will show you what it
+found and tell you the passages do not bear on your question; the citations are there so you can
+judge for yourself.
+
+\begin{infobox}
+\small \textbf{Practice problems are cited, never used as evidence.} A problem is indexed by its
+name and tags, so it can illustrate an answer that is already grounded in a lesson — but a problem
+title cannot explain anything, and at most two of the six citation slots are ever given to
+problems. If a question can only be matched to problems, that counts as \emph{not covered}.
+\end{infobox}
+
+\textbf{Expect it to take about a minute} if you are running a local model. A full answer is
+roughly a thousand words of writing, and a model running on your own GPU produces those at reading
+speed rather than instantly. The panel counts the seconds while it works so you can tell the
+difference between thinking and hanging; a hosted provider answers in a few seconds instead.
+
+\textbf{If it says it has nothing and you believe otherwise}, the usual cause is that the material
+is there but not yet \emph{indexed}: embeddings are built by a background pass that runs every ten
+minutes, and freshly generated lessons join the index on its next sweep. Settings $\rightarrow$
+System shows whether embeddings are available at all. A question phrased in the library's own
+vocabulary also matches better than one phrased around it.
+
+\subsection{Cyber Range}
+Your security home: learn here, track your security platforms, then attack the labs.
+
+\begin{itemize}
+  \item \textbf{Counters} — labs solved, points, flag streak, and how many cyber platforms you
+        have connected.
+  \item \textbf{Platform chips} — CTFtime, TryHackMe and Hack The Box, if connected. If none
+        are, a banner points you at the learning tracks first.
+  \item \textbf{Lab activity} — a heatmap of your captured flags, kept separate from your coding
+        streak by default.
+  \item \textbf{Upcoming CTFs} — from CTFtime, when a team is connected.
+  \item \textbf{Learning paths} — the security tracks, so you understand a class of bug before
+        you go and exploit one.
+  \item \textbf{Challenge labs} — grouped by category: web exploitation, cryptography,
+        forensics, reverse engineering, mobile/Android, binary and logic exploitation, network
+        and protocols, recon and enumeration, OSINT, steganography, cloud misconfiguration, and
+        more. Each tile shows difficulty, points, whether it is \emph{guided} or
+        \emph{practice}, and whether you have solved it.
+\end{itemize}
+
+A \emph{guided} lab shows the walkthrough; a \emph{practice} lab gates the solution and expects
+you to work it out. Starting a lab spins up an isolated throwaway container and gives you a URL
+to attack; \textbf{Running} at the top lists anything currently up, with a Stop button. Submit
+the flag on the lab page to score it.
+
+\begin{infobox}
+The labs are \emph{intentionally vulnerable}. They run in isolated, disposable containers and
+exist for authorised learning and CTF practice. Nothing you learn there licenses you to point it
+at a system you do not own.
+\end{infobox}
+
+% =====================================================================
+\section{Interview mode}\label{sec:interview}
+% =====================================================================
+Interview mode is a mock technical interview: proctored, timed, and evaluated honestly. It is
+the most involved screen in Praxis, so this chapter covers it end to end.
+
+The reason it exists is that solving problems alone does not prepare you for being watched while
+you solve one. An interview is a different skill — thinking out loud, asking the right
+clarifying question, committing to an approach and defending it, handling a follow-up you did
+not expect. This is where you practise that part.
+
+\subsection{The pre-flight brief}
+You are never dropped straight into a problem. The first thing you see is a briefing card, and
+it is there for two reasons: to let you choose what kind of round you want, and to make you
+\emph{commit} before it starts. A real interview or contest has that moment of commitment, and
+it is a large part of what makes the pressure feel real. You cannot press \emph{Begin} until you
+tick the acknowledgement.
+
+The brief states the four rules plainly:
+
+\begin{itemize}
+  \item \textbf{Focus mode.} The interview takes over your screen in full-screen. The sidebar
+        and everything else are hidden, like a real remote interview.
+  \item \textbf{Leaving is recorded.} Switching tabs or exiting full-screen is logged and shown
+        on your scorecard. Interviewers notice when you look things up.
+  \item \textbf{Hints cost you.} Every hint is counted and weighed in the score.
+  \item \textbf{The scorecard is blunt.} It rates correctness, approach and communication out of
+        ten and names exactly what you got wrong. It will not flatter you.
+\end{itemize}
+
+\subsection{Proctored focus mode, and what is recorded}
+When the interview starts, Praxis goes full-screen and hides its own chrome. Two things are
+counted from that moment:
+
+\begin{itemize}
+  \item \textbf{tab switches} — every time the page loses focus, and
+  \item \textbf{full-screen exits} — every time you leave full-screen.
+\end{itemize}
+
+A meter in the interview header shows \emph{focused} or the current number of integrity flags,
+so nothing on the scorecard is a surprise. Leaving triggers a warning the moment it happens, and
+attempting to navigate away asks whether you want to abandon the interview — abandoning ends the
+session with no scorecard and saves nothing.
+
+The clock is a wall clock derived from when you started, so refreshing does not reset or pause
+it. If the tab crashes or you reload, Praxis stops you on next load with a resume prompt and
+puts you back in the room with the transcript intact and the clock where it should be.
+
+\begin{infobox}
+Nothing is captured beyond those two counts and the elapsed time. There is no camera, no
+microphone, no keystroke log. The point of ``proctoring'' here is the pressure it creates, not
+surveillance — but the counts are real, and they do reach the scorecard.
+\end{infobox}
+
+\subsection{Choosing a format}
+The \textbf{Format} dropdown has three options.
+
+\begin{itemize}
+  \item \textbf{Auto — interviewer decides.} The default. Praxis picks whichever fits the
+        problem it draws.
+  \item \textbf{Coding round (run + judge).} You get a judged exercise, a real editor, custom
+        stdin, a \emph{Run} button and a \emph{Submit} button that runs your code against hidden
+        tests. The pass count feeds into your score.
+  \item \textbf{Whiteboard (explain, no run).} You get the problem statement and a scratch pad
+        for notes and pseudocode. Nothing executes. The interviewer can see what you write and
+        it counts toward your evaluation — this round is about how you think, not whether you
+        can get a compiler to agree with you.
+\end{itemize}
+
+Your choice is remembered for next time.
+
+\subsection{Choosing a target}
+The first field in the brief is where problems come from. Which of the two choosers you see is a
+preference in \textbf{Settings $\rightarrow$ AI and Features $\rightarrow$ Interview}, so the
+brief stays a short form instead of making you re-answer a mode question before every single
+round. The hint under the field always tells you where to go to switch.
+
+\subsubsection*{Platform mode (the default)}
+\textbf{Draw problems from} lets you pick Codeforces, LeetCode, AtCoder or GeeksforGeeks —
+or \textbf{Random}, which picks among the platforms \emph{you} have connected. Random is the
+honest default: it stops you unconsciously steering toward the site whose style you already find
+comfortable.
+
+\subsubsection*{Company mode}
+Switch the Settings option to \emph{Companies} and the field becomes \textbf{Interviewing at},
+listing employers you can target. The roster is real: it comes from GeeksforGeeks' own company
+tags, which are published openly. Amazon has 602 tagged problems, Microsoft 413, Google 174,
+Flipkart 162, Adobe 153, Facebook 51.
+
+Two things about that roster are worth knowing, because they show up in what you get:
+
+\begin{itemize}
+  \item \textbf{Some companies are tagged under an old name.} Meta's problems are still tagged
+        \emph{Facebook} at the source, so that is the entry you will find.
+  \item \textbf{Not every company has tagged problems.} When one does not, Praxis does not
+        quietly serve you a generic problem and call it that company's interview. Instead it
+        writes a problem in that company's actual interview style, using a factual profile of
+        how they run their loop — the topics they lean on, their round structure, and the kind
+        of follow-up they push on. Profiles exist for Amazon, Google, Microsoft, Facebook,
+        Apple, Bloomberg, Goldman Sachs, Uber, Samsung, Zoho, TCS and Flipkart. The room tells
+        you which of the two you got: a chip reads either \emph{tagged} or \emph{written in
+        their style}.
+\end{itemize}
+
+\begin{infobox}
+Praxis deliberately does not use LeetCode company tags. LeetCode gates them behind Premium, and
+asking for them anonymously returns \emph{nothing} while still reporting success — a failure
+mode that would silently give you an empty, meaningless company filter. The public datasets that
+circulate are scraped copies of that Premium data, mostly with no licence at all, and at least
+one widely used mirror has a visibly corrupt acceptance column. GeeksforGeeks publishes its own
+tags first-party, so that is what is used.
+\end{infobox}
+
+\subsection{The level selector (L1--L5)}
+The slider under the target and format fields is the most consequential control on the screen.
+It does two jobs at once: it decides \emph{which problem} you are asked, and \emph{how far that
+problem is rewritten}.
+
+{\small
+\begin{longtable}{@{}p{2.5cm}p{5.4cm}p{6.4cm}@{}}
+\toprule
+\textbf{Level} & \textbf{What you get} & \textbf{Who it is for} \\ \midrule
+\endhead
+\textbf{L1 Warm-up} & A clean, well-known problem, asked exactly as written. Not rewritten at all. & A first run, or a day when you want to practise the \emph{interview}, not the problem. \\
+\textbf{L2 Screening} & Phone-screen calibre, lightly reworded so a memorised answer does not just fall out. & Preparing for a first-round screen. \\
+\textbf{L3 Standard} & A solid medium with one constraint changed, so the textbook approach needs adapting. Prefers problems fewer than about 55\% of attempts solve. & The default, and the right choice for most people most of the time. \\
+\textbf{L4 Senior} & Hard, low-acceptance problems (under roughly 42\%), reframed enough that the naive algorithm breaks. & Senior loops, or when L3 stopped being uncomfortable. \\
+\textbf{L5 Staff} & The hardest, least-solved problems (under roughly 35\%), restructured — plus a follow-up extension raised mid-round. & Staff-level loops, and deliberate punishment. \\
+\bottomrule
+\end{longtable}}
+
+\noindent The acceptance figures are the honest signal here, and they are why the level is more
+than a difficulty label. A problem labelled ``Medium'' that only 28\% of attempts solve is a
+problem whose obvious idea fails — which is exactly what a senior round is testing. The
+difficulty label alone cannot express that.
+
+Those ceilings are a \emph{preference}, not a hard filter. If nothing that hard is available for
+your target, you get the hardest thing that is, rather than an error — an interview that refuses
+to start is worse than an interview that is slightly easier than you asked for. For the same
+reason, an unusable level value falls back to L3 instead of failing.
+
+Two smaller details you may notice. Codeforces and AtCoder problems carry no acceptance figure,
+because neither site publishes one; they publish a calibrated \emph{rating} instead, which is a
+better hardness signal, and that is what is used for them. And problems with no acceptance data
+are ranked \emph{last} when sorting by hardness, not first — ``we don't know'' must never
+masquerade as ``hardest''.
+
+Your chosen level is remembered between sessions.
+
+\subsection{What a ``rewritten variant'' means}
+From L2 upward, the problem you are handed is not the original. A model rewrites it into a
+genuine variant: different framing, different constraints, a different question about the same
+underlying structure. The point is that a memorised solution should not drop straight in, while
+the problem stays fair, self-contained and solvable.
+
+This matters because the alternative is worthless practice. If you have seen the canonical
+problem before, being asked it again tests your memory, not your thinking — and a real
+interviewer rarely asks the canonical version anyway. They ask a cousin of it.
+
+A chip at the top of the problem says which you got: \textbf{rewritten variant of \emph{X}}, or
+\textbf{original problem}. If a variant was wanted but could not be produced — no real AI
+provider, or the model failed — the room says so, plainly, rather than passing the textbook
+problem off as a variant. That is the single most useful thing to know about the round you are
+sitting, since a memorised answer might now work.
+
+\subsubsection*{What a twist is not}
+A twist is never a complexity budget bolted onto the statement. No interviewer writes ``now do
+it in $O(1)$ extra space'' into the problem text; they ask the question, and if they want to
+push on efficiency they raise it out loud after you have committed to an approach. So that
+follow-up is handed to the \emph{interviewer} to raise mid-round, and is deliberately kept out of
+the statement you read.
+
+\subsubsection*{Why a coding round keeps the original wording}
+Judged coding rounds are never rewritten. Their hidden tests belong to the original statement,
+so a rewritten prompt would fail correct code — you would solve exactly the problem you were
+shown and be told you were wrong. In a coding round the level still does its first job: it picks
+a harder exercise. The twisting happens verbally, from the interviewer, during the round. A note
+in the room says exactly this when you are at L2 or above.
+
+\begin{infobox}
+\textbf{A known limitation.} The built-in judged-exercise pool is finite — 58 exercises after
+the August expansion (22 beginner, 24 intermediate, 12 advanced, including the new SQL, bash
+and C sets), with a few near-duplicates among the older ones. At high levels a coding round
+can therefore repeat. Whiteboard rounds draw from your platforms and do not have this
+limit, and you can add your own exercises in AI Studio.
+\end{infobox}
+
+\subsection{Inside the room}
+The interview is its own space, not another dashboard page.
+
+\begin{itemize}
+  \item \textbf{Header} — whether this is a coding or whiteboard round, the problem title, the
+        focus meter, the elapsed clock, \textbf{End} and \textbf{Finish \& evaluate}.
+  \item \textbf{Interviewer panel} (left) — the conversation, with your hint count in the
+        corner. Type into the box to think out loud, ask a clarifying question, or explain where
+        you are going. Enter sends, Shift+Enter breaks the line.
+  \item \textbf{Your work} (right) — in a coding round, the problem, the samples, a full editor
+        with a language selector, custom stdin, \emph{Run} and \emph{Submit} against the hidden
+        tests. In a whiteboard round, the problem statement and a pad for notes and pseudocode.
+  \item \textbf{Provenance chips} above the problem — the level, the company if you targeted
+        one, and whether this is a rewritten variant.
+\end{itemize}
+
+The problem statement is rendered \emph{in the room}. This is deliberate: it used to be a title
+and an ``Open problem'' link, which meant reading the question required leaving full-screen —
+and the proctor then counted that against you. The external link now appears only in the rare
+case where the statement could not be loaded, and it comes with a warning about what leaving
+costs you.
+
+\subsection{Hints, and what they cost}
+\textbf{Ask for a hint} in the interviewer panel gets you a nudge. Each one increments a counter
+that is visible in the panel throughout and appears on your scorecard, where it is weighed. This
+is not a punishment mechanic; it is the same arithmetic a real interviewer does. Ask when you
+are genuinely stuck — being stuck and silent scores worse than being stuck and asking a good
+question.
+
+If the interviewer fails to respond — a network problem, a model that is down — the turn is
+rolled back and your message is put back in the box. A failed turn is never inserted into the
+transcript as dialogue the interviewer never said, and never graded.
+
+\subsection{Reading the scorecard}
+\textbf{Finish \& evaluate} ends the round, leaves full-screen and produces the report.
+
+\begin{itemize}
+  \item \textbf{Verdict} — \emph{strong}, \emph{mixed} or \emph{weak}, at the top.
+  \item \textbf{Four bars out of ten} — \textbf{Correctness} (did you get to a right answer),
+        \textbf{Approach} (was your reasoning sound and did you consider complexity and edge
+        cases), \textbf{Communication} (could an interviewer follow you), and \textbf{Overall}.
+  \item \textbf{Session integrity} — how many times you left the tab, how many times you exited
+        full-screen, and how many hints you took. Real interviewers weigh this, so it is stated
+        rather than hidden.
+  \item \textbf{Feedback} — a written paragraph.
+  \item \textbf{What to fix} — the specific things you got wrong. This is the part worth
+        rereading.
+  \item \textbf{Strengths} — what you did well.
+  \item The header chip names who evaluated you and the elapsed time, plus your judge result if
+        it was a coding round.
+\end{itemize}
+
+If your instance has no real AI provider, the scorecard says so in a banner and explains what it
+did instead: an offline heuristic that reads your transcript for discussion of complexity, edge
+cases and data structures, and penalises low effort — an empty attempt scores about 2 out of 10.
+It is honest about being coarse. Connect a real model for a nuanced evaluation.
+
+\textbf{New interview} at the bottom returns you to the brief.
+
+% =====================================================================
+\section{Settings}
+% =====================================================================
+Settings is split into six sections, listed down the left. Each one has a single job.
+
+{\small
+\begin{longtable}{@{}p{3.1cm}p{11.4cm}@{}}
+\toprule
+\textbf{Section} & \textbf{What it is for} \\ \midrule
+\endhead
+Platforms & Connect the sites you practise on so Praxis can track your real activity. \\
+Profiles & Separate learners, each with their own platforms, history and progress. \\
+Stylings & How Praxis looks and lays out — navigation, theme, reading width, problem sources and code. \\
+Notifications & Get told about a contest before it starts, on whichever channel you actually read. \\
+AI \& Features & Which model answers you, which AI features are on, and what a mock interview draws from. \\
+System & Provider, deployment profile and storage — what this instance is running. \\
+\bottomrule
+\end{longtable}}
+
+\subsection{Platforms}
+Lists everything you have connected, each row showing the handle, solved count, current rating,
+and when it last synced. A red dot means the last sync failed.
+
+\begin{itemize}
+  \item \textbf{Sync all} — refetch every platform now.
+  \item \textbf{Fetch code} — import the source code of your past submissions, where the
+        platform allows it. AtCoder makes submission source public, so no credentials are
+        needed; Codeforces needs the cookies described below.
+  \item \textbf{Add cookie} / \textbf{Add login} — optional, per platform, explained below.
+  \item \textbf{Disconnect} — removes the platform.
+  \item Under each row, a progress line shows how far back the importer has reached.
+\end{itemize}
+
+\subsubsection*{What a cookie actually buys you}
+Nothing you can see on the Dashboard. Solved counts, ratings, the full activity heatmap and your
+contest history all sync from a username alone, on every supported platform. A cookie or login
+adds one capability: importing your own submissions \emph{with their source code}, which is what
+lets the AI Mentor's L4 level read your actual attempt and point at the bug in it.
+
+\begin{itemize}
+  \item \textbf{AtCoder} — never needs anything. Username alone syncs everything, source code
+        included.
+  \item \textbf{LeetCode} — username alone syncs your complete history: every year of the
+        heatmap, solved counts, contest ratings, and your latest submissions in detail. The
+        \code{LEETCODE\_SESSION} cookie is only needed to import every individual past
+        submission with its code.
+  \item \textbf{Codeforces} — handle alone syncs submissions with verdicts, tags and ratings,
+        the rating graph and contests. Source code sits behind Cloudflare, so importing it
+        needs two cookies (\code{cf\_clearance} and \code{JSESSIONID}) pasted from a logged-in
+        Codeforces tab in Chrome. Note that \code{cf\_clearance} expires every 30--60 minutes,
+        so re-paste it when code stops importing.
+  \item \textbf{GeeksforGeeks} — username alone syncs your full heatmap, your complete
+        solved-problem history with dates, and your coding score. Only source-code import needs
+        the email and password you log in with; they are stored encrypted and used solely to
+        fetch your own submissions.
+  \item \textbf{CodeChef} and \textbf{GitHub} — username only.
+  \item \textbf{TryHackMe} — public stats by username; a cookie adds detail.
+        \textbf{Hack The Box} needs an App Token from your HTB profile to read your machines and
+        rank. \textbf{CTFtime} takes a team ID.
+\end{itemize}
+
+\subsection{Profiles}\label{sec:set-profiles}
+More than one person can use the same Praxis instance, or you can keep separate profiles for
+separate goals. Each profile has its own platforms, history and progress. The list shows every
+profile with its submission and platform counts; \textbf{Switch} changes the active one — which
+is also what the avatar control in the top bar does — and \textbf{New profile} creates one.
+Deleting a profile removes its data.
+
+\subsection{Stylings}\label{sec:set-stylings}
+\subsubsection*{Navigation}
+\textbf{Side rail} keeps every section one click away and collapses to icons; \textbf{Top bar}
+turns each group into a dropdown and hands the full height back to your content. Choose by
+screen shape: a side rail suits a wide monitor, a top bar suits a short one.
+
+\subsubsection*{Appearance}
+\textbf{Theme} — dark (the default) or light. \textbf{Content width} — \emph{Comfortable} for
+narrower columns and easier long reads, \emph{Wide} for the default, \emph{Full bleed} to use
+every pixel.
+
+\subsubsection*{Problem sources}
+Where your suggested problems come from. \textbf{Equal share} makes every connected platform
+equally likely to supply each suggestion — best for finding gaps. \textbf{My priorities} reveals
+a weight slider per platform: a platform at $\times 3$ supplies three times as many problems as
+one at $\times 1$, and a weight of zero excludes it entirely. Be aware that narrowing your
+sources also narrows what you discover.
+
+\subsubsection*{Code}
+\textbf{Preferred language in articles} sets which tab opens by default in the multi-language
+code blocks in lessons. \textbf{Syntax highlighting in the editor} colours keywords, strings and
+comments as you type in the Code Lab and the interview pad; turn it off if you prefer plain
+text.
+
+\subsection{Notifications}
+Praxis watches the contest calendars of every platform you have connected, and tells you when
+one you could enter is about to start — so a round does not go by because you were heads-down in
+an editor.
+
+\subsubsection*{Channels}
+Each channel can be switched on independently, and any channel that is unavailable on your
+instance says \emph{why} rather than offering a dead toggle.
+
+\begin{itemize}
+  \item \textbf{Console} — always available.
+  \item \textbf{Telegram} — needs a bot configured on the server. When one exists, the setup
+        steps are shown: find the bot in Telegram, send it \code{/start} (a bot cannot message
+        you first, so that one message is what permits it to reply), then press \textbf{Find me}
+        and pick your name — which stores your chat id so you never have to look the number up.
+  \item \textbf{Email} — enter the address to send to. If the instance has no mail server
+        configured, the screen says so, because an address alone will not send anything.
+  \item \textbf{Mobile push} — install the Praxis mobile app and open it once while signed in;
+        it registers itself here. Registered devices are listed.
+\end{itemize}
+
+\subsubsection*{How far ahead}
+Pick one or more lead times; a reminder is scheduled at each. Two is usually right: one the day
+before, to clear your evening, and one just before it starts.
+
+\textbf{Send a test} fires a test on every channel you have switched on and reports each one
+separately, so you find out now rather than the morning of a contest.
+
+\subsection{AI \& Features}
+\subsubsection*{Model configuration}
+The line at the top says what is \emph{actually} running right now, and whether that came from
+this screen or from the instance's configuration. Below it:
+
+\begin{itemize}
+  \item \textbf{AI provider} — inherit the instance default, or choose \emph{Heuristic}
+        (offline, no model), \emph{Ollama} (local models), \emph{Anthropic} (Claude, cloud), or
+        an \emph{OpenAI-compatible endpoint}.
+  \item \textbf{Model} — the model name; leave blank to inherit.
+  \item \textbf{Endpoint} — shown only for the providers that need one.
+\end{itemize}
+
+Changes apply live, with no restart. If a provider cannot be used, Praxis falls back to the
+heuristic — and the ``Running now'' line always tells you the truth about what is active, rather
+than what you asked for.
+
+\subsubsection*{AI features}
+\begin{itemize}
+  \item \textbf{Ask the Library} — grounded question-answering over your own lessons, labs and
+        resources, with citations, in AI Studio. On by default.
+  \item \textbf{Explain-Back (Feynman check)} — the explain-it-back box on every lesson. On by
+        default.
+  \item \textbf{LLM tag cross-check} — runs the model over your solved problems to reconcile
+        each one's topic tags against a second opinion, which sharpens Coverage accuracy across
+        LeetCode, GeeksforGeeks, Codeforces and the rest. Marked \emph{GPU-heavy} because it is;
+        it shows how many problems are still queued to check.
+\end{itemize}
+
+All three need a real provider and are disabled, with the reason shown, when none is configured.
+Turning the first two off is a legitimate way to reduce how much work the model does.
+
+\subsubsection*{Interview}
+Chooses what a mock round draws from: \textbf{Platforms} (Codeforces, LeetCode, AtCoder or
+GeeksforGeeks, or any of them at random) or \textbf{Companies} (an employer's actually-tagged
+problems, or a problem written in their interview style). This is the switch referred to from
+the interview brief. The \emph{level} is not set here — it is chosen per round on the interview
+screen itself, because it is a per-round decision.
+
+\subsubsection*{Mentor \& tracking}
+\begin{itemize}
+  \item \textbf{Auto-save AI-mentor exchanges} — keep every mentor hint in your history
+        automatically. Off by default: otherwise hints are kept only when you press \emph{Save
+        to history}.
+  \item \textbf{Count Cyber Range labs in my streak} — merge lab activity into your main
+        dashboard streak and heatmap. Off by default, so security practice does not mix with
+        your DSA and CP activity.
+\end{itemize}
+
+\subsection{System}
+Read-only. Shows the AI provider and model in use, whether embeddings are available, the
+deployment profile, and which database server this instance is on. Useful when reporting a
+problem to whoever runs your instance.
+
+% =====================================================================
+\section{The mobile app}
+% =====================================================================
+The Praxis mobile app is a companion, not a replacement. It has four tabs:
+
+\begin{itemize}
+  \item \textbf{Today} — your daily plan, glanceable, and the tab built to work \emph{offline}.
+        It reads from a local cache, so it renders on a train with no signal, and ticking an
+        item offline is queued and synced when you reconnect. ``Open the full plan'' hands off
+        to the full analysis.
+  \item \textbf{Learn} — a hub into the content-heavy screens: articles with their figures and
+        language tabs, the Code Lab, Practice, Interview, contest analysis and the Cyber Range.
+        These are the web screens, shown without the surrounding chrome, because they are
+        already correct and reimplementing a markdown renderer and a judge on a phone would buy
+        nothing.
+  \item \textbf{Contests} — the upcoming feed, and where a push reminder lands.
+  \item \textbf{Profile} — device registration for push, notification channels, and switching
+        between learner profiles.
+\end{itemize}
+
+Open the app once while signed in and it registers itself for push; it will then appear under
+\emph{Mobile devices} in Notifications on the web.
+
+% =====================================================================
+\section{Troubleshooting \& FAQ}
+% =====================================================================
+\subsection{Some AI features say they need a ``real provider''}\label{sec:faq-ai}
+Praxis can run with no language model at all. When it does, it uses a built-in heuristic: no
+model, no network, no cost. That is a genuine mode, not a broken one — but it cannot do
+everything, and Praxis is deliberate about saying which is which instead of quietly returning
+something worse.
+
+\begin{itemize}
+  \item \textbf{Refuses outright, and says so.} Chat tells you up front that no model is
+        configured rather than letting your first message be how you find out. \emph{Ask the
+        Library} and \emph{Explain-Back} are toggled off and disabled, with the reason shown.
+        \emph{LLM tag cross-check} is likewise unavailable.
+  \item \textbf{Degrades, and labels itself.} The AI Mentor still gives you a hint ladder, but
+        the rungs are generic rather than derived from your specific problem. A generated
+        editorial is a template and says so. The interview scorecard is produced by an offline
+        heuristic that reads your transcript for discussion of complexity, edge cases and data
+        structures — the banner on the scorecard explains exactly this.
+  \item \textbf{Cannot happen at all.} Level-scaled interview variants need a model. At L2 and
+        above with no provider, you get the original problem and the room \emph{tells} you that
+        a variant could not be produced, rather than implying you are sitting a rewritten one.
+  \item \textbf{Unaffected.} Everything that is not AI: tracking, sync, the heatmap, coverage,
+        contests, the roadmap and daily plan, the judged Code Lab, practice tests, resources and
+        the Cyber Range labs all work exactly the same.
+\end{itemize}
+
+To change this, set a provider in Settings $\rightarrow$ AI and Features. Ollama runs models
+locally on your own hardware; Anthropic runs in the cloud and needs an API key configured on the
+server.
+
+\subsection{LeetCode only shows a handful of recent submissions}
+LeetCode publishes a limited window of recent submissions to anyone not signed in — roughly the
+last twenty. Everything else about your LeetCode account is fully public and syncs completely:
+your true all-time solved count, every year of your heatmap, your contest rating history.
+
+So the counters and the heatmap are right; it is only the per-submission \emph{list} that is
+short. If you want your full submission history imported with source code — which is what the
+AI Mentor needs to review your own code — add your \code{LEETCODE\_SESSION} cookie in Settings
+$\rightarrow$ Platforms. If you do not care about that, you lose nothing by skipping it.
+
+\subsection{My first sync did not show my whole history}\label{sec:faq-history}
+That is expected, and it converges on its own.
+
+Pressing \textbf{Sync} runs a \emph{quick} pass: it fetches a bounded number of recent
+submissions per platform so that the button returns in seconds rather than minutes. A separate
+background job then walks backwards through your history in resumable chunks across scheduled
+runs, and keeps going until it reaches the end. A long Codeforces career can take several passes
+to pull in completely.
+
+You can watch this happen: Settings $\rightarrow$ Platforms shows a progress line per platform
+telling you how far back the importer has reached. Your solved counts and heatmap do \emph{not}
+wait for it — those come from each platform's own public figures and are correct from the first
+sync. What fills in over time is the per-submission detail underneath them, which is what
+Coverage and the topic analytics get richer from.
+
+\begin{infobox}
+If the numbers look stuck rather than slow, check Settings $\rightarrow$ Platforms for a red dot
+on the platform row: a failed sync is reported there, not silently swallowed.
+\end{infobox}
+
+\subsection{The interview said ``original problem'' when I asked for L4}
+That is the honesty mechanism working. A variant was wanted but could not be produced — usually
+because no real AI provider is configured, occasionally because the model failed to return a
+usable rewrite. You are told because it changes what you are being tested on: if you have seen
+that problem before, a memorised answer may now work, and you deserve to know that before you
+sit the round rather than after.
+
+\subsection{My coding round was not rewritten even at L5}
+Correct, and deliberate. Judged coding rounds keep the original statement because the hidden
+tests belong to it — a rewritten prompt would fail code that correctly solves the problem you
+were shown. The level still selects a harder exercise, and the interviewer raises the variations
+verbally during the round. Choose \emph{Whiteboard} in the format dropdown if you specifically
+want a rewritten statement.
+
+\subsection{The scorecard flagged me for leaving the tab and I only checked the time}
+It cannot tell the difference, and neither can a real interviewer. The count is reported as a
+fact, next to your hint count, for you to weigh — it is not subtracted mechanically from your
+score. The meter in the interview header shows the current count live, so you always know where
+you stand before the scorecard appears.
+
+\subsection{Coverage says a topic is untouched, but I have solved problems on it}
+Coverage is computed from the topic tags of the problems you have solved. Codeforces tags
+everything, so it is accurate there. LeetCode and AtCoder do not expose tags on submissions, so
+a history concentrated on those sites can under-report until the problems are enriched with
+tags. Turning on \emph{LLM tag cross-check} in Settings $\rightarrow$ AI and Features gets the
+model to reconcile those tags in the background; it needs a real provider and is GPU-heavy, so
+it is off by default.
+
+\subsection{A generated lab was rejected}
+A lab is auto-exploited before it is published: if the automated check cannot capture the flag,
+the lab is not shipped. This is intentional — a security challenge with no working solution
+wastes far more of your time than a rejected job does. The Jobs list in AI Studio shows the
+reason in full. Trying again, or rewording the topic slightly, usually produces one that
+validates.
+
+\subsection{I refreshed during a timed test and lost my place}
+You should not have. Timed tests and interviews are mirrored as you work, and the next time
+Praxis loads it offers to resume, with the clock where it should be. If you chose
+\textbf{Discard} at that prompt, the session is gone — that is what the button does. Note that an
+\emph{untimed} practice paper is not preserved across navigation: with no clock there is nothing
+to escape, so walking away simply abandons it.
+
+\subsection{The profile control in the top bar is blank}
+It should not be — a bug that left it empty has been fixed. If you still see it blank, the most
+likely cause is that the instance could not reach its database; Settings $\rightarrow$ System
+shows which server it expects, which is the useful thing to report.
+
+\end{document}

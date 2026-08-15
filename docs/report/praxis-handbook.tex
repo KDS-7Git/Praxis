@@ -100,17 +100,25 @@ single dark, coder-native dashboard and layers learning and coaching on top.
         activity heatmap, and streaks across every connected platform.
   \item \textbf{Daily Plan} — a generated ``today'' track: a focus topic, problems to solve
         (from \emph{all} connected platforms), spaced-repetition revisions due, an article to
-        read, and a practice drill; with a per-day checklist.
+        read, and a practice drill; with a per-day checklist. A \emph{Skill track} card adds
+        lessons from the focused skill roadmaps, ticked by observed completion rather than by hand.
   \item \textbf{Topic Coverage} — a canonical 28-topic DSA/CP curriculum scored
         strong/learning/weak/never-touched, computed from the topic tags of solved problems
         (with automatic tag enrichment for platforms that don't tag submissions).
+  \item \textbf{Skill roadmaps} — a curriculum-driven roadmap for \emph{every} learn domain,
+        not just DSA/CP: overall position (``you are here'') and a projected finish date at
+        your pace, per-track stages, this-week and this-month slices — computed live from
+        lesson/quiz/practice/exercise/lab progress; only the focus choice and pace persist.
   \item \textbf{Contests} — an aggregated upcoming-contest feed plus a \emph{Contest coach}
         (recent participation, the next contest to attend, and a rating-matched virtual round
         for timed practice).
-  \item \textbf{Learn} — practical tracks (DSA, OS, DBMS, CN, OOP, languages, security) with
-        lessons, quizzes, and a matched code exercise per lesson.
+  \item \textbf{Learn} — 43 fully self-contained practical tracks across 14 domains
+        (693 lessons: DSA, core CS subjects, OS, DBMS, CN, OOP, languages, security, web,
+        DevOps, AI/ML, aptitude, developer tools) with lessons, quizzes, and a matched code
+        exercise per lesson.
   \item \textbf{Code Lab} — a sandboxed, Docker-isolated multi-language judge: a scratch IDE
-        and judged exercises with examples, a gated editorial, a solve timer, and hidden tests.
+        and judged exercises with examples, a gated editorial, a solve timer, and hidden tests;
+        SQL is judged too, each test seeding its own in-memory SQLite database.
   \item \textbf{Practice} — timed/untimed mixed MCQ sets with review and weak-spot resource
         recommendations.
   \item \textbf{AI Mentor} — Socratic hints (levels L0--L5, never spoilers), follow-ups,
@@ -287,10 +295,11 @@ turning \code{10\textasciicircum4} into \code{104}), and \code{\&amp;} decodes \
 \subsection{learn/, practice/, code/}
 \begin{itemize}
   \item \textbf{learn/service.ts} — \code{seedContent()}; \code{getTracks}/\code{getTrack}/\code{getLesson}/\code{getQuiz}; \code{submitQuiz}, \code{markLessonComplete}, \code{getLessonExercise} (title-overlap match), \code{getProgress}.
+  \item \textbf{learn/skillmap.ts} — the skill-roadmap engine: \code{getSkillOverview()} (hub — every domain + totals), \code{getSkillRoadmap()} (per-track stages, ``position'' = first incomplete lesson walking stages in order, this-week slice of the next pace$\times$7 lessons, monthly finish-by milestones per remaining track, a 28-day activity strip, the practical panel), \code{setSkillFocus()}, \code{getSkillPlanItems()} (feeds the Daily Plan). Everything is \emph{computed live} from tracks/lessons/quizzes/labs/exercises progress and never persisted — only the focus choice is, as one \code{plans} row (kind \code{skillfocus}). \code{canonDomain()} aliases \code{practice\_questions.domain} \code{'system-design'} to the tracks domain \code{'systemdesign'}.
   \item \textbf{practice/service.ts} — \code{seedPracticeAndResources()}; \code{practiceCounts}, \code{getPracticeSet}, \code{submitPractice}, \code{getResources}, \code{resourceDomains}.
-  \item \textbf{code/runner.ts} — Docker sandbox: \code{LANGS} (7 languages), \code{ensureRunnerImage()}, \code{runCode()} (\code{--network none}, dropped caps, quotas, TTL), \code{runAgainstTests()} (trimmed stdout judge).
-  \item \textbf{code/seed.ts} — \code{seedCodeExercises()}: expected outputs \emph{derived} by executing the reference solution.
-  \item \textbf{code/routes.ts} — languages/run/exercises/detail(+samples+editorial)/submit.
+  \item \textbf{code/runner.ts} — Docker sandbox: \code{LANGS} (8 languages incl.\ \code{sql}), \code{ensureRunnerImage()}, \code{runCode()} (\code{--network none}, dropped caps, quotas, TTL), \code{runAgainstTests()} (trimmed stdout judge). SQL is judged \emph{in-session}: each test's ``input'' is a full seed script (\code{CREATE TABLE} + \code{INSERT}s) piped ahead of the submission — \code{cat input.txt main.sql | sqlite3 --batch --bail :memory:} — so seed and query share one SQLite session, and \code{--bail} turns any SQL error into a failed test. The image is versioned — \code{praxis-runner:v2} (the Dockerfile adds \code{sqlite}) — and the tag bump \emph{is} the upgrade mechanism: existing installs rebuild automatically because the new tag isn't present.
+  \item \textbf{code/seed.ts} — \code{seedCodeExercises()}: expected outputs \emph{derived} by executing the reference solution (for SQL, against each test's seeded database).
+  \item \textbf{code/routes.ts} — languages/run/exercises/detail(+samples+editorial)/submit. Language is locked to the judging model on \emph{both} sides — an SQL exercise accepts only SQL, and a stdin exercise rejects it (400 ``this exercise is judged as SQL'' / ``SQL cannot solve a stdin $\to$ stdout exercise''), enforced client- \emph{and} server-side.
 \end{itemize}
 
 \subsection{cyber/}
@@ -338,7 +347,7 @@ reported, rather than blaming the learner's progress.
   \item \textbf{mentor.ts} (1{,}445\,ln) — \code{getLearnerProfile}, \code{computeAuthenticity} (peek detection $\to$ SRS), the private \code{SolutionBrief} + \code{briefSliceForLevel} (the level gate), \code{generateHint} (L0--L5, telemetry), \code{followUpHint} (capped at the earned level), save/delete/get history, \code{computeWeaknesses}, \code{getSuggestions}, \code{getRevisions}, \code{reviewRevision} (SM-2-lite). \code{resolveProblem(platform, id, \{ needStatement \})} — the stored-row fast path returns a \code{null} statement, so \code{needStatement} skips that shortcut for callers that must \emph{display} the text; a failed lookup now preserves the stored row's tags and rating instead of discarding them.
   \item \textbf{problemsets.ts} — public problem catalogues (6\,h cache): \code{canonicalTag}, \code{cfProblemset}, \code{lcProblemsByTopic}, \code{gfgProblemsByCategory}, \code{atcoderProblemset}, \code{lcTopicFor}, \code{gfgCategoryFor}, plus the company sources \code{gfgProblemsByCompany()} and \code{gfgKnownCompanies()}. \code{CandidateProblem} carries \code{acceptance: number|null} (0--100) alongside \code{rating}.
   \item \textbf{topics.ts} — \code{MASTER\_TOPICS} (28 canonical topics, 4 groups), \code{getCoverage()} (strong/learning/weak/untouched + \%), \code{untouchedTopics()}.
-  \item \textbf{plan.ts} — \code{getDailyPlan()} (focus/solve/revise/read/drill; interleaves suggestions across connected platforms).
+  \item \textbf{plan.ts} — \code{getDailyPlan()} (focus/solve/revise/read/drill; interleaves suggestions across connected platforms). The response carries an additive \code{skills} field from the focused skill roadmaps — \code{\{focused, items: [\{domain, id, slug, title, trackSlug, trackTitle, done\}]\}}: today = lessons completed today (kept visible as done) + the next incomplete up to pace per focused domain (cap 12); a \emph{past} date shows only the lessons actually completed that day — observed history, never a reconstruction. \code{done} is server-observed from \code{lesson\_progress}; skill items have no tick keys.
   \item \textbf{embeddings.ts} — \code{upsertEmbedding}, \code{semanticSearch}, \code{queryCoverage}, \code{backfillEmbeddings}. Retrieval is \emph{hybrid}: cosine and BM25 are each ranked, then fused by Reciprocal Rank Fusion, because neither alone survives this corpus. Depth is taken per source type (\code{DEPTH\_PER\_TYPE = 120}) rather than globally — problems outnumber prose $\approx$2:1 and score in a compressed high band, so a global top-200 for ``What is a CDN?'' was 200 problems and no prose. Rows are then collapsed to one per document, \emph{ordered} by the fused score but \emph{reported} on the document's best cosine.
   \item \textbf{chunk.ts} — \code{chunkDocument(title, body)}: splits on headings, then blank lines, then sentences (\code{MAX\_CHARS = 1200}), prefixes every piece with the document title, and drops anything under \code{MIN\_TOKENS = 20}. That floor is not tidiness: a one-character fragment scored 0.582 against ``what is TCP'' and beat a real 1{,}100-character passage at 0.551.
   \item \textbf{lexical.ts} — BM25 over the same rows, and the vocabulary behind \code{queryCoverage()}: the fraction of a question's content words the corpus has ever seen.
@@ -347,7 +356,7 @@ reported, rather than blaming the learner's progress.
   \item \textbf{ask.ts} / \textbf{explain.ts} — Ask the Library (grounded RAG over the corpus) and Explain-Back (Feynman grader); both Settings-gated. \code{ask.ts} owns the relevance gate, which is \emph{two} decisions with two floors. \textbf{Admission} — can the library answer this at all? — needs one prose row at \code{queryCoverage(q) $\times$ cosine} $\ge$ \code{MIN\_GATE} (0.61); it is a claim made to the user, so it is strict. \textbf{Context} — what should the model read? — then takes everything above \code{MIN\_CONTEXT} (0.55), because it is bounded by $k$ anyway and excluding the right passage costs more than including a marginal one. Context can only add to an already-admitted question, never admit one. Independently, \emph{short-form} rows — a problem's \code{name + tags}, a resource's \code{title + blurb} — must clear a BM25 floor of 6.0 (\code{MIN\_PROBLEM\_LEX}, \code{MIN\_RESOURCE\_LEX}), because cosine cannot separate them from anything. \code{AskStatus} distinguishes \code{no-match} from \code{index-empty}, \code{embed-unavailable} and \code{db-unavailable}, which used to reach the client as one identical shrug.
   \item \textbf{chat.ts} — general-purpose chat. Thread CRUD (\code{listConversations}, \code{createConversation}, \code{renameConversation}, \code{deleteConversation}), \code{getMessages}, \code{sendMessage}, \code{retryLast}, plus \code{deriveTitle} and \code{withinBudget} (the 20-turn / 24k-char context trim). Calls the provider \emph{directly} — never \code{chatWithFallback()} — because a canned apology here would be persisted as an assistant turn.
   \item \textbf{gen-routes.ts} — \code{/api/generate}, \code{/api/generate/jobs[/:id]}, \code{/api/search}.
-  \item \textbf{roadmap.ts} — \code{getRoadmap()} (month $\to$ week $\to$ today hierarchy, persisted in \code{plans}), \code{activeWeekTopicSlugs()} (drives the daily focus), \code{getPostmortem()} (last rated contest, feeds focus back). Heuristic + optional LLM coach note.
+  \item \textbf{roadmap.ts} — \code{getRoadmap()} (month $\to$ week $\to$ today hierarchy, persisted in \code{plans}), \code{activeWeekTopicSlugs()} (drives the daily focus), \code{getPostmortem()} (last rated contest, feeds focus back). Heuristic + optional LLM coach note. This is the \emph{DSA/CP} roadmap; every other learn domain gets its (never-persisted) roadmap from \code{learn/skillmap.ts}.
   \item \textbf{review.ts} — \code{generateEditorial()} (idea/approach/complexity/pitfalls) and \code{reviewCode()} (correctness/complexity/style/edge cases); LLM-preferred, heuristic fallback.
   \item \textbf{interview.ts} — \code{startInterview(userId, platform?, mode, level?, company?)}: \code{pickExercise} narrows weak-topic $\to$ band $\to$ any (bands come from the level when one is given), \code{companyRound()} runs a company-targeted round, \code{groundProblem()} resolves the problem the client holds on every turn, \code{whiteboardProblem()} merges a twist (or its absence) into the shipped problem; \code{interviewTurn()} (Socratic reply/nudge), \code{evaluateInterview()} (LLM scorecard with a heuristic fallback that is labelled, never silent); \code{interviewerBrief} withholds the optimal algorithm at every turn.
   \item \textbf{levels.ts} — \code{LEVELS} (L1--L5: difficulty bands, an acceptance ceiling, LeetCode buckets, a rating boost, a twist strength 0--4, and a candidate-facing blurb), \code{DEFAULT\_LEVEL}, \code{toLevel()} (clamps, never throws), \code{levelSpec()}, \code{byHardness()} (least-accepted first, unknown \emph{last}), \code{preferHard()} (the ceiling is advisory).
@@ -403,7 +412,7 @@ GET & /api/decay & topic-decay candidates behind the revisions feed \\
 GET & /api/coverage & topic coverage (strong/learning/weak/untouched) \\
 GET & /api/coverage/transfer & cross-platform pattern-transfer pairs \\
 GET & /api/coverage/decay & the full decay report (scores + reasons), not just the feed slice \\
-GET & /api/plan & today's plan; \code{?date=YYYY-MM-DD} inspects a past day (400 on a bad date) \\
+GET & /api/plan & today's plan incl.\ the \code{skills} field (lessons from focused skill roadmaps); \code{?date=YYYY-MM-DD} inspects a past day (400 on a bad date) \\
 GET/POST & /api/plan/progress & that day's ticks / set one (\code{\{date?,itemKey,done\}}) \\
 POST & /api/plan/item & same write, accepting \code{key} as well as \code{itemKey} \\
 GET & /api/roadmap [/regenerate,/postmortem] & month$\to$week$\to$day hierarchy + contest post-mortem; \code{?period=YYYY-MM} returns a stored past month \emph{as-is}, never rebuilt \\
@@ -431,13 +440,16 @@ GET & /api/learn/lessons/:id[/exercise] & lesson / matched exercise \\
 POST & /api/learn/lessons/:id/complete, /exercise/generate & progress / queue gen \\
 GET/POST & /api/learn/quizzes/:id[/submit] & quiz / grade \\
 GET & /api/learn/progress & per-domain progress \\
+GET & /api/skillmap & skill-roadmap hub: every learn domain + totals \\
+GET & /api/skillmap/:domain & one domain's roadmap — stages, this week, this month, practical panel, 28-day activity (404 on an unknown domain) \\
+POST & /api/skillmap/:domain/focus & \code{\{focused,pace\}} — focus toggle + pace 1--10, default 2 lessons/day \\
 GET & /api/practice[/counts] & MCQ set / bank sizes \\
 POST & /api/practice/submit & grade + review \\
 GET & /api/resources & curated resources (\code{?domain|topic|level}) \\
 GET & /api/code/languages & supported languages \\
 POST & /api/code/run & \code{\{language,code,stdin\}} $\to$ \code{\{stdout,stderr,ms,...\}} \\
 GET & /api/code/exercises[/:slug] & list / detail (+2 samples + gated editorial) \\
-POST & /api/code/exercises/:slug/submit & judge (pass/fail per test only) \\
+POST & /api/code/exercises/:slug/submit & judge (pass/fail per test only); language locked to the judging model — SQL exercises take only SQL, stdin exercises reject it (400) \\
 POST & /api/generate & \code{\{kind,...\}} (needs real provider) \\
 GET & /api/generate/jobs[/:id], /search & job status / semantic search \\
 GET & /api/figures/status & toolchain availability + kinds + styles \\
@@ -486,7 +498,7 @@ code\_exercises / code\_submissions & judged exercises + results \\
 gen\_jobs & AI generation job queue (\code{status}, \code{result}, \code{error}) \\
 embeddings & JSON-array vectors (cosine in app). One row per \emph{passage}, not per document: (019) \code{doc\_id} carries the real lesson/lab/resource id while \code{source\_id} becomes \code{"<id>\#<n>"}, and \code{chunk\_idx} orders the pieces. Citations must resolve on \code{doc\_id} --- \code{Number('5549\#3')} is \code{NaN} \\
 labs / lab\_instances / lab\_solves / flag\_submissions / lab\_reveals (007) & cyber labs (flag hash only) + lifecycle \\
-plans & (010) persisted monthly roadmap + derived weekly plans (\code{kind}, \code{period}, \code{payload}) \\
+plans & (010) persisted monthly roadmap + derived weekly plans (\code{kind}, \code{period}, \code{payload}). \code{kind} is now month $\mid$ week $\mid$ day $\mid$ \code{skillfocus}; the single \code{skillfocus} row (\code{period='all'}, payload \code{\{domains:\{<domain>:\{pace,since\}\}\}}) is the \emph{only} persisted piece of the skill roadmaps \\
 plan\_versions & (012) every superseded plan payload, newest first --- what makes a regenerate reversible \\
 plan\_progress & (012) daily-plan ticks keyed \code{(user\_id, date, item\_key)} --- a \emph{content} key, not a list position \\
 notifications & delivery log \\
@@ -620,14 +632,16 @@ no framework, no build step) is a hash-routed SPA served statically by the API.
 \toprule
 \textbf{Route} & \textbf{Function} & \textbf{Purpose} \\ \midrule
 \code{\#/dashboard} & \code{vDashboard} & Unified profile, stats, heatmap, rating chart, skill graph, contest radar, recent submissions, ``Start daily plan'' CTA \\
-\code{\#/plan} & \code{vPlan} & Daily plan: focus topic, multi-platform Solve (w/ per-problem hint links), Revise, Read, Drill; per-day checklist, ticks persisted server-side \\
-\code{\#/roadmap} & \code{vRoadmap}/\code{vRoadmapWeek} & Month $\rightarrow$ week $\rightarrow$ day hierarchy, all visible; \code{\#/roadmap/<YYYY-MM>} browses a past month and \code{\#/roadmap/week/<key>?period=<month>} opens one week \emph{as filed under that month} \\
+\code{\#/plan} & \code{vPlan} & Daily plan: focus topic, multi-platform Solve (w/ per-problem hint links), Revise, Read, Drill; per-day checklist, ticks persisted server-side. The \textbf{Skill track} card lists lessons from focused skill roadmaps — the check is observed completion, not a tickable box, and it appears for past days too when lessons were completed \\
+\code{\#/roadmap} & \code{vRoadmap}/\code{vRoadmapWeek} & Tabbed \textbf{DSA \& CP} $\mid$ \textbf{All skills}. The DSA \& CP tab is the coverage-driven month $\rightarrow$ week $\rightarrow$ day hierarchy, all visible; \code{\#/roadmap/<YYYY-MM>} browses a past month and \code{\#/roadmap/week/<key>?period=<month>} opens one week \emph{as filed under that month} \\
+\code{\#/roadmap/skills} & \code{vSkillHub} & Skill-roadmap hub: one card per domain (progress bar, lessons done/total, chips for quizzes/practice Qs/judged exercises/labs, focus star, next lesson, pace + projected date when focused); focused domains sort first under ``Active roadmaps'' \\
+\code{\#/roadmap/skill/<domain>} & \code{vSkillRoadmap} & Domain detail: ``you are here'' header with a Continue button, focus toggle + pace selector (1--5 in the UI), This week / This month cards, 28-day activity strip, stage-by-stage collapsible curriculum (done ticks, quiz chips with best scores), ``Practice it for real'' panel (MCQ banks, judged exercise languages, labs for cyber) \\
 \code{\#/interview} & \code{vInterview} & Mock-interview room. The pre-flight brief carries an L1--L5 \textbf{level slider} (each level's blurb shown as you move it) and a \textbf{target} — a platform, ``random'' across the user's own platforms, or a company from \route{GET}{/api/interview/companies}; then one grounded problem \emph{rendered in the pane}, turn-by-turn transcript, scorecard \\
 \code{\#/lesson/<id>} & \code{vLesson} & A single lesson opened directly (article, quiz, matched exercise) \\
 \code{\#/coverage} & \code{vCoverage} & Canonical topic grid with strong/learning/weak/untouched status \\
 \code{\#/activity} & \code{vActivity} & Per-source activity explorer (authoritative solved counts) \\
 \code{\#/contests} & \code{vContests} & Upcoming feed + Contest coach + platform filters \\
-\code{\#/learn} & \code{vLearn}/\code{vTrack}/\code{vLesson} & Tracks $\rightarrow$ lessons $\rightarrow$ quiz + matched exercise \\
+\code{\#/learn} & \code{vLearn}/\code{vTrack}/\code{vLesson} & Tracks $\rightarrow$ lessons $\rightarrow$ quiz + matched exercise; each domain's section header links to its skill roadmap \\
 \code{\#/code} & \code{vCode}/\code{vExercise} & Scratch IDE + judged exercise page (examples, editorial, timer) \\
 \code{\#/practice} & \code{vPractice} & Timed/untimed MCQ sets + weak-spot resources \\
 \code{\#/resources} & \code{vResources} & Curated resources + article reader overlay \\
@@ -1445,9 +1459,10 @@ is the easier path when the laptop's DHCP address moves — give it a static lea
 \begin{longtable}{@{}p{3.6cm}p{10.8cm}@{}}
 \toprule
 \textbf{Subsystem} & \textbf{Cost on a Pi, and how to opt out} \\ \midrule
-Code Lab judge & First run builds \code{praxis-runner} from \code{infra/docker/runner} — Alpine plus
-\code{g++}, \code{openjdk21}, \code{go}, \code{python3}, \code{nodejs}, roughly 700\,MB--1\,GB, with a
-10-minute build timeout that a Pi 4 can approach. Each submission spawns one container per test case,
+Code Lab judge & First run builds \code{praxis-runner:v2} from \code{infra/docker/runner} — Alpine plus
+\code{g++}, \code{openjdk21}, \code{go}, \code{python3}, \code{nodejs}, \code{sqlite}, roughly 700\,MB--1\,GB, with a
+10-minute build timeout that a Pi 4 can approach. The version tag is the upgrade mechanism: a runner
+change ships as a new tag, and the build reruns because that tag isn't present yet. Each submission spawns one container per test case,
 serially, capped at \code{--memory=256m --cpus=0.75}. Trim the Dockerfile to
 \code{python3 nodejs bash} if you only need interpreted languages. \\
 Cyber Range & 36 lab templates, each its own \code{python:3.11-alpine} image built lazily on first
@@ -1498,12 +1513,26 @@ native project with Gradle. Point the API base at the host's LAN IP and allow it
 % =====================================================================
 Content is file-seeded (idempotent) at boot:
 \begin{itemize}
-  \item \code{content/tracks/*.json} $\rightarrow$ \code{tracks}/\code{lessons}/\code{quizzes} (learn curriculum; \textbf{31 fully self-contained tracks} across 11 domains --- incl.\ eight cybersecurity tracks, System Design, Advanced Algorithms \& CP, Design Patterns \& LLD, OS internals, complete networking, C/TypeScript/Rust, and the Web Development, DevOps \& Cloud, and AI/ML domains).
-  \item \code{content/practice/*.json} $\rightarrow$ \code{practice\_questions} (MCQ bank by domain/topic/difficulty).
-  \item \code{content/resources/*.json} $\rightarrow$ \code{resources} (articles/videos/books, some AI-written text).
-  \item \code{content/code/*.json} $\rightarrow$ \code{code\_exercises} (expected outputs derived by executing the reference solution at seed time).
+  \item \code{content/tracks/*.json} $\rightarrow$ \code{tracks}/\code{lessons}/\code{quizzes} (learn curriculum; \textbf{43 fully self-contained tracks} across 14 domains, \textbf{693 lessons} --- incl.\ eight cybersecurity tracks, System Design, Advanced Algorithms \& CP, Design Patterns \& LLD, OS internals, complete networking, C/TypeScript/Rust, and the Web Development, DevOps \& Cloud, and AI/ML domains). The twelve newest tracks open three domains and grow two: \textbf{core} ``Core CS Subjects'' (Computer Organization, Compiler Design, Theory of Computation, Digital Logic, Software Engineering, Discrete Mathematics), \textbf{aptitude} ``Aptitude \& Reasoning'' (Quantitative Aptitude, Logical Reasoning incl.\ verbal), \textbf{tools} ``Developer Tools'' (Git \& Version Control, Linux Fundamentals), plus Data Science under AI/ML and Mobile Development under Web Development. Every lesson is 700--1400 words, GFG-grade, and ends with a ``Try it yourself'' hands-on section; every track carries three scenario quizzes.
+  \item \code{content/practice/*.json} $\rightarrow$ \code{practice\_questions} (MCQ bank by domain/topic/difficulty; \textbf{865 seeded questions}). The four newest banks add 196 with a verified-answers discipline: aptitude (64 --- arithmetic verified in Python, puzzles brute-forced to a unique answer), core (60, GATE-flavoured with worked AMAT/Amdahl/CPI computations), tools (40, scenario-style git/linux), datasci (32).
+  \item \code{content/resources/*.json} $\rightarrow$ \code{resources} (articles/videos/books, some AI-written text; \textbf{265 seeded links} incl.\ curated aptitude/core/tools sets).
+  \item \code{content/code/*.json} $\rightarrow$ \code{code\_exercises} (\textbf{58 authored exercises} across six languages; expected outputs derived by executing the reference solution at seed time --- for SQL, against each test's seeded database).
   \item \code{labs/templates/*/} $\rightarrow$ \code{labs} (30 build-and-exploit-verified Docker labs across nine categories incl.\ \code{mobile} and \code{recon}; each a Dockerfile + \code{app.py} + \code{manifest.json}; flag stored as a hash).
 \end{itemize}
+
+The newest \code{content/code/} additions are \textbf{28 judged exercises} in three files:
+\code{sql.json} (12: SELECT $\rightarrow$ GROUP BY $\rightarrow$ HAVING $\rightarrow$ joins
+$\rightarrow$ subqueries $\rightarrow$ EXISTS $\rightarrow$ CASE pivot $\rightarrow$ window
+functions $\rightarrow$ running totals $\rightarrow$ cohort retention), \code{bash.json} (8:
+awk/sed/sort/uniq text processing, log parsing, FizzBuzz) and \code{c.json} (8: pointers, bit
+tricks, structs, \code{realloc} growth, \code{strtok}, matrix via pointers, union byte
+inspection, a linked list). Every reference solution was machine-verified before shipping ---
+SQL determinism incl.\ edge-case seeds; C compiled \code{-O2 -Wall -Wextra -Werror} clean and
+run under ASan/UBSan; byte-identical double runs --- and at boot all 28 seeded with 0 failed
+validations, because expected outputs are not authored: they are \emph{derived} by running each
+solution in the sandbox at seed time. The whole content tree is checked by
+\code{scripts/validate-content.py} (JSON shape, answer indices in range, non-empty bodies
+$\ge$400 chars, unique slugs, quiz \code{lessonSlug} references): 86/86 files pass.
 
 % =====================================================================
 \section{Changelog (recent engineering)}
@@ -1867,10 +1896,10 @@ the last two years, since past years are immutable; first sync/backfill still pu
         (separate stats) is not yet supported.
   \item \textbf{Editorials} — the ``editorial'' currently surfaces the stored reference
         solution; structured multi-section editorials/constraints are a content/generation extension.
-  \item \textbf{The seeded exercise pool is small} — 30 authored exercises ship in
-        \code{content/code/} (12 beginner, 11 intermediate, 7 advanced across Python, C++ and
-        JavaScript), and three titles appear twice because the same problem is authored in more
-        than one language. Anything AI Studio generates lands in the same table and widens it
+  \item \textbf{The seeded exercise pool is small} — 58 authored exercises ship in
+        \code{content/code/} (22 beginner, 24 intermediate, 12 advanced across Python, C++,
+        JavaScript, SQL, Bash and C), and three titles appear twice because the same problem is
+        authored in more than one language. Anything AI Studio generates lands in the same table and widens it
         (\code{source='generated'}), so the live pool is usually a little larger than the seed —
         but the shape is unchanged. Judged interview rounds and the Code Lab both draw from that
         pool, so at L4/L5 the \code{advanced} band is thin and the anti-repeat memory

@@ -69,7 +69,8 @@ contest_reminders(user_id, contest_id, remind_at, channels text[], sent bool)
 ## Learning
 
 ```sql
-tracks           (id, slug, title, domain, summary, order_index)  -- domain: dsa|os|dbms|cn|oop|lang|cyber|webdev|devops|aiml
+tracks           (id, slug, title, domain, summary, order_index)
+                 -- domain: dsa|os|dbms|cn|oop|lang|cyber|systemdesign|webdev|devops|aiml|core|aptitude|tools
 lessons          (id, track_id, slug, title, kind, body, order_index,
                   UNIQUE(track_id, slug))               -- kind: read|interactive|lab; body is markdown
 
@@ -89,6 +90,12 @@ resources        (id, domain, topic, title, url, kind, level, note, body, source
 mastery          (user_id, topic, score real, solved, attempts, updated_at)  -- skill graph
 srs_state        (user_id, item_type, item_id, ease, interval_days, reps, due_at, reason)
 ```
+
+`practice_questions.domain` mostly mirrors `tracks.domain`, with one legacy spelling:
+practice rows tagged `system-design` name the same domain as tracks' `systemdesign`. The
+skill-roadmap engine canonicalizes the former to the latter on read (`canonDomain` in
+`learn/skillmap.ts`) rather than migrating the rows, so the bank and attempt counts reach the
+`systemdesign` roadmap instead of orbiting a domain no track has.
 
 **Quiz identity (migration 015).** `seedContent` used to delete and re-insert seeded quizzes on
 every boot, re-minting each quiz's primary key. `quiz_attempts.quiz_id` had no foreign key and was
@@ -135,7 +142,9 @@ reported to the client instead (see `docs/AI_ASSISTANT.md`).
 
 ```sql
 plans            (user_id, kind, period, payload jsonb, updated_at,
-                  PRIMARY KEY(user_id, kind, period))   -- kind: month|week; period: '2026-07' | '2026-W29'
+                  PRIMARY KEY(user_id, kind, period))
+                 -- kind: month|week|day|skillfocus
+                 -- period: '2026-07' | '2026-W29' | '2026-08-15' | 'all'
 plan_versions    (id, user_id, kind, period, payload jsonb, created_at)  -- every regeneration, kept
 plan_progress    (user_id, date, item_key, done, done_at,
                   PRIMARY KEY(user_id, date, item_key))
@@ -169,6 +178,14 @@ persisted: whichever month built it first, recorded in the payload's own `month`
 the client passes the owning month explicitly (`#/roadmap/week/<key>?period=<month>`) instead of
 re-deriving one from the week's Monday — a date-derived lookup can land on the other month and show
 the user a different plan than the card they clicked.
+
+**`kind='skillfocus'` is a choice, not a plan.** The skill-roadmap engine (`learn/skillmap.ts`,
+see [`ARCHITECTURE.md`](ARCHITECTURE.md)) computes every domain's roadmap live from
+`lesson_progress` and persists nothing about it — a projection recomputed on request cannot drift
+from the truth the way a stored copy could. The one thing it stores is which domains the user has
+put on the daily plan and at what pace, because that is a decision, not a derivable fact: a single
+row per user with `period='all'` and payload `{ domains: { <domain>: { pace, since } } }`.
+Unfocusing a domain removes its key from the payload; the row itself stays.
 
 ## App settings
 
@@ -205,9 +222,20 @@ returned no guide, permanently charging the learner for something never delivere
 ```sql
 code_exercises   (id, slug, track_id, lesson_id, title, language, difficulty,
                   prompt, starter, tests jsonb, solution, source, order_index)
+                 -- language: python|javascript|cpp|c|java|go|bash|sql
 code_submissions (id, user_id, exercise_id, language, code, passed, total, ok,
                   detail jsonb, at)
 ```
+
+`tests` is an array of `{ stdin, expected }`, and `expected` is never hand-written: at boot the
+seeder derives it by running the exercise's reference solution against each `stdin` through the
+real sandbox, so a seeded exercise is correct by construction. For every language but SQL,
+`stdin` is the program's standard input. For `language='sql'` it means something different: a full
+seed script (`CREATE TABLE`s + `INSERT`s) executed in the same in-memory SQLite session as the
+submission (`cat input.txt main.sql | sqlite3 --batch --bail :memory:`), so the query runs against
+the tables the test just built. Because the two "stdin"s are not interchangeable, SQL exercises
+lock to SQL and stdin→stdout exercises exclude SQL — the submit route rejects a cross-language
+attempt with a 400 rather than judging apples against parse errors.
 
 ## Notifications
 

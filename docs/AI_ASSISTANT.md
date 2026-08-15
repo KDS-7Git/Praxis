@@ -233,6 +233,32 @@ Decay is also the one caller that deliberately bypasses the pinned text collatio
 (`cast(… as binary)`): the pinned collation is case-insensitive, so it would match `'Math'` and
 `'math'` to two different mapping rows and double every count.
 
+### The daily plan's `skills` field, and two kinds of roadmap
+
+The daily plan (`GET /api/plan`) carries an **additive** `skills` field next to its existing
+composition: `{focused: string[], items: [{domain, id, slug, title, trackSlug, trackTitle,
+done}]}`. For **today**, items are the lessons completed today per focused skill domain — they
+stay visible as done, because an item must never vanish the moment it is finished — topped up
+with the next incomplete lessons up to that domain's pace, capped at 12. For a **past** date,
+items are the lessons actually completed that day: observed history, never a reconstruction.
+`done` is server-observed from `lesson_progress`; skill items have no tick keys, so the client
+cannot assert a completion the server did not see.
+
+Those items come from the **skill roadmaps** (`/api/skillmap`, engine in `learn/skillmap.ts`),
+and it is worth being precise about how they differ from the **DSA coverage roadmap**:
+
+- **Skill roadmaps** are curriculum-driven: computed live from tracks/lessons/quizzes/exercises/
+  labs progress on every request, never persisted. The only stored state is the focus choice —
+  one `plans` row with kind=`skillfocus`, holding per-domain pace — so `plans.kind` is now
+  month | week | day | skillfocus. No model call is involved anywhere: the roadmap is arithmetic
+  over the curriculum, so it behaves identically under `AI_PROVIDER=heuristic`.
+- **The DSA coverage roadmap** stays what it was: the coverage-driven month→week→day plan built
+  from solved-problem tag coverage, with persisted, tickable plan items (the `generate()` /
+  Throw-policy "roadmap" caller in the table above belongs to this side).
+
+The two coexist as tabs on `#/roadmap` (**DSA & CP** | **All skills**), and the daily plan shows
+both lanes: the DSA lane is plan-and-tick, the skill lane is observe-only.
+
 ### Toggle-gated features
 
 `aiAskLibrary` and `aiExplainBack` are off by default and gated in Settings so token spend is

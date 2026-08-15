@@ -1,6 +1,8 @@
 % Praxis — Curriculum Expansion & AI Overhaul (2026-07 cycle)
 % 11 new self-contained tracks (incl. 3 new domains), the AI-features audit + fixes,
 % small-model-first hardening, model-tier scalability, and 2 new toggle-gated AI features.
+% Extended 2026-08: 12 further tracks (core/aptitude/tools -> 43 tracks / 14 domains /
+% 693 lessons), skill roadmaps for every domain, detectDomain across all 14 domains.
 \documentclass[10pt,a4paper]{article}
 \usepackage[margin=2.2cm]{geometry}
 \usepackage{xcolor}
@@ -84,6 +86,14 @@ Declared domains             & 8 & 11 \\
 \end{tabular}
 \end{center}
 
+\noindent A second expansion in the same line (August 2026) then addressed the audience this table
+does not: the placement-season learner, for whom ``computer science'' also means GATE-style core
+subjects, an aptitude paper, and the tools every job assumes. Twelve further tracks across three
+further domains (\S\ref{sec:aug-tracks}) take the catalogue to \textbf{43 tracks}, \textbf{14
+domains} and \textbf{693 lessons}, and a planning engine (\S\ref{sec:skillmaps}) gives every one of
+those domains the month$\rightarrow$week$\rightarrow$day roadmap treatment previously reserved for
+DSA.
+
 \section{The 11 New Tracks}
 Each track is fully self-contained (a learner needs no external material), authored against
 industry-standard curricula, and renderer-safe.
@@ -109,6 +119,132 @@ AI \& Machine Learning Foundations   & \textbf{aiml (new)} & ML workflow, algori
 \noindent The three new domains were registered in the front-end domain map (glyph + accent), so
 their tracks, practice, and resources render with a coherent identity. Practice question banks and
 curated resources were added for the three new domains, and every new track carries quizzes.
+
+\section{The Twelve August Tracks: Core Subjects, Aptitude \& Tools}\label{sec:aug-tracks}
+The table above closed the platform's \emph{declared} gaps. A competitive audit against the
+GATE/placement syllabus (\code{docs/GAP\_ANALYSIS.md}) showed that what remained missing was not
+depth but \emph{subjects}: the core-CS papers every screening round assumes, the aptitude round
+that precedes all of them, and the tools --- Git, Linux --- that every job description lists and no
+course taught. Twelve tracks close that gap, introducing three domains (\textbf{core},
+\textbf{aptitude}, \textbf{tools}) and deepening two existing ones:
+
+\begin{center}
+\begin{tabular}{@{}lll r@{}}
+\toprule
+\textbf{Track} & \textbf{Domain} & \textbf{Focus} & \textbf{Lessons} \\
+\midrule
+Computer Organization \& Architecture & \textbf{core (new)} & pipelining, caches, virtual memory, DMA, Amdahl, Spectre & 13 \\
+Compiler Design                       & core & regex$\rightarrow$DFA, LL/LR parsing, SSA, register allocation & 12 \\
+Theory of Computation \& Automata     & core & automata, pumping lemmas, Turing machines, NP-completeness & 12 \\
+Digital Logic Design                  & core & Boolean algebra, K-maps, flip-flops, counters, FSMs & 12 \\
+Software Engineering \& Practices     & core & SDLC, agile, testing pyramid, CI/CD, technical debt & 13 \\
+Discrete Mathematics for CS           & core & logic, proofs, combinatorics, recurrences, graphs, RSA & 12 \\
+Quantitative Aptitude                 & \textbf{aptitude (new)} & percentages through data interpretation, at exam speed & 14 \\
+Logical Reasoning \& Verbal Ability   & aptitude & series, puzzles, syllogisms, data sufficiency, RC & 12 \\
+Git \& GitHub Mastery                 & \textbf{tools (new)} & the object model, branching, rebase, rescue playbook, bisect & 12 \\
+Linux Fundamentals \& Shell           & tools & permissions, processes, pipelines, sed/awk, systemd, scripting & 13 \\
+Data Science \& Analytics             & aiml & NumPy/pandas, EDA, statistics, feature engineering & 13 \\
+Mobile App Development                & webdev & lifecycles, layout, state, storage, push, release & 12 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent That takes the catalogue to \textbf{43 tracks}, \textbf{14 domains} and \textbf{693
+lessons} (aiml stands at 35 lessons, webdev at 32).
+
+\subsection{The quality bar, and the machine that holds it}
+The July bar carries over --- every lesson is self-contained, GFG-grade prose of 700--1{,}400 words
+--- and gains a closing convention: each lesson ends with a \code{\#\#\# Try it yourself} section,
+because a lesson on \code{git rebase} that never has the reader rebase anything is an article, not
+a lesson. Every track ships three scenario quizzes.
+
+The practice banks grew by 196 questions to \textbf{865 seeded}: aptitude (64), core (60,
+GATE-flavoured, with worked AMAT/Amdahl/CPI computations), tools (40, scenario-style git/linux) and
+data science (32). Numeric answers are \textbf{machine-verified}: every aptitude arithmetic item was
+recomputed in Python before shipping, and the logic puzzles were brute-forced to confirm the keyed
+answer is the \emph{unique} one --- a bank with a wrong key does not merely fail to teach, it
+teaches the wrong method with authority. Curated resource sets grew by 32 links to \textbf{265
+seeded}.
+
+At this volume hand-checking is not a plan, so \code{scripts/validate-content.py} now validates the
+entire content tree --- tracks, practice, code exercises, resources --- in one pass: JSON shape,
+answer indices in range, non-empty bodies of at least 400 characters, unique slugs, and quiz
+\code{lessonSlug} references that resolve. The shipped tree passes 86/86 files.
+
+\subsection{Generation follows the catalogue}
+AI Studio's \code{detectDomain} classifier grew from 7 domains to all 14 (adding core, aptitude,
+tools, systemdesign, webdev, devops, aiml), and the ordering of its keyword tiers is the decision
+worth recording: the specific subjects outrank the broad buckets, so ``git branching'' classifies
+as tools rather than lang and ``cache pipelining'' as core rather than dsa --- ordered the other
+way, a broad bucket would swallow every prompt that merely mentions a programming word.
+\code{FIG\_DOMAINS} (figure generation) was extended the same way.
+
+\section{Skill Roadmaps: a Plan for Every Domain}\label{sec:skillmaps}
+The DSA roadmap is driven by solved-problem coverage. The other thirteen domains had curricula ---
+after the expansion above, deep ones --- but no plan: a learner in the middle of the core domain's
+74 lessons had no answer to ``where am I, what is this week, and when do I finish''. The new engine
+(\code{apps/api/src/learn/skillmap.ts}) gives every learning domain that answer, driven by
+curriculum progression rather than coverage: a domain's tracks in order are the stages, lessons are
+the steps, and the quizzes, practice banks, judged exercises and labs attached to them are the
+practical layer.
+
+\subsection{Computed, not persisted}
+The entire roadmap is recomputed from live progress on every request; nothing about it is stored.
+The curriculum is stable and lesson completion is monotonic, so a projection recomputed on demand
+can never drift from the truth the way a stored copy could. The one thing that \emph{is} persisted
+is the user's choice of focus domains and pace, because that is a decision, not a fact: one row in
+the existing \code{plans} table (\code{kind=skillfocus}, \code{period=all}, payload
+\code{\{domains: \{<domain>: \{pace, since\}\}\}}), so \code{plans.kind} now ranges over
+month~|~week~|~day~|~skillfocus and no new table was needed. Focusing an unknown domain is a 404
+rather than an upsert --- a focus row for a typo would sit in the daily plan forever, claiming a
+curriculum with zero lessons.
+
+\subsection{Four horizons, one pace}
+Every view derives from a single per-domain \textbf{pace} (lessons/day; 1--10 on the API, default
+2, the UI offers 1--5):
+\begin{itemize}
+  \item \textbf{Overall} --- lessons done/total with per-stage (per-track) progress, the
+  \emph{position} (the first incomplete lesson walking the stages in order --- computed, so it can
+  never disagree with the progress table it is read from), and a projected finish date at pace.
+  \item \textbf{Monthly} --- a finish-by milestone for each remaining track, computed cumulatively
+  (the second track's date includes the lessons still remaining in the first), plus a 28-day
+  lessons-completed activity strip.
+  \item \textbf{Weekly} --- the next pace$\times$7 lessons in curriculum order: what ``on track''
+  means this week.
+  \item \textbf{Daily} --- focused domains feed the Daily Plan (next subsection).
+\end{itemize}
+Three routes serve it: \code{GET /api/skillmap} (the hub --- every domain's position at a glance,
+plus totals), \code{GET /api/skillmap/:domain} (stages, week, month, practical layer, activity) and
+\code{POST /api/skillmap/:domain/focus} \code{\{focused, pace\}}. One naming seam is bridged inside
+the engine: \code{practice\_questions.domain} says \code{system-design} where \code{tracks.domain}
+says \code{systemdesign}, and without that alias the domain's practice bank would silently vanish
+from its own roadmap.
+
+\subsection{The daily plan observes; it does not promise}
+\code{GET /api/plan} gained an additive \code{skills} field. For \emph{today}, each focused domain
+contributes the lessons completed today --- they stay visible as done, because an item that
+vanishes the moment it is finished reads as a plan that never asked for it --- topped up with the
+next incomplete lessons to pace, capped at 12 items overall. For a \emph{past} date the list is
+exactly the lessons completed that day: observed history, never a reconstruction of what the plan
+would have said. And \code{done} is server-observed from \code{lesson\_progress} --- there are no
+tick keys for skill items, because a checkbox the user can tick without opening the lesson is a
+claim the server cannot stand behind. A failure in the skill query degrades this one section of the
+plan, never the plan itself.
+
+\subsection{In the interface}
+\code{\#/roadmap} is now tabbed: \textbf{DSA \& CP} (the existing coverage-driven
+month$\rightarrow$week$\rightarrow$day roadmap, unchanged) and \textbf{All skills}. The hub renders
+one card per domain --- progress bar, lessons done/total, chips for quizzes/practice
+questions/judged exercises (and labs for cyber), a focus star, the next lesson, and pace plus
+projected date when focused --- with focused domains sorted first under ``Active roadmaps''. The
+detail page opens on a ``you are here'' header with a Continue button, the focus toggle and pace
+selector, This-week and This-month cards, the activity strip, the stage-by-stage collapsible
+curriculum (done ticks, quiz chips with best scores) and a ``Practice it for real'' panel linking
+the domain's MCQ banks, judged-exercise languages and labs. The Daily Plan grew a \emph{Skill
+track} card --- shown for past days too, when lessons were completed then --- and each domain
+section header in the Learn catalogue links to its roadmap. \code{DOMAIN\_META} gained entries for
+the three new domains (core ``Core CS Subjects'', aptitude ``Aptitude \& Reasoning'', tools
+``Developer Tools'').
 
 \section{AI-Features Overhaul}
 An adversarial audit reviewed all 13 AI modules. The genuine bugs were fixed:
@@ -469,11 +605,12 @@ obvious implementation is quietly wrong:
 \end{itemize}
 
 \begin{infobox}
-\small\textbf{Known limitation.} The judged exercise pool is genuinely small --- 30 seeded
-exercises (12 beginner, 11 intermediate, 7 advanced), widened only by whatever AI Studio has
-generated into the same table, with some duplicate rows. Levels select
-correctly within that pool, but at L4/L5 the ``advanced'' band is a handful of problems, so a
-frequent user will exhaust it. The whiteboard path does not have this ceiling because it draws from
+\small\textbf{Known limitation.} The judged exercise pool remains finite --- 58 seeded
+exercises after the August expansion (22 beginner, 24 intermediate, 12 advanced, now including
+the SQL/bash/C sets), widened only by whatever AI Studio has generated into the same table,
+with some duplicate rows among the older entries. Levels select correctly within that pool,
+but at L4/L5 the ``advanced'' band is still only a dozen problems, so a frequent user will
+exhaust it. The whiteboard path does not have this ceiling because it draws from
 live platform catalogues.
 \end{infobox}
 
@@ -703,7 +840,10 @@ committed incrementally --- so no interruption can lose more than the batch in f
 
 \section{Running \& Verifying}
 No new configuration is required. On boot the API seeds the new tracks/practice/resources
-idempotently and the AI endpoints are live. Verified: the API seeds 31 tracks; \code{/api/ask}
+idempotently and the AI endpoints are live. Verified: the API seeds 43 tracks and the content tree
+passes the validator 86/86; the skillmap endpoints were exercised end-to-end against the dev
+database (focus/pace persistence, daily-plan integration including past-day honesty, 404 on an
+unknown domain); \code{/api/ask}
 returns grounded citations; \code{/api/mentor/explain} grades offline via the heuristic fallback;
 the Settings toggles correctly gate their endpoints (on $\rightarrow$ works, off $\rightarrow$ 403);
 the API typechecks and the unit suite passes.

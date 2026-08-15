@@ -39,6 +39,20 @@ Poll `GET /api/generate/jobs/:id`. Six kinds, each with a validation gate:
 | `code_exercise` | `{language, topic, difficulty}` | **Reference solution is run in the sandbox; expected outputs are derived from it.** |
 | `lab` | `{category, topic, difficulty}` | **Built → run isolated → auto-exploited → flag confirmed** before publishing (else rejected). |
 
+### Domains and auto-classification
+
+`domain` accepts any of the **14 learn domains**: `dsa, os, dbms, cn, oop, lang, cyber, core,
+aptitude, tools, systemdesign, webdev, devops, aiml`. The newer domains are first-class generation
+targets, not just browse categories — you can generate `content`, `quiz`, `practice` and
+`resources` for `core`, `aptitude` and `tools` exactly as for the original seven.
+
+`domain: "auto"` runs `detectDomain`: an offline keyword pass first, then a tiny LLM
+classification call, then `dsa` as the last-resort fallback. The keyword tiers are **ordered so
+specific subjects outrank the broad buckets** — `tools`, `aptitude` and `core` are tested before
+`lang` and `dsa`, so "git branching" classifies as tools (not lang) and "cache pipelining" as
+core (not dsa). The figure generator's subject picker (`FIG_DOMAINS` in the web client) offers
+the same 14 domains.
+
 **Why the split design:** local 7B models emit valid JSON for small objects but frequently corrupt
 large strings embedded in JSON (a full markdown lesson, a multi-line program). So `content` and
 `code_exercise` request a tiny JSON for metadata and the large artifact as **plain text**. This is
@@ -49,18 +63,25 @@ Generated items are marked `source='generated'`, embedded for search, and (for l
 
 ## The code runner sandbox
 
-`POST /api/code/run {language, code, stdin}` executes code in an ephemeral `praxis-runner`
+`POST /api/code/run {language, code, stdin}` executes code in an ephemeral `praxis-runner:v2`
 container:
 
 ```
 docker run --rm -i --network none --memory=256m --cpus=0.75 --pids-limit=128 \
-  --cap-drop=ALL --security-opt no-new-privileges -v <tmp>:/code praxis-runner ...
+  --cap-drop=ALL --security-opt no-new-privileges -v <tmp>:/code praxis-runner:v2 ...
 ```
 
-Languages: `python, javascript, cpp, c, java, go, bash`. The image builds on first use from
-`infra/docker/runner/Dockerfile`. Network isolation (`--network none`) is asserted by the test
-suite. Exercises (`/api/code/exercises/:slug/submit`) are judged against hidden derived tests;
-only pass/fail is returned to the client (expected outputs are never leaked).
+Languages: `python, javascript, cpp, c, java, go, bash, sql`. SQL is judged differently from
+the stdin→stdout languages: each test's "input" is a seed script (CREATE TABLE + INSERTs)
+executed in the **same** in-memory SQLite session as the submission
+(`cat input.txt main.sql | sqlite3 --batch --bail :memory:`), so a SQL error judges as a
+failure rather than empty output. The image builds on first use from
+`infra/docker/runner/Dockerfile`; the tag is **versioned**, so bumping it (v1 → v2 added
+`sqlite`) makes every install rebuild the toolchain automatically on next run. Network
+isolation (`--network none`) is asserted by the test suite. Exercises
+(`/api/code/exercises/:slug/submit`) are judged against hidden derived tests; only pass/fail
+is returned to the client (expected outputs are never leaked), and SQL exercises only accept
+SQL submissions (and stdin exercises never do).
 
 ## Semantic search
 
