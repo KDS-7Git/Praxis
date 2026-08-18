@@ -719,7 +719,10 @@ export interface FigureRequest {
  * perfectly good brief — falling back to it beats failing the request over a formatting step.
  */
 async function briefFromPrompt(req: FigureRequest): Promise<DiagramPlan> {
-  const asked = req.style && req.style !== 'auto' ? normaliseForm(req.style) || 'custom' : '';
+  // An unrecognised style means "we could not read the request", which is a reason to let the
+  // model choose — not a reason to drop into freehand TikZ, which is the weakest path here and
+  // the one nobody would pick on purpose. `custom` is reachable only by asking for it by name.
+  const asked = req.style && req.style !== 'auto' ? normaliseForm(req.style) : '';
   const fallback: DiagramPlan = {
     caption: req.prompt.replace(/\s+/g, ' ').trim().slice(0, 90),
     concept: req.prompt.trim().slice(0, 600),

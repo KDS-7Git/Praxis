@@ -15,7 +15,7 @@
 // its rendered PNG. Compiling was never the bar — the figures this replaced all compiled.
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { diagnose } from '../src/figures/audit.js';
+import { diagnose, sectionProse } from '../src/figures/audit.js';
 import { FORMS, FORM_IDS, SpecError, draw, formBrief, formMenu, getForm } from '../src/figures/forms/index.js';
 import { BBox, clamp, lineWidth, tex, texMath, wrap, wrapCapped } from '../src/figures/forms/kit.js';
 import { clip, list, num, oneOf, optStr, str } from '../src/figures/forms/types.js';
@@ -228,6 +228,44 @@ describe('the form registry', () => {
 
   it('rejects an unknown form by name, with the valid ids in the message', () => {
     assert.throws(() => draw('flowchart', {}), (e: Error) => e instanceof SpecError && /flow/.test(e.message));
+  });
+});
+
+describe('the prose a redraw is given', () => {
+  // A redraw is only as good as what it is told, and this is all it is told. The first
+  // version read backwards only and came up EMPTY for 399 of the 787 stored figures,
+  // because a figure sitting directly under its heading has nothing above it — every one
+  // of those would have been redrawn from its caption alone.
+  const at = (body: string) => {
+    const i = body.indexOf('```tikz');
+    return sectionProse(body, i, body.indexOf('```', i + 7) + 3);
+  };
+
+  it('reads downward when the figure sits directly under its heading', () => {
+    const out = at('## Remotes\n\n**Figure — Remotes**\n\n```tikz\nx\n```\n\nA remote is a named URL.\n');
+    assert.match(out, /a named URL/i);
+  });
+
+  it('reads upward when the prose comes first', () => {
+    const out = at('## Remotes\n\nA remote is a named URL.\n\n```tikz\nx\n```\n');
+    assert.match(out, /a named URL/i);
+  });
+
+  it('does not leak the previous section', () => {
+    const out = at('## Branching\n\nBranches are cheap pointers.\n\n## Remotes\n\nA remote is a named URL.\n\n```tikz\nx\n```\n');
+    assert.match(out, /a named URL/i);
+    assert.doesNotMatch(out, /cheap pointers/, 'a figure must not inherit the previous topic');
+  });
+
+  it('drops code listings, which would eat the whole budget', () => {
+    const out = at('## Remotes\n\n```bash\ngit fetch --all --prune\n```\n\nA remote is a named URL.\n\n```tikz\nx\n```\n');
+    assert.doesNotMatch(out, /--prune/);
+    assert.match(out, /a named URL/i);
+  });
+
+  it('never returns the figure caption as if it were prose', () => {
+    const out = at('## Remotes\n\n**Figure — Remotes**\n\n```tikz\nx\n```\n\nA remote is a named URL.\n');
+    assert.doesNotMatch(out, /\*\*Figure/);
   });
 });
 

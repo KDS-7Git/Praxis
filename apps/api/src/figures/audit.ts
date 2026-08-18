@@ -37,7 +37,7 @@ export interface StoredFigure {
   caption: string;
   /** The heading the figure sits under, for grounding a redraw. */
   heading: string;
-  /** The paragraph immediately before the figure — the prose it illustrates. */
+  /** The prose the figure illustrates: the section's paragraphs before it, up to ~1400 chars. */
   lead: string;
   tikz: string;
   /** Byte offsets of the fence body within the lesson body, so a repair can splice. */
@@ -60,6 +60,45 @@ export interface FigureVerdict {
 const FENCE = /```tikz\s*\n([\s\S]*?)```/g;
 const CAPTION = /\*\*Figure\s*(?:\d+\s*)?[—:-]\s*(.+?)\*\*/gi;
 
+/** How much prose a redraw is given about a figure. Enough to be specific, short enough for a 7B. */
+const LEAD_BUDGET = 1400;
+
+/**
+ * The prose a figure illustrates: its own section, read outward from the figure.
+ *
+ * Reading BOTH ways is the point. The obvious version — "the paragraph before the fence" —
+ * is empty for 399 of the 787 stored figures, because a figure placed directly under its
+ * heading has nothing before it and all of its explanation after it. It also picks up the
+ * sentence that merely *introduces* the picture rather than the one carrying the facts that
+ * belong in it, which is how a redraw ends up drawing plausible boxes with invented labels.
+ *
+ * Scoped to the section so a figure never inherits the previous topic, and code fences are
+ * dropped: a listing is not a description of a picture, and it would eat the whole budget.
+ */
+export function sectionProse(body: string, figStart: number, figEnd: number): string {
+  const heads = [...body.matchAll(/^#{2,4}[ \t]+.+$/gm)];
+  const openAt = heads.filter((h) => h.index! < figStart).pop();
+  const from = openAt ? openAt.index! + openAt[0].length : 0;
+  const to = heads.find((h) => h.index! > figEnd)?.index ?? body.length;
+
+  const clean = (s: string) => s
+    .replace(/```[\s\S]*?```/g, ' ')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter((p) => p && !/^[#`>|]/.test(p) && !/^\*\*Figure\b/i.test(p));
+
+  const above = clean(body.slice(from, figStart));
+  const belowParas = clean(body.slice(figEnd, to));
+
+  // Nearest-first from above, then top up from below — the paragraph touching the figure is
+  // the one most likely to name what is in it, whichever side it sits on.
+  const kept: string[] = [];
+  let budget = LEAD_BUDGET;
+  for (let i = above.length - 1; i >= 0 && budget > 0; i--) { kept.unshift(above[i]); budget -= above[i].length; }
+  for (const p of belowParas) { if (budget <= 0) break; kept.push(p); budget -= p.length; }
+  return kept.join(' ').replace(/\s+/g, ' ').trim().slice(0, LEAD_BUDGET);
+}
+
 /** Every ```tikz fence in every track, with the context a redraw would need. */
 export async function readCorpus(dir = TRACKS): Promise<StoredFigure[]> {
   const out: StoredFigure[] = [];
@@ -73,9 +112,7 @@ export async function readCorpus(dir = TRACKS): Promise<StoredFigure[]> {
         // The heading this figure lives under, and the last real paragraph before it —
         // together they are what a redraw needs in order to be ABOUT something.
         const heads = [...before.matchAll(/^#{2,4}[ \t]+(.+)$/gm)];
-        const lead = before
-          .replace(/\*\*Figure[^\n]*\*\*\s*$/i, '')
-          .split(/\n\s*\n/).filter((p) => p.trim() && !/^[#`>|-]/.test(p.trim())).pop() ?? '';
+        const lead = sectionProse(body, m.index!, m.index! + m[0].length);
         out.push({
           track: track.slug,
           domain: track.domain ?? '',
@@ -83,7 +120,7 @@ export async function readCorpus(dir = TRACKS): Promise<StoredFigure[]> {
           lessonTitle: lesson.title,
           caption: caps.length ? caps[caps.length - 1][1].trim() : '',
           heading: heads.length ? heads[heads.length - 1][1].trim() : '',
-          lead: lead.replace(/\s+/g, ' ').trim().slice(0, 700),
+          lead,
           tikz: m[1].trim(),
           at: { start: m.index! + m[0].indexOf('\n') + 1, end: m.index! + m[0].lastIndexOf('```') },
         });
