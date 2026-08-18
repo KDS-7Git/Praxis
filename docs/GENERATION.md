@@ -188,6 +188,9 @@ Adding a form is one file plus one line in `forms/index.ts`. Then:
 cd apps/api
 npm run figures:gallery                 # draw every form's example -> SVG + PNG
 npm run figures:gallery -- bar          # just one
+npm run figures:gallery -- --stress     # ...also with 3x-long labels, lists past the
+                                        #    cap, and lists of one. Each must draw or
+                                        #    refuse cleanly; a crash is a defect.
 npm run figures:audit                   # grade the stored corpus
 npm run figures:redraw  -- --dry-run    # what a redraw would change, writing nothing
 npm run figures:redraw  -- --track devops-cloud

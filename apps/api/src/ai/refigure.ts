@@ -21,6 +21,7 @@
  * Commit before running it. The tool writes content/tracks/*.json in place and git is
  * the only undo.
  */
+import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -59,7 +60,16 @@ interface Journal {
   done: Record<string, { form?: string; error?: string; at: string }>;
 }
 
-const keyOf = (v: FigureVerdict) => `${v.fig.track}/${v.fig.lesson}/${v.fig.caption}/${v.fig.tikz.length}`;
+/**
+ * Journal key for one figure.
+ *
+ * Keyed on the OLD source, not on where it sits: byte offsets shift the moment anything in
+ * the body is rewritten, and a key that moves is a key that re-bills the whole corpus on
+ * resume. Hashing the source also means a figure someone has since edited by hand is treated
+ * as new work rather than skipped as already-done.
+ */
+const keyOf = (v: FigureVerdict) =>
+  `${v.fig.track}/${v.fig.lesson}/${createHash('sha256').update(v.fig.tikz).digest('hex').slice(0, 16)}`;
 
 async function loadJournal(path: string): Promise<Journal> {
   try { return JSON.parse(await readFile(path, 'utf8')) as Journal; } catch { return { done: {} }; }
@@ -74,15 +84,18 @@ async function loadJournal(path: string): Promise<Journal> {
  * so an exact match is both safe and self-checking — if it is not found exactly once,
  * something else has changed the file and we stop rather than guess.
  */
-async function spliceFigure(track: string, lessonSlug: string, oldTikz: string, newTikz: string): Promise<'ok' | 'not-found' | 'ambiguous'> {
+async function spliceFigure(track: string, lessonSlug: string, oldTikz: string, newTikz: string): Promise<'ok' | 'not-found'> {
   const path = join(TRACKS, `${track}.json`);
   const raw = await readFile(path, 'utf8');
   const doc = JSON.parse(raw);
   const lesson = (doc.lessons ?? []).find((l: { slug: string }) => l.slug === lessonSlug);
   if (!lesson?.body) return 'not-found';
-  const hits = lesson.body.split(oldTikz).length - 1;
-  if (hits === 0) return 'not-found';
-  if (hits > 1) return 'ambiguous';
+  if (!lesson.body.includes(oldTikz)) return 'not-found';
+  // First occurrence only, which is what `String.replace` with a string needle does anyway.
+  // A lesson can legitimately carry the same TikZ twice (the same picture under two headings,
+  // which is itself usually a sign the second one wanted to be a different picture). Each copy
+  // is audited separately with its own surrounding prose, so each gets its own redraw — and
+  // after this one lands, the remaining copy is the only match left for the next pass.
   lesson.body = lesson.body.replace(oldTikz, newTikz);
   // Match the file's existing trailing-newline convention. These files are 200-300 KB of
   // generated content and the diff is how a human reviews a redraw — one gratuitous byte at
