@@ -6,6 +6,7 @@
 import { arrayForm } from './array.js';
 import { barForm } from './bar.js';
 import { budgetForm } from './budget.js';
+import { classesForm } from './classes.js';
 import { compareForm } from './compare.js';
 import { curveForm } from './curve.js';
 import { cycleForm } from './cycle.js';
@@ -31,6 +32,7 @@ export const FORMS: Form<any>[] = [
   cycleForm,
   stateForm,
   treeForm,
+  classesForm,
   stackForm,
   partitionForm,
   quadrantForm,
