@@ -15,6 +15,7 @@
 // its rendered PNG. Compiling was never the bar — the figures this replaced all compiled.
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
+import { diagnose } from '../src/figures/audit.js';
 import { FORMS, FORM_IDS, SpecError, draw, formBrief, formMenu, getForm } from '../src/figures/forms/index.js';
 import { BBox, clamp, lineWidth, tex, texMath, wrap, wrapCapped } from '../src/figures/forms/kit.js';
 import { clip, list, num, oneOf, optStr, str } from '../src/figures/forms/types.js';
@@ -227,6 +228,48 @@ describe('the form registry', () => {
 
   it('rejects an unknown form by name, with the valid ids in the message', () => {
     assert.throws(() => draw('flowchart', {}), (e: Error) => e instanceof SpecError && /flow/.test(e.message));
+  });
+});
+
+describe('the corpus audit', () => {
+  // The two halves of the tooling have to agree, or `figures:redraw` never terminates: it
+  // asks the audit what is broken, redraws it, and asks again. Three forms failed this when
+  // it was first checked — the quadrant emitter does not draw its axes from the origin, and
+  // the partition emitter labels the wall with text that is usually the caption, so the
+  // "that's a title card" rule fired on a correct figure. Both are pattern-matches meant for
+  // hand-written TikZ, and neither has any business judging emitter output.
+  const stored = (tikz: string, caption: string) => ({
+    tikz, caption, lessonTitle: caption, track: '', domain: '', lesson: '',
+    heading: '', lead: '', at: { start: 0, end: 0 },
+  });
+  // Captions chosen to trip each form's own rule — the worst case, not a friendly one.
+  const BAIT: Record<string, string> = {
+    quadrant: 'DevOps Culture Map', curve: 'Latency Distribution Visualization',
+    budget: 'Error Budget Utilization', timeline: 'Incident Timeline Over Time',
+    sequence: 'TCP Three-Way Handshake Exchange', stack: 'The OSI Layers Stack',
+    compare: 'TCP vs UDP Comparison', partition: 'The Wall of Confusion Between Silos',
+    packet: 'IPv4 Header Wire Format',
+  };
+  for (const form of FORMS) {
+    it(`does not flag what the ${form.id} emitter produces`, () => {
+      const { tikz } = draw(form.id, form.example);
+      const d = diagnose(stored(tikz, BAIT[form.id] ?? `${form.id} figure`));
+      assert.equal(d.suspicion, '', `redraw would loop on ${form.id}`);
+    });
+  }
+
+  it('still catches the figures that motivated all this', () => {
+    const wall = diagnose(stored(
+      '\\begin{tikzpicture}[node distance=2cm]\\node[rectangle,draw](devbox){Dev};'
+      + '\\node[rectangle,draw](c) at (2,-4) {The Wall of Confusion};\\end{tikzpicture}',
+      'The Wall of Confusion'));
+    assert.equal(wall.suggest, 'partition');
+    assert.match(wall.suspicion, /title card/);
+
+    const budget = diagnose(stored(
+      '\\begin{tikzpicture}\\node[box](a){Error Budget};\\draw[->](a)--(b);\\end{tikzpicture}',
+      'Error Budget Visualization'));
+    assert.equal(budget.suggest, 'budget', 'a budget is a budget, not a distribution');
   });
 });
 

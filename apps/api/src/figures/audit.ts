@@ -98,10 +98,21 @@ export async function readCorpus(dir = TRACKS): Promise<StoredFigure[]> {
 // the caption and the lesson title together, because a figure captioned "Overview"
 // inside a lesson called "TCP handshake" is still a handshake.
 const PROMISES: { re: RegExp; form: string; want: (t: string) => boolean; why: string }[] = [
+  // The `want` predicates are deliberately generous: a false positive costs a needless
+  // redraw of a legacy figure that was already fine, and there is no way to be exact about
+  // hand-written TikZ. They are "is there any sign at all that this was attempted".
   {
     re: /\b(map|quadrant|landscape|matrix of|spectrum|positioning)\b/i, form: 'quadrant',
-    want: (t) => /\bdraw\[?.*->.*\]?\s*\(0,0\)|\baxis\b/.test(t),
+    want: (t) => /\baxis\b|->\s*\(0,|\(0,0\)\s*--|\bfaxis\b|\bxlabel\b/.test(t),
     why: 'the caption promises a MAP or a position in a space, but the drawing has no axes',
+  },
+  // Before `curve`, deliberately. "Error Budget Visualization" matches both, and it is a
+  // budget that happens to be visualised, not a distribution — first match wins, so the
+  // more specific noun has to be tested first.
+  {
+    re: /\b(budget|utili[sz]ation|capacity|consumed|remaining|quota|headroom)\b/i, form: 'budget',
+    want: (t) => /\bfill\b.*rectangle|\brectangle\b/.test(t),
+    why: 'the caption promises an amount SPENT against a total, but nothing is drawn to scale',
   },
   {
     re: /\b(visuali[sz]ation|distribution|curve|percentile|growth|scal(?:ing|es)|complexity|throughput|latency over|histogram|trend)\b/i,
@@ -110,13 +121,8 @@ const PROMISES: { re: RegExp; form: string; want: (t: string) => boolean; why: s
     why: 'the caption promises a plotted QUANTITY, but nothing is plotted',
   },
   {
-    re: /\b(budget|utili[sz]ation|capacity|consumed|remaining|quota|headroom)\b/i, form: 'budget',
-    want: (t) => /\bfill\b.*rectangle|\brectangle\b/.test(t),
-    why: 'the caption promises an amount SPENT against a total, but nothing is drawn to scale',
-  },
-  {
     re: /\b(timeline|over time|evolution|history|chronolog|phases)\b/i, form: 'timeline',
-    want: (t) => /\bdraw\[?[^\]]*->\s*\]?\s*\(-?[\d.]+,\s*0\)\s*--/.test(t) || /\bfore(?:ach)\b/.test(t),
+    want: (t) => /,\s*0\)\s*--\s*\(/.test(t) || /\bfore(?:ach)\b|\bfaxis\b|\baxis\b/.test(t),
     why: 'the caption promises a TIMELINE, but there is no time axis',
   },
   {
@@ -154,6 +160,16 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 export function diagnose(fig: StoredFigure): { suspicion: string; suggest: string; strong: boolean } {
   const t = fig.tikz;
+
+  // A figure that declares its form came out of a tested emitter, and its shape IS its form
+  // by construction — so the heuristics below do not apply to it, and must not, because they
+  // are pattern-matches on hand-written TikZ. Without this the tool eats itself: three forms
+  // failed their own rules (the quadrant emitter does not draw its axes from the origin; the
+  // partition emitter labels the wall with the divider text, which is usually the caption and
+  // therefore looked like a title card), so every redraw produced a figure the next audit
+  // flagged again, forever. The lint still runs — that would catch an emitter regression.
+  if (/^%\s*form:\s*[a-z]+/.test(t)) return { suspicion: '', suggest: '', strong: false };
+
   const subject = `${fig.caption} ${fig.lessonTitle}`;
   const reasons: string[] = [];
   let suggest = '';
