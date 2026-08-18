@@ -2153,10 +2153,30 @@ async function figureCaps() {
   }
   return _figCaps;
 }
+// Labels for the forms the server offers (GET /api/figures/status -> styles). Any id
+// without an entry here falls back to humanize(), so adding a form on the server does
+// not break this list — it just reads less well until a label lands here.
 const FIG_STYLE_LABEL = {
-  auto: 'Auto — let the AI pick', flow: 'Flow / pipeline', structure: 'Structure / parts',
-  timeline: 'Timeline / sequence', compare: 'Side-by-side compare', tree: 'Tree / hierarchy',
-  stack: 'Layered stack', plot: 'Plot / axes',
+  auto: 'Auto — let the AI pick',
+  sequence: 'Sequence — messages over time',
+  timeline: 'Timeline — events in order',
+  flow: 'Flow — ordered stages',
+  cycle: 'Cycle — a loop with no start',
+  state: 'State machine — states + transitions',
+  tree: 'Tree — a hierarchy',
+  stack: 'Layered stack — bands',
+  partition: 'Partition — two sides, a barrier',
+  quadrant: 'Quadrant — a two-axis map',
+  compare: 'Compare — panels side by side',
+  matrix: 'Matrix — a grid with headers',
+  bar: 'Bar chart — compared quantities',
+  budget: 'Budget — spent against a total',
+  curve: 'Curve — a plot with axes',
+  array: 'Array — indexed cells + pointers',
+  packet: 'Packet — header fields by width',
+  network: 'Network — nodes and links',
+  venn: 'Venn — overlapping sets',
+  custom: 'Custom — freehand (last resort)',
 };
 const FIG_DOMAINS = ['dsa', 'os', 'dbms', 'cn', 'oop', 'lang', 'cyber', 'systemdesign', 'webdev', 'devops', 'aiml', 'core', 'aptitude', 'tools'];
 const FIG_PLACEHOLDER = 'e.g. show how a TCP handshake goes back and forth between client and server, with the flag on each arrow';

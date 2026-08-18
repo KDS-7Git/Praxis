@@ -121,8 +121,11 @@ Write a **fragment**, not a document — the preamble is supplied for you:
 
 The `tikz` wrapper is `\documentclass{standalone}` + `\usepackage{tikz}` with these libraries
 preloaded: `arrows.meta`, `positioning`, `calc`, `shapes.geometric`, `patterns`,
-`decorations.pathreplacing`. You can `\usetikzlibrary{...}` inside the fence for anything else, but
-**`\usepackage` will not work** — the fence body lands after `\begin{document}`.
+`decorations.pathreplacing`, `fit`, `backgrounds`, `matrix`, `chains`, `shapes.misc`,
+`shapes.symbols`, `decorations.pathmorphing`, `decorations.markings`, `plotmarks`, `intersections`.
+You can `\usetikzlibrary{...}` inside the fence for anything else, but **`\usepackage` will not
+work** — the fence body lands after `\begin{document}`. (`pgfplots` is a package, so it is out; plot
+with `\draw plot coordinates` instead.)
 
 The `math` wrapper adds `amsmath` and `amssymb` and wraps your source in `\[ ... \]` automatically
 *unless* it already opens an environment (`align`, `gather`, `cases`, `bmatrix`, … , starred
@@ -149,6 +152,49 @@ Things worth knowing before you write a lot of them:
 
 Set `FIGURES_PREWARM=true` to compile every figure in `content/tracks/` at boot rather than on
 first view. Prewarming only scans ```` ```tikz ```` and ```` ```math ```` fences.
+
+#### How generated figures are drawn — forms, not freehand
+
+Everything above is about a figure *you* write. A figure the **model** contributes goes through
+`apps/api/src/figures/forms/`, and does not involve the model writing TikZ at all.
+
+This is worth knowing because it changed. Asking a local 7B model to author TikZ from prose rules
+produced one picture for every request — measured at 8 of 8 fresh generations copying the same
+four-boxes-and-arrows template, including for a request that asked in as many words for a
+distribution curve. It also meant nearly every figure needed a repair round before it was even
+*valid*: only 3 of 8 first attempts survived the readability lint, which is why generating a diagram
+appeared to "fail the first time and work on the second".
+
+So the model no longer draws. It picks a **form** and fills in that form's JSON:
+
+| | |
+|---|---|
+| ordered stages | `flow`, `cycle`, `state`, `tree` |
+| time | `sequence`, `timeline` |
+| space and structure | `stack`, `partition`, `quadrant`, `network`, `venn` |
+| quantity | `bar`, `budget`, `curve` |
+| tabular | `compare`, `matrix` |
+| data layout | `array`, `packet` |
+| nothing fits | `custom` — freehand TikZ, lint-gated, a last resort |
+
+Each form is one file exporting `{ id, when, notFor, shape, example, parse, emit }`. `emit` measures
+the text, computes the layout and returns a self-contained `tikzpicture`, so overlapping labels and
+arrows drawn through boxes are not possible rather than merely discouraged. `notFor` is the field
+that stops the planner collapsing back onto `flow` for everything.
+
+Adding a form is one file plus one line in `forms/index.ts`. Then:
+
+```bash
+cd apps/api
+npm run figures:gallery                 # draw every form's example -> SVG + PNG
+npm run figures:gallery -- bar          # just one
+npm run figures:audit                   # grade the stored corpus
+npm run figures:redraw  -- --dry-run    # what a redraw would change, writing nothing
+npm run figures:redraw  -- --track devops-cloud
+```
+
+**Look at the PNG.** Compiling has never been the bar here — every figure this pipeline replaced
+compiled perfectly and was still unreadable.
 
 ### Multi-language code tabs
 

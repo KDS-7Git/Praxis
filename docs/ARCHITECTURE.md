@@ -86,6 +86,34 @@ The design has three load-bearing properties:
 It prefers `latex` → `dvisvgm` and falls back to `pdflatex` → `pdftocairo`. Setting
 `FIGURES_PREWARM=true` renders every figure in `content/tracks/` at boot, off the critical path.
 
+**Figure *forms*** (`apps/api/src/figures/forms/`) is the part that decides what a generated picture
+looks like, and it exists because the previous answer — hand a local 7B model a page of TikZ rules —
+did not merely produce weak figures, it produced *the same figure every time*. Measured: 8 of 8 fresh
+generations copied one rounded-box-and-arrow template regardless of the request ("a latency
+distribution with p50/p95/p99 marked" came back as four boxes joined by arrows labelled
+"distribution", "long tail", "right"), and 390 of the 787 figures already in `content/tracks/` fail
+the project's own readability lint.
+
+The split is at the seam where each side is competent:
+
+- the **model** picks a form from a registry of 18 and returns small JSON for it — semantics;
+- the **code** owns every coordinate — geometry.
+
+Each form (`flow`, `sequence`, `timeline`, `quadrant`, `budget`, `curve`, `packet`, …) is one file
+exporting `{ id, when, notFor, shape, example, parse, emit }`. `parse` clamps what it can and throws
+a `SpecError` written *for the model* when it cannot; `emit` measures its text, computes a layout and
+returns a self-contained `tikzpicture`. An emitter cannot overlap itself, so the readability lint is
+no longer load-bearing — it survives only for the `custom` freehand escape hatch and for auditing the
+figures that shipped before any of this existed.
+
+Three CLIs sit on top (all under `apps/api`): `npm run figures:gallery` draws every form's worked
+example and renders it to SVG *and* PNG — looking at the PNG is the only check that catches a figure
+which compiles perfectly and is still unreadable; `npm run figures:audit` grades the stored corpus on
+three independent axes (does it compile, does it survive the lint, does its shape match what its
+caption promises); and `npm run figures:redraw` re-derives the failures through the form pipeline,
+journalled so a multi-hour local-model run resumes after an interrupt, and replacing a stored figure
+only if the new one compiles.
+
 **`notify`** (`apps/api/src/notify/`) grew from a fan-out helper into a configurable subsystem,
 because the channels existed but nothing in the product could actually configure them. It now owns
 per-user settings (`GET`/`PUT /api/notify/settings`, stored under `users.settings.notify`), Telegram

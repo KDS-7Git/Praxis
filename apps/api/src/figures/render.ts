@@ -96,7 +96,19 @@ function screenSource(source: string): FigureError | null {
 }
 
 // ── Document templates ───────────────────────────────────────────────────────
-const TIKZ_LIBS = 'arrows.meta,positioning,calc,shapes.geometric,patterns,decorations.pathreplacing';
+// The sandbox preloads exactly these. The list grew when figure *forms* arrived
+// (src/figures/forms): a burn-down bar needs `patterns`, a layered stack needs `fit`
+// and `backgrounds` to band behind its contents, an indexed array needs `matrix`, and
+// a plot needs `plotmarks` and `intersections` to mark a point on a curve. Before
+// that the loaded set could only really draw boxes and arrows, which is a large part
+// of why every generated figure was boxes and arrows.
+//
+// Additive and safe for the cache: `figureHash` covers the source, not the preamble,
+// so previously cached SVGs stay valid. `arrows` (the pre-2013 library) is
+// deliberately absent — it collides with arrows.meta's tip definitions.
+const TIKZ_LIBS = 'arrows.meta,positioning,calc,shapes.geometric,patterns,decorations.pathreplacing,'
+  + 'fit,backgrounds,matrix,chains,shapes.misc,shapes.symbols,decorations.pathmorphing,'
+  + 'decorations.markings,plotmarks,intersections';
 
 /** Math sources that already open their own display environment must not be double-wrapped. */
 const SELF_WRAPPING = /^\s*\\(begin\s*\{\s*(align|alignat|gather|multline|equation|array|cases|split|aligned|matrix|[bBpvV]matrix)\*?\s*\}|\[)/;

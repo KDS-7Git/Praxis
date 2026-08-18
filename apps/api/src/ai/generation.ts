@@ -748,7 +748,10 @@ export async function attachFigure(input: {
   const asked = String(input.anchor ?? '').trim();
   const anchor = (asked && matchHeading(row.body, asked)) || await chooseAnchor(row.body, { caption, concept }).catch(() => '');
 
-  const body = insertDiagrams(row.body, [{ caption, concept, anchor, tikz, url: r.url, repaired: false }]);
+  // form:'custom' because this path takes TikZ that already exists — a figure the reader
+  // approved in a preview, or one pasted in. Nothing here chose a form, and claiming one
+  // would put a wrong label on it if the corpus is ever audited by form.
+  const body = insertDiagrams(row.body, [{ caption, concept, anchor, tikz, url: r.url, repaired: false, form: 'custom' }]);
   const persisted = await saveArticleBody(input.target, input.id, row, body);
   return {
     ok: true, caption, anchor, url: r.url, title: row.title,
