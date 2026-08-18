@@ -509,6 +509,9 @@ async function drawWithForm(
     + `Figure caption: ${plan.caption}\n`
     + `The picture must show: ${plan.concept}\n\n`
     + `${formBrief(form)}\n\n`
+    + `The example above is there to show you the SHAPE of the JSON. Its content belongs to a`
+    + ` different article — do not reuse any of it. Every label, value and name you send must come`
+    + ` from THIS figure's caption and the text above.\n`
     + `Fill in that JSON for THIS figure. Use the article's own terminology. Keep every label short`
     + ` enough to read at a glance. Output the JSON object only.`;
 

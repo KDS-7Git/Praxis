@@ -173,8 +173,19 @@ const PROMISES: { re: RegExp; form: string; want: (t: string) => boolean; why: s
     want: (t) => /\bbelow=/.test(t) || /\brectangle\b/.test(t),
     why: 'the caption promises LAYERS, but nothing is stacked',
   },
+  // An explicit "A vs B" is a comparison, and there is no arrangement of arrows that makes a
+  // flowchart into one — so this never passes. Caught in the wild: "Continuous Delivery vs
+  // Continuous Deployment" had been redrawn as a six-stage pipeline, which is not a contrast
+  // between two things, it is one of them. Redrawing a figure that was already fine costs one
+  // model call; leaving a comparison drawn as a flow costs the reader the whole point.
+  // Figures the emitters produce carry a `% form:` header and never reach here.
   {
-    re: /\b(vs\.?|versus|compare|comparison|difference between|trade.?offs?)\b/i, form: 'compare',
+    re: /\b(vs\.?|versus|difference between)\b/i, form: 'compare',
+    want: () => false,
+    why: 'the caption contrasts two named things, which needs two panels judged on the same criteria',
+  },
+  {
+    re: /\b(compare|comparison|trade.?offs?)\b/i, form: 'compare',
     want: (t) => (t.match(/\\node/g) ?? []).length >= 4,
     why: 'the caption promises a COMPARISON, which needs two panels side by side',
   },
