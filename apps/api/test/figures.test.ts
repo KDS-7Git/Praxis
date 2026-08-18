@@ -15,6 +15,7 @@
 // its rendered PNG. Compiling was never the bar — the figures this replaced all compiled.
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
+import { lintTikz } from '../src/ai/diagrams.js';
 import { diagnose, sectionProse } from '../src/figures/audit.js';
 import { FORMS, FORM_IDS, SpecError, draw, formBrief, formMenu, getForm } from '../src/figures/forms/index.js';
 import { BBox, clamp, lineWidth, tex, texMath, wrap, wrapCapped } from '../src/figures/forms/kit.js';
@@ -295,6 +296,26 @@ describe('the corpus audit', () => {
       assert.equal(d.suspicion, '', `redraw would loop on ${form.id}`);
     });
   }
+
+  it('tags every emitted figure so the audit can tell computed geometry from hand-written TikZ', () => {
+    // This one comment is what stops the loop, for the shape rules and for the lint alike.
+    for (const form of FORMS) {
+      assert.match(draw(form.id, form.example).tikz, /^%\s*form:\s*[a-z]+/, form.id);
+    }
+  });
+
+  it('would loop if the lint were let near emitter output — four forms trip it legitimately', () => {
+    // Not a hypothetical: `state` draws self-loops (that is what a state machine is), `bar` and
+    // `curve` place free-standing notes, `budget` anchors to a computed point. The lint calls all
+    // four defects because it was written against hand-authored flowcharts. Documented as a test so
+    // nobody "fixes" the audit by putting the lint back in front of emitted figures.
+    const tripped = FORMS.filter((f) => lintTikz(draw(f.id, f.example).tikz));
+    assert.ok(tripped.length > 0, 'if this is empty the lint changed — re-read why audit.ts skips it');
+    for (const f of tripped) {
+      const v = diagnose(stored(draw(f.id, f.example).tikz, f.id));
+      assert.equal(v.suspicion, '', `${f.id} must still be trusted by the audit`);
+    }
+  });
 
   it('still catches the figures that motivated all this', () => {
     const wall = diagnose(stored(

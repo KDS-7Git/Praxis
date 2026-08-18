@@ -206,17 +206,29 @@ const nodeTexts = (t: string) => [...t.matchAll(/\\node\b[^;{]*\{([^{}]+)\}/g)].
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+/**
+ * Did an emitter draw this?
+ *
+ * Everything in `src/figures/forms` tags its output with a form comment, and that tag is what
+ * separates "TikZ some model wrote" from "TikZ our code computed". The distinction matters
+ * because every heuristic in this file — the shape rules below AND `lintTikz` — is a
+ * pattern-match written against hand-authored flowcharts, and computed geometry breaks all of
+ * them in ways that are correct:
+ *
+ *   state   a self-loop is what a state machine IS; the lint calls it "an arrow back to itself"
+ *   bar     a note under a bar is free-standing text, not an over-long label inside a box
+ *   budget  `at (ann0.north)` is a computed anchor, not a node pinned onto another node
+ *   curve   the caption line under a plot is, again, not a label that overflowed its box
+ *
+ * Left unchecked this is an infinite loop, not a cosmetic wart: `figures:redraw` asks what is
+ * broken, redraws it, and is told the same figures are broken. Emitter output is guarded
+ * instead by an actual compile (`--compile`) and by the unit tests.
+ */
+const isEmitted = (tikz: string) => /^%\s*form:\s*[a-z]+/.test(tikz);
+
 export function diagnose(fig: StoredFigure): { suspicion: string; suggest: string; strong: boolean } {
   const t = fig.tikz;
-
-  // A figure that declares its form came out of a tested emitter, and its shape IS its form
-  // by construction — so the heuristics below do not apply to it, and must not, because they
-  // are pattern-matches on hand-written TikZ. Without this the tool eats itself: three forms
-  // failed their own rules (the quadrant emitter does not draw its axes from the origin; the
-  // partition emitter labels the wall with the divider text, which is usually the caption and
-  // therefore looked like a title card), so every redraw produced a figure the next audit
-  // flagged again, forever. The lint still runs — that would catch an emitter regression.
-  if (/^%\s*form:\s*[a-z]+/.test(t)) return { suspicion: '', suggest: '', strong: false };
+  if (isEmitted(t)) return { suspicion: '', suggest: '', strong: false };
 
   const subject = `${fig.caption} ${fig.lessonTitle}`;
   const reasons: string[] = [];
@@ -268,7 +280,9 @@ export async function auditCorpus(opts: AuditOptions = {}): Promise<FigureVerdic
   const figs = (await readCorpus(opts.dir)).filter((f) => !opts.track || f.track === opts.track);
   const out: FigureVerdict[] = [];
   for (const fig of figs) {
-    const lint = lintTikz(fig.tikz);
+    // See isEmitted: the lint is a freehand-TikZ check and reports false positives on
+    // computed geometry, which would put the redraw tool in a loop.
+    const lint = isEmitted(fig.tikz) ? null : lintTikz(fig.tikz);
     const { suspicion, suggest, strong } = diagnose(fig);
     const v: FigureVerdict = { fig, lint, suspicion, suggest, broken: Boolean(lint) || strong };
     if (opts.compile) {
