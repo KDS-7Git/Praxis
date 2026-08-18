@@ -17,7 +17,8 @@
     "docs:env:check": "node ../../scripts/gen-env-docs.mjs --check",
     "figures:gallery": "tsx src/figures/gallery.ts",
     "figures:audit": "tsx src/figures/audit.ts",
-    "figures:redraw": "tsx src/ai/refigure.ts"
+    "figures:redraw": "tsx src/ai/refigure.ts",
+    "code:check": "tsx src/code/check.ts"
   },
   "dependencies": {
     "@fastify/cors": "^9.0.1",

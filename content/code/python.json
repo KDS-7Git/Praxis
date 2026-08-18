@@ -5,7 +5,7 @@
     "language": "python",
     "difficulty": "beginner",
     "prompt": "Read a list of integers and print their sum and average.\n\nInput (stdin):\n- Line 1: an integer n (1 <= n <= 100), the count of numbers.\n- Line 2: n space-separated integers.\n\nOutput (stdout):\n- Line 1: the sum of the numbers.\n- Line 2: the average formatted with exactly 2 decimal places.\n\nExample:\nInput:\n5\n1 2 3 4 5\nOutput:\n15\n3.00",
-    "starter": "# Line 1: n. Line 2: n space-separated integers.\n# Print the sum, then the average with 2 decimal places.\nn = int(input())\nnums = list(map(int, input().split()))\n# your code here\n",
+    "starter": "# Line 1: n. Line 2: n space-separated integers.\n# Print the sum on one line, then the average with 2 decimal places.\nn = int(input())\nnums = list(map(int, input().split()))\n# TODO: print the sum of nums, then the average as e.g. 3.00\n",
     "inputs": [
       "5\n1 2 3 4 5",
       "1\n7",
@@ -20,7 +20,7 @@
     "language": "python",
     "difficulty": "beginner",
     "prompt": "Read a single line of text and print it reversed.\n\nInput (stdin):\n- Line 1: a string (may contain spaces, length >= 1).\n\nOutput (stdout):\n- The string with its characters in reverse order.\n\nExample:\nInput:\nhello\nOutput:\nolleh",
-    "starter": "# Read one line and print it reversed.\ns = input()\n# your code here\n",
+    "starter": "# Line 1: one line of text (it may contain spaces).\n# Print the same characters in reverse order.\ns = input()\n# TODO: print s with its characters reversed\n",
     "inputs": [
       "hello",
       "a",
@@ -35,7 +35,7 @@
     "language": "python",
     "difficulty": "beginner",
     "prompt": "Count how many vowels (a, e, i, o, u — case-insensitive) appear in a line of text.\n\nInput (stdin):\n- Line 1: a string (may contain spaces, length >= 1).\n\nOutput (stdout):\n- A single integer: the number of vowels in the string.\n\nExample:\nInput:\nhello\nOutput:\n2",
-    "starter": "# Count vowels a, e, i, o, u (case-insensitive) in one line of text.\ns = input()\n# your code here\n",
+    "starter": "# Line 1: one line of text (it may contain spaces).\n# Print how many vowels (a, e, i, o, u) it holds, ignoring case.\ns = input()\n# TODO: count the vowels in s and print that number\n",
     "inputs": [
       "hello",
       "xyz",
@@ -50,7 +50,7 @@
     "language": "python",
     "difficulty": "beginner",
     "prompt": "Print the numbers 1 through n, one per line, but for multiples of 3 print \"Fizz\", for multiples of 5 print \"Buzz\", and for multiples of both print \"FizzBuzz\".\n\nInput (stdin):\n- Line 1: an integer n (1 <= n <= 200).\n\nOutput (stdout):\n- n lines: for each i from 1 to n, print FizzBuzz / Fizz / Buzz / i by the rules above.\n\nExample:\nInput:\n5\nOutput:\n1\n2\nFizz\n4\nBuzz",
-    "starter": "# Print 1..n, one per line, replacing multiples of 3 with Fizz,\n# multiples of 5 with Buzz, and multiples of both with FizzBuzz.\nn = int(input())\n# your code here\n",
+    "starter": "# Line 1: n. Print the numbers 1..n, one per line, but print Fizz\n# for multiples of 3, Buzz for multiples of 5, and FizzBuzz for\n# multiples of both.\nn = int(input())\n# TODO: loop i from 1 to n and print the right value for each i\n",
     "inputs": [
       "15",
       "1",
@@ -65,7 +65,7 @@
     "language": "python",
     "difficulty": "beginner",
     "prompt": "Find the largest number in a list of integers.\n\nInput (stdin):\n- Line 1: an integer n (1 <= n <= 100), the count of numbers.\n- Line 2: n space-separated integers (may be negative).\n\nOutput (stdout):\n- A single integer: the maximum value in the list.\n\nExample:\nInput:\n5\n3 1 4 1 5\nOutput:\n5",
-    "starter": "# Line 1: n. Line 2: n space-separated integers. Print the maximum.\nn = int(input())\nnums = list(map(int, input().split()))\n# your code here\n",
+    "starter": "# Line 1: n. Line 2: n space-separated integers (may be negative).\n# Print the largest of them.\nn = int(input())\nnums = list(map(int, input().split()))\n# TODO: print the maximum value in nums\n",
     "inputs": [
       "5\n3 1 4 1 5",
       "1\n-7",
@@ -80,7 +80,7 @@
     "language": "python",
     "difficulty": "beginner",
     "prompt": "Decide whether a word is a palindrome, ignoring letter case.\n\nInput (stdin):\n- Line 1: a single word (letters only, length >= 1).\n\nOutput (stdout):\n- Print \"YES\" if the word reads the same forwards and backwards ignoring case, otherwise print \"NO\".\n\nExample:\nInput:\nLevel\nOutput:\nYES",
-    "starter": "# Print YES if the word is a palindrome (ignoring case), else NO.\ns = input().strip()\n# your code here\n",
+    "starter": "# Line 1: a single word of letters.\n# Print YES if it reads the same forwards and backwards ignoring\n# case, otherwise print NO.\ns = input().strip()\n# TODO: compare s with its reverse, ignoring case, and print YES or NO\n",
     "inputs": [
       "racecar",
       "hello",
@@ -95,7 +95,7 @@
     "language": "python",
     "difficulty": "intermediate",
     "prompt": "Count the pairs of indices (i, j) with i < j whose values add up to a target.\n\nInput (stdin):\n- Line 1: two space-separated integers n and target (1 <= n <= 1000).\n- Line 2: n space-separated integers.\n\nOutput (stdout):\n- A single integer: the number of pairs (i, j), i < j, with a[i] + a[j] == target.\n\nExample:\nInput:\n5 6\n1 2 3 4 5\nOutput:\n2\n(the pairs are 1+5 and 2+4)",
-    "starter": "# Line 1: n and target. Line 2: n integers.\n# Count index pairs i < j with a[i] + a[j] == target.\nn, target = map(int, input().split())\na = list(map(int, input().split()))\n# your code here\n",
+    "starter": "# Line 1: n and target. Line 2: n space-separated integers.\n# Print how many index pairs i < j have a[i] + a[j] == target.\nn, target = map(int, input().split())\na = list(map(int, input().split()))\n# TODO: count the pairs of a that sum to target and print the count\n",
     "inputs": [
       "5 6\n1 2 3 4 5",
       "4 0\n0 0 0 0",
@@ -110,7 +110,7 @@
     "language": "python",
     "difficulty": "intermediate",
     "prompt": "Find the position of a target value in a sorted array using binary search.\n\nInput (stdin):\n- Line 1: two space-separated integers n and target (1 <= n <= 10^5).\n- Line 2: n space-separated distinct integers in strictly ascending order.\n\nOutput (stdout):\n- A single integer: the 0-based index of target in the array, or -1 if it is not present.\n\nExample:\nInput:\n5 7\n1 3 5 7 9\nOutput:\n3",
-    "starter": "# Line 1: n and target. Line 2: n sorted distinct integers.\n# Print the 0-based index of target, or -1 if absent.\nn, target = map(int, input().split())\na = list(map(int, input().split()))\n# your code here\n",
+    "starter": "# Line 1: n and target. Line 2: n distinct integers, ascending.\n# Print the 0-based index of target in a, or -1 if it is absent.\nn, target = map(int, input().split())\na = list(map(int, input().split()))\n# TODO: binary search a for target and print its index, or -1\n",
     "inputs": [
       "5 7\n1 3 5 7 9",
       "5 2\n1 3 5 7 9",
@@ -125,7 +125,7 @@
     "language": "python",
     "difficulty": "intermediate",
     "prompt": "Group words that are anagrams of each other and report how many distinct groups there are.\n\nInput (stdin):\n- Line 1: an integer n (1 <= n <= 100), the number of words.\n- Line 2: n space-separated lowercase words.\n\nOutput (stdout):\n- A single integer: the number of distinct anagram groups.\n\nExample:\nInput:\n6\neat tea tan ate nat bat\nOutput:\n3\n(the groups are {eat, tea, ate}, {tan, nat}, {bat})",
-    "starter": "# Line 1: n. Line 2: n lowercase words.\n# Two words are in the same group if they are anagrams.\n# Print the number of groups.\nn = int(input())\nwords = input().split()\n# your code here\n",
+    "starter": "# Line 1: n. Line 2: n space-separated lowercase words.\n# Words that are anagrams of each other form one group.\n# Print how many distinct groups there are.\nn = int(input())\nwords = input().split()\n# TODO: group words by their sorted letters and print the group count\n",
     "inputs": [
       "6\neat tea tan ate nat bat",
       "1\nabc",
@@ -140,7 +140,7 @@
     "language": "python",
     "difficulty": "intermediate",
     "prompt": "Compress a string using run-length encoding: replace each maximal run of a repeated character with the character followed by the run length (always include the count, even when it is 1).\n\nInput (stdin):\n- Line 1: a string of lowercase letters (length >= 1).\n\nOutput (stdout):\n- The run-length encoded string.\n\nExample:\nInput:\naaabbbcc\nOutput:\na3b3c2",
-    "starter": "# Encode maximal runs as <char><count>, e.g. aaabbbcc -> a3b3c2.\ns = input().strip()\n# your code here\n",
+    "starter": "# Line 1: a string of lowercase letters.\n# Print it run-length encoded: every run becomes <char><count>, with\n# the count always written, so aaabbbcc becomes a3b3c2.\ns = input().strip()\n# TODO: walk the runs in s, build the encoded string, and print it\n",
     "inputs": [
       "aaabbbcc",
       "a",
@@ -155,7 +155,7 @@
     "language": "python",
     "difficulty": "intermediate",
     "prompt": "Read an r x c matrix and print its transpose (a c x r matrix).\n\nInput (stdin):\n- Line 1: two space-separated integers r and c (1 <= r, c <= 50).\n- The next r lines: each contains c space-separated integers (one matrix row).\n\nOutput (stdout):\n- c lines, each with r space-separated integers: row j of the output is column j of the input.\n\nExample:\nInput:\n2 3\n1 2 3\n4 5 6\nOutput:\n1 4\n2 5\n3 6",
-    "starter": "# Line 1: r and c. Next r lines: the matrix rows.\n# Print the transpose: c lines of r space-separated integers.\nr, c = map(int, input().split())\nmatrix = [input().split() for _ in range(r)]\n# your code here\n",
+    "starter": "# Line 1: r and c. The next r lines hold c space-separated integers.\n# Print the transpose: c lines, each of r space-separated integers.\nr, c = map(int, input().split())\nmatrix = [input().split() for _ in range(r)]\n# TODO: print column j of matrix as one space-separated line, j = 0..c-1\n",
     "inputs": [
       "2 3\n1 2 3\n4 5 6",
       "1 1\n7",
@@ -170,7 +170,7 @@
     "language": "python",
     "difficulty": "advanced",
     "prompt": "Find the shortest path distance between two nodes in a small undirected weighted graph.\n\nInput (stdin):\n- Line 1: two space-separated integers n and m (1 <= n <= 100, 0 <= m <= 500): the number of nodes (labeled 1..n) and the number of edges.\n- The next m lines: three space-separated integers u v w, an undirected edge between u and v with positive weight w.\n- Last line: two space-separated integers s and t, the start and end nodes.\n\nOutput (stdout):\n- A single integer: the total weight of the shortest path from s to t, or -1 if t is unreachable from s. If s == t, print 0.\n\nExample:\nInput:\n4 4\n1 2 1\n2 3 2\n1 3 4\n3 4 1\n1 4\nOutput:\n4\n(path 1 -> 2 -> 3 -> 4 with weight 1 + 2 + 1 = 4)",
-    "starter": "import sys\nimport heapq\n\n# Line 1: n m. Next m lines: u v w (undirected edge). Last line: s t.\n# Print the shortest distance from s to t, or -1 if unreachable.\ndata = sys.stdin.read().split()\n# your code here\n",
+    "starter": "import sys\nimport heapq\n\n# Line 1: n and m. The next m lines hold an undirected edge u v w.\n# The last line holds s and t. Print the shortest distance from s to\n# t, or -1 when t cannot be reached. The graph is parsed for you.\ndata = sys.stdin.read().split()\nidx = 0\nn = int(data[idx]); idx += 1\nm = int(data[idx]); idx += 1\nadj = {i: [] for i in range(1, n + 1)}\nfor _ in range(m):\n    u, v, w = int(data[idx]), int(data[idx + 1]), int(data[idx + 2])\n    idx += 3\n    adj[u].append((v, w))\n    adj[v].append((u, w))\ns, t = int(data[idx]), int(data[idx + 1])\n# TODO: run Dijkstra from s over adj, then print dist[t] or -1\n",
     "inputs": [
       "4 4\n1 2 1\n2 3 2\n1 3 4\n3 4 1\n1 4",
       "3 1\n1 2 5\n1 3",
@@ -185,7 +185,7 @@
     "language": "python",
     "difficulty": "advanced",
     "prompt": "Compute the length of the longest common subsequence (LCS) of two strings. A subsequence keeps the original character order but need not be contiguous.\n\nInput (stdin):\n- Line 1: the first string (lowercase letters, length >= 1).\n- Line 2: the second string (lowercase letters, length >= 1).\n\nOutput (stdout):\n- A single integer: the length of the LCS of the two strings.\n\nExample:\nInput:\nabcde\nace\nOutput:\n3\n(the LCS is \"ace\")",
-    "starter": "# Line 1: first string. Line 2: second string.\n# Print the length of their longest common subsequence.\na = input().strip()\nb = input().strip()\n# your code here\n",
+    "starter": "# Line 1: the string a. Line 2: the string b.\n# Print the length of the longest common subsequence of a and b.\na = input().strip()\nb = input().strip()\n# TODO: fill a dp table over a and b and print the LCS length\n",
     "inputs": [
       "abcde\nace",
       "abc\ndef",
@@ -200,7 +200,7 @@
     "language": "python",
     "difficulty": "advanced",
     "prompt": "For every contiguous window of size k in an array, output the maximum element.\n\nInput (stdin):\n- Line 1: two space-separated integers n and k (1 <= k <= n <= 10^5).\n- Line 2: n space-separated integers.\n\nOutput (stdout):\n- One line with n - k + 1 space-separated integers: the maximum of each window a[i..i+k-1] for i = 0 .. n-k, in order.\n\nExample:\nInput:\n8 3\n1 3 -1 -3 5 3 6 7\nOutput:\n3 3 5 5 6 7",
-    "starter": "import sys\nfrom collections import deque\n\n# Line 1: n and k. Line 2: n integers.\n# Print the max of every window of size k, space-separated on one line.\ndata = sys.stdin.read().split()\nn, k = int(data[0]), int(data[1])\na = list(map(int, data[2:2 + n]))\n# your code here\n",
+    "starter": "import sys\nfrom collections import deque\n\n# Line 1: n and k. Line 2: n space-separated integers.\n# Print the maximum of every window of size k, space-separated on\n# one line, in left-to-right order.\ndata = sys.stdin.read().split()\nn, k = int(data[0]), int(data[1])\na = list(map(int, data[2:2 + n]))\n# TODO: print the max of each window a[i..i+k-1] for i = 0..n-k\n",
     "inputs": [
       "8 3\n1 3 -1 -3 5 3 6 7",
       "1 1\n5",
