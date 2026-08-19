@@ -18,6 +18,7 @@ import { partitionForm } from './partition.js';
 import { quadrantForm } from './quadrant.js';
 import { sequenceForm } from './sequence.js';
 import { stackForm } from './stack.js';
+import { syntaxForm } from './syntax.js';
 import { stateForm } from './state.js';
 import { timelineForm } from './timeline.js';
 import { treeForm } from './tree.js';
@@ -43,6 +44,7 @@ export const FORMS: Form<any>[] = [
   curveForm,
   arrayForm,
   packetForm,
+  syntaxForm,
   networkForm,
   vennForm,
 ];
