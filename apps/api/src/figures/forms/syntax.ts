@@ -46,6 +46,9 @@ export interface SyntaxSpec {
   parts: Part[];
 }
 
+/** Text made only of brackets, quotes and separators — glue, never a named piece. */
+const DELIMITERS_ONLY = /^[`'"()\[\]{},;:$\s]+$/;
+
 const MIN_PARTS = 2;
 const MAX_PARTS = 8;
 /** Past this the line stops being notation you can take in at a glance. */
@@ -177,7 +180,34 @@ function parse(spec: unknown): ParseResult<SyntaxSpec> {
       + 'the line of code and no diagram. Name at least the one or two parts the lesson is about, '
       + 'e.g. {"text":"=> void","label":"return type"}.');
   }
-  named.forEach((p, i) => { p.tint = i; });
+  // A brace over a lone delimiter, naming it. Seen in the wild: a backtick labelled
+  // "keyword" and a bare `${` labelled "identifier", from a model that had cut the line
+  // at the wrong places and then named the pieces anyway. A bracket is not a keyword,
+  // and pointing at one teaches the reader something false — so the label comes off and
+  // the delimiter stays as the glue it actually is.
+  //
+  // DELIMITERS only, not punctuation generally. `=>` is punctuation and naming it
+  // "returns" is the best label in the best version of the function-type figure; so is
+  // `|` for a union and `...` for a rest parameter. An operator carries meaning, which
+  // is the entire thing this form exists to point at. Brackets and quotes do not.
+  let unnamed = 0;
+  for (const p of parts) {
+    if (p.label && DELIMITERS_ONLY.test(p.text)) { p.label = ''; unnamed++; }
+  }
+  if (unnamed) {
+    adjustments.push({
+      field: 'parts[].label',
+      note: `unnamed ${unnamed} part(s) that are only brackets or quotes — a delimiter is glue, not a named piece of the notation`,
+    });
+  }
+
+  const stillNamed = parts.filter((p) => p.label);
+  if (!stillNamed.length) {
+    throw new SpecError('every labelled part was a bracket or a quote, so the line has been cut at the wrong '
+      + 'places. Split it where the MEANING changes — the fixed text, the interpolation, the '
+      + 'parameter list — and label those, leaving brackets and quotes as unlabelled glue.');
+  }
+  stillNamed.forEach((p, i) => { p.tint = i; });
 
   const chars = parts.reduce((s, p) => s + p.text.length, 0);
   if (chars > MAX_CHARS) {
@@ -246,21 +276,30 @@ export const syntaxForm: Form<SyntaxSpec> = {
   notFor: 'two notations held up against each other (use compare), steps that happen in an order '
     + '(use flow), a byte layout with widths (use packet), a data structure\'s cells (use array), '
     + 'or several lines of a program (a code block already does that better than a picture).',
-  shape: `{"parts":[{"text":"type Handler =","label":""},{"text":"(event: string)","label":"parameter list"},{"text":"=>","label":"returns"},{"text":"void","label":"return type"}]}
+  shape: `{"parts":[{"text":"https","label":"scheme"},{"text":"://api.host","label":"authority"},{"text":"/v2/users","label":"path"},{"text":"?page=2","label":"query"}]}
 - ${MIN_PARTS}-${MAX_PARTS} parts, IN ORDER. The line drawn is the parts joined left to right, so cut the real notation up — do not send it whole and do not invent parts that are not in it.
-- "label" names that part. Leave it "" for glue that just completes the line. At least one part must have a label, and 2-4 labels read best.
-- COPY THE NOTATION FROM THE ARTICLE, character for character. This figure IS the code above it; inventing a different type or argument makes the picture contradict the paragraph beside it.
+- "label" names that part. Leave it "" for glue that just completes the line.
+- LABEL TWO OR MORE PARTS unless the notation truly has one named piece. A line with a single labelled part is a box round some code; the picture earns its place by separating the pieces the reader is meant to tell apart — the fixed text from the typed hole, the parameters from the return type.
+- Keep the parts that give the line context ("type Greeting =", "const x:") with an empty label. Dropping them leaves a fragment nobody can place.
+- The notation MUST be the one in this article, taken from its own code block. The line above is a URL because it is not from any article — if what you send resembles it, you have taken the wrong line. This figure is the code beside it, so a different type or argument makes the picture contradict the paragraph next to it.
 - Keep the whole line under ~${MAX_CHARS} characters: the part of the notation the lesson is about, not a whole statement.`,
-  // A TypeScript function type, which is one of the two lessons that had no drawable
-  // form at all — and it shows the thing a 7B most needs to copy: the unlabelled part
-  // carrying `type Handler =` so the line reads as real code, with only the three
-  // pieces the lesson names getting braces.
+  // A URL, deliberately.
+  //
+  // The first example here was a TypeScript function type, and both lessons this form
+  // was built for came back showing IT rather than their own notation — one of them a
+  // template-literal lesson displaying `type Handler = (event: string) => void`. The
+  // drawing pass already tells the model the example's content belongs to a different
+  // article, but that instruction has no grip when the example is plausibly the answer:
+  // for a lesson ON function types, copying it was very nearly right.
+  //
+  // A URL cannot be the answer to anything in this curriculum's syntax lessons, so
+  // copying it fails loudly instead of quietly, and the model has to read the article.
   example: {
     parts: [
-      { text: 'type Handler =', label: '' },
-      { text: '(event: string)', label: 'parameter list' },
-      { text: '=>', label: 'returns' },
-      { text: 'void', label: 'return type' },
+      { text: 'https', label: 'scheme' },
+      { text: '://api.host', label: 'authority' },
+      { text: '/v2/users', label: 'path' },
+      { text: '?page=2', label: 'query' },
     ],
   },
   parse,
