@@ -64,4 +64,4 @@ by logging out on the platform — no password shared with Praxis at all.
 | Credential leakage to AI | Credentials never enter prompts; `AI_PRIVACY=local-only` keeps code on-LAN. |
 | Account takeover (multi-user) | Argon2id, refresh-token rotation, RLS, optional WebAuthn. |
 | Over-scraping a platform | Per-user rate budgets, backoff, own-account-only policy. |
-| Secrets in git | `.env` ignored, pre-commit secret scan (added Phase 1). |
+| Secrets in git | Keep secrets in ignored `.env` files; use `.env.example` for configuration templates. |

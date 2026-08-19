@@ -19,6 +19,11 @@ data/
 __pycache__/
 *.pyc
 
+# Local development references and linked worktrees
+/.local-dev/
+/.claude/worktrees/
+/apps/mobile/.expo/
+
 # LaTeX build artifacts
 docs/report/*.aux
 docs/report/*.out
