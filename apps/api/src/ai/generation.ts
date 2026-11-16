@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import { query } from '../db.js';
-import { upsert, upsertNothing } from '../dialect.js';
+import { upsert } from '../dialect.js';
 import { generate, providerStatus, EmptyResponseError } from './provider.js';
-import { upsertEmbedding, upsertDocument } from './embeddings.js';
+import { PipelineFailed } from './pipeline.js';
+import { upsertDocument } from './embeddings.js';
 import { generateDiagrams, insertDiagrams, figureCount, drawFromPrompt, chooseAnchor, existingCaptions, matchHeading, type FigureStyle } from './diagrams.js';
 import { renderFigure } from '../figures/render.js';
 import { writeLessonBody } from '../learn/content-store.js';
-import { diffBand, diffBrief, lessonWords } from './difficulty.js';
+import { diffBand, diffBrief } from './difficulty.js';
 
 // ── JSON parsing (tolerant of code fences / prose around the JSON) ───────────
 export function parseJSON<T = any>(text: string): T {
@@ -93,6 +94,12 @@ export class GenRejected extends Error {
  */
 export function classifyGenError(e: unknown): { status: 'rejected' | 'error'; text: string } {
   if (e instanceof GenRejected) return { status: 'rejected', text: e.detail };
+  // A pipeline that exhausted its repair rounds is a CONTENT miss — the model could not produce
+  // something that passed the checks — and retrying genuinely often works. It must be classified
+  // before the INFRA table below, because a pipeline's reason text quotes the model's own output:
+  // a lesson rejected for a broken `INSERT INTO …` example matched the "the database refused the
+  // generated row" rule and told the user their own database was broken.
+  if (e instanceof PipelineFailed) return { status: 'rejected', text: e.reason.split('\n')[0].slice(0, 300) };
   // A provider that answered with nothing is a content miss, not a broken box: the model ran,
   // it just emitted no text (a reasoning model spending its budget on hidden thinking, a
   // truncation, a filtered answer). Retrying genuinely works, so it must not be painted red.
@@ -214,24 +221,7 @@ async function trackBySlugOrDomain(trackSlug: string | undefined, domain: string
   return ensureTrack(domain, `Generated: ${domain}`, `gen-${domain}`);
 }
 
-// ── Validators ───────────────────────────────────────────────────────────────
-function validQuestions(qs: any): string | null {
-  if (!Array.isArray(qs) || qs.length === 0) return 'no questions';
-  for (const q of qs) {
-    if (!isStr(q.prompt)) return 'question missing prompt';
-    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6) return 'bad options';
-    if (typeof q.answer !== 'number' || q.answer < 0 || q.answer >= q.options.length) return 'answer index out of range';
-  }
-  return null;
-}
-
-// Authoring rule shared by every MCQ generator. Without it, models write a long,
-// detailed correct answer and terse throwaway distractors — making the correct
-// option the longest ~85% of the time, so the quiz is gameable by "pick the
-// longest". This forbids that tell explicitly.
-const MCQ_BALANCE_RULE =
-  'CRITICAL: all options must be similar in length and equally specific. The correct answer must NOT be the longest or most detailed option — that is a dead giveaway. Keep every option concise and put the reasoning in "explain". Each wrong option must be a specific, plausible misconception a learner could actually hold (a reversed definition, a subtly wrong value/term, an adjacent concept), never a throwaway like "none of the above" or a one-word answer. Vary which option is correct.';
-
+// ── Authoring guards ─────────────────────────────────────────────────────────
 /**
  * An exercise statement states the TASK. The moment it also states the method, the exercise stops
  * testing anything — and the difficulty calibration makes this worse, not better, because a harder
@@ -351,48 +341,78 @@ async function uniqueTitle(table: 'quizzes', trackId: number, want: string): Pro
 // ── Generators ───────────────────────────────────────────────────────────────
 async function genContent(spec: GenSpec) {
   const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'a core concept', diff = diffBand(spec.difficulty);
-  // Difficulty arrives as DEMANDS, not an adjective — "difficulty: advanced" alone produced
-  // beginner lessons with longer words (see difficulty.ts). The word budget scales with the band
-  // for the same reason: an advanced treatment does not fit in a beginner's 300 words.
-  const [lo, hi] = lessonWords(diff);
   const meta = await genJSON<{ title: string }>(
     `You title technical lessons for developers. Domain: ${domain}, difficulty: ${diff}.`,
     `Give a concise lesson title about "${topic}". JSON: {"title":"..."}.`, 200,
   );
   const title = isStr(meta.title) ? meta.title : `${topic} (${domain})`;
-  const body = await generate(
-    `You write practical, intuition-first technical lessons for developers — teach understanding, not rote. Domain: ${domain}.\n${diffBrief('lesson', diff)}`,
-    `Write the lesson "${title}" about "${topic}". ${lo}-${hi} words of GitHub-flavored markdown with at least one fenced code example and a short "why it matters / where you'll use it" note. Output ONLY the markdown (no JSON, no preamble).`,
-    { maxTokens: diff === 'advanced' || diff === 'expert' ? 4000 : 2500, temperature: 0.5 },
-  );
-  if (!isStr(body) || body.length < 120) throw new GenRejected('The model returned an empty or near-empty lesson. Try a more specific topic.');
-  // Illustrate it. A lesson with a compiled figure is the deliverable; a lesson without one is
-  // still a lesson, so a figure that will not compile must never fail the job that produced it.
-  const withFigs = await illustrate({ title, body, domain }, spec.figures ?? 2);
-  const slug = topic.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40) + '-ai-' + md5(title).slice(0, 4);
-  const trackId = await trackBySlugOrDomain(spec.trackSlug, domain);
+
+  // WHERE it lands, which the old path got wrong in a way that quietly damaged the roadmap.
+  //
+  // `trackBySlugOrDomain(spec.trackSlug, domain)` fell through to the domain's LOWEST order_index
+  // track on every real request — no caller has ever set `trackSlug` and the Studio form has no
+  // field for it — so every generated lesson, at every difficulty, was appended to
+  // dsa-foundations / operating-systems / lang-python. All of them at order_index 200, so they
+  // also tied with each other in every ORDER BY the skill roadmap walks. A generated advanced
+  // lesson thereby inserted itself into the middle of a curated beginner track's sequence.
+  //
+  // Generated material now goes to its own per-domain track, ordered AFTER every curated one
+  // (the highest authored order_index in content/tracks is 75). That keeps the curriculum's
+  // stage order meaningful, and it makes generated content visibly separate from the 693
+  // hand-authored lessons rather than indistinguishable from them.
+  const trackId = spec.trackSlug
+    ? await trackBySlugOrDomain(spec.trackSlug, domain)
+    : await generatedTrack(domain);
+  const orderIndex = await nextOrderIndex(trackId);
+
+  const { runLessonPipeline } = await import('./pipelines/lesson.js');
+  const out = await runLessonPipeline({
+    domain, topic, difficulty: spec.difficulty, title, trackId, orderIndex,
+    figures: spec.figures ?? 2,
+    // Figures stay isolated from the pipeline's success path, exactly as before: drawing is the
+    // slowest and least reliable step, and an unillustrated lesson is still a lesson.
+    illustrate: (l, n) => illustrate(l, n),
+  });
+
+  return {
+    type: 'lesson', id: out.id, title, figures: out.figures, words: out.words,
+    // Say what was actually established. "grounded" means the lesson was written against passages
+    // retrieved from this library rather than from the model's memory; "codeVerified" means its
+    // examples were executed in the sandbox and ran.
+    grounded: out.grounded, codeVerified: out.codeVerified, meetsDepth: out.meetsDepth,
+    checks: out.checks.map((c) => `${c.name}: ${c.note ?? (c.ok ? 'ok' : 'failed')}`),
+  };
+}
+
+/**
+ * The per-domain home for generated lessons, created on demand.
+ *
+ * order_index 900 puts it after every authored track (the highest in content/tracks is 75), so
+ * generated material never displaces curated curriculum in the roadmap's stage order.
+ */
+async function generatedTrack(domain: string): Promise<number> {
+  const existing = await query<{ id: number }>('select id from tracks where slug=$1', [`gen-${domain}`]);
+  if (existing.rows[0]) return Number(existing.rows[0].id);
   const r = await query<{ id: number }>(
-    `insert into lessons (track_id, slug, title, kind, body, order_index) values ($1,$2,$3,'read',$4,200)
-     ${upsert('track_id, slug', 'body=excluded.body', 'body=values(body)', true)} returning id`,
-    [trackId, slug, title, withFigs.body],
+    `insert into tracks (slug, title, domain, summary, order_index)
+     values ($1,$2,$3,$4,900)
+     ${upsert('slug', 'title=excluded.title', 'title=values(title)', true)} returning id`,
+    [`gen-${domain}`, `Generated — ${domain}`, domain,
+      'Lessons generated in AI Studio. Machine-written and machine-checked; see each lesson\'s provenance for what was verified.'],
   );
-  // Chunked, not truncated: a 1200-char slice indexed the intro and left the rest of the lesson
-  // unsearchable, which is most of it — the median lesson here is ~10k chars.
-  await upsertDocument('lesson', String(r.rows[0].id), title, withFigs.body).catch(() => {});
-  return { type: 'lesson', id: r.rows[0].id, title, figures: withFigs.count };
+  return Number(r.rows[0].id);
+}
+
+/** The next free order_index on a track, so generated lessons do not all tie at one value. */
+async function nextOrderIndex(trackId: number): Promise<number> {
+  const r = await query<{ mx: number | null }>(
+    'select max(order_index) as mx from lessons where track_id=$1', [trackId]).catch(() => ({ rows: [] as any[] }));
+  return Number(r.rows[0]?.mx ?? 0) + 10;
 }
 
 async function genQuiz(spec: GenSpec) {
-  const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'core concepts', diff = diffBand(spec.difficulty);
+  const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'core concepts';
   const n = Math.min(8, Math.max(3, spec.count ?? 5));
-  const obj = await genJSON<{ title: string; questions: any[] }>(
-    `You write multiple-choice quiz questions that test understanding (not trivia) for ${domain}.\n${diffBrief('question', diff)}\n${MCQ_BALANCE_RULE}`,
-    `Create a quiz titled about "${topic}" with ${n} questions. JSON: {"title":"...","questions":[{"prompt":"...","options":["a","b","c","d"],"answer":<0-based index of correct option>,"explain":"why"}]}. ${MCQ_BALANCE_RULE}`,
-    4000,
-  );
-  const err = validQuestions(obj.questions);
-  if (err) throw new GenRejected('The generated quiz was malformed (' + err + '). Try again.');
-  shuffleQuestionOptions(obj.questions);
   const trackId = await trackBySlugOrDomain(spec.trackSlug, domain);
   // quizzes has UNIQUE (track_id, title) and every generated quiz for a domain lands in that
   // domain's one lowest-order track, so a repeat run on the same topic collides — the local
@@ -403,54 +423,68 @@ async function genQuiz(spec: GenSpec) {
   // is also not durable here — seedContent() re-upserts every seed title on each boot with
   // generated_by='seed' (learn/service.ts), so a generated quiz that had overwritten a seed
   // title would be silently overwritten right back at the next restart.
-  const title = await uniqueTitle('quizzes', trackId, obj.title || `Quiz: ${topic}`);
-  const r = await query<{ id: number }>(
-    `insert into quizzes (track_id, title, questions, generated_by) values ($1,$2,$3,'generated')
-     ${upsertNothing('track_id, title', 'id')} returning id`,
-    [trackId, title, JSON.stringify(obj.questions)],
-  );
-  // Backstop for the race uniqueTitle cannot close (it reads, then writes). Conflict-tolerant so
-  // the driver never raises, and legible so the job does not report success on a row that was
-  // never written: no returned id means the insert was swallowed by the unique key.
-  if (!r.rows[0]) throw new GenRejected(`A quiz called "${title}" already exists on this track — nothing was saved. Try again.`);
-  return { type: 'quiz', id: r.rows[0].id, title, questions: obj.questions.length };
+  const title = await uniqueTitle('quizzes', trackId, `Quiz: ${topic}`);
+
+  // Through the MCQ pipeline (ai/pipelines/quiz.ts) rather than straight from the model. The
+  // gates it adds over `validQuestions` are the ones that decide whether the quiz is TRUE rather
+  // than merely well-shaped: duplicate/meta options, the "pick the longest" tell as a batch
+  // statistic, dedup against the bank, and an INDEPENDENT re-solve of every question that is
+  // never shown the marked answer. Measured on live generation, that last one caught 3 wrong or
+  // unanswerable keys in 24 questions, with no false positives.
+  const { generateQuiz } = await import('./pipelines/quiz.js');
+  const out = await generateQuiz({ domain, topic, difficulty: spec.difficulty, count: n, trackId, title });
+
+  // Backstop for the race uniqueTitle cannot close (it reads, then writes): no returned id means
+  // the insert was swallowed by the unique key.
+  if (out.id == null) throw new GenRejected(`A quiz called "${title}" already exists on this track — nothing was saved. Try again.`);
+  if (!out.questions.length) throw new GenRejected('No question survived verification. Try again, or pick a narrower topic.');
+  // Position bias is still removed here rather than in the pipeline: the pipeline's key check
+  // needs the model's own indices intact to compare against, so shuffling has to happen after it.
+  const shuffled = out.questions.map((q) => ({ ...q }));
+  shuffleQuestionOptions(shuffled);
+  await query('update quizzes set questions=$1 where id=$2', [JSON.stringify(shuffled), out.id]).catch(() => {});
+
+  return {
+    type: 'quiz', id: out.id, title, questions: out.questions.length,
+    rejected: out.rejected,
+    // Say whether the keys were actually checked. A quiz whose key check could not run is not the
+    // same artefact as one that passed it, and the reader deserves to be able to tell.
+    keysVerified: out.keysVerified,
+    checks: out.checks.map((c) => `${c.name}: ${c.note ?? (c.ok ? 'ok' : 'failed')}`),
+  };
 }
 
 async function genResources(spec: GenSpec) {
   const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'the topic', level = spec.difficulty ?? 'all';
-  const obj = await genJSON<{ resources: any[] }>(
-    `You curate high-quality learning resources. Prefer well-known, real sources (official docs, classic books, reputable sites).`,
-    `List 6 learning resources for "${topic}" (${domain}, ${level} level). JSON: {"resources":[{"title":"...","url":"https://...","kind":"article|video|book|docs|tool|course|paper","level":"beginner|intermediate|advanced|all","note":"one line why it's good"}]}.`,
-    2500,
-  );
-  const list = obj.resources;
-  if (!Array.isArray(list) || !list.length) throw new GenRejected('The model listed no usable resources for this topic. Try a broader topic.');
-  let inserted = 0, duplicate = 0, unusable = 0;
-  for (const r of list) {
-    if (!isStr(r.title)) { unusable++; continue; }
-    // Only keep http(s) URLs — never store javascript:/data: schemes from model output.
-    const safeUrl = typeof r.url === 'string' && /^https?:\/\//i.test(r.url) ? r.url : null;
-    const res = await query<{ id: number }>(
-      `insert into resources (domain, topic, title, url, kind, level, note, source)
-       values ($1,$2,$3,$4,$5,$6,$7,'generated') ${upsertNothing('topic, title', 'id')} returning id`,
-      [domain, topic, r.title, safeUrl, r.kind ?? 'article', r.level ?? level, r.note ?? null],
-    );
-    // No id back = the unique key swallowed it. Both dialects report the conflict this way
-    // (MySQL's no-op `id=id` leaves insertId 0; pg's `do nothing … returning id` returns no row),
-    // so this count is the same on either.
-    if (res.rows[0]) { inserted++; await upsertEmbedding('resource', String(res.rows[0].id), `${r.title} ${r.note ?? ''} ${topic}`).catch(() => {}); }
-    else duplicate++;
+
+  // Through the reading-list pipeline (ai/pipelines/resources.ts), which FETCHES every URL before
+  // storing it. The line this replaces checked `/^https?:\/\//` and nothing else — enough to keep
+  // a `javascript:` scheme out of the database, and no evidence at all that the page exists.
+  //
+  // Measured on this box, that gap was not theoretical: of 18 links the configured model produced
+  // across three topics, 10 were dead — five 404s on real hosts, three YouTube ids that never
+  // existed (the watch page answers 200, so only an oEmbed probe reveals it), one unreachable
+  // host, one dead Amazon ASIN. All ten were stored, shown as curated reading, and embedded into
+  // the index Ask the Library draws citations from, so a fabricated link could become a SOURCE.
+  const { runResourcePipeline } = await import('./pipelines/resources.js');
+  const out = await runResourcePipeline({ domain, topic, level, count: 6 });
+
+  if (out.inserted === 0) {
+    // Three different ways to add nothing, and the Jobs list should not render them identically.
+    throw new GenRejected(out.degraded
+      ? out.note
+      : out.duplicate
+        ? `All ${out.duplicate} verified resources were already saved for "${topic}" — nothing new was added. Try a narrower topic.`
+        : `Nothing the model suggested for "${topic}" survived link verification (${out.note}). Try again, or a broader topic.`);
   }
-  // Nothing was written. That is a real outcome, not a success: reporting 'done' with a count the
-  // Jobs list does not show made a job that added nothing look identical to one that added six.
-  // Say which of the two ways it came to nothing, and let the user retry with a new angle.
-  if (inserted === 0)
-    throw new GenRejected(duplicate
-      ? `All ${duplicate} suggested resources were already saved for "${topic}" — nothing new was added. Try a narrower topic.`
-      : `None of the model's ${list.length} suggestions had a usable title, so nothing was saved. Try again.`);
-  // Carry the shortfall in the result too, so a partial run (2 of 6 new) is legible rather than
-  // reading as a clean success.
-  return { type: 'resources', inserted, duplicate, unusable, note: 'AI-suggested — verify links before relying on them.' };
+  return {
+    type: 'resources', inserted: out.inserted, duplicate: out.duplicate, unusable: out.dropped,
+    // The old note told the reader to "verify links before relying on them". They no longer have
+    // to — so say what was actually checked instead of passing the job back to them.
+    note: out.note,
+    degraded: out.degraded,
+    checks: out.checks.map((c) => `${c.name}: ${c.note ?? (c.ok ? 'ok' : 'failed')}`),
+  };
 }
 
 /** Text-content resource: a self-contained AI-written reference article, stored
@@ -482,30 +516,24 @@ async function genResourceText(spec: GenSpec) {
 async function genPractice(spec: GenSpec) {
   const domain = spec.domain ?? 'dsa', topic = spec.topic ?? 'core concepts', diff = diffBand(spec.difficulty);
   const n = Math.min(10, Math.max(3, spec.count ?? 6));
-  const obj = await genJSON<{ questions: any[] }>(
-    `You write practice MCQs that build real understanding for ${domain}.\n${diffBrief('question', diff)}\n${MCQ_BALANCE_RULE}`,
-    `Create ${n} practice questions on "${topic}". JSON: {"questions":[{"prompt":"...","options":["a","b","c","d"],"answer":<0-based index>,"explain":"why"}]}. ${MCQ_BALANCE_RULE}`,
-    4000,
-  );
-  const err = validQuestions(obj.questions);
-  if (err) throw new GenRejected('The generated questions were malformed (' + err + '). Try again.');
-  shuffleQuestionOptions(obj.questions);
-  let inserted = 0, duplicate = 0;
-  for (const q of obj.questions) {
-    // NOTE: the dedup key is (domain, prompt) — deliberately NOT topic/difficulty, so the same
-    // question asked under two topic labels is stored once. The cost is that a run can be fully
-    // deduplicated by questions filed under a different topic, which is why the zero case below
-    // has to be reported rather than passed off as a success.
-    const qhash = md5(domain + q.prompt);
-    const r = await query<{ id: number }>(
-      `insert into practice_questions (qhash, domain, topic, difficulty, prompt, options, answer, explain_md, source)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,'generated') ${upsertNothing('qhash', 'id')} returning id`,
-      [qhash, domain, topic, diff, q.prompt, JSON.stringify(q.options), q.answer, q.explain ?? null],
-    );
-    if (r.rows[0]) inserted++; else duplicate++;
+
+  // Through the MCQ pipeline — see the note in genQuiz. This path matters more than the quiz one,
+  // because practice attempts feed `mastery` and the decay model directly: a wrong key here does
+  // not merely mis-grade one answer, it teaches the weakness engine that the learner is bad at
+  // something they got right.
+  const { generatePractice } = await import('./pipelines/quiz.js');
+  const out = await generatePractice({ domain, topic, difficulty: spec.difficulty, count: n });
+
+  if (out.inserted === 0) {
+    throw new GenRejected(out.duplicate
+      ? `All ${out.duplicate} questions that survived verification for "${topic}" were already in the bank — nothing new was added. Try a narrower topic or a different difficulty.`
+      : `No question survived verification for "${topic}" — ${out.rejected} were rejected. Try again, or pick a narrower topic.`);
   }
-  if (inserted === 0) throw new GenRejected(`All ${duplicate} questions the model wrote for "${topic}" were already in the bank — nothing new was added. Try a narrower topic or a different difficulty.`);
-  return { type: 'practice', inserted, duplicate, difficulty: diff };
+  return {
+    type: 'practice', inserted: out.inserted, duplicate: out.duplicate, difficulty: diff,
+    rejected: out.rejected, keysVerified: out.keysVerified,
+    checks: out.checks.map((c) => `${c.name}: ${c.note ?? (c.ok ? 'ok' : 'failed')}`),
+  };
 }
 
 async function genCodeExercise(spec: GenSpec) {

@@ -7,6 +7,7 @@
 import { query } from '../db.js';
 import { upsert, D } from '../dialect.js';
 import { getCoverage, MASTER_TOPICS } from './topics.js';
+import { scheduleByReadiness, readinessNote, statusMap } from './prereq.js';
 import { generate } from './provider.js';
 import { getUpcomingContests } from '../contests/service.js';
 import { canonicalTag } from './problemsets.js';
@@ -70,6 +71,36 @@ export async function getPlanVersions(userId: number, kind: string, period: stri
 function shuffle<T>(a: T[]): T[] { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; }
 
 // ── builders ──
+/**
+ * The learner's ACTUAL solve rate, per week, over the last 8 weeks.
+ *
+ * The month's target used to be `max(4, topics.length * 4)` per week — four problems per topic,
+ * chosen by nobody, identical for a learner who solves twenty problems a week and one who solves
+ * two. A target that ignores the evidence is not a target, it is decoration: too low and it is
+ * met by Tuesday, too high and it is abandoned in week one, and either way the plan stops meaning
+ * anything. The data to do better has been sitting in `submissions` the whole time.
+ *
+ * Returns null when there is not enough history to say — a brand-new account genuinely has no
+ * observed rate, and inventing one from two days of data would be worse than the constant.
+ */
+async function observedWeeklySolves(userId: number): Promise<{ perWeek: number; weeks: number } | null> {
+  const r = await query<{ d: string; n: number }>(
+    `select ${D.dateStr('submitted_at')} as d, count(distinct platform_problem_id) as n
+       from submissions
+      where user_id=$1 and verdict='OK' and submitted_at >= ${D.intervalAgo(56, 'day')}
+      group by ${D.dateStr('submitted_at')}`, [userId]).catch(() => ({ rows: [] as any[] }));
+  if (!r.rows.length) return null;
+  const total = r.rows.reduce((s, x) => s + Number(x.n), 0);
+  // Span from the first ACTIVE day, not a flat 56: someone who started ten days ago should be
+  // measured over ten days, or their rate reads as a seventh of what it is.
+  const days = r.rows.map((x) => Date.parse(`${x.d}T00:00:00Z`)).sort((a, b) => a - b);
+  const spanDays = Math.max(7, Math.round((Date.now() - days[0]) / 86_400_000));
+  const activeDays = r.rows.length;
+  // Fewer than four active days is not a rate, it is an anecdote.
+  if (activeDays < 4 || total < 6) return null;
+  return { perWeek: Math.max(1, Math.round((total / spanDays) * 7)), weeks: Math.round(spanDays / 7) };
+}
+
 async function buildMonth(userId: number, mk: string, vary = false): Promise<any> {
   const coverage = await getCoverage(userId);
   const rank: Record<string, number> = { weak: 0, untouched: 1, learning: 2, strong: 3 };
@@ -77,14 +108,44 @@ async function buildMonth(userId: number, mk: string, vary = false): Promise<any
   // (`vary`) we shuffle WITHIN each status tier so the plan visibly reshuffles while keeping
   // the same sensible priority order (weak → untouched → learning).
   const base = coverage.topics.filter((t) => t.status !== 'strong');
-  const pool = vary
+  const priority = vary
     ? (['weak', 'untouched', 'learning'] as const).flatMap((st) => shuffle(base.filter((t) => t.status === st)))
     : base.sort((a, b) => (rank[a.status] - rank[b.status]) || (a.solved - b.solved));
+
+  // ── Prerequisites ──
+  // Priority order says WHAT is most worth doing; it has nothing to say about what the learner is
+  // ready for, and on real data the two disagree badly. Status alone put Segment Trees / BIT in
+  // week 2 and Trees in week 3 on this account, because one incidental solve promotes a topic to
+  // `weak` and `weak` outranks `untouched` unconditionally. `scheduleByReadiness` keeps the
+  // priority order everywhere the dependency graph does not object — see ai/prereq.ts.
+  const pool = scheduleByReadiness(priority, () => 0); // already sorted; keep that order as the tie-break
+  const status = statusMap(coverage.topics);
+
   const weekKeys = weeksOfMonth(mk);
-  const perWeek = Math.max(2, Math.ceil(pool.length / Math.max(1, weekKeys.length)));
+  // Spread the pool ACROSS the weeks rather than packing it into the first ceil(n/weeks).
+  // `Math.ceil` left the tail empty: 19 topics over 6 weeks packed 4 into each of weeks 1-5 and
+  // left week 6 with none, which the UI then rendered as a real week themed
+  // "Consolidation & mixed practice" containing nothing to do. Slicing by proportion gives every
+  // week a share and never produces an empty one while topics remain.
+  const nWeeks = Math.max(1, weekKeys.length);
+  const bounds = (i: number) => Math.round((pool.length * i) / nWeeks);
+
+  // The observed rate, shared across the month's weeks. A week's target is that rate, not a
+  // constant times the topic count.
+  const observed = await observedWeeklySolves(userId);
   const weeks = weekKeys.map((wk, i) => {
-    const topics = pool.slice(i * perWeek, i * perWeek + perWeek).map((t) => ({ slug: t.slug, label: t.label, status: t.status }));
-    return { period: wk, theme: topics[0]?.label || 'Consolidation & mixed practice', topics, targetSolves: Math.max(4, topics.length * 4) };
+    const topics = pool.slice(bounds(i), bounds(i + 1)).map((t) => ({
+      slug: t.slug, label: t.label, status: t.status,
+      // Why this topic sits here rather than earlier. Null for a topic with nothing outstanding
+      // in front of it, which is most of them.
+      readiness: readinessNote(t.slug, status),
+    }));
+    // Aim slightly above the observed rate (10%) so the plan asks for progress, and floor it at
+    // one problem per topic so a light week is still a week. With no history, the old constant.
+    const target = observed
+      ? Math.max(topics.length, Math.round(observed.perWeek * 1.1))
+      : Math.max(4, topics.length * 4);
+    return { period: wk, theme: topics[0]?.label || 'Consolidation & mixed practice', topics, targetSolves: target };
   });
   const targetCoverage = Math.min(100, coverage.summary.percent + 12);
   const month: any = {
@@ -92,6 +153,11 @@ async function buildMonth(userId: number, mk: string, vary = false): Promise<any
     goal: {
       targetCoverage, fromCoverage: coverage.summary.percent,
       targetSolves: weeks.reduce((s, w) => s + w.targetSolves, 0),
+      // The basis of the number, so it can be argued with. A target nobody can trace is a target
+      // nobody believes.
+      basis: observed
+        ? `${observed.perWeek} solved/week over the last ${observed.weeks} weeks, +10%`
+        : 'no solve history yet — using the default of 4 problems per planned topic',
       note: `Clear weak & untouched topics to lift coverage from ${coverage.summary.percent}% toward ${targetCoverage}%.`,
     },
     weeks, coverage: coverage.summary, generatedAt: new Date().toISOString(),
@@ -100,7 +166,12 @@ async function buildMonth(userId: number, mk: string, vary = false): Promise<any
   try {
     month.coachNote = (await generate('You are a concise, encouraging competitive-programming coach.',
       `Write TWO short sentences motivating this month's plan. Weekly themes: ${weeks.map((w) => w.theme).join('; ')}. Current topic coverage is ${coverage.summary.percent}%. No preamble.`,
-      { maxTokens: 160, temperature: 0.5 })).trim();
+      // The INTERACTIVE deadline. This runs inside GET /api/roadmap with a person waiting, but it
+      // omitted timeoutMs and so inherited the 300 s BACKGROUND generation budget — a stalled
+      // local model held the whole roadmap request open for five minutes to decorate it with two
+      // sentences of encouragement. 20 s: a coach note that is not ready by then is not worth the
+      // page load, and `catch` below already degrades it to null.
+      { maxTokens: 160, temperature: 0.5, timeoutMs: 20_000 })).trim();
   } catch { month.coachNote = null; }
   await savePlan(userId, 'month', mk, month);
   return month;
@@ -423,7 +494,8 @@ export async function getPostmortem(userId: number, limit?: number) {
   try {
     note = (await generate('You are an honest, concise competitive-programming coach.',
       `Give a 2-3 sentence constructive takeaway for a contestant's last ${list.length} rated contests: current rating ${currentRating}, net change ${netChange}, ${gains} gains / ${drops} drops, average delta ${avgDelta}, volatility ${volatility} (higher = inconsistent). They should focus next on: ${suggest.map((s) => s.label).join(', ')}. Be honest about whether they're improving, stagnating, or sliding. No preamble.`,
-      { maxTokens: 180, temperature: 0.5 })).trim();
+      // Interactive, same as the coach note above — see the comment there.
+      { maxTokens: 180, temperature: 0.5, timeoutMs: 20_000 })).trim();
   } catch { note = null; }
 
   return {

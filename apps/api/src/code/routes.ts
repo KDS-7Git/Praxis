@@ -3,7 +3,7 @@ import { requireUser, rateLimited } from '../http.js';
 import { query } from '../db.js';
 import { D } from '../dialect.js';
 import { runCode, runAgainstTests, supportedLanguages } from './runner.js';
-import { generateEditorial, reviewCode } from '../ai/review.js';
+import { generateEditorialPipeline, reviewCodePipeline } from '../ai/pipelines/review.js';
 
 export async function codeRoutes(app: FastifyInstance) {
   app.get('/api/code/languages', async () => ({ languages: supportedLanguages }));
@@ -62,11 +62,16 @@ export async function codeRoutes(app: FastifyInstance) {
   app.post('/api/code/exercises/:slug/editorial', async (req, reply) => {
     const uid = requireUser(req, reply); if (uid == null) return;
     if (rateLimited(req, reply, 'code-editorial', 12, 60000)) return;
+    const slug = String((req.params as any).slug);
     const ex = await query<{ title: string; prompt: string; language: string; solution: string }>(
-      'select title, prompt, language, solution from code_exercises where slug=$1', [(req.params as any).slug]);
+      'select title, prompt, language, solution from code_exercises where slug=$1', [slug]);
     if (!ex.rows.length) return reply.code(404).send({ error: 'exercise not found' });
     const r = ex.rows[0];
-    return generateEditorial({ title: r.title, prompt: r.prompt, language: r.language, solution: r.solution });
+    // Through the editorial pipeline: the reference solution is RUN against the exercise's own
+    // tests before it is described, and the finished editorial is cached by exercise content —
+    // it is the same text for every reader, and regenerating it per request was ~30 s of local
+    // model time to reproduce a byte-identical answer.
+    return generateEditorialPipeline({ slug, title: r.title, prompt: r.prompt, language: r.language, solution: r.solution });
   });
 
   // AI code review of the user's current solution (optionally grounded in the exercise prompt).
@@ -81,7 +86,10 @@ export async function codeRoutes(app: FastifyInstance) {
       const ex = await query<{ prompt: string }>('select prompt from code_exercises where slug=$1', [b.slug]);
       prompt = ex.rows[0]?.prompt ?? null;
     }
-    return reviewCode({ prompt, language: b.language ?? 'text', code: b.code });
+    // Through the review pipeline, which RUNS the submitted code against the exercise's tests
+    // before reviewing it and rejects a review that contradicts the result. The previous path
+    // asked a model to guess at correctness while a sandbox capable of settling it sat unused.
+    return reviewCodePipeline({ prompt, language: b.language ?? 'text', code: b.code, slug: b.slug ?? null });
   });
 
   // Judge a submission against the exercise's hidden tests.
